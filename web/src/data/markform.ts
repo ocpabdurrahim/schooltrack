@@ -51,7 +51,13 @@ export type FormRow = {
   values: (number | null)[];
   /** Sat and missed: the total cell says so instead of standing empty. */
   absent: boolean;
-  /** No student carries this roll — the row is on the form to hold the place. */
+  /**
+   * Nobody ON THIS PAPER carries this roll, which is two different things: the
+   * roll is unused in the class, or whoever holds it sits a different paper.
+   * The caller decides which students reach here, so both arrive as one flag —
+   * and the legend on the sheet has to say both, or a reader of the first kind
+   * goes looking for a student who was never there.
+   */
   vacant: boolean;
 };
 

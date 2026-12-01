@@ -281,7 +281,10 @@ function FormSheet({
             {footer.blank ? `, ${footer.blank} still blank` : ''}
           </span>
           {vacant && (
-            <span className="mf-key">A shaded row is a roll that does not sit this paper.</span>
+            <span className="mf-key">
+              A shaded row is a roll with nobody on this paper — unused, or that
+              student sits a different one.
+            </span>
           )}
           <span className="mf-sign"><i /> Signature</span>
         </div>
