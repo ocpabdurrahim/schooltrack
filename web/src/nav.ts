@@ -62,6 +62,8 @@ const ALL: NavGroup[] = [
         hint: 'roll after roll, or one whole marksheet' },
       { label: 'Scan a mark sheet', to: '/marks/scan', needs: 'staff',
         hint: 'photograph the filled-in paper form' },
+      { label: 'Mark form', to: '/marks/form', needs: 'staff',
+        hint: 'the paper form, printed with the marks in it' },
       { label: 'Seat plan', to: '/exams/seat-plan', needs: 'staff' },
       { label: 'Admit cards', to: '/exams/admit-cards', needs: 'records' },
       { label: 'Exam routine', to: '/exams/routine', needs: 'admin' },

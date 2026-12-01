@@ -1009,3 +1009,67 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
     print-color-adjust: exact;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   The printed mark form
+
+   A copy of the pad the office writes on: three blocks of thirty-three rolls
+   across one sheet, Roll then the paper's own parts then Total. It is laid out
+   in millimetres because it is meant for A4 and is checked against a sheet of
+   paper, not against a window width.
+
+   The three blocks are a flex row of three tables rather than one table of
+   fifteen columns. A table would make row 1 of block 1 and row 1 of block 2
+   the same table row, so a tall cell anywhere on the page would stretch its
+   neighbours in the other two blocks and the rules would stop lining up with
+   the pad.
+   --------------------------------------------------------------------------- */
+
+.mf-sheet { padding: 10mm 8mm; background: #fff; color: #000; }
+.mf-head { text-align: center; margin-bottom: 3mm; }
+.mf-head h3 { margin: 0 0 1.5mm; font-size: 15pt; font-weight: 700; }
+.mf-line {
+  display: flex; justify-content: center; gap: 14mm;
+  font-size: 10pt; line-height: 1.7;
+}
+.mf-part { margin-top: 1mm; font-size: 8.5pt; color: #444; }
+
+.mf-blocks { display: flex; gap: 3mm; align-items: flex-start; }
+.mf-grid {
+  flex: 1 1 0; border-collapse: collapse; table-layout: fixed;
+  font-size: 9pt;
+}
+.mf-grid th, .mf-grid td {
+  border: 0.3mm solid #000; padding: 0.7mm 1mm;
+  text-align: center; height: 5.4mm;
+}
+.mf-grid th { font-weight: 600; font-size: 8pt; }
+/* What the column is out of, under its name — the pad has it written in by
+   hand and it is the first thing checked when a mark looks too big. */
+.mf-grid th small { display: block; font-weight: 400; font-size: 6.5pt; color: #555; }
+.mf-grid .mf-roll { width: 17%; font-size: 8pt; color: #333; }
+.mf-grid .mf-total { font-weight: 600; }
+.mf-grid .mf-abs { font-size: 7.5pt; letter-spacing: 0.04em; color: #444; }
+
+/* A roll nobody sits this paper on. Shaded rather than left out, so roll 47
+   stays on row 47 and the sheet can be read against the handwritten one. */
+.mf-grid .mf-vacant td { background: #ececec; }
+
+.mf-foot {
+  display: flex; justify-content: space-between; align-items: flex-end;
+  gap: 6mm; margin-top: 3mm; font-size: 8.5pt; color: #333;
+}
+.mf-key { color: #666; }
+.mf-sign { text-align: center; }
+.mf-sign i { display: block; width: 34mm; margin: 6mm auto 0.8mm; border-top: 0.3mm solid #000; }
+
+@media print {
+  /* The sheet is the page: the card above it is .no-print and the wrap has
+     already given up its padding, so nothing else needs saying here. */
+  .mf-sheet { padding: 0; }
+  .mf-grid { font-size: 8.5pt; }
+  .mf-grid th, .mf-grid td { height: 5mm; padding: 0.5mm 0.8mm; }
+  /* Grey survives a laser printer; a shade too light prints as white and the
+     distinction the legend promises would be lost. */
+  .mf-grid .mf-vacant td { background: #e2e2e2 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -21,6 +21,7 @@ import IncomeExpense from './pages/IncomeExpense';
 import Login from './pages/Login';
 import LowAttendance from './pages/LowAttendance';
 import MarkEntry from './pages/MarkEntry';
+import MarkForms from './pages/MarkForms';
 import MarkSheets from './pages/MarkSheets';
 import ProgressReport from './pages/ProgressReport';
 import Promote from './pages/Promote';
@@ -147,6 +148,7 @@ export default function App() {
         <Route path="/results/progress" element={staffOnly(<ProgressReport />)} />
         <Route path="/results" element={staffOnly(<Results />)} />
         <Route path="/marks/sheets" element={staffOnly(<MarkSheets />)} />
+        <Route path="/marks/form" element={staffOnly(<MarkForms />)} />
         {/* a guardian may open their own child's published report */}
         <Route path="/report/:examId/:studentId" element={<ReportCard />} />
         <Route path="/classes" element={adminOnly(<Classes />)} />

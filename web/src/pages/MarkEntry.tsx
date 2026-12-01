@@ -145,6 +145,24 @@ export default function MarkEntry() {
   }
 
   /**
+   * Where the printable paper form lives, for a LINK rather than a click
+   * handler.
+   *
+   * It opens in a tab of its own, because this page can be holding a column of
+   * marks that have been typed and not yet saved and leaving it to look at a
+   * printout would throw them away. A real link rather than window.open: a
+   * popup blocker cannot eat it, and it can be opened with a middle click like
+   * anything else. Leaving `forSubject` out asks for every subject the class
+   * sits, one sheet each.
+   */
+  function formHref(forSubject?: string): string {
+    if (!classId || !examId) return '';
+    const q = new URLSearchParams({ exam: examId, class: classId });
+    if (forSubject) q.set('subject', forSubject);
+    return `/marks/form?${q}`;
+  }
+
+  /**
    * One sheet per subject this class takes, as a single zip.
    *
    * Each sheet carries only the students who SIT that paper — the same rule
@@ -429,6 +447,32 @@ export default function MarkEntry() {
           </span>
           </span>
         </label>
+
+        {/*
+          The school's OWN paper form, filled in, for printing and filing.
+
+          Kept apart from the two buttons above on purpose. Those hand out a
+          spreadsheet the app can read back; this prints a sheet the app never
+          reads, because the pad puts three blocks of rolls side by side and a
+          reader matching columns by name would take the first block and lose
+          rolls 34 upward without saying so. markform.ts holds the test that
+          shows exactly that, so the distinction cannot quietly rot.
+        */}
+        <div className="btn-row" style={{ marginBottom: 8 }}>
+          <FormLink href={formHref(subject?.subjectId)}
+                    ready={Boolean(subject) && sitters.length > 0}>
+            Print the paper form — {subject?.subjectName ?? 'this subject'}
+          </FormLink>
+          <FormLink href={formHref()}
+                    ready={classSubjects.length > 0 && students.length > 0}>
+            Paper form for every subject
+          </FormLink>
+        </div>
+        <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--muted)' }}>
+          Opens the marks laid out like the school&rsquo;s own pad, ready to print or
+          save as PDF. For filing beside the handwritten sheet — to change a mark,
+          use the spreadsheet above.
+        </p>
         <p style={{ color: 'var(--muted)', fontSize: 14, margin: '0 0 10px' }}>
           {parts.length
             ? `${subject?.subjectName} is marked in ${parts.join(' and ')}, so the
@@ -625,5 +669,26 @@ export default function MarkEntry() {
         </p>
       </div>
     </div>
+  );
+}
+
+/**
+ * A link that looks like the ghost buttons beside it, and a dead button when
+ * there is nothing yet to print.
+ *
+ * An anchor cannot be disabled — a greyed-out one is still followed — so when
+ * the class, exam or subject is not chosen there is no anchor at all.
+ */
+function FormLink(
+  { href, ready, children }:
+  { href: string; ready: boolean; children: React.ReactNode },
+) {
+  if (!ready || !href) {
+    return <button className="ghost" disabled>{children}</button>;
+  }
+  return (
+    <a className="btn ghost" href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
   );
 }

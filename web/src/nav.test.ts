@@ -31,7 +31,7 @@ describe('who sees which menus', () => {
     expect(items(staffAs('TEACHER'), 'Students')).toEqual(['All students']);
     expect(items(staffAs('TEACHER'), 'Attendance')).not.toContain('Holidays');
     expect(items(staffAs('TEACHER'), 'Exams'))
-      .toEqual(['Enter marks', 'Quick entry', 'Scan a mark sheet', 'Seat plan']);
+      .toEqual(['Enter marks', 'Quick entry', 'Scan a mark sheet', 'Mark form', 'Seat plan']);
     expect(items(staffAs('TEACHER'), 'Results'))
       .toEqual(['Result sheets', 'Mark sheets', 'Progress report']);
   });
