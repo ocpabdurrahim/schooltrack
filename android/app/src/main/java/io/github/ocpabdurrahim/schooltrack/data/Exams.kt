@@ -119,7 +119,12 @@ data class ResultRow(
 data class StudentResult(
     val student: StudentDetail,
     val tabulation: Tabulation,
-    val position: Int?,        // null while the result is incomplete
+    /**
+     * Where this student stands in the section. ALWAYS a number by the time
+     * sheetFor returns; the type admits null only because the field is filled
+     * in a second pass, once every student's key is known.
+     */
+    val position: Int?,
     /**
      * What decided that position, kept rather than recomputed: the sheet, the
      * merit list and the browser all order the same students, and working the
@@ -498,10 +503,17 @@ class ExamsRepository(
 /**
  * One section's result for one exam, ranked.
  *
- * Position is computed, not stored, and an incomplete result has no position
- * at all — ranking a student whose maths mark has not been entered would put
- * them last for no reason. Equal GPAs share a position and the next skips
- * accordingly (1, 2, 2, 4), as a result sheet has always done.
+ * Position is computed, not stored, and EVERY student has one, whether or not
+ * their marks are all in: a blank compulsory mark is ranked as a zero, so the
+ * list is usable from the first subject keyed in. Merit.kt carries the rule and
+ * the reasoning for it.
+ *
+ * TWO tabulations come out of the same marks, and the difference between them
+ * is the whole of that rule. `tabulation` is the student's RESULT, withheld
+ * while a mark is missing — no GPA, no pass, no fail. `standing` is the same
+ * marks with the blanks read as zeros, and it exists only to be ranked.
+ * Nothing printed as a result may come from `standing`, and nothing in the
+ * merit key comes from anywhere else.
  */
 fun sheetFor(
     students: List<StudentDetail>,
@@ -518,6 +530,9 @@ fun sheetFor(
             subjectMarkFor(s, mine.firstOrNull { it.subjectId == s.subjectId })
         }
         val tabulation = tabulate(subjectMarks)
+        // Where the student would stand if the exam ended now. Ranked, never
+        // shown: see above, and missingAsZero in Grading.kt.
+        val standing = tabulate(missingAsZero(subjectMarks))
         // The first paper of the school's order -- Bangla 1st Paper here,
         // found by its place in that order rather than by its name, so a
         // school that spells it Bengali, or renames it, still breaks its ties
@@ -528,12 +543,15 @@ fun sheetFor(
             tabulation = tabulation,
             position = null,
             merit = MeritKey(
-                incomplete = tabulation.incomplete,
-                gpa = tabulation.gpa,
-                failed = tabulation.failed.size,
-                total = totalMarks(tabulation),
+                gpa = standing.gpa,
+                failed = standing.failed.size,
+                total = totalMarks(standing),
+                // Zero, not null, when the paper is unmarked: a blank is a
+                // zero on this rung as on every other, and a null would sort
+                // it BELOW a student who sat the paper and really scored
+                // nothing.
                 firstPaper = first?.let { f ->
-                    mine.firstOrNull { it.subjectId == f.subjectId }?.marks
+                    mine.firstOrNull { it.subjectId == f.subjectId }?.marks ?: 0.0
                 },
                 rollNo = student.rollNo,
             ),
@@ -691,8 +709,11 @@ fun gradeDistribution(results: List<StudentResult>): List<Pair<String, Int>> {
 
 /**
  * Merit order: best first, then by roll so the order is stable between runs.
- * Students whose marks are not all in have no position and go last — they are
- * not failures, they are simply not finished.
+ *
+ * Students whose marks are not all in are ON the list, ranked as though the
+ * blanks were zeros, so they sit among the failures and are ordered by how
+ * many papers are missing. Only their POSITION is claimed — their result
+ * still says nothing. Merit.kt has the rule.
  */
 fun meritOrder(results: List<StudentResult>): List<StudentResult> =
     results.sortedWith { a, b -> compareMerit(a.merit, b.merit) }

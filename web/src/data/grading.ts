@@ -343,6 +343,41 @@ export function tabulate(marks: SubjectMark[]): Tabulation {
 }
 
 /**
+ * The same marks with every blank COMPULSORY mark filled in as a zero.
+ *
+ * FOR RANKING ONLY. tabulate() over this answers "where would this student
+ * stand if the exam ended now", which is what a merit list needs before the
+ * last subject is keyed in. tabulate() over the untouched marks answers "what
+ * is this student's result", which is still nothing until the mark arrives.
+ * Never print a figure taken from this as a result: merit.ts says why, and
+ * sheetFor keeps the two tabulations side by side so neither can be mistaken
+ * for the other.
+ *
+ * Absent is left alone. It is already a zero WITH A REASON, and overwriting it
+ * would throw the reason away to reach the same number.
+ *
+ * The optional subject is left alone too: it never blocks a result, and
+ * zeroing an unmarked 4th subject would invent a paper the student may simply
+ * not have taken. It only ever helps, and nothing is helped by a zero.
+ *
+ * A paper marked in parts gets every missing PART zeroed, not merely its
+ * total, because the parts are where its grade comes from -- and a part under
+ * its own pass mark fails the subject, which a zero certainly is.
+ */
+export function missingAsZero(marks: SubjectMark[]): SubjectMark[] {
+  return marks.map((m) => {
+    if (m.isOptional || m.absent || subjectTotal(m) !== null) return m;
+    if (!m.components?.length) return { ...m, marks: 0 };
+    const parts: Parts = { ...(m.parts ?? {}) };
+    for (const c of m.components) {
+      const v = parts[c.name];
+      if (v === null || v === undefined || !Number.isFinite(v)) parts[c.name] = 0;
+    }
+    return { ...m, marks: m.marks ?? 0, parts };
+  });
+}
+
+/**
  * What a result adds up to, and what it is out of.
  *
  * ONE rule for every sheet, because the alternative was shipped and found: the

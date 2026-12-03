@@ -487,4 +487,118 @@ class GradingTest {
         assertFalse(tabulate(subjects).incomplete)
         assertNotNull(marksTotal(subjects).first)
     }
+
+    // ----------------------------------------------------------------------
+    // ranking marks that are not all in
+    //
+    // The school wanted a merit position before the last subject was keyed in,
+    // so a blank compulsory mark is read as a zero FOR THE ORDER ONLY.
+    // Everything below is about keeping that zero out of the result: see
+    // Merit.kt.
+
+    @Test
+    fun missingAsZeroFillsABlankCompulsoryMarkAndLeavesTheRestAlone() {
+        val got = missingAsZero(listOf(sub("Bangla", 70.0), sub("Maths", null)))
+        assertEquals(70.0, got[0].marks!!, 0.001)
+        assertEquals(0.0, got[1].marks!!, 0.001)
+    }
+
+    @Test
+    fun missingAsZeroTurnsAnUnfinishedResultIntoAFinishedFailureForRanking() {
+        val marks = listOf(sub("Bangla", 70.0), sub("English", 80.0), sub("Maths", null))
+        // The result itself: nothing to say yet.
+        assertTrue(tabulate(marks).incomplete)
+        assertNull(tabulate(marks).gpa)
+        // The same marks, ranked: a zero in Maths is an F, so GPA 0 and one
+        // subject failed -- which is what puts the student among the failures
+        // rather than nowhere at all.
+        val standing = tabulate(missingAsZero(marks))
+        assertFalse(standing.incomplete)
+        assertEquals(0.0, standing.gpa!!, 0.001)
+        assertEquals(listOf("Maths"), standing.failed)
+    }
+
+    @Test
+    fun missingAsZeroLeavesAnAbsenceAloneItIsAlreadyAZeroWithAReason() {
+        val m = missingAsZero(listOf(sub("Maths", null, absent = true)))[0]
+        assertNull(m.marks)
+        assertTrue(m.absent)
+    }
+
+    @Test
+    fun missingAsZeroLeavesTheOptionalSubjectAloneMarkedOrNot() {
+        // Zeroing an unmarked 4th subject would invent a paper the student may
+        // never have taken, and the optional one only ever helps.
+        val m = missingAsZero(listOf(sub("Agri", null, optional = true)))[0]
+        assertNull(m.marks)
+    }
+
+    @Test
+    fun missingAsZeroZeroesTheMissingPartsSoAPartUnderItsPassMarkFailsIt() {
+        // 25 in MCQ is a pass on its own; the blank CQ is what fails the
+        // subject, and only zeroing the part rather than the total shows that.
+        val m = missingAsZero(listOf(parted("Maths", mcqCq, mapOf("MCQ" to 25.0))))[0]
+        assertEquals(mapOf("MCQ" to 25.0, "CQ" to 0.0), m.parts)
+        assertEquals(25.0, subjectTotal(m)!!, 0.001)
+        val g = gradeForSubject(m)
+        assertEquals("F", g.letter)
+        assertEquals(listOf("CQ"), g.failedParts)
+    }
+
+    @Test
+    fun missingAsZeroLeavesAResultEnteredBeforeComponentsExistedAlone() {
+        // Components on the subject, a bare total on the row. It has a total,
+        // so there is no blank to fill.
+        val m = missingAsZero(listOf(SubjectMark(
+            subjectId = "Maths", subjectName = "Maths", fullMarks = 100.0,
+            marks = 68.0, components = mcqCq,
+        )))[0]
+        assertEquals(68.0, m.marks!!, 0.001)
+        assertTrue(m.parts.isEmpty())
+    }
+
+    @Test
+    fun missingAsZeroCanStillPassAPairOfPapersGradedAsOneUnit() {
+        // The surprise worth writing down. English 1st and 2nd are ONE subject
+        // out of 200, passed at 33% of the pair. A student with 71 in the first
+        // and the second not yet marked ranks on 71/200 = 35.5%, which is a D
+        // -- so they rank as PASSING English, not as failing it, and sit above
+        // students who really failed something.
+        //
+        // That follows from the school's own rule rather than from this
+        // function: what passes or fails is the unit, never one paper of it. It
+        // shows up here because the WRITTEN part of an English paper has no
+        // pass mark of its own (pass 0), so the zero cannot fail the part
+        // either.
+        fun eng(marks: Double?, paper: String) = SubjectMark(
+            subjectId = paper,
+            subjectName = "English $paper",
+            fullMarks = 100.0,
+            marks = marks,
+            components = listOf(Component("WRITTEN", 100.0, 0.0)),
+            parts = mapOf("WRITTEN" to marks),
+            combineGroup = "ENGLISH",
+        )
+        val half = listOf(eng(71.0, "1st"), eng(null, "2nd"))
+        assertTrue(tabulate(half).incomplete)
+
+        val standing = tabulate(missingAsZero(half))
+        assertFalse(standing.incomplete)
+        assertEquals(emptyList<String>(), standing.failed)
+        assertEquals("D", standing.subjects[0].grade.letter)
+        assertEquals(1.0, standing.gpa!!, 0.001)
+    }
+
+    @Test
+    fun missingAsZeroDoesNotTouchTheMarksItWasHanded() {
+        // The caller holds the real result and ranks a copy. If this ever wrote
+        // through, a report card would start claiming a zero nobody entered.
+        val marks = listOf(
+            sub("Maths", null),
+            parted("Science", science, mapOf("MCQ" to 20.0)),
+        )
+        missingAsZero(marks)
+        assertNull(marks[0].marks)
+        assertEquals(mapOf("MCQ" to 20.0), marks[1].parts)
+    }
 }

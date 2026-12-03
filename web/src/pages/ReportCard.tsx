@@ -98,11 +98,15 @@ export default function ReportCard() {
         if (classmates.length > 1) {
           try {
             const sheet = sheetFor(classmates, subjects, cohortMarks, examId);
-            // Out of how many SAT it, not how many are on the roster. A
-            // section of 40 where two were absent all week is a position out
-            // of 38, and after a promotion it stops the old exam being
-            // ranked against next year's intake.
-            const ranked = sheet.filter((r) => r.position !== null).length;
+            // Out of everyone whose marks for this exam carry this class, which
+            // is who sat it — not the roster, so a promotion cannot rank last
+            // year's exam against this year's intake.
+            //
+            // Every one of them has a position now, unfinished results
+            // included (merit.ts), so this is the whole cohort. It used to be
+            // the finished ones only, and a section mid-entry showed "of 6"
+            // out of forty.
+            const ranked = sheet.length;
             setPosition(ranked > 1
               ? sheet.find((r) => r.student.studentId === s.studentId)?.position ?? null
               : null);

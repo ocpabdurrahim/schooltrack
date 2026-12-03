@@ -27,6 +27,7 @@ import {
   type Tabulation,
   combineUnits,
   marksTotal,
+  missingAsZero,
   tabulate,
 } from './grading';
 import { normalGroup } from './groups';
@@ -447,7 +448,12 @@ export async function saveMarks(rows: ResultRow[]) {
 export type StudentResult = {
   student: StudentDetail;
   tabulation: Tabulation;
-  position: number | null;     // null while the result is incomplete
+  /**
+   * Where this student stands in the section. ALWAYS a number by the time
+   * sheetFor returns; the type admits null only because the field is filled
+   * in a second pass, once every student's key is known.
+   */
+  position: number | null;
   /**
    * What decided that position, kept rather than recomputed: the sheet, the
    * merit list and the phone all order the same students, and working the
@@ -459,9 +465,17 @@ export type StudentResult = {
 /**
  * One section's result for one exam, ranked.
  *
- * Position is computed, not stored, and an incomplete result has no position
- * at all — ranking a student whose maths mark has not been entered would put
- * them last for no reason.
+ * Position is computed, not stored, and EVERY student has one, whether or not
+ * their marks are all in: a blank compulsory mark is ranked as a zero, so the
+ * list is usable from the first subject keyed in. merit.ts carries the rule
+ * and the reasoning for it.
+ *
+ * TWO tabulations come out of the same marks, and the difference between them
+ * is the whole of that rule. `tabulation` is the student's RESULT, withheld
+ * while a mark is missing — no GPA, no pass, no fail. `standing` is the same
+ * marks with the blanks read as zeros, and it exists only to be ranked.
+ * Nothing printed as a result may come from `standing`, and nothing in the
+ * merit key comes from anywhere else.
  *
  * The order itself is merit.ts: GPA, then fewer subjects failed, then total
  * marks, then the first paper of the school's order, then the roll. Each
@@ -488,6 +502,9 @@ export function sheetFor(
     const subjectMarks: SubjectMark[] = sits
       .map((s) => subjectMarkFor(s, mine.find((m) => m.subjectId === s.subjectId)));
     const tabulation = tabulate(subjectMarks);
+    // Where the student would stand if the exam ended now. Ranked, never
+    // shown: see above, and missingAsZero in grading.ts.
+    const standing = tabulate(missingAsZero(subjectMarks));
     // The first paper of the school's order — Bangla 1st Paper here, found by
     // its place in that order rather than by its name, so a school that spells
     // it Bengali, or renames it, still breaks its ties on the same paper.
@@ -500,12 +517,14 @@ export function sheetFor(
       tabulation,
       position: null as number | null,
       merit: {
-        incomplete: tabulation.incomplete,
-        gpa: tabulation.gpa,
-        failed: tabulation.failed.length,
-        total: totalMarks(tabulation),
+        gpa: standing.gpa,
+        failed: standing.failed.length,
+        total: totalMarks(standing),
+        // Zero, not null, when the paper is unmarked: a blank is a zero on
+        // this rung as on every other, and a null would sort it BELOW a
+        // student who sat the paper and really scored nothing.
         firstPaper: first
-          ? mine.find((m) => m.subjectId === first.subjectId)?.marks ?? null
+          ? mine.find((m) => m.subjectId === first.subjectId)?.marks ?? 0
           : null,
         rollNo: student.rollNo,
       },
@@ -709,8 +728,10 @@ export function gradeDistribution(results: StudentResult[]): { letter: string; c
  * Merit order: best first, by the chain in merit.ts — the same chain that
  * numbered the positions, so the list reads 1, 2, 3 straight down.
  *
- * Students whose marks are not all in go last and have no position: they are
- * not failures, they are simply not finished.
+ * Students whose marks are not all in are ON the list, ranked as though the
+ * blanks were zeros, so they sit among the failures and are ordered by how
+ * many papers are missing. Only their POSITION is claimed — their result
+ * still says nothing. merit.ts has the rule.
  */
 export function meritOrder(results: StudentResult[]): StudentResult[] {
   return [...results].sort((a, b) => compareMerit(a.merit, b.merit));

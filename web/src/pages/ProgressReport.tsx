@@ -9,6 +9,7 @@ import {
   listSubjects,
   marksForExam,
   sheetFor,
+  totalMarks,
 } from '../data/exams';
 import { gpaText } from '../data/grading';
 import {
@@ -284,10 +285,19 @@ function Report({
   // the components, plus Total and Grade, under each exam's heading
   const span = labels.length + 2;
 
+  // The total comes from the TABULATION, not from the merit key. The key's
+  // total reads a missing mark as a zero so the student can be placed on the
+  // merit list; this sheet goes home to a parent, where a total that quietly
+  // left a subject out at nought would be read as the real one. Withheld
+  // until the marks are in, exactly as the GPA beside it is.
   const sumWas = examSummary(
-    was?.tabulation ?? null, was?.merit.total ?? null, p.positionBefore,
+    was?.tabulation ?? null,
+    was ? totalMarks(was.tabulation) : null,
+    p.positionBefore,
   );
-  const sumNow = examSummary(result.tabulation, result.merit.total, p.positionAfter);
+  const sumNow = examSummary(
+    result.tabulation, totalMarks(result.tabulation), p.positionAfter,
+  );
 
   const bd = { border: '1px solid #000', padding: '3px 4px' } as const;
   const bdC = { ...bd, textAlign: 'center' } as const;

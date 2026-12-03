@@ -12,13 +12,12 @@ import kotlin.math.sign
 class MeritTest {
 
     private fun key(
-        incomplete: Boolean = false,
         gpa: Double? = 4.0,
         failed: Int = 0,
         total: Double? = 800.0,
         firstPaper: Double? = 70.0,
         rollNo: Long = 1,
-    ) = MeritKey(incomplete, gpa, failed, total, firstPaper, rollNo)
+    ) = MeritKey(gpa, failed, total, firstPaper, rollNo)
 
     /** The rolls, best first. */
     private fun order(keys: List<MeritKey>) =
@@ -114,11 +113,16 @@ class MeritTest {
     }
 
     @Test
-    fun leavesTheUnfinishedAtTheEndWhateverTheyScored() {
+    fun hasNoRungForBeingUnfinishedTheFiguresAloneDecide() {
+        // Roll 1 is waiting on one paper, which is read as a zero and so as one
+        // failure. Roll 2 sat everything and failed five. Rung 2 puts the
+        // student with one missing paper ahead, though roll 2 is the finished
+        // result and scored 100 marks more. That is the rule the school asked
+        // for: an unfinished student is ranked, not held back.
         assertEquals(
-            listOf(2L, 1L),
+            listOf(1L, 2L),
             order(listOf(
-                key(rollNo = 1, incomplete = true, gpa = null),
+                key(rollNo = 1, gpa = 0.0, failed = 1, total = 0.0),
                 key(rollNo = 2, gpa = 0.0, failed = 5, total = 100.0),
             )),
         )
@@ -143,17 +147,34 @@ class MeritTest {
             key(rollNo = 2, gpa = 4.0, total = 800.0),
             key(rollNo = 3, gpa = 5.0, total = 900.0),
         )
-        assertEquals(listOf<Int?>(2, 3, 1), meritPositions(keys))
+        assertEquals(listOf(2, 3, 1), meritPositions(keys))
     }
 
     @Test
-    fun givesAnIncompleteResultNoPositionAtAll() {
+    fun numbersEveryStudentTheUnfinishedIncluded() {
+        // Roll 2 is waiting on a paper, so it ranks as a failure (GPA 0) and
+        // comes last -- but it comes somewhere. Before the school asked for
+        // this it had no position at all, and a list with holes in it cannot
+        // be pinned up.
         val keys = listOf(
             key(rollNo = 1, gpa = 4.0),
-            key(rollNo = 2, incomplete = true, gpa = null),
+            key(rollNo = 2, gpa = 0.0, failed = 1),
             key(rollNo = 3, gpa = 5.0),
         )
-        assertEquals(listOf<Int?>(2, null, 1), meritPositions(keys))
+        assertEquals(listOf(2, 3, 1), meritPositions(keys))
+    }
+
+    @Test
+    fun neverLeavesAGapSoTheListCanBeReadStraightDown() {
+        val keys = listOf(
+            key(rollNo = 1, gpa = 0.0, failed = 2),
+            key(rollNo = 2, gpa = 5.0),
+            key(rollNo = 3, gpa = 0.0, failed = 1),
+            key(rollNo = 4, gpa = 3.0),
+        )
+        val got = meritPositions(keys)
+        assertEquals(listOf(1, 2, 3, 4), got.sorted())
+        assertEquals(listOf(4, 1, 3, 2), got)
     }
 
     @Test
@@ -163,20 +184,20 @@ class MeritTest {
             key(rollNo = 4, gpa = 5.0),
             key(rollNo = 7, gpa = 3.0),
         )
-        assertEquals(listOf<Int?>(3, 1, 2), meritPositions(keys))
+        assertEquals(listOf(3, 1, 2), meritPositions(keys))
     }
 
     @Test
     fun sharesAPositionAndSkipsTheNextIfEverTwoCouldBeLevel() {
         val twin = key(rollNo = 5, gpa = 4.0)
         assertEquals(
-            listOf<Int?>(1, 1, 3),
+            listOf(1, 1, 3),
             meritPositions(listOf(twin, twin.copy(), key(rollNo = 6, gpa = 3.0))),
         )
     }
 
     @Test
     fun ranksNobodyInAnEmptySectionWithoutFallingOver() {
-        assertEquals(emptyList<Int?>(), meritPositions(emptyList()))
+        assertEquals(emptyList<Int>(), meritPositions(emptyList()))
     }
 }

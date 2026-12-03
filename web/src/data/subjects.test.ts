@@ -284,6 +284,51 @@ describe('the result sheet', () => {
     expect(rows[0].tabulation.gpa).toBeNull();
   });
 
+  it('GIVES A POSITION BEFORE THE MARKS ARE ALL IN', () => {
+    // Shakil is waiting on Physics and Hindu Religion; Hasina's three papers
+    // are all in. Both are placed: that is what the school asked for, and
+    // before it did, Shakil had no position at all.
+    const rows = sheetFor(
+      [hum, sci], all,
+      [
+        mark('s1', 'BAN1', 70), mark('s1', 'HIST', 80), mark('s1', 'ISL', 75),
+        mark('s2', 'BAN1', 90),
+      ],
+      'ex1',
+    );
+    const hasina = rows.find((r) => r.student.studentId === 's1')!;
+    const shakil = rows.find((r) => r.student.studentId === 's2')!;
+
+    expect(hasina.position).toBe(1);
+    expect(shakil.position).toBe(2);
+
+    // And Shakil's RESULT is still untouched — a position, not a verdict.
+    expect(shakil.tabulation.incomplete).toBe(true);
+    expect(shakil.tabulation.gpa).toBeNull();
+    // Two blanks read as zeros: two subjects failed, and only the 90 counted.
+    expect([shakil.merit.gpa, shakil.merit.failed, shakil.merit.total])
+      .toEqual([0, 2, 90]);
+  });
+
+  it('orders two unfinished students by how many papers are still out', () => {
+    // Both are failures once their blanks are read as zeros, so rung 2 decides
+    // and the student with more marks in comes first — even though roll 1 is
+    // the one with a 90 in hand.
+    const rows = sheetFor(
+      [hum, sci], all,
+      [
+        mark('s1', 'BAN1', 90),
+        mark('s2', 'BAN1', 40), mark('s2', 'PHY', 40),
+      ],
+      'ex1',
+    );
+    const hasina = rows.find((r) => r.student.studentId === 's1')!;
+    const shakil = rows.find((r) => r.student.studentId === 's2')!;
+    expect([hasina.merit.failed, shakil.merit.failed]).toEqual([2, 1]);
+    expect(shakil.position).toBe(1);
+    expect(hasina.position).toBe(2);
+  });
+
   it('ranks students on their own papers, whatever they sat', () => {
     const rows = sheetFor(
       [hum, sci],

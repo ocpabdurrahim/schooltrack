@@ -5,7 +5,6 @@ import { compareMerit, meritPositions } from './merit';
 /** The SAME cases exist in android/.../data/MeritTest.kt. */
 
 const key = (over: Partial<MeritKey> = {}): MeritKey => ({
-  incomplete: false,
   gpa: 4,
   failed: 0,
   total: 800,
@@ -81,11 +80,16 @@ describe('the merit chain', () => {
     ])).toEqual([2, 1]);
   });
 
-  it('leaves the unfinished at the end whatever they scored', () => {
+  it('HAS NO RUNG for being unfinished — the figures alone decide', () => {
+    // Roll 1 is waiting on one paper, which is read as a zero and so as one
+    // failure. Roll 2 sat everything and failed five. Rung 2 puts the student
+    // with one missing paper ahead, though roll 2 is the finished result and
+    // scored 100 marks more. That is the rule the school asked for: an
+    // unfinished student is ranked, not held back.
     expect(order([
-      key({ rollNo: 1, incomplete: true, gpa: null }),
+      key({ rollNo: 1, gpa: 0, failed: 1, total: 0 }),
       key({ rollNo: 2, gpa: 0, failed: 5, total: 100 }),
-    ])).toEqual([2, 1]);
+    ])).toEqual([1, 2]);
   });
 
   it('answers the same way whichever side the pair is handed in', () => {
@@ -106,13 +110,28 @@ describe('the positions on the list', () => {
     expect(meritPositions(keys)).toEqual([2, 3, 1]);
   });
 
-  it('gives an incomplete result no position at all', () => {
+  it('numbers EVERY student, the unfinished included', () => {
+    // Roll 2 is waiting on a paper, so it ranks as a failure (GPA 0) and comes
+    // last — but it comes somewhere. Before the school asked for this it had
+    // no position at all, and a list with holes in it cannot be pinned up.
     const keys = [
       key({ rollNo: 1, gpa: 4 }),
-      key({ rollNo: 2, incomplete: true, gpa: null }),
+      key({ rollNo: 2, gpa: 0, failed: 1 }),
       key({ rollNo: 3, gpa: 5 }),
     ];
-    expect(meritPositions(keys)).toEqual([2, null, 1]);
+    expect(meritPositions(keys)).toEqual([2, 3, 1]);
+  });
+
+  it('never leaves a gap, so the list can be read straight down', () => {
+    const keys = [
+      key({ rollNo: 1, gpa: 0, failed: 2 }),
+      key({ rollNo: 2, gpa: 5 }),
+      key({ rollNo: 3, gpa: 0, failed: 1 }),
+      key({ rollNo: 4, gpa: 3 }),
+    ];
+    const got = meritPositions(keys);
+    expect([...got].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+    expect(got).toEqual([4, 1, 3, 2]);
   });
 
   it('keeps the answers in the order the students were handed in', () => {

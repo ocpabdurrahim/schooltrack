@@ -379,6 +379,55 @@ class SubjectsTest {
     }
 
     @Test
+    fun givesAPositionBeforeTheMarksAreAllIn() {
+        // Shakil is waiting on Physics and Hindu Religion; Hasina's three
+        // papers are all in. Both are placed: that is what the school asked
+        // for, and before it did, Shakil had no position at all.
+        val rows = sheetFor(
+            listOf(hum, sci),
+            all,
+            hasinasMarks() + listOf(mark("s2", "BAN1", 90.0)),
+            "ex1",
+        )
+        val hasina = rows.first { it.student.studentId == "s1" }
+        val shakil = rows.first { it.student.studentId == "s2" }
+
+        assertEquals(1, hasina.position)
+        assertEquals(2, shakil.position)
+
+        // And Shakil's RESULT is still untouched -- a position, not a verdict.
+        assertTrue(shakil.tabulation.incomplete)
+        assertNull(shakil.tabulation.gpa)
+        // Two blanks read as zeros: two subjects failed, and only the 90
+        // counted.
+        assertEquals(0.0, shakil.merit.gpa!!, 0.001)
+        assertEquals(2, shakil.merit.failed)
+        assertEquals(90.0, shakil.merit.total!!, 0.001)
+    }
+
+    @Test
+    fun ordersTwoUnfinishedStudentsByHowManyPapersAreStillOut() {
+        // Both are failures once their blanks are read as zeros, so rung 2
+        // decides and the student with more marks in comes first -- even
+        // though roll 1 is the one with a 90 in hand.
+        val rows = sheetFor(
+            listOf(hum, sci),
+            all,
+            listOf(
+                mark("s1", "BAN1", 90.0),
+                mark("s2", "BAN1", 40.0), mark("s2", "PHY", 40.0),
+            ),
+            "ex1",
+        )
+        val hasina = rows.first { it.student.studentId == "s1" }
+        val shakil = rows.first { it.student.studentId == "s2" }
+        assertEquals(2, hasina.merit.failed)
+        assertEquals(1, shakil.merit.failed)
+        assertEquals(1, shakil.position)
+        assertEquals(2, hasina.position)
+    }
+
+    @Test
     fun ranksStudentsOnTheirOwnPapersWhateverTheySat() {
         val rows = sheetFor(
             listOf(hum, sci),

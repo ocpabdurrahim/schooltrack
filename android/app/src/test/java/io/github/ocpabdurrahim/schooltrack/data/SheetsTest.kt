@@ -2,6 +2,7 @@ package io.github.ocpabdurrahim.schooltrack.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -50,20 +51,21 @@ class SheetsTest {
             )
         }
         val tabulation = tabulate(subjectMarks)
-        // Built the way sheetFor builds it. Bangla is the first paper of the
-        // school's order (SubjectOrder.kt), so it is the one the chain breaks
-        // a tie on -- and a mark is a mark here, not the 200 a real Bangla
-        // unit is.
+        val standing = tabulate(missingAsZero(subjectMarks))
+        // Built the way sheetFor builds it: every figure comes from `standing`,
+        // the marks read with the blanks as zeros, and none from the result
+        // above. Bangla is the first paper of the school's order
+        // (SubjectOrder.kt), so it is the one the chain breaks a tie on -- and
+        // a mark is a mark here, not the 200 a real Bangla unit is.
         return StudentResult(
             student = student(id, roll),
             tabulation = tabulation,
             position = null,
             merit = MeritKey(
-                incomplete = tabulation.incomplete,
-                gpa = tabulation.gpa,
-                failed = tabulation.failed.size,
-                total = totalMarks(tabulation),
-                firstPaper = marks["Bangla"],
+                gpa = standing.gpa,
+                failed = standing.failed.size,
+                total = totalMarks(standing),
+                firstPaper = marks["Bangla"] ?: 0.0,
                 rollNo = roll,
             ),
         )
@@ -178,12 +180,30 @@ class SheetsTest {
     }
 
     @Test
-    fun meritOrderPutsTheUnfinishedLastBelowEvenAFail() {
+    fun meritOrderRanksTheUnfinishedAmongTheFailuresByHowManyPapersAreOut() {
+        // Roll 1 is waiting on English alone: one blank read as a zero, so one
+        // failure. Roll 2 sat every paper and failed all three compulsory
+        // ones. Rung 2 puts the single missing paper ahead of the three
+        // failures, though roll 2's result is the finished one. Reversed when
+        // the school had no position for an unfinished student at all.
         val rows = listOf(
             result("1", 1, mapOf("Bangla" to 60.0, "Maths" to 60.0, "Agri" to 60.0)),
             result("2", 2, mapOf("Bangla" to 10.0, "English" to 10.0, "Maths" to 10.0, "Agri" to 10.0)),
         )
-        assertEquals(listOf(2L, 1L), meritOrder(rows).map { it.student.rollNo })
+        assertEquals(listOf(1L, 2L), meritOrder(rows).map { it.student.rollNo })
+    }
+
+    @Test
+    fun ranksAnUnfinishedStudentWithoutClaimingAResultForThem() {
+        // The two halves of the rule, in one place: the KEY says failure so the
+        // student can be placed, and the RESULT still says nothing at all.
+        val r = result("1", 1, mapOf("Bangla" to 60.0, "Maths" to 60.0, "Agri" to 60.0))
+        assertEquals(0.0, r.merit.gpa!!, 0.001)
+        assertEquals(1, r.merit.failed)
+        assertEquals(180.0, r.merit.total!!, 0.001)
+        assertTrue(r.tabulation.incomplete)
+        assertNull(r.tabulation.gpa)
+        assertNull(totalMarks(r.tabulation))
     }
 
     // ---- the results a parent reads ---------------------------------------

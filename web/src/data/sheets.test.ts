@@ -9,7 +9,7 @@ import {
   subjectStats,
   totalMarks,
 } from './exams';
-import { type SubjectMark, tabulate } from './grading';
+import { type SubjectMark, missingAsZero, tabulate } from './grading';
 import type { StudentDetail } from './people';
 
 /**
@@ -44,19 +44,21 @@ const result = (id: string, roll: number, marks: Marks, absent: string[] = []): 
     isOptional: s.isOptional,
   }));
   const tabulation = tabulate(subjectMarks);
+  const standing = tabulate(missingAsZero(subjectMarks));
   return {
     student: student(id, roll),
     tabulation,
     position: null,
-    // Built the way sheetFor builds it. Bangla is the first paper of the
-    // school's order (subjectorder.ts), so it is the one the chain breaks a
-    // tie on — and a mark is a mark here, not the 200 a real Bangla unit is.
+    // Built the way sheetFor builds it: every figure comes from `standing`,
+    // the marks read with the blanks as zeros, and none from the result above.
+    // Bangla is the first paper of the school's order (subjectorder.ts), so it
+    // is the one the chain breaks a tie on — and a mark is a mark here, not
+    // the 200 a real Bangla unit is.
     merit: {
-      incomplete: tabulation.incomplete,
-      gpa: tabulation.gpa,
-      failed: tabulation.failed.length,
-      total: totalMarks(tabulation),
-      firstPaper: marks.Bangla ?? null,
+      gpa: standing.gpa,
+      failed: standing.failed.length,
+      total: totalMarks(standing),
+      firstPaper: marks.Bangla ?? 0,
       rollNo: roll,
     },
   };
@@ -132,12 +134,27 @@ describe('meritOrder', () => {
     expect(meritOrder(rows).map((r) => r.student.rollNo)).toEqual([1, 2, 3]);
   });
 
-  it('puts the unfinished last, below even a fail', () => {
+  it('ranks the unfinished among the failures, by how many papers are out', () => {
+    // Roll 1 is waiting on English alone: one blank read as a zero, so one
+    // failure. Roll 2 sat every paper and failed all three compulsory ones.
+    // Rung 2 puts the single missing paper ahead of the three failures, though
+    // roll 2's result is the finished one. Reversed when the school had no
+    // position for an unfinished student at all.
     const rows = [
-      result('1', 1, { Bangla: 60, Maths: 60, Agri: 60 }),                // incomplete
-      result('2', 2, { Bangla: 10, English: 10, Maths: 10, Agri: 10 }),   // failed
+      result('1', 1, { Bangla: 60, Maths: 60, Agri: 60 }),                // English not in
+      result('2', 2, { Bangla: 10, English: 10, Maths: 10, Agri: 10 }),   // failed three
     ];
-    expect(meritOrder(rows).map((r) => r.student.rollNo)).toEqual([2, 1]);
+    expect(meritOrder(rows).map((r) => r.student.rollNo)).toEqual([1, 2]);
+  });
+
+  it('ranks an unfinished student without claiming a result for them', () => {
+    // The two halves of the rule, in one place: the KEY says failure so the
+    // student can be placed, and the RESULT still says nothing at all.
+    const [r] = [result('1', 1, { Bangla: 60, Maths: 60, Agri: 60 })];
+    expect([r.merit.gpa, r.merit.failed, r.merit.total]).toEqual([0, 1, 180]);
+    expect(r.tabulation.incomplete).toBe(true);
+    expect(r.tabulation.gpa).toBeNull();
+    expect(totalMarks(r.tabulation)).toBeNull();
   });
 
   it('breaks an equal GPA on the total before it reaches the roll', () => {

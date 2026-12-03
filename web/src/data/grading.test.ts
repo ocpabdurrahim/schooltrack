@@ -11,7 +11,9 @@ import {
   tabulate,
   unitName,
   enteredSoFar,
-  marksTotal,} from './grading';
+  marksTotal,
+  missingAsZero,
+} from './grading';
 
 /**
  * The SAME cases exist in android/app/src/test/.../GradingTest.kt. If a case
@@ -394,5 +396,101 @@ describe('marksTotal', () => {
     const subjects = [sub(70), sub(80), sub(null, { isOptional: true })];
     expect(tabulate(subjects).incomplete).toBe(false);
     expect(marksTotal(subjects).obtained).not.toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ranking marks that are not all in
+//
+// The school wanted a merit position before the last subject was keyed in, so
+// a blank compulsory mark is read as a zero FOR THE ORDER ONLY. Everything
+// below is about keeping that zero out of the result: see merit.ts.
+
+describe('missingAsZero', () => {
+  it('fills a blank compulsory mark with a zero and leaves the rest alone', () => {
+    const got = missingAsZero([sub('Bangla', 70), sub('Maths', null)]);
+    expect(got.map((m) => m.marks)).toEqual([70, 0]);
+  });
+
+  it('turns an unfinished result into a finished failure, for ranking', () => {
+    const marks = [sub('Bangla', 70), sub('English', 80), sub('Maths', null)];
+    // The result itself: nothing to say yet.
+    expect(tabulate(marks).incomplete).toBe(true);
+    expect(tabulate(marks).gpa).toBeNull();
+    // The same marks, ranked: a zero in Maths is an F, so GPA 0 and one
+    // subject failed — which is what puts the student among the failures
+    // rather than nowhere at all.
+    const standing = tabulate(missingAsZero(marks));
+    expect(standing.incomplete).toBe(false);
+    expect(standing.gpa).toBe(0);
+    expect(standing.failed).toEqual(['Maths']);
+  });
+
+  it('LEAVES AN ABSENCE ALONE — it is already a zero, with a reason', () => {
+    const [m] = missingAsZero([sub('Maths', null, { absent: true })]);
+    expect([m.marks, m.absent]).toEqual([null, true]);
+  });
+
+  it('leaves the optional subject alone, marked or not', () => {
+    // Zeroing an unmarked 4th subject would invent a paper the student may
+    // never have taken, and the optional one only ever helps.
+    const [m] = missingAsZero([sub('Agri', null, { isOptional: true })]);
+    expect(m.marks).toBeNull();
+  });
+
+  it('zeroes the missing PARTS, so a part under its own pass mark fails it', () => {
+    // 25 in MCQ is a pass on its own; the blank CQ is what fails the subject,
+    // and only zeroing the part rather than the total can show that.
+    const [m] = missingAsZero([parted('Maths', MCQ30_CQ70, { MCQ: 25 })]);
+    expect(m.parts).toEqual({ MCQ: 25, CQ: 0 });
+    expect(subjectTotal(m)).toBe(25);
+    expect(gradeForSubject(m)).toMatchObject({ letter: 'F', failedParts: ['CQ'] });
+  });
+
+  it('leaves a result entered before components existed alone', () => {
+    // Components on the subject, a bare total on the row. It has a total, so
+    // there is no blank to fill.
+    const [m] = missingAsZero([{
+      subjectId: 'Maths', subjectName: 'Maths', fullMarks: 100,
+      marks: 68, components: MCQ30_CQ70,
+    }]);
+    expect(m.marks).toBe(68);
+    expect(m.parts).toBeUndefined();
+  });
+
+  it('CAN STILL PASS a pair of papers graded as one unit', () => {
+    // The surprise worth writing down. English 1st and 2nd are ONE subject out
+    // of 200, passed at 33% of the pair. A student with 71 in the first and
+    // the second not yet marked ranks on 71/200 = 35.5%, which is a D — so
+    // they rank as PASSING English, not as failing it, and sit above students
+    // who really failed something.
+    //
+    // That follows from the school's own rule rather than from this function:
+    // what passes or fails is the unit, never one paper of it. It shows up
+    // here because the WRITTEN part of an English paper has no pass mark of
+    // its own (pass 0), so the zero cannot fail the part either.
+    const eng = (marks: number | null, paper: string): SubjectMark => ({
+      subjectId: paper, subjectName: `English ${paper}`, fullMarks: 100,
+      marks, combineGroup: 'ENGLISH',
+      components: [{ name: 'WRITTEN', max: 100, pass: 0 }],
+      parts: { WRITTEN: marks },
+    });
+    const half = [eng(71, '1st'), eng(null, '2nd')];
+    expect(tabulate(half).incomplete).toBe(true);
+
+    const standing = tabulate(missingAsZero(half));
+    expect(standing.incomplete).toBe(false);
+    expect(standing.failed).toEqual([]);
+    expect(standing.subjects[0].letter).toBe('D');
+    expect(standing.gpa).toBe(1);
+  });
+
+  it('does not touch the marks it was handed', () => {
+    // The caller holds the real result and ranks a copy. If this ever wrote
+    // through, a report card would start claiming a zero nobody entered.
+    const marks = [sub('Maths', null), parted('Science', SCIENCE, { MCQ: 20 })];
+    missingAsZero(marks);
+    expect(marks[0].marks).toBeNull();
+    expect(marks[1].parts).toEqual({ MCQ: 20 });
   });
 });

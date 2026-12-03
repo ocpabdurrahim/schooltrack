@@ -118,13 +118,19 @@ fun ReportCardScreen(
                 val classmates = ids.mapNotNull { people.getStudent(it) }
                 if (classmates.size > 1) {
                     val sheet = sheetFor(classmates, subjects, marks, examId)
-                    val ranked = sheet.count { it.position != null }
+                    // Out of everyone whose marks for this exam carry this
+                    // class, which is who sat it -- not the roster.
+                    //
+                    // Every one of them has a position now, unfinished results
+                    // included (Merit.kt), so this is the whole cohort. It used
+                    // to be the finished ones only, and a section mid-entry
+                    // showed "of 6" out of forty.
+                    val ranked = sheet.size
                     position = if (ranked > 1) {
                         sheet.firstOrNull { it.student.studentId == studentId }?.position
                     } else {
                         null
                     }
-                    // Out of how many SAT it, not how many are on the roster.
                     outOf = ranked
                 }
             } catch (_: Exception) {

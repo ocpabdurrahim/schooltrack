@@ -534,8 +534,11 @@ export default function Results() {
                 the Humanities ones — the <strong>Grp</strong> column beside the name says
                 which. * is the 4th subject: it adds to the total, and to the GPA only
                 above 2.00. A short dash among the parts is a part not entered; a long dash
-                below it means the subject has no total yet, and that student has no GPA
-                and no position. A dot is a paper that student does not sit.
+                below it means the subject has no total yet, and that student has no GPA.
+                They still have a POSITION: each blank counts as a zero for the ranking
+                only, so the merit list is usable before the last mark is keyed in, and
+                their place moves as the rest arrive. A dot is a paper that student does
+                not sit.
                 {' '}
                 <strong>Merit</strong> is the position on the merit list: GPA first, then
                 fewer subjects failed, then total marks, then{' '}
@@ -678,8 +681,18 @@ export default function Results() {
                     {streamed && <th style={{ padding: '6px 4px' }}>Grp</th>}
                     <th style={{ padding: '6px 4px', textAlign: 'right' }}>GPA</th>
                     <th style={{ padding: '6px 4px', textAlign: 'center' }}>Grade</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>Total</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>Failed</th>
+                    <th
+                      style={{ padding: '6px 4px', textAlign: 'right' }}
+                      title="The marks this position was worked out on. A mark not yet entered counts as zero here."
+                    >
+                      Total
+                    </th>
+                    <th
+                      style={{ padding: '6px 4px', textAlign: 'right' }}
+                      title="Compulsory subjects failed, counting a mark not yet entered as a zero."
+                    >
+                      Failed
+                    </th>
                     {tiePaper && (
                       <th
                         style={{ padding: '6px 4px', textAlign: 'right' }}
@@ -708,17 +721,32 @@ export default function Results() {
                           {shortGroup(r.student.groupName)}
                         </td>
                       )}
+                      {/* The GPA that DECIDED this row, which is not always
+                          the student's own. While marks are missing the result
+                          has no GPA to print, and printing the dash alone left
+                          the top of this list unexplainable: four rows deep,
+                          every figure shown was level or worse than the row
+                          below it. So the ranking GPA is shown in brackets —
+                          bracketed, muted and never bold, because it is a
+                          working figure and not the student's result. */}
                       <td style={{
-                        padding: '6px 4px', textAlign: 'right', fontWeight: 700,
-                        color: r.tabulation.letter === 'F' ? 'var(--bad)' : undefined,
+                        padding: '6px 4px', textAlign: 'right',
+                        fontWeight: r.tabulation.incomplete ? 400 : 700,
+                        color: r.tabulation.incomplete
+                          ? 'var(--muted)'
+                          : r.tabulation.letter === 'F' ? 'var(--bad)' : undefined,
                       }}>
-                        {gpaText(r.tabulation.gpa)}
+                        {r.tabulation.incomplete && r.merit.gpa !== null
+                          ? `(${gpaText(r.merit.gpa)})`
+                          : gpaText(r.tabulation.gpa)}
                       </td>
                       <td style={{
                         padding: '6px 4px', textAlign: 'center',
-                        color: r.tabulation.letter === 'F' ? 'var(--bad)' : undefined,
+                        color: r.tabulation.incomplete
+                          ? 'var(--muted)'
+                          : r.tabulation.letter === 'F' ? 'var(--bad)' : undefined,
                       }}>
-                        {r.tabulation.letter}
+                        {r.tabulation.incomplete ? '·' : r.tabulation.letter}
                       </td>
                       <td style={{ padding: '6px 4px', textAlign: 'right' }}>
                         {r.merit.total ?? '—'}
@@ -748,9 +776,18 @@ export default function Results() {
                 student from another and nobody else; then <strong>total marks</strong>;
                 then <strong>{tiePaper ? tiePaper.subjectName : 'the first paper'}</strong>;
                 and last the <strong>roll</strong>, which is unique, so every position is
-                a single name and none is shared. A student whose marks are not all in is
-                not ranked — they are not last, they are not finished, and a position
-                printed against them now would change when the mark arrives.
+                a single name and none is shared. A student whose marks are not all in
+                is still ranked: each blank counts as a zero, and their GPA is shown{' '}
+                <strong>in brackets</strong> because it is the figure this list was
+                ordered on, not their result — the result is not decided, and their
+                grade is left as a dot. A bracketed GPA will move as the remaining marks
+                arrive.
+                {' '}
+                A zero does not always fail a subject: English 1st and 2nd Paper are one
+                subject out of 200, so a student waiting on the second paper is ranked on
+                what the first scored out of the pair, and may still come out above a
+                student who sat everything and failed it. The <strong>failed</strong>{' '}
+                column counts the subjects a zero did fail.
               </p>
             </>
           )}
