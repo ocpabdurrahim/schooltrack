@@ -10,6 +10,7 @@ import {
   type PublicExam,
   type PublicSchool,
   type SchoolEvent,
+  classesOnShow,
   deleteEvent,
   deleteNotice,
   getPublicSchool,
@@ -114,10 +115,15 @@ export default function Noticeboard() {
   const sharedFor = (examId: string) => shared.find((s) => s.examId === examId);
 
   /** classId -> "Class 9 - A", carried onto the public exam so the public
-   *  page never has to read the class list, which is not public. */
-  const classNames = () => Object.fromEntries(
-    classes.map((c) => [c.classId, `${c.className}${c.section ? ` - ${c.section}` : ''}`]),
-  );
+   *  page never has to read the class list, which is not public. Only for the
+   *  classes named by classesOnShow: a dropdown offering a class with nothing
+   *  behind it sends a parent away thinking the result is lost. */
+  const labelFor = (classId: string) => {
+    const c = classes.find((x) => x.classId === classId);
+    return c ? `${c.className}${c.section ? ` - ${c.section}` : ''}` : classId;
+  };
+  const namesFor = (classIds: string[]) =>
+    Object.fromEntries(classIds.map((id) => [id, labelFor(id)]));
 
   async function toggleRoutine(exam: Exam) {
     const now = sharedFor(exam.examId);
@@ -127,14 +133,19 @@ export default function Noticeboard() {
       if (on && routine.length === 0) {
         return 'That exam has no routine yet, so there is nothing to show.';
       }
-      await savePublicExam({
+      const next = {
         examId: exam.examId,
         examName: exam.examName,
         examYear: exam.examYear,
         routine,
-        classNames: classNames(),
+        resultClassIds: now?.resultClassIds,
         routineShared: on,
         resultsShared: now?.resultsShared ?? false,
+      };
+      await savePublicExam({
+        ...next,
+        resultClassIds: next.resultClassIds ?? [],
+        classNames: namesFor(classesOnShow({ ...next, classNames: now?.classNames })),
       });
       return on ? 'The routine is on the public page.' : 'The routine is off the public page.';
     });
@@ -153,15 +164,16 @@ export default function Noticeboard() {
     await run(on ? 'Sharing the results' : 'Taking the results down', async () => {
       if (!on) {
         const gone = await withdrawExamResults(exam.examId);
-        await savePublicExam({
+        const next = {
           examId: exam.examId,
           examName: exam.examName,
           examYear: exam.examYear,
           routine: now?.routine ?? [],
-          classNames: now?.classNames ?? classNames(),
+          resultClassIds: [],
           routineShared: now?.routineShared ?? false,
           resultsShared: false,
-        });
+        };
+        await savePublicExam({ ...next, classNames: namesFor(classesOnShow(next)) });
         return `Taken down. ${gone} result${gone === 1 ? '' : 's'} removed from the public page.`;
       }
 
@@ -178,15 +190,16 @@ export default function Noticeboard() {
         sections.push({ classId: c.classId, rows: sheetFor(students, subjects, marks, exam.examId) });
       }
       const report = await shareExamResults(exam, sections);
-      await savePublicExam({
+      const next = {
         examId: exam.examId,
         examName: exam.examName,
         examYear: exam.examYear,
         routine: now?.routine ?? [],
-        classNames: classNames(),
+        resultClassIds: report.classIds,
         routineShared: now?.routineShared ?? false,
         resultsShared: true,
-      });
+      };
+      await savePublicExam({ ...next, classNames: namesFor(classesOnShow(next)) });
       if (report.skipped.length) {
         const names = report.skipped
           .slice(0, 5)

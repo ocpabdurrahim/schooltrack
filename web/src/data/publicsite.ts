@@ -135,11 +135,47 @@ export type PublicExam = {
   examName: string;
   examYear: string;
   routine: RoutineEntry[];
-  /** classId -> "Class 9 - A", so the page needs no read of classes. */
+  /** classId -> "Class 9 - A", so the page needs no read of classes. Only
+   *  the classes actually on show -- see classesOnShow, which builds it. */
   classNames: Record<string, string>;
+  /** The classes that produced a slip. Absent on documents written before
+   *  this field existed; classesOnShow falls back to classNames for those. */
+  resultClassIds?: string[];
   routineShared: boolean;
   resultsShared: boolean;
 };
+
+/**
+ * Which classes a public exam should name -- and nothing else.
+ *
+ * The class dropdown on /p/result is built from classNames, so a class that
+ * cannot answer must never appear there: a parent who picks it gives a
+ * correct roll number and birth date and still reads "not found", with no way
+ * to tell that the class simply has no results. Naming the whole register is
+ * therefore a bug, not a convenience.
+ *
+ * So the map is the union of what is ACTUALLY on show: the classes that
+ * produced a slip, plus the classes the routine mentions (PublicHome labels
+ * every routine row from this same map). Each toggle recomputes it, so taking
+ * one of the two down removes exactly its own classes and leaves the other's.
+ */
+export function classesOnShow(e: {
+  routine?: RoutineEntry[];
+  classNames?: Record<string, string>;
+  resultClassIds?: string[];
+  routineShared: boolean;
+  resultsShared: boolean;
+}): string[] {
+  const out = new Set<string>();
+  if (e.resultsShared) {
+    // An exam shared before resultClassIds existed records its result classes
+    // only in classNames. Falling back to those keys keeps it from losing
+    // them the first time the routine is toggled.
+    for (const id of e.resultClassIds ?? Object.keys(e.classNames ?? {})) out.add(id);
+  }
+  if (e.routineShared) for (const r of e.routine ?? []) out.add(r.classId);
+  return [...out].sort();
+}
 
 export async function listPublicExams(): Promise<PublicExam[]> {
   const snap = await getDocs(collection(school(), 'publicExams'));
@@ -221,6 +257,10 @@ export type ShareReport = {
   shared: number;
   /** Named, not counted: a student nobody can look up is a thing to fix. */
   skipped: { fullName: string; className: string; rollNo: number }[];
+  /** Classes that produced at least one slip. A class whose every student
+   *  lacks a birth date and a registration number is NOT here, because it
+   *  cannot answer a single lookup. */
+  classIds: string[];
 };
 
 /**
@@ -235,7 +275,8 @@ export async function shareExamResults(
   exam: { examId: string; examName: string; examYear: string },
   sections: { classId: string; rows: StudentResult[] }[],
 ): Promise<ShareReport> {
-  const report: ShareReport = { shared: 0, skipped: [] };
+  const report: ShareReport = { shared: 0, skipped: [], classIds: [] };
+  const answered = new Set<string>();
   let batch = writeBatch(db);
   let pending = 0;
 
@@ -271,9 +312,11 @@ export async function shareExamResults(
         }
       }
       report.shared += 1;
+      answered.add(section.classId);
     }
   }
   if (pending > 0) await batch.commit();
+  report.classIds = [...answered].sort();
   return report;
 }
 
