@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Nav from './components/Nav';
 import UpdateBar from './components/UpdateBar';
 import { useAuth } from './auth';
@@ -19,11 +19,14 @@ import Home from './pages/Home';
 import IdCards from './pages/IdCards';
 import IncomeExpense from './pages/IncomeExpense';
 import Login from './pages/Login';
+import Noticeboard from './pages/Noticeboard';
 import LowAttendance from './pages/LowAttendance';
 import MarkEntry from './pages/MarkEntry';
 import MarkForms from './pages/MarkForms';
 import MarkSheets from './pages/MarkSheets';
 import ProgressReport from './pages/ProgressReport';
+import PublicHome from './pages/PublicHome';
+import PublicResult from './pages/PublicResult';
 import Promote from './pages/Promote';
 import ScanMarks from './pages/ScanMarks';
 import QuickMarks from './pages/QuickMarks';
@@ -52,6 +55,23 @@ import Users from './pages/Users';
 
 export default function App() {
   const { access } = useAuth();
+  const { pathname } = useLocation();
+
+  // The public noticeboard sits OUTSIDE the sign-in gate, and before the
+  // "Checking your access" wait: its whole point is a student with no
+  // account at all, and making them watch an auth check resolve before a
+  // notice appears would be a strange way to treat the one page that never
+  // needs one. A signed-in head sees exactly the same thing, which is what
+  // makes "See it as the public sees it" worth clicking.
+  if (pathname === '/p' || pathname.startsWith('/p/')) {
+    return (
+      <Routes>
+        <Route path="/p" element={<PublicHome />} />
+        <Route path="/p/result" element={<PublicResult />} />
+        <Route path="*" element={<Navigate to="/p" replace />} />
+      </Routes>
+    );
+  }
 
   if (access.kind === 'loading') {
     return <div className="wrap"><div className="card">Checking your access…</div></div>;
@@ -154,6 +174,7 @@ export default function App() {
         <Route path="/classes" element={adminOnly(<Classes />)} />
         <Route path="/staff" element={adminOnly(<Staff />)} />
         <Route path="/users" element={adminOnly(<Users />)} />
+        <Route path="/noticeboard" element={adminOnly(<Noticeboard />)} />
         <Route path="/setup" element={adminOnly(<Setup />)} />
         <Route path="/setup/reset" element={adminOnly(<ResetSchool />)} />
         <Route path="*" element={<Navigate to="/" replace />} />

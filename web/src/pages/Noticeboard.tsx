@@ -1,0 +1,358 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { getSettings } from '../data/admin';
+import { type SchoolClass, listClasses } from '../data/attendance';
+import { type Exam, listExams, listSubjects, marksForExam, sheetFor } from '../data/exams';
+import { getRoutine } from '../data/examops';
+import { findStudents } from '../data/people';
+import {
+  type Notice,
+  type PublicExam,
+  type PublicSchool,
+  type SchoolEvent,
+  deleteEvent,
+  deleteNotice,
+  getPublicSchool,
+  listEvents,
+  listNotices,
+  listPublicExams,
+  savePublicExam,
+  savePublicSchool,
+  saveEvent,
+  saveNotice,
+  shareExamResults,
+  withdrawExamResults,
+} from '../data/publicsite';
+
+/**
+ * What the school shows the street, and the one place it is decided.
+ *
+ * Every control here writes to a PUBLIC collection -- anyone on the internet
+ * can read what this page puts up, with no account. That is why sharing is
+ * its own deliberate act and never a side effect: an exam being published to
+ * guardians does NOT put it here, and nothing arrives on the public page
+ * except by a button on this screen.
+ *
+ * ADMIN only, matching the rules.
+ */
+
+const blankNotice = (): Notice => ({
+  noticeId: '', title: '', body: '', date: new Date().toISOString().slice(0, 10), pinned: false,
+});
+
+const blankEvent = (): SchoolEvent => ({
+  eventId: '', title: '', date: new Date().toISOString().slice(0, 10),
+  endDate: '', place: '', detail: '',
+});
+
+export default function Noticeboard() {
+  const [school, setSchool] = useState<PublicSchool>({
+    schoolName: '', address: '', headTeacher: '', sessionLabel: '', phone: '', email: '',
+  });
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [events, setEvents] = useState<SchoolEvent[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [shared, setShared] = useState<PublicExam[]>([]);
+
+  const [notice, setNotice] = useState<Notice>(blankNotice());
+  const [event, setEvent] = useState<SchoolEvent>(blankEvent());
+
+  const [busy, setBusy] = useState(true);
+  const [problem, setProblem] = useState('');
+  const [said, setSaid] = useState('');
+
+  async function reload() {
+    const [s, n, e, x] = await Promise.all([
+      getPublicSchool(), listNotices(), listEvents(), listPublicExams(),
+    ]);
+    setNotices(n); setEvents(e); setShared(x);
+    if (s) setSchool(s);
+    return s;
+  }
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [existing, settings, ex, cl] = await Promise.all([
+          reload(), getSettings(), listExams(), listClasses(),
+        ]);
+        setExams(ex); setClasses(cl);
+        // First time through there is no public card yet, so it starts as a
+        // copy of what Setup already knows. Nothing is written until Save.
+        if (!existing && settings) {
+          setSchool((was) => ({
+            ...was,
+            schoolName: settings.instituteName ?? '',
+            address: settings.address ?? '',
+            headTeacher: settings.headTeacher ?? '',
+            sessionLabel: settings.sessionLabel ?? '',
+          }));
+        }
+      } catch {
+        setProblem('Could not read the noticeboard.');
+      } finally {
+        setBusy(false);
+      }
+    })();
+  }, []);
+
+  /** One wrapper for every button: says what happened, or why it did not. */
+  async function run(what: string, job: () => Promise<string | void>) {
+    setBusy(true); setProblem(''); setSaid('');
+    try {
+      const note = await job();
+      await reload();
+      setSaid(note || `${what} done.`);
+    } catch {
+      setProblem(`${what} was refused. Only an administrator may change the public page.`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const sharedFor = (examId: string) => shared.find((s) => s.examId === examId);
+
+  /** classId -> "Class 9 - A", carried onto the public exam so the public
+   *  page never has to read the class list, which is not public. */
+  const classNames = () => Object.fromEntries(
+    classes.map((c) => [c.classId, `${c.className}${c.section ? ` - ${c.section}` : ''}`]),
+  );
+
+  async function toggleRoutine(exam: Exam) {
+    const now = sharedFor(exam.examId);
+    const on = !(now?.routineShared ?? false);
+    await run(on ? 'Sharing the routine' : 'Taking the routine down', async () => {
+      const routine = on ? await getRoutine(exam.examId) : (now?.routine ?? []);
+      if (on && routine.length === 0) {
+        return 'That exam has no routine yet, so there is nothing to show.';
+      }
+      await savePublicExam({
+        examId: exam.examId,
+        examName: exam.examName,
+        examYear: exam.examYear,
+        routine,
+        classNames: classNames(),
+        routineShared: on,
+        resultsShared: now?.resultsShared ?? false,
+      });
+      return on ? 'The routine is on the public page.' : 'The routine is off the public page.';
+    });
+  }
+
+  async function toggleResults(exam: Exam) {
+    const now = sharedFor(exam.examId);
+    const on = !(now?.resultsShared ?? false);
+    if (on && !window.confirm(
+      `Put the ${exam.examName} results on the public page?\n\n` +
+      'Anyone who knows a student’s class, roll number and date of birth ' +
+      '(or registration number) will be able to read that student’s marks ' +
+      'without signing in.',
+    )) return;
+
+    await run(on ? 'Sharing the results' : 'Taking the results down', async () => {
+      if (!on) {
+        const gone = await withdrawExamResults(exam.examId);
+        await savePublicExam({
+          examId: exam.examId,
+          examName: exam.examName,
+          examYear: exam.examYear,
+          routine: now?.routine ?? [],
+          classNames: now?.classNames ?? classNames(),
+          routineShared: now?.routineShared ?? false,
+          resultsShared: false,
+        });
+        return `Taken down. ${gone} result${gone === 1 ? '' : 's'} removed from the public page.`;
+      }
+
+      // Built the same way the Results screen builds it, section by section,
+      // so the public slip and the printed sheet can never disagree.
+      const subjects = await listSubjects();
+      const sections = [];
+      for (const c of classes) {
+        const [students, marks] = await Promise.all([
+          findStudents(c.classId, ''),
+          marksForExam(exam.examId, c.classId),
+        ]);
+        if (!students.length) continue;
+        sections.push({ classId: c.classId, rows: sheetFor(students, subjects, marks, exam.examId) });
+      }
+      const report = await shareExamResults(exam, sections);
+      await savePublicExam({
+        examId: exam.examId,
+        examName: exam.examName,
+        examYear: exam.examYear,
+        routine: now?.routine ?? [],
+        classNames: classNames(),
+        routineShared: now?.routineShared ?? false,
+        resultsShared: true,
+      });
+      if (report.skipped.length) {
+        const names = report.skipped
+          .slice(0, 5)
+          .map((s) => `${s.fullName} (${s.className}, roll ${s.rollNo})`)
+          .join('; ');
+        return `${report.shared} results shared. ${report.skipped.length} could NOT be ` +
+          `shared, having neither a date of birth nor a registration number: ${names}` +
+          `${report.skipped.length > 5 ? ', and others' : ''}. Fill one in and share again.`;
+      }
+      return `${report.shared} results are on the public page.`;
+    });
+  }
+
+  const muted = { color: 'var(--muted)' } as const;
+  const field = { width: '100%', marginBottom: 8 } as const;
+  const row = { borderTop: '1px solid var(--line)', paddingTop: 10, marginTop: 10 } as const;
+
+  return (
+    <div className="wrap">
+      <div className="card">
+        <h1>The public page</h1>
+        <p style={{ ...muted, marginTop: 0 }}>
+          Everything on this screen can be read by anyone, with no account.
+          Nothing reaches the public page except by a button here.{' '}
+          <Link to="/p" target="_blank" rel="noreferrer">See it as the public sees it</Link>.
+        </p>
+        {problem ? <p style={{ color: 'var(--bad)' }}>{problem}</p> : null}
+        {said ? <p style={{ color: 'var(--accent)' }}>{said}</p> : null}
+        {busy ? <p style={muted}>Working…</p> : null}
+      </div>
+
+      <div className="card">
+        <h2>The school's own card</h2>
+        <label>Name<input style={field} value={school.schoolName}
+          onChange={(e) => setSchool({ ...school, schoolName: e.target.value })} /></label>
+        <label>Address<input style={field} value={school.address}
+          onChange={(e) => setSchool({ ...school, address: e.target.value })} /></label>
+        <label>Head teacher<input style={field} value={school.headTeacher}
+          onChange={(e) => setSchool({ ...school, headTeacher: e.target.value })} /></label>
+        <label>Session<input style={field} value={school.sessionLabel}
+          onChange={(e) => setSchool({ ...school, sessionLabel: e.target.value })} /></label>
+        <label>Telephone<input style={field} value={school.phone}
+          onChange={(e) => setSchool({ ...school, phone: e.target.value })} /></label>
+        <label>Email<input style={field} value={school.email}
+          onChange={(e) => setSchool({ ...school, email: e.target.value })} /></label>
+        <button disabled={busy}
+                onClick={() => run('Saving the card', () => savePublicSchool(school))}>
+          Save the card
+        </button>
+      </div>
+
+      <div className="card">
+        <h2>Notices</h2>
+        <label>Title<input style={field} value={notice.title}
+          onChange={(e) => setNotice({ ...notice, title: e.target.value })} /></label>
+        <label>Dated<input style={field} type="date" value={notice.date}
+          onChange={(e) => setNotice({ ...notice, date: e.target.value })} /></label>
+        <label>Notice<textarea style={{ ...field, minHeight: 90 }} value={notice.body}
+          onChange={(e) => setNotice({ ...notice, body: e.target.value })} /></label>
+        <label style={{ display: 'block', marginBottom: 8 }}>
+          <input type="checkbox" checked={notice.pinned}
+                 onChange={(e) => setNotice({ ...notice, pinned: e.target.checked })} />
+          {' '}Keep at the top
+        </label>
+        <button disabled={busy || !notice.title.trim()}
+                onClick={() => run('Saving the notice', async () => {
+                  await saveNotice(notice);
+                  setNotice(blankNotice());
+                  return 'The notice is up.';
+                })}>
+          {notice.noticeId ? 'Save the changes' : 'Put this notice up'}
+        </button>
+        {notice.noticeId ? (
+          <button style={{ marginLeft: 8 }} onClick={() => setNotice(blankNotice())}>
+            New notice instead
+          </button>
+        ) : null}
+
+        {notices.map((n) => (
+          <div key={n.noticeId} style={row}>
+            <strong>{n.title}</strong>{n.pinned ? <span style={muted}> · pinned</span> : null}
+            <div style={{ ...muted, fontSize: 13 }}>{n.date}</div>
+            <button style={{ marginTop: 6 }} onClick={() => setNotice(n)}>Edit</button>
+            <button style={{ marginTop: 6, marginLeft: 8 }} disabled={busy}
+                    onClick={() => {
+                      if (!window.confirm(`Take down "${n.title}"?`)) return;
+                      run('Taking the notice down', () => deleteNotice(n.noticeId));
+                    }}>
+              Take down
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <h2>Events</h2>
+        <label>Title<input style={field} value={event.title}
+          onChange={(e) => setEvent({ ...event, title: e.target.value })} /></label>
+        <label>From<input style={field} type="date" value={event.date}
+          onChange={(e) => setEvent({ ...event, date: e.target.value })} /></label>
+        <label>To (leave blank for one day)<input style={field} type="date" value={event.endDate}
+          onChange={(e) => setEvent({ ...event, endDate: e.target.value })} /></label>
+        <label>Place<input style={field} value={event.place}
+          onChange={(e) => setEvent({ ...event, place: e.target.value })} /></label>
+        <label>Details<textarea style={{ ...field, minHeight: 70 }} value={event.detail}
+          onChange={(e) => setEvent({ ...event, detail: e.target.value })} /></label>
+        <button disabled={busy || !event.title.trim()}
+                onClick={() => run('Saving the event', async () => {
+                  await saveEvent(event);
+                  setEvent(blankEvent());
+                  return 'The event is up.';
+                })}>
+          {event.eventId ? 'Save the changes' : 'Put this event up'}
+        </button>
+        {event.eventId ? (
+          <button style={{ marginLeft: 8 }} onClick={() => setEvent(blankEvent())}>
+            New event instead
+          </button>
+        ) : null}
+
+        {events.map((e) => (
+          <div key={e.eventId} style={row}>
+            <strong>{e.title}</strong>
+            <div style={{ ...muted, fontSize: 13 }}>
+              {e.date}{e.endDate && e.endDate !== e.date ? ` – ${e.endDate}` : ''}
+              {e.place ? ` · ${e.place}` : ''}
+            </div>
+            <button style={{ marginTop: 6 }} onClick={() => setEvent(e)}>Edit</button>
+            <button style={{ marginTop: 6, marginLeft: 8 }} disabled={busy}
+                    onClick={() => {
+                      if (!window.confirm(`Take down "${e.title}"?`)) return;
+                      run('Taking the event down', () => deleteEvent(e.eventId));
+                    }}>
+              Take down
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <h2>Exams</h2>
+        <p style={{ ...muted, marginTop: 0 }}>
+          The routine is a timetable and goes up as it is. Results are per
+          student: a family needs the class, the roll number and the student's
+          date of birth or registration number to see one.
+        </p>
+        {exams.map((x) => {
+          const s = sharedFor(x.examId);
+          return (
+            <div key={x.examId} style={row}>
+              <strong>{x.examName} {x.examYear}</strong>
+              <div style={{ ...muted, fontSize: 13, marginBottom: 6 }}>
+                Routine: {s?.routineShared ? 'on the public page' : 'not shared'}
+                {' · '}
+                Results: {s?.resultsShared ? 'on the public page' : 'not shared'}
+              </div>
+              <button disabled={busy} onClick={() => toggleRoutine(x)}>
+                {s?.routineShared ? 'Take the routine down' : 'Share the routine'}
+              </button>
+              <button style={{ marginLeft: 8 }} disabled={busy} onClick={() => toggleResults(x)}>
+                {s?.resultsShared ? 'Take the results down' : 'Share the results'}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

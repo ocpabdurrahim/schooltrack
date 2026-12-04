@@ -96,6 +96,13 @@ export default function Login() {
           same records.
         </p>
 
+        {/* Most people arriving here want a result or a notice, not an
+            account. Saying so on the sign-in page saves them making one. */}
+        <p style={{ fontSize: 14, marginTop: 10, color: 'var(--muted)' }}>
+          Looking for a result, a notice or an exam routine?{' '}
+          <Link to="/p">Open the public page</Link> — no account needed.
+        </p>
+
         <p style={{ fontSize: 14, marginTop: 18 }}>
           {mode === 'in' ? 'First time here? ' : 'Already have an account? '}
           <button className="link"

@@ -643,3 +643,104 @@ describe('the calendar and exam operations', () => {
     );
   });
 });
+
+describe('the public noticeboard', () => {
+  // Written with the rules disabled, the way the real admin screen would
+  // have left them.
+  const seed = async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const now = new Date();
+      await setDoc(doc(db, p('publicInfo', 'school')),
+        { schoolName: 'Matkhola ML High School', updatedAt: now });
+      await setDoc(doc(db, p('publicNotices', 'n1')),
+        { title: 'School reopens', body: 'On Sunday.', date: '2026-12-07', pinned: true, updatedAt: now });
+      await setDoc(doc(db, p('publicEvents', 'e1')),
+        { title: 'Sports day', date: '2026-12-20', updatedAt: now });
+      await setDoc(doc(db, p('publicExams', 'ANNUAL-2026')),
+        { examName: 'Annual Exam', examYear: '2026', routineShared: true, updatedAt: now });
+      await setDoc(doc(db, p('publicResults', 'tokenaaa')),
+        { examId: 'ANNUAL-2026', fullName: 'Samia Putul', rollNo: 1, updatedAt: now });
+      await setDoc(doc(db, p('publicResults', 'tokenbbb')),
+        { examId: 'ANNUAL-2026', fullName: 'Afroza Akter', rollNo: 2, updatedAt: now });
+    });
+  };
+
+  it('lets someone with NO ACCOUNT read the notices, events, card and routine', async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(stranger(), p('publicInfo', 'school'))));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicNotices', 'n1'))));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicEvents', 'e1'))));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicExams', 'ANNUAL-2026'))));
+    // and may list them: a noticeboard you cannot read as a whole is no use
+    await assertSucceeds(getDocs(collection(stranger(), p('publicNotices'))));
+    await assertSucceeds(getDocs(collection(stranger(), p('publicEvents'))));
+    await assertSucceeds(getDocs(collection(stranger(), p('publicExams'))));
+  });
+
+  it('GETS one result by its address, with no account', async () => {
+    await seed();
+    await assertSucceeds(getDoc(doc(stranger(), p('publicResults', 'tokenaaa'))));
+  });
+
+  it('REFUSES TO LIST the results — the whole school is not one query away', async () => {
+    // This is the rule the feature rests on. `allow read` instead of
+    // `allow get` would make every line above pass and this one fail, and
+    // 128 children's marks would be a single request.
+    await seed();
+    await assertFails(getDocs(collection(stranger(), p('publicResults'))));
+    await assertFails(
+      getDocs(query(collection(stranger(), p('publicResults')), where('rollNo', '==', 1))),
+    );
+  });
+
+  it('will not let a TEACHER or a GUARDIAN list them either', async () => {
+    await seed();
+    await assertFails(getDocs(collection(teacher(), p('publicResults'))));
+    await assertFails(getDocs(collection(parent(), p('publicResults'))));
+  });
+
+  it('lets the ADMIN list them, which is how a result is taken back down', async () => {
+    await seed();
+    await assertSucceeds(
+      getDocs(query(collection(admin(), p('publicResults')), where('examId', '==', 'ANNUAL-2026'))),
+    );
+  });
+
+  it('is READ-ONLY to everyone but the ADMIN', async () => {
+    await seed();
+    const notice = { title: 'Holiday tomorrow', date: '2026-12-05', updatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(stranger(), p('publicNotices', 'n2')), notice));
+    await assertFails(setDoc(doc(parent(), p('publicNotices', 'n2')), notice));
+    await assertFails(setDoc(doc(teacher(), p('publicNotices', 'n2')), notice));
+    await assertFails(setDoc(doc(office(), p('publicNotices', 'n2')), notice));
+    await assertSucceeds(setDoc(doc(admin(), p('publicNotices', 'n2')), notice));
+  });
+
+  it('will not let a stranger plant or remove a result', async () => {
+    await seed();
+    await assertFails(
+      setDoc(doc(stranger(), p('publicResults', 'tokenccc')),
+        { examId: 'ANNUAL-2026', fullName: 'Nobody', updatedAt: serverTimestamp() }),
+    );
+    await assertFails(deleteDoc(doc(stranger(), p('publicResults', 'tokenaaa'))));
+    await assertFails(deleteDoc(doc(teacher(), p('publicResults', 'tokenaaa'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('publicResults', 'tokenaaa'))));
+  });
+
+  it('still stamps what the ADMIN writes, like everything else here', async () => {
+    await assertFails(
+      setDoc(doc(admin(), p('publicNotices', 'n3')), { title: 'No stamp', date: '2026-12-05' }),
+    );
+  });
+
+  it('opens NOTHING else — the private collections are untouched', async () => {
+    // The point of copying into public* collections rather than relaxing a
+    // rule: a stranger still cannot reach a student, a result or a payment.
+    await assertFails(getDoc(doc(stranger(), p('students', '1'))));
+    await assertFails(getDocs(collection(stranger(), p('students'))));
+    await assertFails(getDocs(collection(stranger(), p('results'))));
+    await assertFails(getDocs(collection(stranger(), p('payments'))));
+    await assertFails(getDoc(doc(stranger(), p('settings', 'school'))));
+  });
+});

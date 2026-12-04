@@ -109,6 +109,8 @@ const ALL: NavGroup[] = [
       { label: 'Classes and sections', to: '/classes', needs: 'admin' },
       { label: 'Staff', to: '/staff', needs: 'admin' },
       { label: 'Who can sign in', to: '/users', needs: 'admin', hint: 'staff roles and guardians' },
+      { label: 'The public page', to: '/noticeboard', needs: 'admin',
+        hint: 'notices, events, routines and results, with no sign-in' },
       { label: 'School setup', to: '/setup', needs: 'admin', hint: 'name, session, weekend' },
     ],
   },

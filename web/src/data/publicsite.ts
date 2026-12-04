@@ -1,0 +1,331 @@
+/**
+ * The public noticeboard: what the school chooses to show the street.
+ *
+ * Everything here is a DELIBERATE COPY, never a loosened rule. The five
+ * public collections hold their own documents, written by an ADMIN out of a
+ * few curated fields; students, results, attendance and payments keep exactly
+ * the rules they always had. That is the safety: a mistake in a query on this
+ * page cannot reach a guardian's phone number or a fee, because those fields
+ * were never copied across.
+ *
+ * It also means the public page is not a live view. A notice appears when it
+ * is written and a result appears when it is shared, and withdrawing either
+ * is one deliberate act -- which is the right shape for the internet, where
+ * "I'll just hide the link" is not a thing that works.
+ *
+ * Addressing a result without a login is publictoken.ts; read that first.
+ */
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { SCHOOL_ID, db } from '../firebase';
+import type { RoutineEntry } from './examops';
+import type { StudentResult } from './exams';
+import { totalMarks } from './exams';
+import { inputCandidates, resultToken, storedSecrets } from './publictoken';
+
+const school = () => doc(db, 'schools', SCHOOL_ID);
+const stamp = <T extends object>(d: T) => ({ ...d, updatedAt: serverTimestamp() });
+
+/** Firestore refuses a batch over 500; this leaves room and still writes a
+ *  whole school in three or four round trips. */
+const BATCH = 400;
+
+// ---------------------------------------------------------------------------
+// the school's own card
+
+export type PublicSchool = {
+  schoolName: string;
+  address: string;
+  headTeacher: string;
+  sessionLabel: string;
+  phone: string;
+  email: string;
+};
+
+export async function getPublicSchool(): Promise<PublicSchool | null> {
+  const snap = await getDoc(doc(school(), 'publicInfo', 'school'));
+  return snap.exists() ? (snap.data() as PublicSchool) : null;
+}
+
+export async function savePublicSchool(info: PublicSchool) {
+  await setDoc(doc(school(), 'publicInfo', 'school'), stamp(info), { merge: true });
+}
+
+// ---------------------------------------------------------------------------
+// notices
+
+export type Notice = {
+  noticeId: string;
+  title: string;
+  body: string;
+  /** YYYY-MM-DD, the day the notice is dated -- not when it was typed. */
+  date: string;
+  /** A pinned notice stays at the top however old it is. */
+  pinned: boolean;
+};
+
+export async function listNotices(): Promise<Notice[]> {
+  const snap = await getDocs(collection(school(), 'publicNotices'));
+  const rows = snap.docs.map((d) => ({ noticeId: d.id, ...(d.data() as Omit<Notice, 'noticeId'>) }));
+  // Sorted here rather than by the query: ordering on two fields would need
+  // a composite index, and a noticeboard is tens of rows, not thousands.
+  return rows.sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    return (b.date ?? '').localeCompare(a.date ?? '');
+  });
+}
+
+export async function saveNotice(n: Notice) {
+  const id = n.noticeId || doc(collection(school(), 'publicNotices')).id;
+  const { noticeId: _drop, ...rest } = n;
+  await setDoc(doc(school(), 'publicNotices', id), stamp(rest), { merge: true });
+  return id;
+}
+
+export async function deleteNotice(noticeId: string) {
+  await deleteDoc(doc(school(), 'publicNotices', noticeId));
+}
+
+// ---------------------------------------------------------------------------
+// events
+
+export type SchoolEvent = {
+  eventId: string;
+  title: string;
+  date: string;
+  /** Blank for a single day. */
+  endDate: string;
+  place: string;
+  detail: string;
+};
+
+export async function listEvents(): Promise<SchoolEvent[]> {
+  const snap = await getDocs(collection(school(), 'publicEvents'));
+  return snap.docs
+    .map((d) => ({ eventId: d.id, ...(d.data() as Omit<SchoolEvent, 'eventId'>) }))
+    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+}
+
+export async function saveEvent(e: SchoolEvent) {
+  const id = e.eventId || doc(collection(school(), 'publicEvents')).id;
+  const { eventId: _drop, ...rest } = e;
+  await setDoc(doc(school(), 'publicEvents', id), stamp(rest), { merge: true });
+  return id;
+}
+
+export async function deleteEvent(eventId: string) {
+  await deleteDoc(doc(school(), 'publicEvents', eventId));
+}
+
+// ---------------------------------------------------------------------------
+// exams on the public page
+
+export type PublicExam = {
+  examId: string;
+  examName: string;
+  examYear: string;
+  routine: RoutineEntry[];
+  /** classId -> "Class 9 - A", so the page needs no read of classes. */
+  classNames: Record<string, string>;
+  routineShared: boolean;
+  resultsShared: boolean;
+};
+
+export async function listPublicExams(): Promise<PublicExam[]> {
+  const snap = await getDocs(collection(school(), 'publicExams'));
+  return snap.docs
+    .map((d) => ({ examId: d.id, ...(d.data() as Omit<PublicExam, 'examId'>) }))
+    .sort((a, b) => (b.examYear ?? '').localeCompare(a.examYear ?? ''));
+}
+
+export async function savePublicExam(e: PublicExam) {
+  const { examId, ...rest } = e;
+  if (!rest.routineShared && !rest.resultsShared) {
+    // Nothing left to show. The document goes rather than lingering empty,
+    // so the public page has no "exam with nothing in it" case to handle.
+    await deleteDoc(doc(school(), 'publicExams', examId));
+    return;
+  }
+  await setDoc(doc(school(), 'publicExams', examId), stamp(rest), { merge: true });
+}
+
+// ---------------------------------------------------------------------------
+// results
+
+/**
+ * One child's slip, and nothing more.
+ *
+ * What is NOT here is the point: no studentId, no parents' names, no phone
+ * number, no address, no photo, no fees. This is what the school would pin to
+ * a wall. Adding a field here puts it on the open internet, so add one only
+ * on purpose.
+ */
+export type PublicResult = {
+  examId: string;
+  examName: string;
+  examYear: string;
+  className: string;
+  section: string;
+  rollNo: number;
+  fullName: string;
+  subjects: { name: string; marks: number | null; letter: string }[];
+  total: number | null;
+  gpa: number | null;
+  letter: string;
+  failed: string[];
+  incomplete: boolean;
+  position: number | null;
+  outOf: number;
+};
+
+export function buildPublicResult(
+  exam: { examId: string; examName: string; examYear: string },
+  row: StudentResult,
+  outOf: number,
+): PublicResult {
+  return {
+    examId: exam.examId,
+    examName: exam.examName,
+    examYear: exam.examYear,
+    className: row.student.className,
+    section: row.student.section,
+    rollNo: row.student.rollNo,
+    fullName: row.student.fullName,
+    subjects: row.tabulation.subjects.map((sub) => ({
+      name: sub.subjectName,
+      marks: sub.marks ?? null,
+      letter: sub.letter,
+    })),
+    total: totalMarks(row.tabulation),
+    gpa: row.tabulation.gpa,
+    letter: row.tabulation.letter,
+    failed: row.tabulation.failed,
+    incomplete: row.tabulation.incomplete,
+    position: row.position,
+    outOf,
+  };
+}
+
+export type ShareReport = {
+  /** Students whose slip went up (not addresses: one student may have two). */
+  shared: number;
+  /** Named, not counted: a student nobody can look up is a thing to fix. */
+  skipped: { fullName: string; className: string; rollNo: number }[];
+};
+
+/**
+ * Put an exam's results on the public page.
+ *
+ * A student is written once per secret they have, so a family can use either
+ * the birth date or the registration number, and both addresses hold the same
+ * slip. A student with neither is SKIPPED AND NAMED -- silently leaving them
+ * off would look, from the school gate, exactly like a lost result.
+ */
+export async function shareExamResults(
+  exam: { examId: string; examName: string; examYear: string },
+  sections: { classId: string; rows: StudentResult[] }[],
+): Promise<ShareReport> {
+  const report: ShareReport = { shared: 0, skipped: [] };
+  let batch = writeBatch(db);
+  let pending = 0;
+
+  for (const section of sections) {
+    for (const row of section.rows) {
+      const secrets = storedSecrets({
+        dob: row.student.dob,
+        regNo: row.student.regNo,
+      });
+      if (secrets.length === 0) {
+        report.skipped.push({
+          fullName: row.student.fullName,
+          className: `${row.student.className}${row.student.section ? ` - ${row.student.section}` : ''}`,
+          rollNo: row.student.rollNo,
+        });
+        continue;
+      }
+      const slip = buildPublicResult(exam, row, section.rows.length);
+      for (const secret of secrets) {
+        const token = await resultToken({
+          schoolId: SCHOOL_ID,
+          examId: exam.examId,
+          classId: section.classId,
+          rollNo: row.student.rollNo,
+          secret,
+        });
+        batch.set(doc(school(), 'publicResults', token), stamp(slip), { merge: true });
+        pending += 1;
+        if (pending >= BATCH) {
+          await batch.commit();
+          batch = writeBatch(db);
+          pending = 0;
+        }
+      }
+      report.shared += 1;
+    }
+  }
+  if (pending > 0) await batch.commit();
+  return report;
+}
+
+/**
+ * Take an exam's results back off the public page.
+ *
+ * It finds the documents rather than recomputing their addresses: a student
+ * whose birth date was corrected after sharing would hash somewhere else now,
+ * and that slip is exactly the one that must not be left behind.
+ */
+export async function withdrawExamResults(examId: string): Promise<number> {
+  const snap = await getDocs(
+    query(collection(school(), 'publicResults'), where('examId', '==', examId)),
+  );
+  let batch = writeBatch(db);
+  let pending = 0;
+  for (const d of snap.docs) {
+    batch.delete(d.ref);
+    pending += 1;
+    if (pending >= BATCH) {
+      await batch.commit();
+      batch = writeBatch(db);
+      pending = 0;
+    }
+  }
+  if (pending > 0) await batch.commit();
+  return snap.size;
+}
+
+/**
+ * Look a result up from the public page.
+ *
+ * At most two reads, and neither can be turned into a list: an address that
+ * does not exist simply is not there, which reads the same as a wrong birth
+ * date. There is nothing here to tell an outsider whether a roll exists.
+ */
+export async function findPublicResult(p: {
+  examId: string;
+  classId: string;
+  rollNo: number;
+  typed: string;
+}): Promise<PublicResult | null> {
+  for (const secret of inputCandidates(p.typed)) {
+    const token = await resultToken({
+      schoolId: SCHOOL_ID,
+      examId: p.examId,
+      classId: p.classId,
+      rollNo: p.rollNo,
+      secret,
+    });
+    const snap = await getDoc(doc(school(), 'publicResults', token));
+    if (snap.exists()) return snap.data() as PublicResult;
+  }
+  return null;
+}

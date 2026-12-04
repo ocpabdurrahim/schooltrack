@@ -396,6 +396,77 @@ service cloud.firestore {
         allow delete: if clearing(s);
       }
 
+      // ---- the public noticeboard -------------------------------------------
+      //
+      // Every rule above this line needs a verified sign-in. These five
+      // collections do not. They are what the school chooses to show the
+      // street, and a student with no account at all has to be able to read
+      // them.
+      //
+      // NOTHING PRIVATE IS OPENED HERE. These are SEPARATE collections,
+      // written deliberately by an ADMIN as a copy of a few curated fields.
+      // students, results, attendance and payments keep exactly the rules
+      // they already had. So a mistake in a public query cannot reach a
+      // private field: the private field is not in the document to begin
+      // with.
+      //
+      // The rule to read twice is publicResults. `get` is open and `list` is
+      // NOT. A document can be fetched only by someone who can name it, and
+      // the name is a hash of the exam, the class, the roll AND the child's
+      // date of birth or registration number (see data/publictoken.ts). The
+      // marks of a child you can already identify are readable, which is the
+      // whole point, while the collection cannot be walked, counted or
+      // scraped. `allow read` would have granted both at once -- that one
+      // word is the difference between a result slip and a public dump of
+      // 128 children's marks.
+      //
+      // This is need-to-know, not secrecy. Someone holding a class, a roll
+      // and a birth date can look the child up, and a determined person could
+      // guess at a birth date. That is the same reach as the printed sheet
+      // pinned to the school wall, which is the thing being replaced -- and
+      // far short of handing over the whole school at one address.
+
+      match /publicInfo/{docId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped();
+        allow delete: if isAdmin(s);
+      }
+
+      match /publicNotices/{noticeId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped();
+        allow delete: if isAdmin(s);
+      }
+
+      match /publicEvents/{eventId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped();
+        allow delete: if isAdmin(s);
+      }
+
+      // The exam as the street sees it: its name and its routine. Shared and
+      // withdrawn by hand, so marking an exam `published` for guardians never
+      // puts its timetable on the internet as a side effect.
+      match /publicExams/{examId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped();
+        allow delete: if isAdmin(s);
+      }
+
+      // get, NOT read. The split is the whole point -- see above.
+      //
+      // The ADMIN may list, and only the ADMIN. Withdrawing an exam from the
+      // public page has to find the documents it wrote, and recomputing the
+      // addresses instead would strand any result whose student has since had
+      // their birth date corrected. An admin can already read every result in
+      // the school, so this grants no reach they did not have.
+      match /publicResults/{token} {
+        allow get: if true;
+        allow list: if isAdmin(s);
+        allow create, update: if isAdmin(s) && stamped();
+        allow delete: if isAdmin(s);
+      }
+
       // ---- generated reports -------------------------------------------------
 
       match /reports/{reportId} {
