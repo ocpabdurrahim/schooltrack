@@ -145,6 +145,11 @@ export type PublicExam = {
   /** The classes that produced a slip. Absent on documents written before
    *  this field existed; classesOnShow falls back to classNames for those. */
   resultClassIds?: string[];
+  /** Mirrored from exams/{id}.published. Results show on the public page
+   *  only while this is true, so "Unpublish" reaches the street as well as
+   *  the app. The routine does NOT depend on it: a routine goes up before
+   *  there is any result to publish. */
+  published?: boolean;
   routineShared: boolean;
   resultsShared: boolean;
 };
@@ -197,6 +202,26 @@ export async function savePublicExam(e: PublicExam) {
     return;
   }
   await setDoc(doc(school(), 'publicExams', examId), stamp(rest), { merge: true });
+}
+
+/**
+ * Keep the public page in step with "Publish result".
+ *
+ * Publishing an exam still must NOT put results on the open internet by
+ * itself -- that stays a separate, deliberate act on /noticeboard. But
+ * UNpublishing has to reach everywhere, or the school believes a result is
+ * withdrawn while the street can still read it. So the flag is mirrored
+ * here, the result page hides an unpublished exam, and the rules refuse its
+ * slips outright -- hiding a dropdown would only be decoration.
+ *
+ * Only onto a document that already exists: an exam nobody has shared has no
+ * business appearing in publicExams at all.
+ */
+export async function mirrorExamPublished(examId: string, published: boolean) {
+  const ref = doc(school(), 'publicExams', examId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  await setDoc(ref, stamp({ published }), { merge: true });
 }
 
 // ---------------------------------------------------------------------------

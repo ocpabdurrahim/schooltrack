@@ -658,7 +658,8 @@ describe('the public noticeboard', () => {
       await setDoc(doc(db, p('publicEvents', 'e1')),
         { title: 'Sports day', date: '2026-12-20', updatedAt: now });
       await setDoc(doc(db, p('publicExams', 'ANNUAL-2026')),
-        { examName: 'Annual Exam', examYear: '2026', routineShared: true, updatedAt: now });
+        { examName: 'Annual Exam', examYear: '2026', routineShared: true,
+          resultsShared: true, published: true, updatedAt: now });
       await setDoc(doc(db, p('publicResults', 'tokenaaa')),
         { examId: 'ANNUAL-2026', fullName: 'Samia Putul', rollNo: 1, updatedAt: now });
       await setDoc(doc(db, p('publicResults', 'tokenbbb')),
@@ -678,9 +679,59 @@ describe('the public noticeboard', () => {
     await assertSucceeds(getDocs(collection(stranger(), p('publicExams'))));
   });
 
+  /** Flip the public exam's own flags, as the admin screens would. */
+  const setExam = async (fields: Record<string, unknown>) => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('publicExams', 'ANNUAL-2026')),
+        { ...fields, updatedAt: new Date() }, { merge: true });
+    });
+  };
+
   it('GETS one result by its address, with no account', async () => {
     await seed();
     await assertSucceeds(getDoc(doc(stranger(), p('publicResults', 'tokenaaa'))));
+  });
+
+  it('REFUSES the slip once the exam is UNPUBLISHED', async () => {
+    // The school pressed Unpublish and believes the result is gone. Hiding
+    // it from the dropdown would leave anyone already holding this address
+    // reading it; the rule is what makes "gone" true.
+    await seed();
+    await setExam({ published: false });
+    await assertFails(getDoc(doc(stranger(), p('publicResults', 'tokenaaa'))));
+    await assertFails(getDoc(doc(stranger(), p('publicResults', 'tokenbbb'))));
+  });
+
+  it('lets the slip BACK when the exam is published again', async () => {
+    await seed();
+    await setExam({ published: false });
+    await setExam({ published: true });
+    await assertSucceeds(getDoc(doc(stranger(), p('publicResults', 'tokenaaa'))));
+  });
+
+  it('REFUSES the slip once the results are taken down', async () => {
+    await seed();
+    await setExam({ resultsShared: false });
+    await assertFails(getDoc(doc(stranger(), p('publicResults', 'tokenaaa'))));
+  });
+
+  it('REFUSES a slip whose exam was never put on the public page at all', async () => {
+    await seed();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('publicResults', 'tokenccc')),
+        { examId: 'NO-SUCH-EXAM', fullName: 'Sohan', rollNo: 3, updatedAt: new Date() });
+    });
+    await assertFails(getDoc(doc(stranger(), p('publicResults', 'tokenccc'))));
+  });
+
+  it('still lets the ADMIN list an UNPUBLISHED exam, or it could never be withdrawn', async () => {
+    // The slips outlive the flag: taking them down needs to find them, and
+    // the only way to find them is to list by examId.
+    await seed();
+    await setExam({ published: false });
+    await assertSucceeds(
+      getDocs(query(collection(admin(), p('publicResults')), where('examId', '==', 'ANNUAL-2026'))),
+    );
   });
 
   it('REFUSES TO LIST the results — the whole school is not one query away', async () => {

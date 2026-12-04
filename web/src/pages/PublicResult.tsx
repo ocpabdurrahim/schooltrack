@@ -53,7 +53,9 @@ export default function PublicResultPage() {
         // here: the sheet simply carries no letterhead.
         const [all, card] = await Promise.all([listPublicExams(), getPublicSchool()]);
         if (!live) return;
-        const shared = all.filter((e) => e.resultsShared);
+        // published === true, not !== false: an exam whose flag never got
+        // mirrored is not quietly treated as public.
+        const shared = all.filter((e) => e.resultsShared && e.published === true);
         setExams(shared);
         setSchool(card);
         if (shared.length === 1) setExamId(shared[0].examId);

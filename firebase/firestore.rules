@@ -89,6 +89,18 @@ service cloud.firestore {
       return request.resource.data.updatedAt == request.time;
     }
 
+    // Is this exam's result on the public page right now? Both halves must
+    // hold: shared by an admin on /noticeboard, AND still published. A
+    // missing publicExams document means nothing was ever shared, so no.
+    function examOnShow(s, examId) {
+      return examId is string
+        && exists(/databases/$(database)/documents/schools/$(s)/publicExams/$(examId))
+        && get(/databases/$(database)/documents/schools/$(s)/publicExams/$(examId))
+             .data.resultsShared == true
+        && get(/databases/$(database)/documents/schools/$(s)/publicExams/$(examId))
+             .data.published == true;
+    }
+
     // ---------- emptying the school ---------------------------------------
     //
     // Deleting is impossible almost everywhere here, and on purpose: every
@@ -460,8 +472,15 @@ service cloud.firestore {
       // addresses instead would strand any result whose student has since had
       // their birth date corrected. An admin can already read every result in
       // the school, so this grants no reach they did not have.
+      //
+      // A slip is readable only while its exam is BOTH shared and published.
+      // Hiding the exam in the dropdown would be decoration: whoever already
+      // holds an address could go on reading the slip after the school
+      // pressed Unpublish, which is exactly when they believe it is gone. So
+      // the condition lives here, where it actually binds. The cost is one
+      // extra document read per lookup, on a page that is read rarely.
       match /publicResults/{token} {
-        allow get: if true;
+        allow get: if examOnShow(s, resource.data.examId);
         allow list: if isAdmin(s);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if isAdmin(s);

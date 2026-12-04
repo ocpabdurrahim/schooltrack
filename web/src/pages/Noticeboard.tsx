@@ -145,6 +145,7 @@ export default function Noticeboard() {
         examYear: exam.examYear,
         routine,
         resultClassIds: now?.resultClassIds,
+        published: exam.published,
         routineShared: on,
         resultsShared: now?.resultsShared ?? false,
       };
@@ -176,6 +177,7 @@ export default function Noticeboard() {
           examYear: exam.examYear,
           routine: now?.routine ?? [],
           resultClassIds: [],
+          published: exam.published,
           routineShared: now?.routineShared ?? false,
           resultsShared: false,
         };
@@ -202,6 +204,7 @@ export default function Noticeboard() {
         examYear: exam.examYear,
         routine: now?.routine ?? [],
         resultClassIds: report.classIds,
+        published: exam.published,
         routineShared: now?.routineShared ?? false,
         resultsShared: true,
       };

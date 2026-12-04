@@ -20,6 +20,7 @@ import {
   subjectsForClass,
   totalMarks,
 } from '../data/exams';
+import { mirrorExamPublished } from '../data/publicsite';
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
@@ -295,6 +296,9 @@ export default function Results() {
     setBusy(true);
     try {
       await publishExam(exam.examId, !exam.published);
+      // Unpublishing has to reach the public page too, or the school thinks
+      // a result is withdrawn while the street can still read it.
+      await mirrorExamPublished(exam.examId, !exam.published);
       setExams(await listExams());
     } catch {
       setProblem('That change was refused. Only an administrator may publish a result.');
