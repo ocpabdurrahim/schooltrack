@@ -372,8 +372,22 @@ export default function Results() {
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
           Publishing freezes no figure — everything is computed from the marks, so a
           correction corrects both sheets and every progress report. What it does is
-          close mark entry and let parents see the result.
+          close mark entry and let a guardian see the result{' '}
+          <strong>when they sign in</strong>.
         </p>
+        {/* The two were confused on the first day the public page existed:
+            "Publish result" sounds like it publishes to everyone, and there
+            was nothing on this screen to say otherwise. Putting a result on
+            the open internet stays a separate, deliberate act — but it has to
+            be FINDABLE from the button people press first. */}
+        {admin && (
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0, marginTop: 6 }}>
+            It does <strong>not</strong> put the result on the public page.
+            That is a separate step, over on{' '}
+            <Link to="/noticeboard">the public page</Link> — where anyone can
+            read it with no account at all.
+          </p>
+        )}
         {problem && <div className="err">{problem}</div>}
       </div>
 
