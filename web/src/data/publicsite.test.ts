@@ -4,7 +4,7 @@
  * all. These are the rules for it.
  */
 import { describe, expect, it } from 'vitest';
-import { classesOnShow } from './publicsite';
+import { classesOnShow, publishDueText, resultAwaited } from './publicsite';
 
 const routine = [
   { classId: 'class-6-a', subjectId: 's1', subjectName: 'BANGLA', date: '2026-12-10', startTime: '10:00', endTime: '13:00' },
@@ -92,5 +92,54 @@ describe('which classes a public exam names', () => {
 
   it('copes with an exam that has neither field', () => {
     expect(classesOnShow({ routineShared: true, resultsShared: true })).toEqual([]);
+  });
+});
+
+describe('announcing when results are due', () => {
+  it('waits while a date is set and the results are not up', () => {
+    expect(resultAwaited({ publishDate: '2026-12-10', resultsShared: false })).toBe(true);
+  });
+
+  it('STOPS waiting once the results are actually on the page', () => {
+    // Otherwise the board would promise results on the 10th while the
+    // lookup was already handing them out -- the page contradicting itself.
+    expect(resultAwaited({
+      publishDate: '2026-12-10', resultsShared: true, published: true,
+    })).toBe(false);
+  });
+
+  it('keeps waiting while the exam is shared but UNPUBLISHED', () => {
+    // Shared-but-unpublished answers nothing, so the date is still the
+    // honest thing to show.
+    expect(resultAwaited({
+      publishDate: '2026-12-10', resultsShared: true, published: false,
+    })).toBe(true);
+  });
+
+  it('waits for nothing when no date was announced', () => {
+    expect(resultAwaited({ resultsShared: false })).toBe(false);
+    expect(resultAwaited({ publishDate: '', resultsShared: false })).toBe(false);
+  });
+
+  it('reads the date out in words, with the time as the school typed it', () => {
+    expect(publishDueText({ publishDate: '2026-12-10', publishTime: '10:00' }))
+      .toContain('10:00');
+    expect(publishDueText({ publishDate: '2026-12-10', publishTime: '10:00' }))
+      .toMatch(/December/);
+  });
+
+  it('manages without a time', () => {
+    const text = publishDueText({ publishDate: '2026-12-10' });
+    expect(text).toMatch(/December/);
+    expect(text).not.toContain('at');
+  });
+
+  it('says nothing at all with no date', () => {
+    expect(publishDueText({})).toBe('');
+    expect(publishDueText({ publishTime: '10:00' })).toBe('');
+  });
+
+  it('falls back to the raw value rather than printing "Invalid Date"', () => {
+    expect(publishDueText({ publishDate: 'not-a-date' })).toBe('not-a-date');
   });
 });

@@ -4,6 +4,8 @@ import {
   findPublicResult,
   getPublicSchool,
   listPublicExams,
+  publishDueText,
+  resultAwaited,
   type PublicExam,
   type PublicResult,
   type PublicSchool,
@@ -43,6 +45,7 @@ export default function PublicResultPage() {
   const [problem, setProblem] = useState('');
   const [slip, setSlip] = useState<PublicResult | null>(null);
   const [school, setSchool] = useState<PublicSchool | null>(null);
+  const [awaited, setAwaited] = useState<PublicExam[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -56,6 +59,9 @@ export default function PublicResultPage() {
         // published === true, not !== false: an exam whose flag never got
         // mirrored is not quietly treated as public.
         const shared = all.filter((e) => e.resultsShared && e.published === true);
+        // What a parent most wants when there is nothing to look up yet.
+        setAwaited(all.filter(resultAwaited)
+          .sort((a, b) => (a.publishDate ?? '').localeCompare(b.publishDate ?? '')));
         setExams(shared);
         setSchool(card);
         if (shared.length === 1) setExamId(shared[0].examId);
@@ -98,9 +104,17 @@ export default function PublicResultPage() {
       <div className="card no-print">
         <h1>Find my result</h1>
         {!exams.length && !problem ? (
-          <p style={{ ...muted, marginBottom: 0 }}>
-            No results have been put on the public page yet.
-          </p>
+          <>
+            <p style={{ ...muted, marginBottom: awaited.length ? 10 : 0 }}>
+              No results have been put on the public page yet.
+            </p>
+            {awaited.map((e) => (
+              <p key={e.examId} style={{ marginBottom: 0 }}>
+                <strong>{e.examName} {e.examYear}</strong> results are due on{' '}
+                {publishDueText(e)}.
+              </p>
+            ))}
+          </>
         ) : null}
 
         {exams.length ? (

@@ -150,9 +150,37 @@ export type PublicExam = {
    *  the app. The routine does NOT depend on it: a routine goes up before
    *  there is any result to publish. */
   published?: boolean;
+  /** When the school says the results are due: 'YYYY-MM-DD' and 'HH:MM',
+   *  stored the way the routine stores a sitting. An ANNOUNCEMENT, not a
+   *  switch -- nothing here publishes itself, and the school still presses
+   *  the button on the day. */
+  publishDate?: string;
+  publishTime?: string;
   routineShared: boolean;
   resultsShared: boolean;
 };
+
+/** Is this exam's result still being waited for? True once a date is set and
+ *  until the results are actually on the page, which is exactly when telling
+ *  a parent "they are due on..." helps rather than contradicts. */
+export function resultAwaited(e: {
+  publishDate?: string;
+  published?: boolean;
+  resultsShared: boolean;
+}): boolean {
+  return !!e.publishDate && !(e.resultsShared && e.published === true);
+}
+
+/** "10 December 2026 at 10:00", or '' if no date is set. The time is shown
+ *  as the school typed it, the way the routine shows a sitting. */
+export function publishDueText(e: { publishDate?: string; publishTime?: string }): string {
+  if (!e.publishDate) return '';
+  const d = new Date(`${e.publishDate}T00:00:00`);
+  const day = Number.isNaN(d.getTime())
+    ? e.publishDate
+    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  return e.publishTime ? `${day} at ${e.publishTime}` : day;
+}
 
 /**
  * Which classes a public exam should name -- and nothing else.
@@ -195,7 +223,9 @@ export async function listPublicExams(): Promise<PublicExam[]> {
 
 export async function savePublicExam(e: PublicExam) {
   const { examId, ...rest } = e;
-  if (!rest.routineShared && !rest.resultsShared) {
+  // A due date is a reason to keep the document: the whole point of
+  // announcing one is to do it BEFORE anything is shared.
+  if (!rest.routineShared && !rest.resultsShared && !rest.publishDate) {
     // Nothing left to show. The document goes rather than lingering empty,
     // so the public page has no "exam with nothing in it" case to handle.
     await deleteDoc(doc(school(), 'publicExams', examId));

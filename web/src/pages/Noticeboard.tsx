@@ -11,6 +11,7 @@ import {
   type PublicSchool,
   type SchoolEvent,
   classesOnShow,
+  publishDueText,
   deleteEvent,
   deleteNotice,
   getPublicSchool,
@@ -119,6 +120,45 @@ export default function Noticeboard() {
   }
 
   const sharedFor = (examId: string) => shared.find((s) => s.examId === examId);
+
+  /** The due date being edited, per exam, keyed by examId. Seeded from the
+   *  public document on first touch so a saved date shows up in the boxes. */
+  const [due, setDue] = useState<Record<string, { date: string; time: string }>>({});
+  const dueFor = (examId: string) => {
+    const saved = sharedFor(examId);
+    return due[examId] ?? { date: saved?.publishDate ?? '', time: saved?.publishTime ?? '' };
+  };
+  const setDueFor = (examId: string, next: { date: string; time: string }) =>
+    setDue((was) => ({ ...was, [examId]: next }));
+
+  /** Announce (or clear) when the results are due. Deliberately NOT a
+   *  switch: nothing here publishes itself, so the date is a promise to
+   *  parents and the school still presses the button on the day. */
+  async function saveDue(exam: Exam) {
+    const now = sharedFor(exam.examId);
+    const { date, time } = dueFor(exam.examId);
+    await run(date ? 'Saving the date' : 'Clearing the date', async () => {
+      const next = {
+        examId: exam.examId,
+        examName: exam.examName,
+        examYear: exam.examYear,
+        routine: now?.routine ?? [],
+        resultClassIds: now?.resultClassIds ?? [],
+        published: exam.published,
+        publishDate: date,
+        publishTime: date ? time : '',
+        routineShared: now?.routineShared ?? false,
+        resultsShared: now?.resultsShared ?? false,
+      };
+      await savePublicExam({
+        ...next,
+        classNames: namesFor(classesOnShow({ ...next, classNames: now?.classNames })),
+      });
+      return date
+        ? 'The public page now says when the results are due.'
+        : 'The date is off the public page.';
+    });
+  }
 
   /** classId -> "Class 9 - A", carried onto the public exam so the public
    *  page never has to read the class list, which is not public. Only for the
@@ -366,6 +406,26 @@ export default function Noticeboard() {
                 Routine: {s?.routineShared ? 'on the public page' : 'not shared'}
                 {' · '}
                 Results: {s?.resultsShared ? 'on the public page' : 'not shared'}
+              </div>
+              <div style={{ ...muted, fontSize: 13, marginBottom: 6 }}>
+                {s?.publishDate
+                  ? `Results due: ${publishDueText(s)}`
+                  : 'No publication date announced'}
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'end', marginBottom: 8, flexWrap: 'wrap' }}>
+                <label style={{ margin: 0 }}>Results due on
+                  <input type="date" style={{ ...field, width: 170 }}
+                         value={dueFor(x.examId).date}
+                         onChange={(ev) => setDueFor(x.examId, { ...dueFor(x.examId), date: ev.target.value })} />
+                </label>
+                <label style={{ margin: 0 }}>at
+                  <input type="time" style={{ ...field, width: 130 }}
+                         value={dueFor(x.examId).time}
+                         onChange={(ev) => setDueFor(x.examId, { ...dueFor(x.examId), time: ev.target.value })} />
+                </label>
+                <button disabled={busy} onClick={() => saveDue(x)}>
+                  {dueFor(x.examId).date ? 'Announce it' : 'Clear it'}
+                </button>
               </div>
               <button disabled={busy} onClick={() => toggleRoutine(x)}>
                 {s?.routineShared ? 'Take the routine down' : 'Share the routine'}

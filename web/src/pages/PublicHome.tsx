@@ -4,6 +4,8 @@ import {
   listEvents,
   listNotices,
   listPublicExams,
+  publishDueText,
+  resultAwaited,
   getPublicSchool,
   type Notice,
   type PublicExam,
@@ -67,7 +69,12 @@ export default function PublicHome() {
   const upcoming = events.filter((e) => (e.endDate || e.date) >= today);
   const past = events.filter((e) => (e.endDate || e.date) < today).reverse();
   const routines = exams.filter((e) => e.routineShared && e.routine?.length);
-  const canLookUp = exams.some((e) => e.resultsShared);
+  // Shared is not enough: an unpublished exam answers nothing, so offering
+  // the button would walk a parent into an empty page.
+  const canLookUp = exams.some((e) => e.resultsShared && e.published === true);
+  const awaited = exams
+    .filter(resultAwaited)
+    .sort((a, b) => (a.publishDate ?? '').localeCompare(b.publishDate ?? ''));
 
   const muted = { color: 'var(--muted)' } as const;
 
@@ -91,7 +98,25 @@ export default function PublicHome() {
       {loading ? <div className="card">Loading…</div> : null}
       {problem ? <div className="card" style={{ color: 'var(--bad)' }}>{problem}</div> : null}
 
-      {!loading && !problem && !notices.length && !events.length && !routines.length ? (
+      {awaited.length ? (
+        <div className="card">
+          <h2>When results are due</h2>
+          {awaited.map((e) => (
+            <div key={e.examId} style={{
+              borderTop: '1px solid var(--line)', paddingTop: 10, marginTop: 10,
+            }}>
+              <strong>{e.examName} {e.examYear}</strong>
+              <div style={{ marginTop: 2 }}>{publishDueText(e)}</div>
+            </div>
+          ))}
+          <p style={{ ...muted, fontSize: 13, marginBottom: 0, marginTop: 10 }}>
+            The results go up here when the school publishes them. Please look
+            again on the day.
+          </p>
+        </div>
+      ) : null}
+
+      {!loading && !problem && !notices.length && !events.length && !routines.length && !awaited.length ? (
         <div className="card">
           <h2>Nothing on the board yet</h2>
           <p style={{ ...muted, marginBottom: 0 }}>
