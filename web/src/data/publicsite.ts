@@ -46,6 +46,10 @@ const BATCH = 400;
 export type PublicSchool = {
   schoolName: string;
   address: string;
+  /** The school's registration number, printed on the result sheet the way
+   *  every other sheet in the app prints it. Public by the user's decision:
+   *  it identifies the institution, not a child. */
+  eiin: string;
   headTeacher: string;
   sessionLabel: string;
   phone: string;

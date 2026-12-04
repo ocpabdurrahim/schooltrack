@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   findPublicResult,
+  getPublicSchool,
   listPublicExams,
   type PublicExam,
   type PublicResult,
+  type PublicSchool,
 } from '../data/publicsite';
 
 /**
@@ -40,15 +42,20 @@ export default function PublicResultPage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [slip, setSlip] = useState<PublicResult | null>(null);
+  const [school, setSchool] = useState<PublicSchool | null>(null);
 
   useEffect(() => {
     let live = true;
     (async () => {
       try {
-        const all = await listPublicExams();
+        // The school's card heads the printed sheet, so it is wanted
+        // whether or not a result is found. A missing card is not an error
+        // here: the sheet simply carries no letterhead.
+        const [all, card] = await Promise.all([listPublicExams(), getPublicSchool()]);
         if (!live) return;
         const shared = all.filter((e) => e.resultsShared);
         setExams(shared);
+        setSchool(card);
         if (shared.length === 1) setExamId(shared[0].examId);
       } catch {
         if (live) setProblem('The result list could not be loaded just now.');
@@ -153,12 +160,37 @@ export default function PublicResultPage() {
 
       {slip ? (
         <div className="card">
+          {/* The letterhead, laid out as Certificate and the admit card do
+              it: name, address, EIIN, then what the sheet is. A printed slip
+              with no school on it is not much use to anybody. */}
+          {school ? (
+            <div style={{
+              textAlign: 'center', borderBottom: '1px solid var(--line)',
+              paddingBottom: 10, marginBottom: 12,
+            }}>
+              <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>
+                {school.schoolName}
+              </div>
+              {school.address ? <div style={{ fontSize: 13 }}>{school.address}</div> : null}
+              {school.eiin ? <div style={{ fontSize: 12.5 }}>EIIN: {school.eiin}</div> : null}
+              <div style={{
+                marginTop: 8, fontWeight: 700, fontSize: 14, letterSpacing: 1,
+                textTransform: 'uppercase',
+              }}>
+                {slip.examName} {slip.examYear} — result
+              </div>
+            </div>
+          ) : null}
           <h2 style={{ marginBottom: 2 }}>{slip.fullName}</h2>
-          <div style={muted}>
-            {slip.className}{slip.section ? ` - ${slip.section}` : ''} · Roll {slip.rollNo}
-          </div>
-          <div style={{ ...muted, marginBottom: 12 }}>
-            {slip.examName} {slip.examYear}
+          <div style={{ marginBottom: 12 }}>
+            <div style={muted}>
+              {slip.className}{slip.section ? ` - ${slip.section}` : ''} · Roll {slip.rollNo}
+            </div>
+            {/* The letterhead names the exam. With no school card there is no
+                letterhead, so it still has to be said here. */}
+            {school ? null : (
+              <div style={muted}>{slip.examName} {slip.examYear}</div>
+            )}
           </div>
 
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>

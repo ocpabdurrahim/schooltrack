@@ -46,10 +46,12 @@ const blankEvent = (): SchoolEvent => ({
   endDate: '', place: '', detail: '',
 });
 
+const BLANK_SCHOOL: PublicSchool = {
+  schoolName: '', address: '', eiin: '', headTeacher: '', sessionLabel: '', phone: '', email: '',
+};
+
 export default function Noticeboard() {
-  const [school, setSchool] = useState<PublicSchool>({
-    schoolName: '', address: '', headTeacher: '', sessionLabel: '', phone: '', email: '',
-  });
+  const [school, setSchool] = useState<PublicSchool>(BLANK_SCHOOL);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [events, setEvents] = useState<SchoolEvent[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -68,7 +70,10 @@ export default function Noticeboard() {
       getPublicSchool(), listNotices(), listEvents(), listPublicExams(),
     ]);
     setNotices(n); setEvents(e); setShared(x);
-    if (s) setSchool(s);
+    // Spread the stored card over a complete blank: a card written before a
+    // field existed (eiin, say) would otherwise leave that input undefined,
+    // which React treats as uncontrolled.
+    if (s) setSchool({ ...BLANK_SCHOOL, ...s });
     return s;
   }
 
@@ -86,6 +91,7 @@ export default function Noticeboard() {
             ...was,
             schoolName: settings.instituteName ?? '',
             address: settings.address ?? '',
+            eiin: settings.eiin ?? '',
             headTeacher: settings.headTeacher ?? '',
             sessionLabel: settings.sessionLabel ?? '',
           }));
@@ -237,6 +243,8 @@ export default function Noticeboard() {
           onChange={(e) => setSchool({ ...school, schoolName: e.target.value })} /></label>
         <label>Address<input style={field} value={school.address}
           onChange={(e) => setSchool({ ...school, address: e.target.value })} /></label>
+        <label>EIIN<input style={field} value={school.eiin}
+          onChange={(e) => setSchool({ ...school, eiin: e.target.value })} /></label>
         <label>Head teacher<input style={field} value={school.headTeacher}
           onChange={(e) => setSchool({ ...school, headTeacher: e.target.value })} /></label>
         <label>Session<input style={field} value={school.sessionLabel}
