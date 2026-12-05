@@ -6,6 +6,9 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 const val SCHOOL_ID = "matkhola"
@@ -96,19 +99,7 @@ class AccessRepository(
             null   // denied: this person is simply not that kind of user
         }
 
-        read("members")?.takeIf { it.exists() }?.let { d ->
-            val active = d.getBoolean("active") ?: false
-            val deleted = d.getBoolean("deleted") ?: false
-            if (active && !deleted) {
-                @Suppress("UNCHECKED_CAST")
-                return Access.Staff(
-                    role = d.getString("role").orEmpty(),
-                    name = d.getString("name") ?: email,
-                    email = email,
-                    teaches = (d.get("teaches") as? List<String>).orEmpty(),
-                )
-            }
-        }
+        staffFrom(read("members"), email)?.let { return it }
 
         read("guardians")?.takeIf { it.exists() }?.let { d ->
             if (d.getBoolean("active") == true) {
@@ -119,6 +110,57 @@ class AccessRepository(
         }
 
         return Access.None(email)
+    }
+
+    /**
+     * The ONE reading of a member document, so `resolve` and `watchStaff`
+     * cannot drift apart.
+     *
+     * Null means "not a serving member of staff" — the document is missing,
+     * or it says inactive or deleted. `resolve` then carries on to look for a
+     * guardian, exactly as it did when this was written out inline.
+     */
+    private fun staffFrom(d: DocumentSnapshot?, email: String): Access.Staff? {
+        if (d == null || !d.exists()) return null
+        val active = d.getBoolean("active") ?: false
+        val deleted = d.getBoolean("deleted") ?: false
+        if (!active || deleted) return null
+        @Suppress("UNCHECKED_CAST")
+        return Access.Staff(
+            role = d.getString("role").orEmpty(),
+            name = d.getString("name") ?: email,
+            email = email,
+            teaches = (d.get("teaches") as? List<String>).orEmpty(),
+        )
+    }
+
+    /**
+     * The member document, watched. Mirrors the web app's `onSnapshot` in
+     * auth.tsx.
+     *
+     * Access used to be read once at sign-in, which was fine while the record
+     * only said yes or no. It now carries `teaches`, so an administrator
+     * giving a teacher a paper while that teacher had the app open changed
+     * nothing until the app was restarted — the teacher would be told they
+     * had no papers while watching the assignment being made.
+     *
+     * STAFF ONLY. A guardian may not read `members` at all, so pointing a
+     * listener there would produce nothing but a refusal. Losing access takes
+     * effect at once too, rather than at the next start.
+     */
+    fun watchStaff(email: String): Flow<Access> = callbackFlow {
+        val registration = school().collection("members").document(email)
+            .addSnapshotListener { snap, error ->
+                // A refusal on the listener is not a reason to throw somebody
+                // out: they are signed in and already resolved. Leave them as
+                // they are. Same for a document that has gone — the app only
+                // ever marks a member `deleted`, which is handled below.
+                if (error != null || snap == null || !snap.exists()) {
+                    return@addSnapshotListener
+                }
+                trySend(staffFrom(snap, email) ?: Access.None(email))
+            }
+        awaitClose { registration.remove() }
     }
 
     /**

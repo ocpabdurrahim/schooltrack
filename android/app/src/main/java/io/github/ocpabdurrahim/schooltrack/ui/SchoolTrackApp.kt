@@ -64,6 +64,20 @@ fun SchoolTrackApp(repo: AccessRepository = remember { AccessRepository() }) {
 
     LaunchedEffect(Unit) { refresh() }
 
+    // The access record, FOLLOWED rather than read once. A paper given to a
+    // teacher who already has the app open now reaches them where they are
+    // standing, instead of at their next start; so does losing access.
+    //
+    // Keyed on the ADDRESS, not the record: a listener that re-sent the same
+    // email would otherwise tear itself down and build itself up on every
+    // change. Empty for everyone but staff, which is the only kind of person
+    // allowed to read `members` at all.
+    val staffEmail = (access as? Access.Staff)?.email.orEmpty()
+    LaunchedEffect(staffEmail) {
+        if (staffEmail.isEmpty()) return@LaunchedEffect
+        repo.watchStaff(staffEmail).collect { access = it }
+    }
+
     when (val current = access) {
         is Access.Loading -> LoadingScreen()
         is Access.SignedOut -> SignInScreen(
