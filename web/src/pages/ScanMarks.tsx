@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { useAuth } from '../auth';
+import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
   type ResultRow,
@@ -37,6 +39,7 @@ import {
  * See scanmarks.ts, which is where all of that lives and is tested.
  */
 export default function ScanMarks() {
+  const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -62,7 +65,8 @@ export default function ScanMarks() {
         setSubjects(s);
         setClasses(c);
         setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
-        setClassId(c[0]?.classId ?? '');
+        // Their OWN first section, not the school's.
+        setClassId(classesFor(access, c)[0]?.classId ?? '');
         setHasKey(keys.geminiApiKey !== '');
       })
       .catch(() => setProblem('Could not load the exams and sections.'))
@@ -72,7 +76,15 @@ export default function ScanMarks() {
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);
   const className = students[0]?.className ?? section?.className ?? '';
-  const classSubjects = className ? subjectsForClass(subjects, className) : subjects;
+  // The RULE is the control (teachesPaper in firestore.rules); these lines
+  // only spare a teacher from being offered a paper that would be refused.
+  const myClasses = classesFor(access, classes);
+  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const classSubjects = subjectsFor(
+    access,
+    classId,
+    className ? subjectsForClass(subjects, className) : subjects,
+  );
   const subject = classSubjects.find((s) => s.subjectId === subjectId);
 
   const sitters = useMemo(
@@ -91,12 +103,29 @@ export default function ScanMarks() {
     return () => { live = false; };
   }, [classId]);
 
+
+  /**
+   * Keep the chosen section one of theirs.
+   *
+   * Access is live now, so an administrator taking a paper away mid-session
+   * can leave this form pointing at a class that has just left the list —
+   * a selection the operator can see but no longer choose.
+   */
+  useEffect(() => {
+    if (!myClasses.length) return;
+    if (!myClasses.some((c) => c.classId === classId)) {
+      setClassId(myClasses[0].classId);
+    }
+  }, [myClasses.map((c) => c.classId).join(','), classId]);
+
   useEffect(() => {
     if (!classSubjects.length) { setSubjectId(''); return; }
     if (!classSubjects.some((s) => s.subjectId === subjectId)) {
       setSubjectId(classSubjects[0].subjectId);
     }
-  }, [className, subjects]);
+    // classId matters now: the subjects offered depend on which section it is,
+    // because a teacher's papers are per section.
+  }, [className, classId, subjects]);
 
   // A change of what the sheet is supposed to be invalidates the reading of
   // it: the header check is against these three, and a stale pass would be
@@ -230,6 +259,10 @@ export default function ScanMarks() {
       setProblem('That exam is published. Unpublish it first if a mark must be corrected.');
       return;
     }
+    if (!canEnterMarks(access, classId, subject.subjectId)) {
+      setProblem('That paper is not yours to enter. Ask an administrator to add it to your papers.');
+      return;
+    }
     const ready = checked.rows.filter((r) => r.problem === '' && r.studentId !== null);
     if (!ready.length) return;
 
@@ -280,6 +313,15 @@ export default function ScanMarks() {
           </p>
         )}
 
+        {noPapers && (
+          <p className="callout bad">
+            <strong>No papers have been given to you yet.</strong>{' '}
+            Marks are entered one paper at a time, and an administrator decides
+            which are yours on “Who can sign in”. Attendance and student lookup
+            work as usual meanwhile.
+          </p>
+        )}
+
         <div className="row3">
           <label>
             Exam
@@ -294,7 +336,7 @@ export default function ScanMarks() {
           <label>
             Section
             <select value={classId} onChange={(e) => setClassId(e.target.value)}>
-              {classes.map((c) => (
+              {myClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>
                   {c.displayName ?? `${c.className} - ${c.section}`}
                 </option>

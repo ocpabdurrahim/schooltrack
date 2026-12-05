@@ -236,13 +236,31 @@ export default function MarkEntry() {
     return () => { live = false; };
   }, [classId, examId, subjectId]);
 
+
+  /**
+   * Keep the chosen section one of theirs.
+   *
+   * Access is live now, so an administrator taking a paper away mid-session
+   * can leave this form pointing at a class that has just left the list —
+   * a selection the operator can see but no longer choose.
+   */
+  useEffect(() => {
+    if (!myClasses.length) return;
+    if (!myClasses.some((c) => c.classId === classId)) {
+      setClassId(myClasses[0].classId);
+    }
+  }, [myClasses.map((c) => c.classId).join(','), classId]);
+
   // pick a sensible subject once the class is known
   useEffect(() => {
     if (!classSubjects.length) { setSubjectId(''); return; }
     if (!classSubjects.some((s) => s.subjectId === subjectId)) {
       setSubjectId(classSubjects[0].subjectId);
     }
-  }, [className, subjects]);
+    // classId matters now: the subjects offered depend on which section it is,
+    // because a teacher's papers are per section. Two sections of the same
+    // class name would otherwise keep the first one's list.
+  }, [className, classId, subjects]);
 
   /** A chosen file only fills the box; the boxes are still filled by hand. */
   // A spreadsheet of parts, for a subject marked in CQ/MCQ/Prac.

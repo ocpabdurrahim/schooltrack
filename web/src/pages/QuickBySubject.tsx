@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { useAuth } from '../auth';
+import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
   type Subject,
@@ -47,6 +49,7 @@ import { gradeForSubject } from '../data/grading';
 const WHOLE = 'total';
 
 export default function QuickBySubject() {
+  const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -74,16 +77,24 @@ export default function QuickBySubject() {
         setSubjects(s);
         setClasses(c);
         setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
-        setClassName(c[0]?.className ?? '');
-        setClassId(c[0]?.classId ?? '');
+        // Their OWN first section, not the school's: landing a teacher on a
+        // class they cannot mark would only produce a refusal at Save.
+        const first = classesFor(access, c)[0];
+        setClassName(first?.className ?? '');
+        setClassId(first?.classId ?? '');
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setLoading(false));
   }, []);
 
-  const classNames = [...new Set(classes.map((c) => c.className))];
-  const sections = classes.filter((c) => c.className === className);
-  const mySubjects = subjectsForClass(subjects, className);
+  // The RULE is the control (teachesPaper in firestore.rules); these three
+  // lines only spare a teacher from being offered a paper that would be
+  // refused at Save. An ADMIN sees everything, as they always did.
+  const myClasses = classesFor(access, classes);
+  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const classNames = [...new Set(myClasses.map((c) => c.className))];
+  const sections = myClasses.filter((c) => c.className === className);
+  const mySubjects = subjectsFor(access, classId, subjectsForClass(subjects, className));
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);
   const subject = mySubjects.find((s) => s.subjectId === subjectId);
@@ -102,7 +113,23 @@ export default function QuickBySubject() {
     else if (!mySubjects.some((s) => s.subjectId === subjectId)) {
       setSubjectId(mySubjects[0].subjectId);
     }
-  }, [className, classes, subjects]);
+  }, [className, classId, classes, subjects]);
+
+
+  /**
+   * Keep the chosen section one of theirs.
+   *
+   * Access is live now, so an administrator taking a paper away mid-session
+   * can leave this form pointing at a class that has just left the list —
+   * a selection the operator can see but no longer choose.
+   */
+  useEffect(() => {
+    if (!myClasses.length) return;
+    if (!myClasses.some((c) => c.classId === classId)) {
+      setClassId(myClasses[0].classId);
+      setClassName(myClasses[0].className);
+    }
+  }, [myClasses.map((c) => c.classId).join(','), classId]);
 
   /**
    * The roster and the marks already entered, read once per subject. Every
@@ -239,6 +266,10 @@ export default function QuickBySubject() {
       return;
     }
     if (anyBad) { setProblem('A mark is above what that part is out of.'); return; }
+    if (!canEnterMarks(access, classId, subject.subjectId)) {
+      setProblem('That paper is not yours to enter. Ask an administrator to add it to your papers.');
+      return;
+    }
 
     setBusy(true);
     setProblem('');
@@ -276,6 +307,15 @@ export default function QuickBySubject() {
   return (
     <>
       <div className="card">
+        {noPapers && (
+          <p className="callout bad" style={{ marginTop: 0 }}>
+            <strong>No papers have been given to you yet.</strong>{' '}
+            Marks are entered one paper at a time, and an administrator decides
+            which are yours on “Who can sign in”. Attendance and student lookup
+            work as usual meanwhile.
+          </p>
+        )}
+
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 190px' }}>
             <label htmlFor="bsx">Exam</label>

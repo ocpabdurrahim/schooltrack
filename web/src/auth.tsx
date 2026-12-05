@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SCHOOL_ID, auth, db } from './firebase';
 
@@ -93,6 +93,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
   }, []);
+
+  /**
+   * Keeps a staff record LIVE.
+   *
+   * Access used to be read once at sign-in, which was fine while a record
+   * only said yes or no. It now carries `teaches`, so an administrator
+   * giving a teacher a paper while that teacher was signed in changed
+   * nothing until their next sign-in — they would be told they had no
+   * papers while looking at the assignment being made.
+   *
+   * One listener, on the one document that decides it, and only for staff:
+   * a guardian may not read `members` at all, so pointing a listener there
+   * would produce nothing but a refusal. Losing access now takes effect at
+   * once too, rather than at the next sign-in.
+   */
+  const staffEmail = access.kind === 'staff' ? access.email : '';
+  useEffect(() => {
+    if (!staffEmail) return;
+    return onSnapshot(
+      doc(db, 'schools', SCHOOL_ID, 'members', staffEmail),
+      (snap) => {
+        if (!snap.exists()) return;
+        const m = snap.data();
+        if (m.active !== true || m.deleted === true) {
+          setAccess({ kind: 'none', email: staffEmail });
+          return;
+        }
+        setAccess({
+          kind: 'staff',
+          role: m.role as Role,
+          name: m.name ?? staffEmail,
+          email: staffEmail,
+          teaches: Array.isArray(m.teaches) ? (m.teaches as string[]) : [],
+        });
+      },
+      // A refusal on the listener is not a reason to throw somebody out:
+      // they are signed in and already resolved. Leave them as they are.
+      () => {},
+    );
+  }, [staffEmail]);
 
   const value = useMemo<Ctx>(
     () => ({ user, access, logout: () => signOut(auth) }),

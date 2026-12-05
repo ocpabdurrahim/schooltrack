@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { useAuth } from '../auth';
+import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
   type ResultRow,
@@ -36,6 +38,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  * a mistake shows up before it is saved rather than on the printed sheet.
  */
 export default function QuickByStudent() {
+  const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -60,7 +63,8 @@ export default function QuickByStudent() {
         setSubjects(s);
         setClasses(c);
         setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
-        setClassId(c[0]?.classId ?? '');
+        // Their OWN first section, not the school's.
+        setClassId(classesFor(access, c)[0]?.classId ?? '');
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
@@ -77,7 +81,34 @@ export default function QuickByStudent() {
 
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);
-  const mySubjects = student ? subjectsForStudent(subjects, student) : [];
+  // The RULE is the control (teachesPaper in firestore.rules); these lines
+  // only spare a teacher from being offered a paper that would be refused.
+  //
+  // This form enters EVERY subject for one child at once, so for a teacher it
+  // must show only their own papers: the rest would be refused, and saveMarks
+  // writes the lot or nothing. An ADMIN still sees them all.
+  const myClasses = classesFor(access, classes);
+  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const mySubjects = subjectsFor(
+    access,
+    classId,
+    student ? subjectsForStudent(subjects, student) : [],
+  );
+
+
+  /**
+   * Keep the chosen section one of theirs.
+   *
+   * Access is live now, so an administrator taking a paper away mid-session
+   * can leave this form pointing at a class that has just left the list —
+   * a selection the operator can see but no longer choose.
+   */
+  useEffect(() => {
+    if (!myClasses.length) return;
+    if (!myClasses.some((c) => c.classId === classId)) {
+      setClassId(myClasses[0].classId);
+    }
+  }, [myClasses.map((c) => c.classId).join(','), classId]);
 
   /** Finds the roll in this section and reads whatever it already has. */
   async function open(rollNo: string) {
@@ -124,6 +155,10 @@ export default function QuickByStudent() {
       setProblem('That exam is published. Unpublish it first if a mark must be corrected.');
       return;
     }
+    if (mySubjects.some((s) => !canEnterMarks(access, classId, s.subjectId))) {
+      setProblem('Those papers are not yours to enter. Ask an administrator to add them to your papers.');
+      return;
+    }
     setBusy(true); setProblem(''); setNote('');
     try {
       const rows: ResultRow[] = mySubjects.map((s) => {
@@ -165,6 +200,14 @@ export default function QuickByStudent() {
   return (
     <>
       <div className="card">
+        {noPapers && (
+          <p className="callout bad" style={{ marginTop: 0 }}>
+            <strong>No papers have been given to you yet.</strong>{' '}
+            Marks are entered one paper at a time, and an administrator decides
+            which are yours on “Who can sign in”. Attendance and student lookup
+            work as usual meanwhile.
+          </p>
+        )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
             <label htmlFor="qex">Exam</label>
@@ -183,7 +226,7 @@ export default function QuickByStudent() {
             <select id="qcl" value={classId} onChange={(e) => {
               setClassId(e.target.value); setStudent(null);
             }}>
-              {classes.map((c) => (
+              {myClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.displayName}</option>
               ))}
             </select>

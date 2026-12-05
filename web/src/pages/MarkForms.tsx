@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { useAuth } from '../auth';
+import { classesFor, subjectsFor } from '../data/teaching';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import {
   type Exam,
@@ -40,6 +42,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  * fall back to the first of each.
  */
 export default function MarkForms() {
+  const { access } = useAuth();
   const [params] = useSearchParams();
 
   const [exams, setExams] = useState<Exam[]>([]);
@@ -69,7 +72,8 @@ export default function MarkForms() {
       // Only fall back when the link did not say; a link that names a class
       // must not be overruled by whichever class happens to sort first.
       setExamId((was) => was || e[0]?.examId || '');
-      setClassId((was) => was || c[0]?.classId || '');
+      // Their OWN first section, not the school's.
+      setClassId((was) => was || classesFor(access, c)[0]?.classId || '');
     })().catch((err) => setProblem(String(err?.message ?? err)));
   }, []);
 
@@ -93,10 +97,32 @@ export default function MarkForms() {
   const section = classes.find((c) => c.classId === classId);
   const className = students[0]?.className ?? '';
   const classLabel = section?.displayName ?? className;
-  const classSubjects = className ? subjectsForClass(subjects, className) : [];
+  // A form is for filling in, so offering a teacher a paper they cannot
+  // enter is a trap: they would write the marks out and be refused at Save.
+  const myClasses = classesFor(access, classes);
+  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const classSubjects = subjectsFor(
+    access,
+    classId,
+    className ? subjectsForClass(subjects, className) : [],
+  );
   const wanted = subjectId
     ? classSubjects.filter((s) => s.subjectId === subjectId)
     : classSubjects;
+
+  /**
+   * Keep the chosen section one of theirs.
+   *
+   * Access is live now, so an administrator taking a paper away mid-session
+   * can leave this form pointing at a class that has just left the list —
+   * a selection the operator can see but no longer choose.
+   */
+  useEffect(() => {
+    if (!myClasses.length) return;
+    if (!myClasses.some((c) => c.classId === classId)) {
+      setClassId(myClasses[0].classId);
+    }
+  }, [myClasses.map((c) => c.classId).join(','), classId]);
 
   /** What has been entered for one subject, by roll. */
   const rowsFor = (s: Subject): TemplateStudent[] =>
@@ -136,6 +162,13 @@ export default function MarkForms() {
           to <em>correct</em> a mark, use the spreadsheet on Enter marks instead.
         </p>
 
+        {noPapers && (
+          <p className="callout bad">
+            <strong>No papers have been given to you yet.</strong>{' '}
+            An administrator decides which are yours on “Who can sign in”.
+          </p>
+        )}
+
         <div className="row">
           <div style={{ flex: '1 1 190px' }}>
             <label htmlFor="mfe">Exam</label>
@@ -148,7 +181,7 @@ export default function MarkForms() {
           <div style={{ flex: '1 1 150px' }}>
             <label htmlFor="mfc">Class</label>
             <select id="mfc" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              {classes.map((c) => (
+              {myClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.displayName}</option>
               ))}
             </select>
