@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { useAuth } from '../auth';
+import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
   type ResultRow,
@@ -57,6 +59,7 @@ function downOnEnter(ev: React.KeyboardEvent, row: number, col: number) {
 
 export default function MarkEntry() {
   const [exams, setExams] = useState<Exam[]>([]);
+  const { access } = useAuth();
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
 
@@ -82,16 +85,27 @@ export default function MarkEntry() {
         setSubjects(s);
         setClasses(c);
         setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
-        setClassId(c[0]?.classId ?? '');
+        // A teacher is offered only the classes they hold a paper in, so the
+        // page cannot start on one whose save would be refused.
+        setClassId(classesFor(access, c)[0]?.classId ?? '');
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
-  }, []);
+  }, [access]);
 
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);
   const className = students[0]?.className ?? '';
-  const classSubjects = className ? subjectsForClass(subjects, className) : subjects;
+  // Two filters, in this order: what this CLASS sits, then what this PERSON
+  // may save. The rule refuses the rest anyway; this spares a teacher from
+  // typing forty marks into a paper that was never going to be accepted.
+  const myClasses = classesFor(access, classes);
+  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && myClasses.length === 0;
+  const classSubjects = subjectsFor(
+    access,
+    classId,
+    className ? subjectsForClass(subjects, className) : subjects,
+  );
   const subject = classSubjects.find((s) => s.subjectId === subjectId);
 
   /**
@@ -309,6 +323,11 @@ export default function MarkEntry() {
       setProblem('That exam is published. Unpublish it first if a mark must be corrected.');
       return;
     }
+    // Says in words what the rule would otherwise say as a bare refusal.
+    if (!canEnterMarks(access, classId, subject.subjectId)) {
+      setProblem('That paper is not yours to enter. Ask an administrator to add it to your papers.');
+      return;
+    }
     setBusy(true); setProblem(''); setNote('');
     try {
       const rows: ResultRow[] = sitters.map((s) => {
@@ -347,6 +366,15 @@ export default function MarkEntry() {
           {subject ? ` · ${subject.subjectName}` : ''}
         </h2>
 
+        {noPapers && (
+          <p className="callout bad" style={{ marginTop: 0 }}>
+            <strong>No papers have been given to you yet.</strong>{' '}
+            Marks are entered one paper at a time, and an administrator decides
+            which are yours on “Who can sign in”. Attendance and student lookup
+            work as usual meanwhile.
+          </p>
+        )}
+
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
             <label htmlFor="ex">Exam</label>
@@ -361,7 +389,7 @@ export default function MarkEntry() {
           <div style={{ flex: '1 1 160px' }}>
             <label htmlFor="cl">Section</label>
             <select id="cl" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              {classes.map((c) => (
+              {myClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.displayName}</option>
               ))}
             </select>

@@ -9,15 +9,18 @@ import {
 } from '../data/admin';
 import { lockoutRisk } from '../data/lockout';
 import { type StudentDetail, findStudents, getStudent } from '../data/people';
+import { type SchoolClass, listClasses } from '../data/attendance';
+import { type Subject, listSubjects, subjectsForClass } from '../data/exams';
+import { teachKey, teachParts } from '../data/teaching';
 
 const ROLES: Record<MemberRow['role'], string> = {
   ADMIN: 'Administrator — everything, including these permissions',
-  TEACHER: 'Teacher — attendance and student lookup',
+  TEACHER: 'Teacher — attendance, student lookup, and marks for their own papers',
   ACCOUNTS: 'Accounts — fees and expenses',
   OFFICE: 'Office — student records and documents',
 };
 
-const blankMember: MemberRow = { email: '', name: '', role: 'TEACHER', active: true };
+const blankMember: MemberRow = { email: '', name: '', role: 'TEACHER', active: true, teaches: [] };
 const blankGuardian: GuardianRow = { email: '', name: '', studentIds: [], active: true };
 
 export default function Users() {
@@ -27,6 +30,10 @@ export default function Users() {
   const [g, setG] = useState<GuardianRow>({ ...blankGuardian });
   const [children, setChildren] = useState<StudentDetail[]>([]);
   const [search, setSearch] = useState('');
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [pickClass, setPickClass] = useState('');
+  const [pickSubject, setPickSubject] = useState('');
   const [found, setFound] = useState<StudentDetail[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
@@ -47,6 +54,33 @@ export default function Users() {
       .finally(() => setBusy(false));
 
   useEffect(() => { load(); }, []);
+
+  // Only an administrator reaches this page, so both lists are readable.
+  useEffect(() => {
+    Promise.all([listClasses().catch(() => []), listSubjects().catch(() => [])])
+      .then(([cs, ss]) => { setClasses(cs); setSubjects(ss); });
+  }, []);
+
+  const pickedClass = classes.find((c) => c.classId === pickClass);
+  // A class is only offered the subjects it actually sits.
+  const offerable = pickedClass
+    ? subjectsForClass(subjects, pickedClass.className)
+    : [];
+  const subjectName = (id: string) =>
+    subjects.find((x) => x.subjectId === id)?.subjectName ?? id;
+  const className = (id: string) =>
+    classes.find((c) => c.classId === id)?.displayName ?? id;
+
+  function addPaper() {
+    if (!pickClass || !pickSubject) return;
+    const key = teachKey(pickClass, pickSubject);
+    if ((m.teaches ?? []).includes(key)) return;
+    setM({ ...m, teaches: [...(m.teaches ?? []), key] });
+    setPickSubject('');
+  }
+
+  const removePaper = (key: string) =>
+    setM({ ...m, teaches: (m.teaches ?? []).filter((k) => k !== key) });
 
   // the child picker searches only when asked, so typing an email never costs reads
   useEffect(() => {
@@ -146,7 +180,8 @@ export default function Users() {
               <span className={row.active ? 'pill' : 'pill none'} style={{ marginRight: 10 }}>
                 {row.active ? row.role : 'off'}
               </span>
-              <button className="link" onClick={() => { setM(row); setProblem(''); }}>edit</button>
+              <button className="link"
+                      onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setProblem(''); }}>edit</button>
             </span>
           </div>
         ))}
@@ -168,6 +203,60 @@ export default function Users() {
                 onChange={(e) => setM({ ...m, role: e.target.value as MemberRow['role'] })}>
           {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
+
+        {m.role === 'TEACHER' && (
+          <div style={{ marginTop: 14 }}>
+            <label>Papers this teacher may enter marks for</label>
+            <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
+              Marks only. Attendance and student lookup come with the role. A
+              teacher with no paper here can enter no marks at all — which is
+              what a brand-new account should be.
+            </p>
+
+            {(m.teaches ?? []).length === 0 ? (
+              <p style={{ color: 'var(--muted)', fontSize: 13 }}>No papers yet.</p>
+            ) : (
+              (m.teaches ?? []).map((key) => {
+                const { classId, subjectId } = teachParts(key);
+                return (
+                  <div className="row" key={key}>
+                    <span style={{ color: 'var(--ink)' }}>
+                      {className(classId)}
+                      <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
+                        {subjectName(subjectId)}
+                      </span>
+                    </span>
+                    <button className="link" onClick={() => removePaper(key)}>remove</button>
+                  </div>
+                );
+              })
+            )}
+
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+              <div style={{ flex: '1 1 180px' }}>
+                <label htmlFor="tc">Class</label>
+                <select id="tc" value={pickClass}
+                        onChange={(e) => { setPickClass(e.target.value); setPickSubject(''); }}>
+                  <option value="">Choose…</option>
+                  {classes.map((c) => (
+                    <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                  ))}
+                </select>
+              </div>
+              <div style={{ flex: '2 1 220px' }}>
+                <label htmlFor="ts">Subject</label>
+                <select id="ts" value={pickSubject} disabled={!pickClass}
+                        onChange={(e) => setPickSubject(e.target.value)}>
+                  <option value="">Choose…</option>
+                  {offerable.map((x) => (
+                    <option key={x.subjectId} value={x.subjectId}>{x.subjectName}</option>
+                  ))}
+                </select>
+              </div>
+              <button onClick={addPaper} disabled={!pickClass || !pickSubject}>Add paper</button>
+            </div>
+          </div>
+        )}
 
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={m.active}

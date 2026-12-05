@@ -408,6 +408,11 @@ export type MemberRow = {
   name: string;
   role: 'ADMIN' | 'TEACHER' | 'ACCOUNTS' | 'OFFICE';
   active: boolean;
+  /** The papers a TEACHER may enter marks for: `classId|subjectId` keys, read
+   *  by the Firestore rule off this same document. Empty or absent means no
+   *  paper at all, which is the safe way round for a new account. Ignored for
+   *  every other role. */
+  teaches?: string[];
 };
 
 export type GuardianRow = {
@@ -426,7 +431,12 @@ export async function saveMember(m: MemberRow) {
   const email = m.email.trim().toLowerCase();
   await setDoc(
     doc(school(), 'members', email),
-    stamp({ email, name: m.name.trim(), role: m.role, active: m.active, deleted: false }),
+    stamp({
+      email, name: m.name.trim(), role: m.role, active: m.active, deleted: false,
+      // Only a teacher is given papers; carrying a stale list on a promoted
+      // administrator would be confusing to read and pointless to keep.
+      teaches: m.role === 'TEACHER' ? (m.teaches ?? []) : [],
+    }),
     { merge: true },
   );
 }

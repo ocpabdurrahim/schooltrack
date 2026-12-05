@@ -8,7 +8,7 @@ export type Role = 'ADMIN' | 'TEACHER' | 'ACCOUNTS' | 'OFFICE';
 export type Access =
   | { kind: 'loading' }
   | { kind: 'signedOut' }
-  | { kind: 'staff'; role: Role; name: string; email: string }
+  | { kind: 'staff'; role: Role; name: string; email: string; teaches: string[] }
   | { kind: 'guardian'; name: string; email: string; studentIds: string[] }
   | { kind: 'none'; email: string };   // signed in, but nobody has granted access
 
@@ -50,7 +50,10 @@ async function resolveAccess(user: User): Promise<Access> {
   if (member?.exists()) {
     const m = member.data();
     if (m.active === true && m.deleted !== true) {
-      return { kind: 'staff', role: m.role as Role, name: m.name ?? email, email };
+      return {
+        kind: 'staff', role: m.role as Role, name: m.name ?? email, email,
+        teaches: Array.isArray(m.teaches) ? (m.teaches as string[]) : [],
+      };
     }
   }
 

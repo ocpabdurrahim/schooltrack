@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Access, Role } from './auth';
 import { activeItem, covers, menuFor } from './nav';
 
-const staffAs = (role: Role): Access => ({ kind: 'staff', role, name: role, email: `${role}@test.local` });
+const staffAs = (role: Role): Access =>
+  ({ kind: 'staff', role, name: role, email: `${role}@test.local`, teaches: [] });
 const GUARDIAN: Access = { kind: 'guardian', name: 'Parent', email: 'p@test.local', studentIds: ['76'] };
 const NONE: Access = { kind: 'none', email: 'nobody@test.local' };
 

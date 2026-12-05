@@ -42,6 +42,7 @@ const who = (email: string) =>
 
 const admin = () => who('admin@school.test').firestore();
 const teacher = () => who('teacher@school.test').firestore();
+const unassigned = () => who('newteacher@school.test').firestore();
 const accounts = () => who('accounts@school.test').firestore();
 const office = () => who('office@school.test').firestore();
 const retired = () => who('retired@school.test').firestore();
@@ -77,7 +78,12 @@ beforeEach(async () => {
       });
 
     await member('admin@school.test', 'ADMIN');
-    await member('teacher@school.test', 'TEACHER');
+    // Given two papers and nothing else: Class 6 English, both halves.
+    await member('teacher@school.test', 'TEACHER', {
+      teaches: ['61|ENGLISH_1ST_PAPER', '61|ENGLISH_2ND_PAPER'],
+    });
+    // A teacher who has been given nothing yet.
+    await member('newteacher@school.test', 'TEACHER');
     await member('accounts@school.test', 'ACCOUNTS');
     await member('office@school.test', 'OFFICE');
     // left the school: still listed, but must have no access at all
@@ -793,5 +799,67 @@ describe('the public noticeboard', () => {
     await assertFails(getDocs(collection(stranger(), p('results'))));
     await assertFails(getDocs(collection(stranger(), p('payments'))));
     await assertFails(getDoc(doc(stranger(), p('settings', 'school'))));
+  });
+});
+
+describe('a teacher enters only their own papers', () => {
+  const paper = (subjectId: string, classId = '61') => ({
+    examId: 'HALF_YEARLY-2026', studentId: '76', subjectId, subjectName: subjectId,
+    marks: 70, absent: false, classId, rollNo: 76, fullMarks: 100, isOptional: false,
+    updatedAt: serverTimestamp(),
+  });
+  const at = (subjectId: string, classId = '61') =>
+    p('results', `HALF_YEARLY-2026__76__${subjectId}__${classId}`);
+
+  it('saves the paper they were given', async () => {
+    await assertSucceeds(
+      setDoc(doc(teacher(), at('ENGLISH_1ST_PAPER')), paper('ENGLISH_1ST_PAPER')),
+    );
+  });
+
+  it('REFUSES another subject in the same class', async () => {
+    await assertFails(
+      setDoc(doc(teacher(), at('MATHEMATICS')), paper('MATHEMATICS')),
+    );
+  });
+
+  it('REFUSES their own subject in a class that is not theirs', async () => {
+    await assertFails(
+      setDoc(doc(teacher(), at('ENGLISH_1ST_PAPER', '71')), paper('ENGLISH_1ST_PAPER', '71')),
+    );
+  });
+
+  it('gives a teacher who has been given NOTHING no paper at all', async () => {
+    await assertFails(
+      setDoc(doc(unassigned(), at('ENGLISH_1ST_PAPER')), paper('ENGLISH_1ST_PAPER')),
+    );
+  });
+
+  it('lets the ADMIN save any paper, assigned to nobody', async () => {
+    await assertSucceeds(
+      setDoc(doc(admin(), at('MATHEMATICS')), paper('MATHEMATICS')),
+    );
+  });
+
+  it('still refuses ACCOUNTS and OFFICE, whatever is on their document', async () => {
+    await assertFails(setDoc(doc(accounts(), at('ENGLISH_1ST_PAPER')), paper('ENGLISH_1ST_PAPER')));
+    await assertFails(setDoc(doc(office(), at('ENGLISH_1ST_PAPER')), paper('ENGLISH_1ST_PAPER')));
+  });
+
+  it('refuses a retired teacher even on a paper that was once theirs', async () => {
+    await assertFails(setDoc(doc(retired(), at('ENGLISH_1ST_PAPER')), paper('ENGLISH_1ST_PAPER')));
+  });
+
+  it('will not let a teacher hand themselves another paper', async () => {
+    // The whole thing rests on members being ADMIN-only to write.
+    await assertFails(
+      setDoc(doc(teacher(), p('members', 'teacher@school.test')),
+        { teaches: ['61|MATHEMATICS'], updatedAt: serverTimestamp() }, { merge: true }),
+    );
+  });
+
+  it('still lets a teacher READ a result that is not theirs', async () => {
+    // Reading is staff-wide on purpose: result sheets are the school's.
+    await assertSucceeds(getDoc(doc(teacher(), at('MATHEMATICS'))));
   });
 });

@@ -63,6 +63,21 @@ service cloud.firestore {
       return hasRole(s, ['ADMIN']);
     }
 
+    // A teacher is given PAPERS, not the whole exam. The list lives on the
+    // member document this already reads for the role, as `classId|subjectId`
+    // strings, so checking it costs no extra read. A teacher with no list may
+    // enter nothing: a new account starts with no reach rather than all of
+    // it. web/src/data/teaching.ts is the same rule, for the screen.
+    function teachesPaper(s, classId, subjectId) {
+      let m = get(memberPath(s));
+      return signedIn() && m != null &&
+             m.data.active == true &&
+             m.data.get('deleted', false) == false &&
+             m.data.role == 'TEACHER' &&
+             classId is string && subjectId is string &&
+             (classId + '|' + subjectId) in m.data.get('teaches', []);
+    }
+
     // ---------- guardians --------------------------------------------------
 
     function guardianPath(s) {
@@ -380,9 +395,16 @@ service cloud.firestore {
         allow delete: if clearing(s);
       }
 
+      // READING is staff-wide: a result sheet is the school's business and
+      // the office prints it. WRITING is the teacher's own paper only --
+      // before this, any teacher could overwrite any subject in any class,
+      // which is a lot of trust to place in a shared staffroom password.
       match /results/{resultId} {
         allow read: if isStaff(s) || guardianSees(s, resource.data.studentId);
-        allow create, update: if hasRole(s, ['ADMIN', 'TEACHER']) && stamped();
+        allow create, update: if stamped() && (
+          isAdmin(s) ||
+          teachesPaper(s, request.resource.data.classId, request.resource.data.subjectId)
+        );
         allow delete: if clearing(s);
       }
 
