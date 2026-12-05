@@ -12,6 +12,12 @@ import { type StudentDetail, findStudents, getStudent } from '../data/people';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { type Subject, listSubjects, subjectsForClass } from '../data/exams';
 import { teachKey, teachParts } from '../data/teaching';
+import {
+  type JoinRequest,
+  declineRequest,
+  listJoinRequests,
+  removeRequest,
+} from '../data/joinrequests';
 
 const ROLES: Record<MemberRow['role'], string> = {
   ADMIN: 'Administrator — everything, including these permissions',
@@ -35,6 +41,8 @@ export default function Users() {
   const [pickClass, setPickClass] = useState('');
   const [pickSubject, setPickSubject] = useState('');
   const [found, setFound] = useState<StudentDetail[]>([]);
+  const [requests, setRequests] = useState<JoinRequest[]>([]);
+  const [asRole, setAsRole] = useState<Record<string, MemberRow['role']>>({});
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
 
@@ -45,12 +53,20 @@ export default function Users() {
    */
   const risk = lockoutRisk(members);
 
+  // Somebody already given access does not belong in the queue, however they
+  // got in — approved here, or typed in by hand while the request sat waiting.
+  const known = new Set(members.map((x) => x.email));
+  const pending = requests.filter((r) => !known.has(r.email));
+  const waiting = pending.filter((r) => r.status === 'PENDING');
+  const declined = pending.filter((r) => r.status === 'DECLINED');
+
   const load = () =>
     Promise.all([
       listMembers().catch(() => [] as MemberRow[]),
       listGuardians().catch(() => [] as GuardianRow[]),
+      listJoinRequests().catch(() => [] as JoinRequest[]),
     ])
-      .then(([ms, gs]) => { setMembers(ms); setGuardians(gs); })
+      .then(([ms, gs, rs]) => { setMembers(ms); setGuardians(gs); setRequests(rs); })
       .finally(() => setBusy(false));
 
   useEffect(() => { load(); }, []);
@@ -117,6 +133,44 @@ export default function Users() {
   const refused =
     'That save was refused. Only an administrator may change who can sign in.';
 
+  /**
+   * Approving is just writing the member record — the same write the form
+   * below does, with the address already typed by the person it belongs to.
+   * The request is then thrown away: it has done its job, and leaving it
+   * would only invite a second approval later.
+   *
+   * A teacher arrives with NO papers, so they can enter no marks until an
+   * administrator gives them some. A brand-new account granting marks for
+   * the whole school because somebody pressed Approve would be the wrong way
+   * round.
+   */
+  async function approve(r: JoinRequest) {
+    const role = asRole[r.email] ?? 'TEACHER';
+    setBusy(true); setProblem('');
+    try {
+      await saveMember({ email: r.email, name: r.name, role, active: true, teaches: [] });
+      await removeRequest(r.email);
+      await load();
+    } catch { setProblem(refused); setBusy(false); }
+  }
+
+  /** Removed entirely, so the next ask arrives as a new one. */
+  async function forget(r: JoinRequest) {
+    setBusy(true); setProblem('');
+    try {
+      await removeRequest(r.email);
+      await load();
+    } catch { setProblem(refused); setBusy(false); }
+  }
+
+  async function decline(r: JoinRequest) {
+    setBusy(true); setProblem('');
+    try {
+      await declineRequest(r.email);
+      await load();
+    } catch { setProblem(refused); setBusy(false); }
+  }
+
   async function saveM() {
     if (!m.email.includes('@')) { setProblem('A member needs the email they sign in with.'); return; }
     setBusy(true); setProblem('');
@@ -149,9 +203,73 @@ export default function Users() {
         </h2>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
           The person creates their own account first, with their own password, and
-          confirms their email address. You then add that same email here.
+          confirms their email address. They can then ask to be let in, and you
+          approve below — or you add the email here yourself.
         </p>
       </div>
+
+      {!!waiting.length && (
+        <div className="card">
+          <h1>Waiting for approval</h1>
+          <h2>
+            {waiting.length} {waiting.length === 1 ? 'person has' : 'people have'} asked
+            to be let in
+          </h2>
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
+            They made their own account and confirmed the address shown, which is
+            why it does not have to be retyped. Asking granted them nothing —
+            approving is what grants access. A teacher starts with no papers, so
+            set those below once they are in.
+          </p>
+
+          {waiting.map((r) => (
+            <div className="row" key={r.email}>
+              <span style={{ color: 'var(--ink)' }}>
+                <strong>{r.name}</strong>
+                <span style={{ color: 'var(--muted)' }}> · {r.email}</span>
+                {r.note && (
+                  <span style={{ display: 'block', color: 'var(--muted)', fontSize: 13 }}>
+                    {r.note}
+                  </span>
+                )}
+              </span>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select value={asRole[r.email] ?? 'TEACHER'} disabled={busy}
+                        aria-label={`Role for ${r.name}`}
+                        onChange={(e) => setAsRole({
+                          ...asRole, [r.email]: e.target.value as MemberRow['role'],
+                        })}>
+                  {Object.keys(ROLES).map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+                <button onClick={() => approve(r)} disabled={busy}>Approve</button>
+                <button className="link" onClick={() => decline(r)} disabled={busy}>decline</button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!!declined.length && (
+        <div className="card">
+          <h1>Turned down</h1>
+          <h2>{declined.length} kept on file</h2>
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
+            Kept so the same person asking again is visible rather than new.
+            They can ask once more, which puts them back in the queue above.
+          </p>
+          {declined.map((r) => (
+            <div className="row" key={r.email}>
+              <span style={{ color: 'var(--muted)' }}>
+                {r.name} · {r.email}
+              </span>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <button onClick={() => approve(r)} disabled={busy}>Approve after all</button>
+                <button className="link" onClick={() => forget(r)} disabled={busy}>forget</button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="card">
         <h1>Staff access</h1>

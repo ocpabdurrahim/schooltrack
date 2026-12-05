@@ -32,6 +32,7 @@ modules are listed in §7 as the build order — but not for where the data live
 schools/{schoolId}                       e.g. "matkhola"
   members/{emailLower}                   staff access
   guardians/{emailLower}                 parent / student access
+  joinRequests/{emailLower}              asking to be let in — grants nothing
   classes/{classId}
   students/{studentId}
   staff/{staffId}
@@ -71,8 +72,14 @@ rather than duplicating them.
 
 ```ts
 { email, name, staffId, role: 'ADMIN'|'TEACHER'|'ACCOUNTS'|'OFFICE',
-  active: boolean, deleted: boolean, updatedAt }
+  active: boolean, deleted: boolean, teaches?: string[], updatedAt }
 ```
+
+`teaches` is a TEACHER's papers, each `"{classId}|{subjectId}"`. It decides
+marks and nothing else — attendance and student lookup come with the role.
+The rules read it off this same doc (`teachesPaper()`), so scoping costs no
+extra read, and a teacher with an empty list can enter no marks at all, which
+is what a brand-new account should be.
 
 Mirrors the APEX roles exactly (`fn_has_role`, `staff.app_username`, page 52),
 so the same person has the same powers in both systems during the transition:
@@ -83,6 +90,27 @@ so the same person has the same powers in both systems during the transition:
 | TEACHER | students, classes, attendance, results | attendance, marks |
 | ACCOUNTS | students, fees, expenses, salary | payments, expenses |
 | OFFICE | students, documents | documents, student contact details |
+
+### Asking to be let in — `joinRequests/{emailLower}`
+
+```ts
+{ email, name, note, status: 'PENDING'|'DECLINED', updatedAt }
+```
+
+**This document grants nothing.** Access comes, as it always has, from
+`members/{emailLower}`, which only an ADMIN may write. The queue exists so a
+new teacher can sign up, confirm their address and type their own email
+correctly, instead of the office retyping one sent on paper.
+
+The rules pin every field: the asker's own address as the id AND in the body,
+`status` only ever `PENDING` when they write it, and a bounded name and note.
+Nobody can approve themselves and nobody can name their own role. Writing
+requires a confirmed address (`email_verified`), which is what bounds the
+queue — a request costs a real mailbox.
+
+An ADMIN may list the queue, decline (keeps the record, so a repeat asker is
+visible rather than new) or delete. Approving writes the member record and
+throws the request away.
 
 ### Guardians — `guardians/{emailLower}`
 

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DrawerValue
@@ -63,6 +64,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
+import io.github.ocpabdurrahim.schooltrack.data.JoinRequestRepository
+import io.github.ocpabdurrahim.schooltrack.data.faultInRequest
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceSummary
 import io.github.ocpabdurrahim.schooltrack.data.DashboardRepository
@@ -231,14 +235,7 @@ fun HomeScreen(
         )
 
         if (access is Access.None) {
-            SectionCard("NO ACCESS RECORD") {
-                Text(
-                    "Your sign-in worked, but nobody has been given access to this " +
-                        "school under ${access.email}. An administrator has to add you " +
-                        "first — signing in by itself grants nothing.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
+            AskForAccess(access.email)
         }
 
         if (staff) {
@@ -957,6 +954,127 @@ private fun Chevron(open: Boolean) {
 /* -------------------------------------------------------------------------
    small pieces
    ------------------------------------------------------------------------- */
+
+/**
+ * The card somebody sees when their sign-in worked and nothing else did.
+ *
+ * It lets them leave a note asking to be let in. That is all it does: the
+ * note grants nothing, and access still comes only from members/{email},
+ * which an administrator writes. The point is to spare the school the step
+ * of collecting addresses on paper — the teacher types their own, correctly,
+ * and having confirmed it they have proved it is theirs.
+ */
+@Composable
+private fun AskForAccess(
+    email: String,
+    requests: JoinRequestRepository = remember { JoinRequestRepository() },
+) {
+    val scope = rememberCoroutineScope()
+    var asked by remember { mutableStateOf(false) }
+    var mine by remember { mutableStateOf<JoinRequest?>(null) }
+    var name by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var problem by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+
+    // An unconfirmed address cannot write the request at all — the rules
+    // require email_verified, which is what stops a stranger filling the
+    // queue with addresses that are not theirs. So the card has to say that
+    // plainly rather than report a refusal as a network fault.
+    val confirmed = requests.addressConfirmed()
+
+    LaunchedEffect(email) {
+        mine = requests.mine(email)
+        asked = true
+    }
+
+    val waiting = mine?.status == "PENDING"
+    val turnedDown = mine?.status == "DECLINED"
+
+    SectionCard(if (waiting) "WAITING FOR APPROVAL" else "NO ACCESS RECORD") {
+        if (waiting) {
+            Text(
+                "Your request has been passed to the school office. Until an " +
+                    "administrator approves it, $email can see nothing here — " +
+                    "approval is what grants access, not signing in. Open the app " +
+                    "again later to check.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            return@SectionCard
+        }
+
+        Text(
+            "Your sign-in worked, but nobody has been given access to this " +
+                "school under $email. Signing in by itself grants nothing. " +
+                if (turnedDown) {
+                    "A previous request was turned down. If that was a mistake, " +
+                        "say a little more and ask again."
+                } else {
+                    "If you teach here, leave your name below and an " +
+                        "administrator can let you in."
+                },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+
+        if (!asked) return@SectionCard
+
+        if (!confirmed) {
+            Text(
+                "Confirm your email address first. We sent a link to $email when " +
+                    "the account was made — open it, then start the app again. " +
+                    "Until the address is confirmed the school cannot be sure the " +
+                    "request is yours.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Bad,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            return@SectionCard
+        }
+
+        Field("Your name", name, modifier = Modifier.padding(top = 12.dp)) {
+            name = it; problem = ""
+        }
+        Field("What do you teach? (optional)", note) { note = it; problem = "" }
+        Text(
+            "So the office knows which papers to give you.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
+
+        if (problem.isNotEmpty()) {
+            Text(
+                problem,
+                style = MaterialTheme.typography.bodySmall,
+                color = Bad,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
+        Button(
+            enabled = !saving,
+            modifier = Modifier.padding(top = 12.dp),
+            onClick = {
+                val fault = faultInRequest(name, note)
+                if (fault.isNotEmpty()) { problem = fault; return@Button }
+                problem = ""; saving = true
+                scope.launch {
+                    try {
+                        requests.ask(email, name, note)
+                        mine = JoinRequest(email, name.trim(), note.trim(), "PENDING")
+                    } catch (_: Exception) {
+                        problem = "That could not be sent. Check your connection and try again."
+                    } finally {
+                        saving = false
+                    }
+                }
+            },
+        ) {
+            Text(
+                if (saving) "Sending…" else if (turnedDown) "Ask again" else "Ask for access",
+            )
+        }
+    }
+}
 
 @Composable
 private fun SectionCard(

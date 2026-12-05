@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.GuardianRow
+import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
+import io.github.ocpabdurrahim.schooltrack.data.JoinRequestRepository
 import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.ROLES
@@ -53,6 +55,7 @@ fun UsersScreen(
     onBack: () -> Unit,
     admin: AdminRepository = remember { AdminRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
+    requests: JoinRequestRepository = remember { JoinRequestRepository() },
 ) {
     val scope = rememberCoroutineScope()
     var members by remember { mutableStateOf<List<MemberRow>>(emptyList()) }
@@ -62,12 +65,15 @@ fun UsersScreen(
     var children by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var search by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var queue by remember { mutableStateOf<List<JoinRequest>>(emptyList()) }
+    var asRole by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
     suspend fun load() {
         members = try { admin.listMembers() } catch (_: Exception) { emptyList() }
         guardians = try { admin.listGuardians() } catch (_: Exception) { emptyList() }
+        queue = try { requests.list() } catch (_: Exception) { emptyList() }
         busy = false
     }
 
@@ -87,6 +93,126 @@ fun UsersScreen(
         "Access comes from these records, never from the account itself",
         onBack,
     ) {
+        // ---- waiting -----------------------------------------------------
+        // Somebody already given access does not belong in the queue, however
+        // they got in — approved here, or typed in by hand while the request
+        // sat waiting.
+        val known = members.map { it.email }.toSet()
+        val pending = queue.filterNot { it.email in known }
+        val waiting = pending.filter { it.status == "PENDING" }
+        val turnedDown = pending.filter { it.status == "DECLINED" }
+
+        /**
+         * Approving is just writing the member record — the same write the
+         * form below does, with the address already typed by the person it
+         * belongs to. The request is then thrown away: it has done its job.
+         *
+         * A teacher arrives with NO papers, so they can enter no marks until
+         * an administrator gives them some.
+         */
+        fun approve(r: JoinRequest) {
+            busy = true; problem = ""
+            scope.launch {
+                try {
+                    admin.saveMember(
+                        MemberRow(r.email, r.name, asRole[r.email] ?: "TEACHER", true),
+                    )
+                    requests.remove(r.email)
+                    load()
+                } catch (_: Exception) { problem = refused; busy = false }
+            }
+        }
+
+        if (waiting.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Waiting for approval", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "They made their own account and confirmed the address shown, " +
+                            "which is why it does not have to be retyped. Asking granted " +
+                            "them nothing — approving is what grants access. A teacher " +
+                            "starts with no papers.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+
+                    waiting.forEach { r ->
+                        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                            Text(r.name, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                r.email + (if (r.note.isNotEmpty()) "  ·  " + r.note else ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Picker(
+                                "Role",
+                                ROLES.map { it to (ROLE_TEXT[it] ?: it) },
+                                asRole[r.email] ?: "TEACHER",
+                            ) { asRole = asRole + (r.email to it) }
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(enabled = !busy, onClick = { approve(r) }) {
+                                    Text("Approve")
+                                }
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        busy = true; problem = ""
+                                        scope.launch {
+                                            try {
+                                                requests.decline(r.email)
+                                                load()
+                                            } catch (_: Exception) {
+                                                problem = refused; busy = false
+                                            }
+                                        }
+                                    },
+                                ) { Text("Decline") }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        }
+
+        if (turnedDown.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Turned down", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Kept so the same person asking again is visible rather than new.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    turnedDown.forEach { r ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(r.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    r.email,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(enabled = !busy, onClick = { approve(r) }) {
+                                Text("Approve")
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+            }
+        }
+
         // ---- staff -------------------------------------------------------
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {

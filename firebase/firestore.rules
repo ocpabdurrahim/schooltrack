@@ -165,6 +165,38 @@ service cloud.firestore {
         allow write: if (isAdmin(s) || isAppAdmin()) && stamped();
       }
 
+      // ---- asking for access -----------------------------------------------
+      //
+      // A new teacher signs up, verifies their address, and leaves a request
+      // here. THIS DOCUMENT GRANTS NOTHING. Access still comes only from
+      // members/{email}, which only an ADMIN may write, so the worst a
+      // stranger can do is leave a note in a queue.
+      //
+      // The payload is pinned: their own address as the document id, their
+      // own address in the body, a name, a short note, and a status that can
+      // only ever be PENDING when they write it. They cannot approve
+      // themselves, cannot name a role, and cannot write anyone else's row.
+      function asking(email) {
+        return signedIn() && email == myEmail() &&
+               request.resource.data.keys().hasOnly(
+                 ['email', 'name', 'note', 'status', 'updatedAt']) &&
+               request.resource.data.email == myEmail() &&
+               request.resource.data.status == 'PENDING' &&
+               request.resource.data.name is string &&
+               request.resource.data.name.size() > 0 &&
+               request.resource.data.name.size() <= 80 &&
+               request.resource.data.note is string &&
+               request.resource.data.note.size() <= 300;
+      }
+
+      match /joinRequests/{email} {
+        // the asker may read their own row, to see that it is still waiting
+        allow get: if isAdmin(s) || (signedIn() && email == myEmail());
+        allow list: if isAdmin(s);
+        allow create, update: if stamped() && (asking(email) || isAdmin(s));
+        allow delete: if isAdmin(s) || clearing(s);
+      }
+
       match /guardians/{email} {
         // a guardian may read their OWN doc and nothing else in here, so they
         // can see which children they are linked to -- but never edit it

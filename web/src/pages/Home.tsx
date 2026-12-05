@@ -1,3 +1,4 @@
+import { sendEmailVerification } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -18,6 +19,13 @@ import {
 import { money } from '../data/fees';
 import { type Child, myChildren } from '../data/guardian';
 import { type SchoolStats, schoolStats } from '../data/people';
+import {
+  NOTE_MAX,
+  type JoinRequest,
+  askForAccess,
+  faultInRequest,
+  myRequest,
+} from '../data/joinrequests';
 
 /**
  * The dashboard.
@@ -103,16 +111,7 @@ export default function Home() {
           </div>
         </header>
 
-        {access.kind === 'none' && (
-          <section className="panel">
-            <div className="panel-head"><h2>No access record</h2></div>
-            <p className="panel-note" style={{ fontSize: 15, lineHeight: 1.55 }}>
-              Your sign-in worked, but nobody has been given access to this school
-              under <strong>{access.email}</strong>. An administrator has to add you
-              first — signing in by itself grants nothing.
-            </p>
-          </section>
-        )}
+        {access.kind === 'none' && <AskForAccess email={access.email} />}
 
         {staff && (
           <>
@@ -218,6 +217,125 @@ export default function Home() {
 /* --------------------------------------------------------------------------
    today's attendance
    -------------------------------------------------------------------------- */
+
+/**
+ * The panel somebody sees when their sign-in worked and nothing else did.
+ *
+ * It lets them leave a note asking to be let in. That is all it does: the
+ * note grants nothing, and access still comes only from members/{email},
+ * which an administrator writes. The point is to spare the school the step
+ * of collecting addresses on paper — the teacher types their own, correctly,
+ * and having confirmed it they have proved it is theirs.
+ */
+function AskForAccess({ email }: { email: string }) {
+  const { user } = useAuth();
+  /**
+   * An unconfirmed address cannot write the request at all — the rules
+   * require email_verified, which is what stops a stranger filling the
+   * queue with addresses that are not theirs. So the form has to say that
+   * plainly rather than report a refusal as a network fault.
+   */
+  const confirmed = user?.emailVerified ?? false;
+  const [sent, setSent] = useState(false);
+  const [mine, setMine] = useState<JoinRequest | null>(null);
+  const [asked, setAsked] = useState(false);
+  const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [problem, setProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    myRequest(email).then((r) => { if (alive) { setMine(r); setAsked(true); } });
+    return () => { alive = false; };
+  }, [email]);
+
+  async function send() {
+    const fault = faultInRequest({ name, note });
+    if (fault) { setProblem(fault); return; }
+    setProblem('');
+    setSaving(true);
+    try {
+      await askForAccess(email, name, note);
+      setMine({ email, name: name.trim(), note: note.trim(), status: 'PENDING' });
+    } catch {
+      setProblem('That could not be sent. Check your connection and try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const waiting = mine?.status === 'PENDING';
+  const turnedDown = mine?.status === 'DECLINED';
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>{waiting ? 'Waiting for approval' : 'No access record'}</h2>
+      </div>
+
+      {waiting ? (
+        <p className="panel-note" style={{ fontSize: 15, lineHeight: 1.55 }}>
+          Your request has been passed to the school office. Until an
+          administrator approves it, <strong>{email}</strong> can see nothing
+          here — approval is what grants access, not signing in. You can close
+          this page; sign in again later to check.
+        </p>
+      ) : (
+        <>
+          <p className="panel-note" style={{ fontSize: 15, lineHeight: 1.55 }}>
+            Your sign-in worked, but nobody has been given access to this school
+            under <strong>{email}</strong>. Signing in by itself grants nothing.
+            {turnedDown
+              ? ' A previous request was turned down. If that was a mistake, say a little more and ask again.'
+              : ' If you teach here, leave your name below and an administrator can let you in.'}
+          </p>
+
+          {asked && !confirmed && (
+            <p className="callout" style={{ marginTop: 0 }}>
+              <strong>Confirm your email address first.</strong> We sent a link
+              to <strong>{email}</strong> when the account was made — open it,
+              then come back and reload this page. Until the address is
+              confirmed the school cannot be sure the request is yours.{' '}
+              {sent ? (
+                <em>Sent again — check the inbox, and the spam folder.</em>
+              ) : (
+                <button className="link" onClick={() => {
+                  if (user) sendEmailVerification(user).catch(() => {});
+                  setSent(true);
+                }}>Send the link again</button>
+              )}
+            </p>
+          )}
+
+          {asked && confirmed && (
+            <div style={{ maxWidth: 480 }}>
+              <label htmlFor="jn">Your name</label>
+              <input id="jn" value={name} autoComplete="name"
+                     onChange={(e) => { setName(e.target.value); setProblem(''); }} />
+
+              <label htmlFor="jt" style={{ marginTop: 12, display: 'block' }}>
+                What do you teach?
+              </label>
+              <textarea id="jt" rows={3} value={note} maxLength={NOTE_MAX}
+                        placeholder="English, Class 8 and 9"
+                        onChange={(e) => { setNote(e.target.value); setProblem(''); }} />
+              <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>
+                So the office knows which papers to give you. Optional.
+              </p>
+
+              {problem && <p className="bad" style={{ marginTop: 10 }}>{problem}</p>}
+
+              <button style={{ marginTop: 12 }} onClick={send} disabled={saving}>
+                {saving ? 'Sending…' : turnedDown ? 'Ask again' : 'Ask for access'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 function AttendanceToday({ stats, loading }: { stats: SchoolStats | null; loading: boolean }) {
   if (loading) {

@@ -48,6 +48,9 @@ const office = () => who('office@school.test').firestore();
 const retired = () => who('retired@school.test').firestore();
 const parent = () => who('parent@home.test').firestore();
 const stranger = () => env.unauthenticatedContext().firestore();
+/** Signed in, address confirmed, but nobody has granted them anything. */
+const nobody = () => who('hopeful@school.test').firestore();
+const nobodyElse = () => who('other@school.test').firestore();
 
 const p = (...parts: string[]) => ['schools', SCHOOL, ...parts].join('/');
 
@@ -861,5 +864,96 @@ describe('a teacher enters only their own papers', () => {
   it('still lets a teacher READ a result that is not theirs', async () => {
     // Reading is staff-wide on purpose: result sheets are the school's.
     await assertSucceeds(getDoc(doc(teacher(), at('MATHEMATICS'))));
+  });
+});
+
+describe('asking for access', () => {
+  const ask = (over = {}) => ({
+    email: 'hopeful@school.test', name: 'Hopeful Teacher',
+    note: 'English, Class 9', status: 'PENDING',
+    updatedAt: serverTimestamp(), ...over,
+  });
+  const mine = () => p('joinRequests', 'hopeful@school.test');
+
+  it('lets somebody with NO access leave a request', async () => {
+    await assertSucceeds(setDoc(doc(nobody(), mine()), ask()));
+  });
+
+  it('REFUSES a request written into somebody else’s row', async () => {
+    await assertFails(
+      setDoc(doc(nobodyElse(), mine()), ask()),
+    );
+  });
+
+  it('REFUSES a body claiming an address that is not theirs', async () => {
+    await assertFails(
+      setDoc(doc(nobody(), mine()), ask({ email: 'admin@school.test' })),
+    );
+  });
+
+  it('REFUSES anyone approving themselves', async () => {
+    // The point of the whole design: the request is a note, not a grant.
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ status: 'APPROVED' })));
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ status: 'DECLINED' })));
+  });
+
+  it('REFUSES a smuggled role or paper list', async () => {
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ role: 'ADMIN' })));
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ teaches: ['61|ENGLISH_1ST_PAPER'] })));
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ active: true })));
+  });
+
+  it('REFUSES a nameless or oversized request', async () => {
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ name: '' })));
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ name: 'x'.repeat(81) })));
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ note: 'y'.repeat(301) })));
+  });
+
+  it('REFUSES one that is not stamped, like everything else here', async () => {
+    await assertFails(setDoc(doc(nobody(), mine()), ask({ updatedAt: new Date(2020, 1, 1) })));
+  });
+
+  it('does NOT let the asker into anything else', async () => {
+    await assertSucceeds(setDoc(doc(nobody(), mine()), ask()));
+    await assertFails(getDocs(collection(nobody(), p('students'))));
+    await assertFails(getDocs(collection(nobody(), p('results'))));
+    await assertFails(
+      setDoc(doc(nobody(), p('members', 'hopeful@school.test')),
+        { email: 'hopeful@school.test', role: 'ADMIN', active: true, updatedAt: serverTimestamp() }),
+    );
+  });
+
+  it('lets the asker read their OWN row but not the queue', async () => {
+    await assertSucceeds(setDoc(doc(nobody(), mine()), ask()));
+    await assertSucceeds(getDoc(doc(nobody(), mine())));
+    await assertFails(getDocs(collection(nobody(), p('joinRequests'))));
+  });
+
+  it('will not let one asker read another’s', async () => {
+    await assertSucceeds(setDoc(doc(nobody(), mine()), ask()));
+    await assertFails(getDoc(doc(nobodyElse(), mine())));
+  });
+
+  it('lets the ADMIN read the queue, decline and remove', async () => {
+    await assertSucceeds(setDoc(doc(nobody(), mine()), ask()));
+    await assertSucceeds(getDocs(collection(admin(), p('joinRequests'))));
+    await assertSucceeds(
+      setDoc(doc(admin(), mine()), { status: 'DECLINED', updatedAt: serverTimestamp() },
+        { merge: true }),
+    );
+    await assertSucceeds(deleteDoc(doc(admin(), mine())));
+  });
+
+  it('does not let a TEACHER work the queue', async () => {
+    await assertSucceeds(setDoc(doc(nobody(), mine()), ask()));
+    await assertFails(getDocs(collection(teacher(), p('joinRequests'))));
+    await assertFails(deleteDoc(doc(teacher(), mine())));
+  });
+
+  it('refuses an unverified address, so a request costs a real mailbox', async () => {
+    const unverified = env.authenticatedContext('hopeful@school.test', {
+      email: 'hopeful@school.test', email_verified: false,
+    }).firestore();
+    await assertFails(setDoc(doc(unverified, mine()), ask()));
   });
 });
