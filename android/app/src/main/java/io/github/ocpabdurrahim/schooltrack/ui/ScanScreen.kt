@@ -44,12 +44,14 @@ import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.ScanOutcome
 import io.github.ocpabdurrahim.schooltrack.data.ScanRepository
 import io.github.ocpabdurrahim.schooltrack.data.Status
 import io.github.ocpabdurrahim.schooltrack.data.playError
 import io.github.ocpabdurrahim.schooltrack.data.playSuccess
+import io.github.ocpabdurrahim.schooltrack.data.registersFor
 import io.github.ocpabdurrahim.schooltrack.data.setSoundOn
 import io.github.ocpabdurrahim.schooltrack.data.soundOn
 import java.util.concurrent.Executors
@@ -58,6 +60,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ScanScreen(
     email: String,
+    access: Access,
     onBack: () -> Unit,
     scans: ScanRepository = remember { ScanRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
@@ -66,6 +69,34 @@ fun ScanScreen(
     val scope = rememberCoroutineScope()
     val today = remember { attendance.todayInDhaka() }
     val pending by scans.pending.collectAsState()
+
+    /**
+     * Which sections this scanner may mark. Null is the GATE -- any child who
+     * walks up -- and that is an ADMIN's, because under
+     * `marksAttendanceFor()` nobody else may mark a register they are not the
+     * class teacher of. A class teacher scans their own section's cards and
+     * is told, in words, when a card is not theirs.
+     */
+    var allowed by remember { mutableStateOf<Set<String>?>(emptySet()) }
+    var scope0 by remember { mutableStateOf("") }
+
+    LaunchedEffect(access) {
+        if (access is Access.Staff && access.role == "ADMIN") {
+            allowed = null
+            scope0 = "whole school"
+            return@LaunchedEffect
+        }
+        val mine = try {
+            access.registersFor(attendance.listClasses()) { it.classTeacher }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        allowed = mine.map { it.classId }.toSet()
+        scope0 = when {
+            mine.isEmpty() -> "no section is yours"
+            else -> mine.joinToString(", ") { it.displayName }
+        }
+    }
 
     var granted by remember {
         mutableStateOf(
@@ -94,7 +125,7 @@ fun ScanScreen(
         lastCode = code
         lastAt = now
         scope.launch {
-            val got = scans.scan(code, classId = null, date = today, email = email)
+            val got = scans.scan(code, allowed = allowed, date = today, email = email)
             outcome = got
             // The sound IS the answer at a gate: nobody is looking at the
             // screen with a queue of children pushing past.
@@ -111,7 +142,7 @@ fun ScanScreen(
             TextButton(onClick = onBack) { Text("Back") }
         }
         Text(
-            today + "  ·  whole school",
+            today + "  ·  " + scope0,
             style = MaterialTheme.typography.bodyMedium,
         )
 

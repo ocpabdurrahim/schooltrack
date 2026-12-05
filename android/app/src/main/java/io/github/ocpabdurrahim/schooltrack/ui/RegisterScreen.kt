@@ -35,17 +35,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.RegisterRow
+import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.Status
+import io.github.ocpabdurrahim.schooltrack.data.canMarkRegister
+import io.github.ocpabdurrahim.schooltrack.data.classTeacherName
+import io.github.ocpabdurrahim.schooltrack.data.registersFor
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegisterScreen(
     email: String,
-    canMark: Boolean,
+    access: Access,
     onBack: () -> Unit,
     repo: AttendanceRepository = remember { AttendanceRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
     val today = remember { repo.todayInDhaka() }
@@ -56,13 +63,40 @@ fun RegisterScreen(
     var expanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    /** Only to put a name to the class teacher. Staff may read the roster. */
+    var staff by remember { mutableStateOf<List<MemberRow>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         try {
             classes = repo.listClasses()
-            selected = classes.firstOrNull()
+            // A class teacher opens on their OWN section, not on Class 6 - A.
+            selected = access.registersFor(classes) { it.classTeacher }.firstOrNull()
         } catch (_: Exception) {
             problem = "Could not read the class list."
+        }
+    }
+
+    // Its own effect: a refused roster read must not stop the register
+    // loading, and the only thing lost is a name.
+    LaunchedEffect(Unit) {
+        staff = try { admin.listMembers() } catch (_: Exception) { emptyList() }
+    }
+
+    /**
+     * THE RULE IS THE CONTROL -- `marksAttendanceFor()` in firestore.rules is
+     * what refuses a mark. This only spares a class teacher from being
+     * offered a register they cannot take.
+     */
+    val myClasses = access.registersFor(classes) { it.classTeacher }
+    val canMark = access.canMarkRegister(selected?.classTeacher)
+    val noRegisters = access is Access.Staff && access.role == "TEACHER" && myClasses.isEmpty()
+
+    // The chosen section can leave the list while the screen is open: an
+    // admin may hand the register to somebody else, and the access record is
+    // watched now rather than read once at sign-in.
+    LaunchedEffect(myClasses.map { it.classId }.joinToString(",")) {
+        if (myClasses.isNotEmpty() && myClasses.none { it.classId == selected?.classId }) {
+            selected = myClasses.first()
         }
     }
 
@@ -121,13 +155,50 @@ fun RegisterScreen(
                 modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                classes.forEach { c ->
+                myClasses.forEach { c ->
                     DropdownMenuItem(
                         text = { Text(c.displayName) },
                         onClick = { selected = c; expanded = false },
                     )
                 }
             }
+        }
+
+        // Whose register this is, so a stand-in knows whose work they do.
+        selected?.let { c ->
+            val name = classTeacherName(c.classTeacher, staff)
+            Text(
+                if (name.isNotEmpty()) {
+                    "Class teacher: " + name
+                } else {
+                    "No class teacher is set for this section — " +
+                        "only an administrator can mark it."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
+        if (noRegisters) {
+            Text(
+                "You are not the class teacher of any section yet. The register is " +
+                    "taken by whoever takes the section's first period, and an " +
+                    "administrator sets that on Classes and sections.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        } else if (!canMark) {
+            Text(
+                if (access is Access.Staff && access.role == "TEACHER") {
+                    "You can see this register but not change it — it is taken by " +
+                        "this section's class teacher."
+                } else {
+                    "You can see this register but not change it — marking " +
+                        "attendance is for a section's class teacher, or an administrator."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
 
         if (problem.isNotEmpty()) {

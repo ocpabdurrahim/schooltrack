@@ -105,6 +105,11 @@ export type ClassRow = {
   displayName: string;
   sortOrder: number;
   active: boolean;
+  /** The teacher who takes this section's first period, and so its register:
+   *  one lowercase address, read by the Firestore rule off this same
+   *  document. Empty or absent means nobody is named, and then only an
+   *  administrator can take the register. See data/classteacher.ts. */
+  classTeacher?: string;
 };
 
 export async function listAllClasses(): Promise<ClassRow[]> {
@@ -116,13 +121,21 @@ export async function saveClass(c: Omit<ClassRow, 'displayName'> & { displayName
   const displayName = c.displayName?.trim() || `${c.className} - ${c.section}`;
   await setDoc(
     doc(school(), 'classes', c.classId),
-    stamp(clean({
-      className: c.className.trim(),
-      section: c.section.trim(),
-      displayName,
-      sortOrder: c.sortOrder,
-      active: c.active,
-    })),
+    {
+      ...stamp(clean({
+        className: c.className.trim(),
+        section: c.section.trim(),
+        displayName,
+        sortOrder: c.sortOrder,
+        active: c.active,
+      })),
+      // Written EXPLICITLY rather than through clean(), which drops empty
+      // strings: clearing the class teacher has to reach Firestore as '', or
+      // merge would leave the old name in place and the register would stay
+      // with somebody who no longer takes it. Folded, because the rule
+      // compares it against the signed-in address, which is always lower.
+      classTeacher: (c.classTeacher ?? '').trim().toLowerCase(),
+    },
     { merge: true },
   );
 }

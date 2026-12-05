@@ -29,13 +29,18 @@ data class SchoolSettings(
 )
 
 data class ClassRow(
-    val classId: String,
+    override val classId: String,
     val className: String,
     val section: String,
     val displayName: String,
     val sortOrder: Long,
     val active: Boolean,
-)
+    /** Who takes this section's first period, and so its register: one
+     *  lowercase address, read by the Firestore rule off this same document.
+     *  Empty means nobody is named, and then only an administrator can take
+     *  the register. See ClassTeacher.kt. */
+    override val classTeacher: String = "",
+) : TaughtClass
 
 data class StaffRow(
     val staffId: String,
@@ -196,6 +201,7 @@ class AdminRepository(
                 displayName = it.getString("displayName") ?: it.id,
                 sortOrder = it.getLong("sortOrder") ?: 0,
                 active = it.getBoolean("active") ?: true,
+                classTeacher = it.getString("classTeacher").orEmpty(),
             )
         }
 
@@ -210,6 +216,13 @@ class AdminRepository(
                     "sortOrder" to c.sortOrder,
                     "active" to c.active,
                 ),
+            ) + (
+                // Appended AFTER stamp(), which drops empty strings: clearing
+                // the class teacher has to reach Firestore as "", or merge()
+                // would leave the old name in place and the register would
+                // stay with somebody who no longer takes it. Folded, because
+                // the rule compares it with the signed-in address.
+                "classTeacher" to c.classTeacher.trim().lowercase()
             ),
             SetOptions.merge(),
         ).await()

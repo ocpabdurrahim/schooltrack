@@ -51,8 +51,10 @@ sealed interface Access {
     data class None(val email: String) : Access
 }
 
-val Access.canMarkAttendance: Boolean
-    get() = this is Access.Staff && (role == "ADMIN" || role == "TEACHER")
+// Attendance is NOT a plain role check any more: a register belongs to the
+// section's class teacher, so the question needs a section to answer. See
+// `canMarkRegister()` in ClassTeacher.kt. The old role-only property lived
+// here and was deliberately removed rather than left to be reached for.
 
 val Access.isAdmin: Boolean
     get() = this is Access.Staff && role == "ADMIN"

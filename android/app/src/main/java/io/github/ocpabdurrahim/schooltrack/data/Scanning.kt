@@ -70,13 +70,19 @@ class ScanRepository(
     }
 
     /**
-     * classId null = gate mode: any active student is accepted and recorded
-     * against their OWN class. Same refusals and wording as the web app and
-     * the APEX function before it.
+     * `allowed` null = gate mode: any active student is accepted and recorded
+     * against their OWN class. That is an ADMIN's scanner. Otherwise it is the
+     * set of sections this person may mark -- the ones they are class teacher
+     * of -- and a card from any other section is turned away HERE, in words,
+     * rather than by `marksAttendanceFor()` in firestore.rules.
+     *
+     * Turning it away locally matters more here than on the web: the mark is
+     * written fire-and-forget below, so a refusal from the server would come
+     * back long after the next child had walked past, if at all.
      */
     suspend fun scan(
         raw: String,
-        classId: String?,
+        allowed: Set<String>?,
         date: String,
         email: String,
         lateAfter: String? = null,
@@ -87,10 +93,10 @@ class ScanRepository(
         val student = findStudent(studentId)
             ?: return ScanOutcome.Refused("No active student has card number $studentId.")
 
-        if (classId != null && student.classId != classId) {
+        if (allowed != null && student.classId !in allowed) {
             return ScanOutcome.Refused(
                 student.fullName + " is in " + student.className + " - " + student.section +
-                    ", not this section.",
+                    ", which is not yours to mark.",
             )
         }
 

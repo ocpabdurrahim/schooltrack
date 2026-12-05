@@ -41,6 +41,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.classTeacherName
+import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.IntegrationsRepository
@@ -476,8 +478,15 @@ fun ClassesScreen(
     var section by remember { mutableStateOf("") }
     var order by remember { mutableStateOf("0") }
     var active by remember { mutableStateOf(true) }
+    var classTeacher by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    /**
+     * The staff list, only to offer names and show them. An ADMIN may be a
+     * class teacher too -- in a school this size the head often takes a first
+     * period -- so this is not narrowed to TEACHER.
+     */
+    var staff by remember { mutableStateOf<List<MemberRow>>(emptyList()) }
     /** The section being removed, once it has been checked and found removable. */
     var removing by remember { mutableStateOf<Pair<ClassRow, String>?>(null) }
     /** Why a section will not go — its own state, so it shows beside the list. */
@@ -491,9 +500,16 @@ fun ClassesScreen(
 
     LaunchedEffect(Unit) { load() }
 
+    // Separate from load(): a refused roster read must not stop the class
+    // list appearing, and only the picker needs it.
+    LaunchedEffect(Unit) {
+        staff = try { repo.listMembers() } catch (_: Exception) { emptyList() }
+    }
+
     fun clear() {
         editingId = null; className = ""; section = ""
         order = ((rows.lastOrNull()?.sortOrder ?: 0L) + 1).toString(); active = true
+        classTeacher = ""
     }
 
     AdminScaffold(
@@ -510,6 +526,7 @@ fun ClassesScreen(
                                 editingId = c.classId
                                 className = c.className; section = c.section
                                 order = c.sortOrder.toString(); active = c.active
+                                classTeacher = c.classTeacher
                                 problem = ""
                             }
                             .padding(vertical = 10.dp),
@@ -519,6 +536,19 @@ fun ClassesScreen(
                             Text(c.displayName, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 c.classId + (if (!c.active) "  ·  retired" else ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            // Named or not is worth seeing at a glance: an
+                            // unnamed section is one whose register only an
+                            // administrator can take.
+                            val ctName = classTeacherName(c.classTeacher, staff)
+                            Text(
+                                if (ctName.isNotEmpty()) {
+                                    "Class teacher: " + ctName
+                                } else {
+                                    "No class teacher"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -642,6 +672,27 @@ fun ClassesScreen(
                 Field("Section", section) { section = it }
                 Field("Order", order, numeric = true) { order = it }
 
+                // Whoever takes this section's first period, and so its
+                // attendance. They become the only TEACHER who can mark this
+                // register; an admin can always mark it, for the days the
+                // class teacher is away.
+                Picker(
+                    label = "Class teacher",
+                    options = listOf("" to "Nobody yet") +
+                        staff.filter { it.active }.map {
+                            it.email to it.name.ifBlank { it.email } +
+                                (if (it.role == "ADMIN") " (admin)" else "")
+                        },
+                    selected = classTeacher,
+                ) { classTeacher = it }
+                Text(
+                    "Takes the first period, and so the register. They will be the only " +
+                        "teacher who can mark it — an administrator always can.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -673,6 +724,7 @@ fun ClassesScreen(
                                         displayName = "",
                                         sortOrder = order.toLongOrNull() ?: 0L,
                                         active = active,
+                                        classTeacher = classTeacher,
                                     ),
                                 )
                                 clear()

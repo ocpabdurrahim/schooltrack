@@ -78,6 +78,32 @@ service cloud.firestore {
              (classId + '|' + subjectId) in m.data.get('teaches', []);
     }
 
+    // A section's CLASS TEACHER takes the first period, so the register is
+    // theirs to take. One name per section, held on the class document, which
+    // only an administrator may write -- a teacher cannot make themselves
+    // anybody's class teacher.
+    //
+    // An ADMIN may always mark. A class teacher is away sometimes and the
+    // register still has to be taken that morning, so there has to be
+    // somebody who can always take it. A TEACHER who is nobody's class
+    // teacher may mark nothing, the same way round as papers: a new account
+    // starts with no reach rather than all of it.
+    //
+    // TWO reads, both of documents this school already keeps: the member for
+    // the role, the class for the name. web/src/data/classteacher.ts is the
+    // same rule, for the screen.
+    function marksAttendanceFor(s, classId) {
+      let m = get(memberPath(s));
+      let c = get(/databases/$(database)/documents/schools/$(s)/classes/$(classId));
+      return signedIn() && m != null &&
+             m.data.active == true &&
+             m.data.get('deleted', false) == false &&
+             (m.data.role == 'ADMIN' ||
+              (m.data.role == 'TEACHER' &&
+               classId is string && classId != '' &&
+               c != null && c.data.get('classTeacher', '') == myEmail()));
+    }
+
     // ---------- guardians --------------------------------------------------
 
     function guardianPath(s) {
@@ -328,7 +354,12 @@ service cloud.firestore {
       match /attendanceMarks/{markId} {
         allow read: if isStaff(s) || guardianSees(s, resource.data.studentId);
 
-        allow create, update: if hasRole(s, ['ADMIN', 'TEACHER'])
+        // The register belongs to the section's class teacher (or an admin).
+        // Scoped on the classId CARRIED BY THE WRITE, which the client takes
+        // off the student record -- the same snapshot caveat as the fields
+        // above: the rules force it to be present and to be one this person
+        // may mark, and cannot prove it is the student's true class.
+        allow create, update: if marksAttendanceFor(s, request.resource.data.classId)
           // the id IS the uniqueness: one mark per student per day
           && markId == request.resource.data.date + '_' + request.resource.data.studentId
           && request.resource.data.status in ['P', 'A', 'L', 'E']

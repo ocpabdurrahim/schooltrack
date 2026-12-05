@@ -1,0 +1,93 @@
+/**
+ * Who may take which section's register.
+ *
+ * A section has one CLASS TEACHER: the teacher who takes its first period,
+ * and so the person who takes its attendance. The name lives on the class
+ * document as a single lowercase email, which only an administrator may
+ * write -- a teacher cannot make themselves anybody's class teacher.
+ *
+ * Everything here is pure, so the page and the rule can be read side by side
+ * and seen to say the same thing. The RULE is the control; the page only
+ * spares a teacher from being offered a register that would be refused.
+ * See `marksAttendanceFor()` in firestore.rules, and the Kotlin twin in
+ * android/.../data/ClassTeacher.kt.
+ */
+
+/** A class, as far as this question is concerned. */
+export type TaughtClass = { classId: string; classTeacher?: string };
+
+export type RegisterTaker =
+  | { kind: 'staff'; role: string; email: string }
+  | { kind: string };
+
+/** Addresses are compared folded: an admin may have typed Rahim@School.bd. */
+function same(a: string | undefined, b: string | undefined): boolean {
+  const l = (a ?? '').trim().toLowerCase();
+  const r = (b ?? '').trim().toLowerCase();
+  return l !== '' && l === r;
+}
+
+/** Is this person the named class teacher of this section? */
+export function isClassTeacherOf(who: RegisterTaker, c: TaughtClass | undefined): boolean {
+  if (!c || who.kind !== 'staff') return false;
+  const staff = who as { role: string; email: string };
+  return staff.role === 'TEACHER' && same(staff.email, c.classTeacher);
+}
+
+/**
+ * May this person mark this section's attendance?
+ *
+ * An ADMIN may mark any section's. A class teacher is away sometimes and the
+ * register still has to be taken that morning, so there has to be somebody
+ * who can always take it.
+ *
+ * A TEACHER may mark only the sections they are class teacher of -- and a
+ * teacher who is nobody's class teacher may mark nothing, the safe way round.
+ * No other role may mark attendance at all, which is what the rules have
+ * always said.
+ */
+export function canMarkAttendance(who: RegisterTaker, c: TaughtClass | undefined): boolean {
+  if (who.kind !== 'staff') return false;
+  const staff = who as { role: string; email: string };
+  if (staff.role === 'ADMIN') return true;
+  if (staff.role !== 'TEACHER') return false;
+  return isClassTeacherOf(who, c);
+}
+
+/** The sections worth offering this person a register for. */
+export function registersFor<T extends TaughtClass>(
+  who: RegisterTaker,
+  classes: readonly T[],
+): T[] {
+  if (who.kind !== 'staff') return [];
+  const staff = who as { role: string };
+  if (staff.role === 'ADMIN') return [...classes];
+  if (staff.role !== 'TEACHER') return [];
+  return classes.filter((c) => isClassTeacherOf(who, c));
+}
+
+/**
+ * Has this person any register at all? A teacher with none can mark nothing,
+ * and the page says so rather than showing empty dropdowns.
+ */
+export function hasRegisters(who: RegisterTaker, classes: readonly TaughtClass[]): boolean {
+  return registersFor(who, classes).length > 0;
+}
+
+/**
+ * The class teacher's name for showing, given the staff list to look it up in.
+ *
+ * Falls back to the address, then to "" -- a section whose class teacher has
+ * since been removed from the staff list should read as unset rather than
+ * print a stranger's email at the top of the register.
+ */
+export function classTeacherName(
+  c: TaughtClass | undefined,
+  staff: readonly { email: string; name?: string; role?: string; active?: boolean }[],
+): string {
+  const addr = (c?.classTeacher ?? '').trim().toLowerCase();
+  if (!addr) return '';
+  const m = staff.find((p) => p.email.trim().toLowerCase() === addr);
+  if (!m || m.active === false) return '';
+  return (m.name ?? '').trim() || addr;
+}

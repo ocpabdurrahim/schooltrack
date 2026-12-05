@@ -57,6 +57,9 @@ export type SchoolClass = {
   section: string;
   displayName: string;
   sortOrder: number;
+  /** Who takes this section's first period, and so its register. See
+   *  data/classteacher.ts; the rule is `marksAttendanceFor()`. */
+  classTeacher?: string;
 };
 
 export async function listClasses(): Promise<SchoolClass[]> {

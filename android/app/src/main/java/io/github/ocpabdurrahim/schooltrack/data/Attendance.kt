@@ -26,11 +26,14 @@ val Status.label: String
  * Both default to empty so a section saved before they existed still reads.
  */
 data class SchoolClass(
-    val classId: String,
+    override val classId: String,
     val displayName: String,
     val className: String = "",
     val section: String = "",
-)
+    /** Who takes this section's first period, and so its register. See
+     *  ClassTeacher.kt; the rule is `marksAttendanceFor()`. */
+    override val classTeacher: String = "",
+) : TaughtClass
 
 data class Student(
     val studentId: String,
@@ -63,6 +66,7 @@ class AttendanceRepository(
                 displayName = it.getString("displayName") ?: it.id,
                 className = it.getString("className").orEmpty(),
                 section = it.getString("section").orEmpty(),
+                classTeacher = it.getString("classTeacher").orEmpty(),
             )
         }
 

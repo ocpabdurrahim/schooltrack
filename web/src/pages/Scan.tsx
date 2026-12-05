@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { playError, playSuccess, setSoundOn, soundOn } from '../data/play';
 import { useAuth } from '../auth';
+import { canMarkAttendance, registersFor } from '../data/classteacher';
 import {
   type SchoolClass, type ScanResult,
   listClasses, loadRegister, openSession, scan, todayInDhaka,
@@ -20,7 +21,6 @@ import {
 export default function Scan() {
   const { access } = useAuth();
   const email = 'email' in access ? access.email : '';
-  const canMark = access.kind === 'staff' && ['ADMIN', 'TEACHER'].includes(access.role);
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classId, setClassId] = useState('');
@@ -38,7 +38,47 @@ export default function Scan() {
   const reader = useRef<Html5Qrcode | null>(null);
   const recent = useRef<{ code: string; at: number }>({ code: '', at: 0 });
 
-  useEffect(() => { listClasses().then(setClasses).catch(() => {}); }, []);
+  useEffect(() => {
+    listClasses()
+      .then((c) => {
+        setClasses(c);
+        // A class teacher opens on their own section. An admin keeps the gate.
+        const mine = registersFor(access, c);
+        if (access.kind === 'staff' && access.role !== 'ADMIN' && mine.length) {
+          setClassId(mine[0].classId);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /**
+   * THE RULE IS THE CONTROL -- `marksAttendanceFor()` in firestore.rules
+   * refuses the mark. This only keeps a class teacher from standing at the
+   * gate scanning cards that would every one be refused.
+   *
+   * THE GATE IS AN ADMIN'S. "Whole school" scans whoever walks up, which
+   * under this rule means whoever walks up from the one section a class
+   * teacher may mark -- so for them it is not a gate at all, and offering it
+   * would only produce refusals card after card.
+   */
+  const myClasses = registersFor(access, classes);
+  const mayUseGate = access.kind === 'staff' && access.role === 'ADMIN';
+  const chosen = classes.find((c) => c.classId === classId);
+  const canMark = classId === ''
+    ? mayUseGate
+    : canMarkAttendance(access, chosen);
+  const noRegisters =
+    access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+
+  // The section can leave the list while the page is open.
+  useEffect(() => {
+    if (mayUseGate || !myClasses.length) return;
+    if (!myClasses.some((c) => c.classId === classId)) {
+      setClassId(myClasses[0].classId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myClasses.map((c) => c.classId).join(','), classId, mayUseGate]);
   useEffect(() => { void tally(); /* eslint-disable-next-line */ }, [classId]);
   useEffect(() => { inputRef.current?.focus(); }, [last]);
 
@@ -121,8 +161,8 @@ export default function Scan() {
           <div style={{ flex: '1 1 200px' }}>
             <label htmlFor="cls">Section</label>
             <select id="cls" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              <option value="">— Whole school (gate) —</option>
-              {classes.map((c) => (
+              {mayUseGate && <option value="">— Whole school (gate) —</option>}
+              {myClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.displayName}</option>
               ))}
             </select>
@@ -173,10 +213,22 @@ export default function Scan() {
         <div id="reader" className="scan-cam" style={{ display: camera ? 'block' : 'none' }} />
       </div>
 
-      {!canMark && (
+      {noRegisters && (
         <div className="card">
           <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
-            Scanning records attendance, so it is limited to teachers and administrators.
+            <strong>You are not the class teacher of any section yet.</strong> Scanning
+            records attendance, and a register belongs to whoever takes that
+            section&rsquo;s first period. An administrator sets that on Classes and
+            sections.
+          </p>
+        </div>
+      )}
+
+      {!canMark && !noRegisters && (
+        <div className="card">
+          <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
+            Scanning records attendance, so it is limited to a section&rsquo;s class
+            teacher, or an administrator.
           </p>
         </div>
       )}

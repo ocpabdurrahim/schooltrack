@@ -1,13 +1,23 @@
-﻿import { useEffect, useState } from 'react';
+﻿﻿import { useEffect, useState } from 'react';
 import {
-  type ClassRow, classIdFor, classUse, listAllClasses, removeClass, saveClass,
+  type ClassRow, type MemberRow,
+  classIdFor, classUse, listAllClasses, listMembers, removeClass, saveClass,
 } from '../data/admin';
+import { classTeacherName } from '../data/classteacher';
 import { canRemoveClass } from '../data/classuse';
 
-const blank = { className: '', section: '', sortOrder: 0, active: true };
+const blank = { className: '', section: '', sortOrder: 0, active: true, classTeacher: '' };
 
 export default function Classes() {
   const [rows, setRows] = useState<ClassRow[]>([]);
+  /**
+   * The staff list, only to offer names and show them. An ADMIN may be a
+   * class teacher too -- in a school this size the head often takes a first
+   * period -- so the list is not narrowed to TEACHER. What the choice MEANS
+   * still differs by role: a teacher gets their own register and nothing
+   * else, while an admin could always take any of them.
+   */
+  const [staff, setStaff] = useState<MemberRow[]>([]);
   const [editing, setEditing] = useState<ClassRow | null>(null);
   const [form, setForm] = useState({ ...blank });
   const [busy, setBusy] = useState(true);
@@ -30,6 +40,10 @@ export default function Classes() {
       .catch(() => setProblem('Could not read the classes.'))
       .finally(() => setBusy(false));
 
+  // Separate from load(): a refused staff read must not stop the class list
+  // from appearing, and only the picker needs it.
+  useEffect(() => { listMembers().then(setStaff).catch(() => setStaff([])); }, []);
+
   useEffect(() => { load(); }, []);
 
   // The id is derived from the name while adding, and frozen once saved: the
@@ -44,6 +58,7 @@ export default function Classes() {
       section: c.section,
       sortOrder: c.sortOrder ?? 0,
       active: c.active !== false,
+      classTeacher: c.classTeacher ?? '',
     });
     setProblem('');
   }
@@ -134,6 +149,15 @@ export default function Classes() {
             <span style={{ color: 'var(--ink)' }}>
               {c.displayName}
               {c.active === false && <span className="pill none" style={{ marginLeft: 8 }}>retired</span>}
+              {/*
+                Named or not is worth seeing at a glance: an unnamed section
+                is one whose register only an administrator can take.
+              */}
+              <span style={{ display: 'block', fontSize: 13, color: 'var(--muted)' }}>
+                {classTeacherName(c, staff)
+                  ? `Class teacher: ${classTeacherName(c, staff)}`
+                  : 'No class teacher — only an administrator can take this register'}
+              </span>
             </span>
             <span>
               <code style={{ color: 'var(--muted)', marginRight: 12 }}>{c.classId}</code>
@@ -204,6 +228,25 @@ export default function Classes() {
             <input id="ord" type="number" value={form.sortOrder}
                    onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
           </div>
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <label htmlFor="ct">Class teacher</label>
+          <select id="ct" value={form.classTeacher}
+                  onChange={(e) => setForm({ ...form, classTeacher: e.target.value })}>
+            <option value="">Nobody yet</option>
+            {staff.filter((m) => m.active !== false).map((m) => (
+              <option key={m.email} value={m.email}>
+                {m.name || m.email}{m.role === 'ADMIN' ? ' (admin)' : ''}
+              </option>
+            ))}
+          </select>
+          <p style={{ fontSize: 13, color: 'var(--muted)', margin: '6px 0 0' }}>
+            Whoever takes this section&rsquo;s first period, and so its attendance. They
+            will be the only teacher who can mark this register &mdash; an administrator
+            can always mark it, for the days the class teacher is away.
+            {staff.length === 0 && ' Nobody can be chosen until somebody is added on “Who can sign in”.'}
+          </p>
         </div>
 
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>

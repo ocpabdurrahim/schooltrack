@@ -97,6 +97,18 @@ beforeEach(async () => {
       studentIds: ['76'], active: true, updatedAt: now,
     });
 
+    // Sections. The CLASS TEACHER of 61 takes its register; 62 has nobody
+    // named, so only an admin can take that one. `marksAttendanceFor()`
+    // reads these documents, so a rule test without them proves nothing.
+    await setDoc(doc(db, p('classes', '61')), {
+      className: 'Class 6', section: 'A', displayName: 'Class 6 - A',
+      sortOrder: 1, active: true, classTeacher: 'teacher@school.test', updatedAt: now,
+    });
+    await setDoc(doc(db, p('classes', '62')), {
+      className: 'Class 7', section: 'A', displayName: 'Class 7 - A',
+      sortOrder: 2, active: true, classTeacher: '', updatedAt: now,
+    });
+
     for (const id of ['76', '77']) {
       await setDoc(doc(db, p('students', id)), {
         fullName: `Student ${id}`, rollNo: Number(id), classId: '61',
@@ -197,6 +209,79 @@ describe('who may mark attendance', () => {
         markedBy: 'retired@school.test', markedAt: serverTimestamp(),
       }),
     );
+  });
+});
+
+/**
+ * The register belongs to the section's CLASS TEACHER -- whoever takes its
+ * first period. web/src/data/classteacher.ts and the Kotlin ClassTeacher.kt
+ * say the same thing for the screens; THIS is the one that is enforced.
+ *
+ * In the seed: 61's class teacher is teacher@school.test, and 62 has nobody.
+ */
+describe('a register belongs to its class teacher', () => {
+  const at = (who: () => ReturnType<typeof teacher>, classId: string, email: string) =>
+    setDoc(doc(who(), p('attendanceMarks', '2026-11-16_76')), {
+      studentId: '76', classId, rollNo: 76, date: '2026-11-16',
+      status: 'P', markedVia: 'MANUAL', markedBy: email, markedAt: serverTimestamp(),
+    });
+
+  it('the class teacher may mark their own section', async () => {
+    await assertSucceeds(at(teacher, '61', 'teacher@school.test'));
+  });
+
+  it('a teacher may NOT mark a section that is not theirs', async () => {
+    // 62's register is nobody's, and it is certainly not this teacher's.
+    await assertFails(at(teacher, '62', 'teacher@school.test'));
+  });
+
+  it('a teacher who is nobody’s class teacher may mark nothing', async () => {
+    // The safe way round: a new account starts with no reach, not all of it.
+    await assertFails(at(unassigned, '61', 'newteacher@school.test'));
+    await assertFails(at(unassigned, '62', 'newteacher@school.test'));
+  });
+
+  it('an ADMIN may mark any section, named or not', async () => {
+    // Somebody has to be able to take the register on a day the class
+    // teacher is away.
+    await assertSucceeds(at(admin, '61', 'admin@school.test'));
+    await assertSucceeds(at(admin, '62', 'admin@school.test'));
+  });
+
+  it('nobody may mark a section that does not exist', async () => {
+    await assertFails(at(teacher, 'no-such-class', 'teacher@school.test'));
+  });
+
+  it('a teacher cannot make themselves a class teacher', async () => {
+    // The name lives on the class document, which only an ADMIN may write.
+    await assertFails(
+      setDoc(doc(teacher(), p('classes', '62')), {
+        className: 'Class 7', section: 'A', displayName: 'Class 7 - A',
+        sortOrder: 2, active: true, classTeacher: 'teacher@school.test',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('an ADMIN may name a class teacher', async () => {
+    await assertSucceeds(
+      setDoc(doc(admin(), p('classes', '62')), {
+        className: 'Class 7', section: 'A', displayName: 'Class 7 - A',
+        sortOrder: 2, active: true, classTeacher: 'teacher@school.test',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('being named on a section does not let ACCOUNTS mark it', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('classes', '62')), {
+        className: 'Class 7', section: 'A', displayName: 'Class 7 - A',
+        sortOrder: 2, active: true, classTeacher: 'accounts@school.test',
+        updatedAt: new Date(),
+      });
+    });
+    await assertFails(at(accounts, '62', 'accounts@school.test'));
   });
 });
 

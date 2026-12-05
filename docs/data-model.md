@@ -76,7 +76,8 @@ rather than duplicating them.
 ```
 
 `teaches` is a TEACHER's papers, each `"{classId}|{subjectId}"`. It decides
-marks and nothing else — attendance and student lookup come with the role.
+marks and nothing else. Attendance is decided by `classTeacher` on the class
+document, and student lookup comes with the role.
 The rules read it off this same doc (`teachesPaper()`), so scoping costs no
 extra read, and a teacher with an empty list can enter no marks at all, which
 is what a brand-new account should be.
@@ -87,7 +88,7 @@ so the same person has the same powers in both systems during the transition:
 | Role | Reads | Writes |
 |---|---|---|
 | ADMIN | everything | everything |
-| TEACHER | students, classes, attendance, results | attendance, marks |
+| TEACHER | students, classes, attendance, results | attendance (own sections), marks (own papers) |
 | ACCOUNTS | students, fees, expenses, salary | payments, expenses |
 | OFFICE | students, documents | documents, student contact details |
 
@@ -136,7 +137,28 @@ guardian write path at all — not for contact details, not for anything.
 one doc, cached hard.
 
 ### `classes/{classId}`
-`className ('Class 6'), section ('A'), displayName ('Class 6 - A'), sortOrder, active`
+`className ('Class 6'), section ('A'), displayName ('Class 6 - A'), sortOrder, active,`
+`classTeacher ('rahim@school.bd' or '')`
+
+`classTeacher` is the teacher who takes this section's FIRST PERIOD, and so
+the person who takes its register. One address per section, folded to lower
+case because the rule compares it with the signed-in address. Only an ADMIN
+may write this document, so a teacher cannot make themselves anybody's class
+teacher.
+
+It decides attendance and nothing else — marks come from `teaches`, which is
+a separate list on a separate document, and the two are deliberately not tied
+together: the teacher who takes a section's register is often not the one who
+marks its science papers.
+
+`marksAttendanceFor()` in the rules reads this document and the member one:
+an ADMIN may mark any section (somebody has to be able to, on a day the class
+teacher is away), a TEACHER may mark only the sections they are named on, and
+a teacher named on none may mark nothing. `web/src/data/classteacher.ts` and
+`android/.../data/ClassTeacher.kt` say the same thing for the screens.
+
+**An empty `classTeacher` means only an administrator can take that register.**
+That is the state every section starts in.
 
 ### `students/{studentId}`
 ```ts

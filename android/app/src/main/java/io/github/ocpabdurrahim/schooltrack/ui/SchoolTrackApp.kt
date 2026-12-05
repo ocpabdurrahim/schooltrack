@@ -13,7 +13,6 @@ import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AccessRepository
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
-import io.github.ocpabdurrahim.schooltrack.data.canMarkAttendance
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
 import kotlinx.coroutines.launch
 
@@ -107,12 +106,13 @@ fun SchoolTrackApp(repo: AccessRepository = remember { AccessRepository() }) {
             when {
                 screen == Screen.Scan && current is Access.Staff -> ScanScreen(
                     email = current.email,
+                    access = current,
                     onBack = { back() },
                 )
 
                 screen == Screen.Register && current is Access.Staff -> RegisterScreen(
                     email = current.email,
-                    canMark = current.canMarkAttendance,
+                    access = current,
                     onBack = { back() },
                 )
 
