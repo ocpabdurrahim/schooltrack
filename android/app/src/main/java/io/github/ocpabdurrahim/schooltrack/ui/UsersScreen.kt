@@ -27,6 +27,13 @@ import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.GuardianRow
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequestRepository
+import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
+import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
+import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
+import io.github.ocpabdurrahim.schooltrack.data.Subject
+import io.github.ocpabdurrahim.schooltrack.data.subjectsForClass
+import io.github.ocpabdurrahim.schooltrack.data.teachKey
+import io.github.ocpabdurrahim.schooltrack.data.teachParts
 import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.ROLES
@@ -56,6 +63,8 @@ fun UsersScreen(
     admin: AdminRepository = remember { AdminRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     requests: JoinRequestRepository = remember { JoinRequestRepository() },
+    exams: ExamsRepository = remember { ExamsRepository() },
+    attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     val scope = rememberCoroutineScope()
     var members by remember { mutableStateOf<List<MemberRow>>(emptyList()) }
@@ -67,6 +76,10 @@ fun UsersScreen(
     var found by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var queue by remember { mutableStateOf<List<JoinRequest>>(emptyList()) }
     var asRole by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
+    var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
+    var pickClass by remember { mutableStateOf("") }
+    var pickSubject by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
@@ -78,6 +91,12 @@ fun UsersScreen(
     }
 
     LaunchedEffect(Unit) { load() }
+
+    // Only an administrator reaches this screen, so both lists are readable.
+    LaunchedEffect(Unit) {
+        classes = try { attendance.listClasses() } catch (_: Exception) { emptyList() }
+        subjects = try { exams.listSubjects() } catch (_: Exception) { emptyList() }
+    }
 
     // the child picker searches only when asked, so typing an email costs nothing
     LaunchedEffect(search) {
@@ -235,7 +254,7 @@ fun UsersScreen(
                 members.forEach { row ->
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable { m = row; problem = "" }
+                            .clickable { m = row; problem = ""; pickSubject = "" }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -256,6 +275,89 @@ fun UsersScreen(
                 Field("Name", m.name) { m = m.copy(name = it) }
                 Picker("Role", ROLES.map { it to (ROLE_TEXT[it] ?: it) }, m.role) {
                     m = m.copy(role = it)
+                }
+
+                if (m.role == "TEACHER") {
+                    Text(
+                        "Papers this teacher may enter marks for",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                    Text(
+                        "Marks only. Attendance and student lookup come with the role. " +
+                            "A teacher with no paper here can enter no marks at all — " +
+                            "which is what a brand-new account should be.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    if (m.teaches.isEmpty()) {
+                        Text(
+                            "No papers yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    } else {
+                        m.teaches.forEach { key ->
+                            val (cid, sid) = teachParts(key)
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    (classes.find { it.classId == cid }?.displayName ?: cid) +
+                                        "  ·  " +
+                                        (subjects.find { it.subjectId == sid }?.subjectName ?: sid),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = { m = m.copy(teaches = m.teaches - key) },
+                                ) { Text("Remove") }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+
+                    // A class is only offered the subjects it actually sits.
+                    val pickedClass = classes.find { it.classId == pickClass }
+                    val offerable =
+                        if (pickedClass == null) emptyList()
+                        else subjectsForClass(subjects, pickedClass.className)
+
+                    Picker(
+                        "Class",
+                        listOf("" to "Choose…") + classes.map { it.classId to it.displayName },
+                        pickClass,
+                    ) { pickClass = it; pickSubject = "" }
+
+                    Picker(
+                        "Subject",
+                        listOf("" to "Choose…") +
+                            offerable.map { it.subjectId to it.subjectName },
+                        pickSubject,
+                    ) { pickSubject = it }
+
+                    if (pickedClass != null && offerable.isEmpty()) {
+                        Text(
+                            "No subject is set up for that class yet — add them under " +
+                                "Exams and subjects first.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    Button(
+                        enabled = pickClass.isNotEmpty() && pickSubject.isNotEmpty(),
+                        onClick = {
+                            val key = teachKey(pickClass, pickSubject)
+                            if (key !in m.teaches) m = m.copy(teaches = m.teaches + key)
+                            pickSubject = ""
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text("Add paper") }
                 }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),

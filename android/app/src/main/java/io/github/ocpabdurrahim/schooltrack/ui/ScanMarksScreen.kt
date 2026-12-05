@@ -39,6 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.text.KeyboardOptions
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
+import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.canEnterMarks
+import io.github.ocpabdurrahim.schooltrack.data.classesFor
+import io.github.ocpabdurrahim.schooltrack.data.subjectsFor
 import io.github.ocpabdurrahim.schooltrack.data.Chosen
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
@@ -91,6 +95,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun ScanMarksScreen(
+    access: Access,
     onBack: () -> Unit,
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
@@ -124,7 +129,9 @@ fun ScanMarksScreen(
             classes = attendance.listClasses()
             examId = exams.firstOrNull { !it.published }?.examId
                 ?: exams.firstOrNull()?.examId.orEmpty()
-            classId = classes.firstOrNull()?.classId.orEmpty()
+            // Their OWN first section, not the school's.
+            classId = access.classesFor(classes) { it.classId }
+                .firstOrNull()?.classId.orEmpty()
             hasKey = keys.get().geminiApiKey.isNotEmpty()
         } catch (_: Exception) {
             problem = "Could not load the exams and sections."
@@ -148,7 +155,13 @@ fun ScanMarksScreen(
     val section = classes.firstOrNull { it.classId == classId }
     val className = students.firstOrNull()?.className
         ?: section?.className.orEmpty()
-    val classSubjects = if (className.isBlank()) subjects else subjectsForClass(subjects, className)
+    // The RULE is the control (teachesPaper in firestore.rules); this only
+    // spares a teacher from being offered a paper that would be refused.
+    val myClasses = access.classesFor(classes) { it.classId }
+    val classSubjects = access.subjectsFor(
+        classId,
+        if (className.isBlank()) subjects else subjectsForClass(subjects, className),
+    ) { it.subjectId }
     val subject = classSubjects.firstOrNull { it.subjectId == subjectId }
 
     LaunchedEffect(className, subjects) {
@@ -324,7 +337,7 @@ fun ScanMarksScreen(
                     exams.map { it.examId to (it.examName + " " + it.examYear) },
                     examId,
                 ) { examId = it }
-                Picker("Section", classes.map { it.classId to it.displayName }, classId) {
+                Picker("Section", myClasses.map { it.classId to it.displayName }, classId) {
                     classId = it
                 }
                 Picker(
@@ -627,10 +640,16 @@ fun ScanMarksScreen(
                                                 isOptional = sub.isOptional,
                                             )
                                         }
+                                    require(
+                                        access.canEnterMarks(classId, sub.subjectId),
+                                    ) { "not yours" }
                                     repo.saveMarks(rows)
                                     note = "${rows.size} mark(s) saved from the sheet."
                                     read = null
                                     shots = emptyList()
+                                } catch (_: IllegalArgumentException) {
+                                    problem = "That paper is not yours to enter. Ask an " +
+                                        "administrator to add it to your papers."
                                 } catch (_: Exception) {
                                     problem = "That save was refused. " +
                                         "Only a teacher or the head may enter marks."

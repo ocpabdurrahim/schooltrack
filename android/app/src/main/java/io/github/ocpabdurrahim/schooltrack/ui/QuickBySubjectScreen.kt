@@ -32,6 +32,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
+import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.canEnterMarks
+import io.github.ocpabdurrahim.schooltrack.data.classesFor
+import io.github.ocpabdurrahim.schooltrack.data.hasPapers
+import io.github.ocpabdurrahim.schooltrack.data.subjectsFor
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.Excluded
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
@@ -81,6 +86,7 @@ private const val WHOLE = "total"
 
 @Composable
 fun QuickBySubjectBody(
+    access: Access,
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
@@ -115,16 +121,22 @@ fun QuickBySubjectBody(
             classes = attendance.listClasses()
             examId = exams.firstOrNull { !it.published }?.examId
                 ?: exams.firstOrNull()?.examId.orEmpty()
-            className = classes.firstOrNull()?.className.orEmpty()
-            classId = classes.firstOrNull()?.classId.orEmpty()
+            // Their OWN first section, not the school's.
+            val first = access.classesFor(classes) { it.classId }.firstOrNull()
+            className = first?.className.orEmpty()
+            classId = first?.classId.orEmpty()
         } catch (_: Exception) {
             problem = "Could not read the exams."
         }
     }
 
-    val classNames = classes.map { it.className }.distinct()
-    val sections = classes.filter { it.className == className }
-    val mySubjects = subjectsForClass(subjects, className)
+    // The RULE is the control (teachesPaper in firestore.rules); this only
+    // spares a teacher from being offered a paper that would be refused.
+    val myClasses = access.classesFor(classes) { it.classId }
+    val classNames = myClasses.map { it.className }.distinct()
+    val sections = myClasses.filter { it.className == className }
+    val mySubjects =
+        access.subjectsFor(classId, subjectsForClass(subjects, className)) { it.subjectId }
     val exam = exams.firstOrNull { it.examId == examId }
     val section = classes.firstOrNull { it.classId == classId }
     val subject = mySubjects.firstOrNull { it.subjectId == subjectId }
@@ -198,6 +210,11 @@ fun QuickBySubjectBody(
     suspend fun save() {
         val who = open ?: return
         val s = subject ?: return
+        if (!access.canEnterMarks(classId, s.subjectId)) {
+            problem = "That paper is not yours to enter. Ask an administrator to " +
+                "add it to your papers."
+            return
+        }
         if (exam?.published == true) {
             problem = "That exam is published. Unpublish it before correcting a mark."
             return
@@ -281,7 +298,13 @@ fun QuickBySubjectBody(
                     subjectId,
                 ) { subjectId = it }
 
-                if (classes.isNotEmpty() && mySubjects.isEmpty()) {
+                if (!access.hasPapers) {
+                    Problem(
+                        "No papers have been given to you yet. An administrator " +
+                            "decides which are yours on “Who can sign in”.",
+                    )
+                }
+                if (access.hasPapers && classes.isNotEmpty() && mySubjects.isEmpty()) {
                     Problem("No subject is set up for " + className + " yet.")
                 }
                 if (exam?.published == true) {

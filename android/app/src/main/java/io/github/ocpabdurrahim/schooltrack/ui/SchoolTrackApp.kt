@@ -168,13 +168,13 @@ fun SchoolTrackApp(repo: AccessRepository = remember { AccessRepository() }) {
                     DuesScreen(onBack = { back() })
 
                 screen == Screen.MarkEntry && isStaff ->
-                    MarkEntryScreen(onBack = { back() })
+                    MarkEntryScreen(access = current, onBack = { back() })
 
                 screen == Screen.QuickMarks && isStaff ->
-                    QuickMarksScreen(onBack = { back() })
+                    QuickMarksScreen(access = current, onBack = { back() })
 
                 screen == Screen.ScanMarks && isStaff ->
-                    ScanMarksScreen(onBack = { back() })
+                    ScanMarksScreen(access = current, onBack = { back() })
 
                 screen == Screen.Promote && current.isAdmin ->
                     PromoteScreen(onBack = { back() })

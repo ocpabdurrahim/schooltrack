@@ -37,7 +37,13 @@ object Emulators {
 sealed interface Access {
     data object Loading : Access
     data object SignedOut : Access
-    data class Staff(val role: String, val name: String, val email: String) : Access
+    data class Staff(
+        val role: String,
+        val name: String,
+        val email: String,
+        /** A TEACHER's papers, each "classId|subjectId". See Teaching.kt. */
+        val teaches: List<String> = emptyList(),
+    ) : Access
     data class Guardian(val name: String, val email: String, val studentIds: List<String>) : Access
     data class None(val email: String) : Access
 }
@@ -94,10 +100,12 @@ class AccessRepository(
             val active = d.getBoolean("active") ?: false
             val deleted = d.getBoolean("deleted") ?: false
             if (active && !deleted) {
+                @Suppress("UNCHECKED_CAST")
                 return Access.Staff(
                     role = d.getString("role").orEmpty(),
                     name = d.getString("name") ?: email,
                     email = email,
+                    teaches = (d.get("teaches") as? List<String>).orEmpty(),
                 )
             }
         }

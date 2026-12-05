@@ -41,6 +41,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
+import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.canEnterMarks
+import io.github.ocpabdurrahim.schooltrack.data.classesFor
+import io.github.ocpabdurrahim.schooltrack.data.hasPapers
+import io.github.ocpabdurrahim.schooltrack.data.subjectsFor
 import io.github.ocpabdurrahim.schooltrack.data.Component
 import io.github.ocpabdurrahim.schooltrack.data.EnteredMark
 import io.github.ocpabdurrahim.schooltrack.data.Exam
@@ -478,6 +483,7 @@ fun ExamsScreen(
 
 @Composable
 fun MarkEntryScreen(
+    access: Access,
     onBack: () -> Unit,
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
@@ -518,7 +524,10 @@ fun MarkEntryScreen(
             subjects = repo.listSubjects()
             classes = attendance.listClasses()
             examId = exams.firstOrNull { !it.published }?.examId ?: exams.firstOrNull()?.examId.orEmpty()
-            classId = classes.firstOrNull()?.classId.orEmpty()
+            // Their OWN first section, not the school's: landing a teacher on a
+            // class they cannot mark would only produce a refusal at Save.
+            classId = access.classesFor(classes) { it.classId }
+                .firstOrNull()?.classId.orEmpty()
         } catch (_: Exception) {
             problem = "Could not read the exams."
         }
@@ -528,8 +537,16 @@ fun MarkEntryScreen(
 
     val exam = exams.firstOrNull { it.examId == examId }
     val className = students.firstOrNull()?.className.orEmpty()
-    val classSubjects = if (className.isBlank()) subjects else subjectsForClass(subjects, className)
+    // The RULE is the control (teachesPaper in firestore.rules); these two
+    // lines only spare a teacher from being offered a paper that would be
+    // refused at Save. An ADMIN sees everything, as they always did.
+    val myClasses = access.classesFor(classes) { it.classId }
+    val classSubjects = access.subjectsFor(
+        classId,
+        if (className.isBlank()) subjects else subjectsForClass(subjects, className),
+    ) { it.subjectId }
     val subject = classSubjects.firstOrNull { it.subjectId == subjectId }
+    val mayEnter = access.canEnterMarks(classId, subjectId)
 
     /**
      * The students who actually sit this paper.
@@ -697,7 +714,9 @@ fun MarkEntryScreen(
                 Picker("Exam", exams.map { it.examId to (it.examName + " " + it.examYear) }, examId) {
                     examId = it
                 }
-                Picker("Section", classes.map { it.classId to it.displayName }, classId) { classId = it }
+                Picker("Section", myClasses.map { it.classId to it.displayName }, classId) {
+                    classId = it
+                }
                 Picker(
                     "Subject",
                     classSubjects.map {
@@ -706,10 +725,18 @@ fun MarkEntryScreen(
                     subjectId,
                 ) { subjectId = it }
 
+                if (!access.hasPapers) {
+                    Problem(
+                        "No papers have been given to you yet. Marks are entered one " +
+                            "paper at a time, and an administrator decides which are " +
+                            "yours on “Who can sign in”. Attendance and student lookup " +
+                            "work as usual meanwhile.",
+                    )
+                }
                 if (exam?.published == true) {
                     Problem("This exam is published. Unpublish it before correcting a mark.")
                 }
-                if (classSubjects.isEmpty()) {
+                if (access.hasPapers && classSubjects.isEmpty()) {
                     Problem("No subject is assigned to this class yet.")
                 }
                 Problem(problem)
@@ -1005,9 +1032,14 @@ fun MarkEntryScreen(
 
                 Button(
                     enabled = !busy && subject != null && sitters.isNotEmpty() &&
-                        exam?.published != true,
+                        exam?.published != true && mayEnter,
                     onClick = {
                         val s = subject ?: return@Button
+                        if (!access.canEnterMarks(classId, s.subjectId)) {
+                            problem = "That paper is not yours to enter. Ask an " +
+                                "administrator to add it to your papers."
+                            return@Button
+                        }
                         busy = true; problem = ""; note = ""
                         scope.launch {
                             try {

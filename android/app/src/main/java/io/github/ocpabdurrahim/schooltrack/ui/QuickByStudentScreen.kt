@@ -24,6 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
+import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.canEnterMarks
+import io.github.ocpabdurrahim.schooltrack.data.classesFor
+import io.github.ocpabdurrahim.schooltrack.data.hasPapers
+import io.github.ocpabdurrahim.schooltrack.data.subjectsFor
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
@@ -57,6 +62,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun QuickByStudentBody(
+    access: Access,
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
@@ -82,7 +88,9 @@ fun QuickByStudentBody(
             classes = attendance.listClasses()
             examId = exams.firstOrNull { !it.published }?.examId
                 ?: exams.firstOrNull()?.examId.orEmpty()
-            classId = classes.firstOrNull()?.classId.orEmpty()
+            // Their OWN first section, not the school's.
+            classId = access.classesFor(classes) { it.classId }
+                .firstOrNull()?.classId.orEmpty()
         } catch (_: Exception) {
             problem = "Could not read the exams."
         }
@@ -100,7 +108,16 @@ fun QuickByStudentBody(
 
     val exam = exams.firstOrNull { it.examId == examId }
     val section = classes.firstOrNull { it.classId == classId }
-    val mySubjects = student?.let { subjectsForStudent(subjects, it.asSitter()) }.orEmpty()
+    val myClasses = access.classesFor(classes) { it.classId }
+    /**
+     * This form enters EVERY subject for one child at once, so for a teacher
+     * it must show only their own papers: the rest would be refused, and
+     * saveMarks writes the lot or nothing. An ADMIN still sees them all.
+     */
+    val mySubjects = access.subjectsFor(
+        classId,
+        student?.let { subjectsForStudent(subjects, it.asSitter()) }.orEmpty(),
+    ) { it.subjectId }
 
     suspend fun open(wanted: String) {
         val found = students.firstOrNull { it.rollNo.toString() == wanted.trim() }
@@ -138,8 +155,14 @@ fun QuickByStudentBody(
                 Picker("Exam", exams.map { it.examId to (it.examName + " " + it.examYear) }, examId) {
                     examId = it; student = null
                 }
-                Picker("Section", classes.map { it.classId to it.displayName }, classId) {
+                Picker("Section", myClasses.map { it.classId to it.displayName }, classId) {
                     classId = it; student = null
+                }
+                if (!access.hasPapers) {
+                    Problem(
+                        "No papers have been given to you yet. An administrator " +
+                            "decides which are yours on “Who can sign in”.",
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     Field("Roll", roll, numeric = true, modifier = Modifier.weight(1f)) { roll = it }
@@ -267,7 +290,14 @@ fun QuickByStudentBody(
                         Modifier.fillMaxWidth().padding(top = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        val save: suspend (Boolean) -> Unit = { thenNext ->
+                        val save: suspend (Boolean) -> Unit = saver@{ thenNext ->
+                            // Checked before the write, so a teacher is told what
+                            // is wrong rather than reading the generic refusal.
+                            if (mySubjects.any { !access.canEnterMarks(classId, it.subjectId) }) {
+                                problem = "Those papers are not yours to enter. Ask an " +
+                                    "administrator to add them to your papers."
+                                return@saver
+                            }
                             busy = true; problem = ""; note = ""
                             try {
                                 repo.saveMarks(

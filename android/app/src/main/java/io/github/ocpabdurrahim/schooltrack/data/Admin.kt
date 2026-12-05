@@ -51,6 +51,8 @@ data class MemberRow(
     val name: String,
     val role: String,
     val active: Boolean,
+    /** A TEACHER's papers, each "classId|subjectId". See Teaching.kt. */
+    val teaches: List<String> = emptyList(),
 )
 
 data class GuardianRow(
@@ -439,11 +441,13 @@ class AdminRepository(
 
     suspend fun listMembers(): List<MemberRow> =
         school().collection("members").orderBy("name").get().await().documents.map {
+            @Suppress("UNCHECKED_CAST")
             MemberRow(
                 email = it.id,
                 name = it.getString("name") ?: it.id,
                 role = it.getString("role").orEmpty(),
                 active = it.getBoolean("active") ?: false,
+                teaches = (it.get("teaches") as? List<String>).orEmpty(),
             )
         }
 
@@ -458,6 +462,13 @@ class AdminRepository(
                     "active" to m.active,
                     "deleted" to false,
                 ),
+            ) + (
+                // Written explicitly, and emptied when the role is not
+                // TEACHER: merge() would otherwise leave a demoted
+                // administrator's old papers lying on the record. An empty
+                // list must survive `stamp`, which drops empty strings but
+                // not empty lists.
+                "teaches" to if (m.role == "TEACHER") m.teaches else emptyList()
             ),
             SetOptions.merge(),
         ).await()

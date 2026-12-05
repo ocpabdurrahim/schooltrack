@@ -1,5 +1,6 @@
 package io.github.ocpabdurrahim.schooltrack.ui
 
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,7 +31,7 @@ import androidx.compose.ui.unit.dp
  * about the other.
  */
 @Composable
-fun QuickMarksScreen(onBack: () -> Unit) {
+fun QuickMarksScreen(access: Access, onBack: () -> Unit) {
     var bySubject by remember { mutableStateOf(true) }
 
     AdminScaffold(
@@ -58,6 +59,6 @@ fun QuickMarksScreen(onBack: () -> Unit) {
             )
         }
 
-        if (bySubject) QuickBySubjectBody() else QuickByStudentBody()
+        if (bySubject) QuickBySubjectBody(access) else QuickByStudentBody(access)
     }
 }
