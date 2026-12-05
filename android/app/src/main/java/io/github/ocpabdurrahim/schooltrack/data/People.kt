@@ -5,10 +5,10 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 
 data class StudentDetail(
-    val studentId: String,
-    val fullName: String,
-    val rollNo: Long,
-    val regNo: String?,
+    override val studentId: String,
+    override val fullName: String,
+    override val rollNo: Long,
+    override val regNo: String?,
     val classId: String,
     val className: String,
     val section: String,
@@ -40,7 +40,7 @@ data class StudentDetail(
      * beside the group and the religion rather than among the details.
      */
     val optionalSubjectId: String? = null,
-)
+) : SearchableStudent
 
 data class DayMark(val date: String, val status: Status, val markedVia: String?)
 
@@ -110,17 +110,11 @@ class PeopleRepository(
             base.orderBy("className").orderBy("rollNo")
         }
 
-        val needle = text.trim().lowercase()
+        val needle = searchNeedle(text)
         return query.get().await().documents
             .map { detail(it.id, it.data.orEmpty()) }
             .filter { includeLeft || it.status == "A" }
-            .filter {
-                needle.isEmpty() ||
-                    it.fullName.lowercase().contains(needle) ||
-                    it.rollNo.toString() == needle ||
-                    it.studentId == needle ||
-                    (it.regNo ?: "").lowercase().contains(needle)
-            }
+            .filter { it.matches(needle) }
     }
 
     /**

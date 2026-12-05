@@ -10,6 +10,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import { matchesStudent, searchNeedle } from './studentsearch';
 import { type Status, todayInDhaka } from './attendance';
 
 export type StudentDetail = {
@@ -62,6 +63,9 @@ export async function getStudent(studentId: string): Promise<StudentDetail | nul
  * browser over the section's students. That is fine at this size — a section
  * is tens of rows — and it keeps the query simple and index-free. If the roll
  * grows into the thousands, this is the thing to replace, not the data model.
+ *
+ * WHAT counts as a match lives in studentsearch.ts, with its reasons and its
+ * tests: the name loosely, every identifier exactly.
  */
 export async function findStudents(classId: string | null, text: string, includeLeft = false) {
   const base = collection(school(), 'students');
@@ -70,17 +74,12 @@ export async function findStudents(classId: string | null, text: string, include
     : query(base, orderBy('className'), orderBy('rollNo'));
 
   const snap = await getDocs(q);
-  const needle = text.trim().toLowerCase();
+  const needle = searchNeedle(text);
 
   return snap.docs
     .map((d) => ({ studentId: d.id, ...(d.data() as Omit<StudentDetail, 'studentId'>) }))
     .filter((s) => includeLeft || s.status === 'A')
-    .filter((s) =>
-      !needle ||
-      s.fullName.toLowerCase().includes(needle) ||
-      String(s.rollNo) === needle ||
-      s.studentId === needle ||
-      (s.regNo ?? '').toLowerCase().includes(needle));
+    .filter((s) => matchesStudent(s, needle));
 }
 
 // ---------------------------------------------------------------------------
