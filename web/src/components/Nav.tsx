@@ -27,6 +27,17 @@ export default function Nav() {
   const groups = menuFor(access);
   const active = activeItem(groups, pathname);
 
+  /**
+   * Who you are signed in as. This matters more than it used to: marks are
+   * scoped to a teacher's own papers and a register to their own section, so
+   * "why can't I see Class 8?" is usually "you are signed in as somebody
+   * else". The name answers that, and the address is on hover for when two
+   * accounts share a name. Falls back to the address, so it is never blank.
+   */
+  const who = access.kind === 'staff' || access.kind === 'guardian'
+    ? { name: access.name.trim() || access.email, email: access.email }
+    : null;
+
   // Going somewhere closes whatever was open. Without this the panel is still
   // hanging over the page you just navigated to.
   useEffect(() => {
@@ -124,6 +135,14 @@ export default function Nav() {
       </div>
 
       <div className="nav-user">
+        {who && (
+          <span
+            className="nav-who"
+            title={who.name === who.email ? who.email : `${who.name} · ${who.email}`}
+          >
+            {who.name}
+          </span>
+        )}
         {access.kind === 'staff' && <span className="nav-role">{access.role}</span>}
         {access.kind === 'guardian' && <span className="nav-role">Guardian</span>}
         <button type="button" className="nav-signout" onClick={() => void logout()}>Sign out</button>

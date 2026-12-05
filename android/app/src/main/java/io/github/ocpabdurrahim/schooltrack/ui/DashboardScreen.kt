@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
@@ -186,7 +187,32 @@ fun HomeScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("SchoolTrack", fontWeight = FontWeight.Bold) },
+                title = {
+                    // Who you are signed in as, under the name of the app --
+                    // the web app's top bar says the same thing. It matters
+                    // more than it used to: marks are scoped to a teacher's own
+                    // papers and a register to their own section, so "why can't
+                    // I see Class 8?" is usually answered by the account rather
+                    // than by the data. Falls back to the address, so it is
+                    // never a blank line.
+                    val who = when (access) {
+                        is Access.Staff -> access.name.ifBlank { access.email }
+                        is Access.Guardian -> access.name.ifBlank { access.email }
+                        else -> ""
+                    }
+                    Column {
+                        Text("SchoolTrack", fontWeight = FontWeight.Bold)
+                        if (who.isNotEmpty()) {
+                            Text(
+                                who,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
                 navigationIcon = {
                     if (groups.isNotEmpty()) {
                         IconButton(onClick = { scope.launch { drawer.open() } }) {

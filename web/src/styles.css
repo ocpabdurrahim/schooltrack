@@ -181,6 +181,14 @@ button.ghost[disabled], button.ghost[disabled]:hover { background: #fff; }
 .nav-item.here small { color: var(--accent-ink); opacity: .75; }
 
 .nav-user { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+/* The signed-in person's name. Capped and ellipsised rather than allowed to
+   grow: a full Bangladeshi name is often four words, and the bar has a Menu
+   button and Sign out to fit beside it. The full name is in the title. */
+.nav-who {
+  max-width: 16ch;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink); font-size: 13.5px; font-weight: 600;
+}
 .nav-role {
   padding: 3px 10px; border-radius: 999px;
   background: var(--line-soft); color: var(--ink-soft);
@@ -240,6 +248,7 @@ button.ghost[disabled], button.ghost[disabled]:hover { background: #fff; }
 @media (max-width: 420px) {
   .nav-brand { font-size: 0; gap: 0; padding-right: 10px; margin-right: 6px; }  /* the mark alone */
   .nav-role { display: none; }
+  .nav-who { max-width: 10ch; font-size: 13px; }
 }
 
 /* --- the scan screen ------------------------------------------------------- */
