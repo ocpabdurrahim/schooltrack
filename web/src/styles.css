@@ -346,6 +346,11 @@ table.sheet tbody tr:last-child td { border-bottom: 0; }
 
 .idc-wrap { --ink: #10261e; --accent: #0f6b4a; --accent-2: #15855c; --soft: #eef5f1; --hair: #c3d5cc; }
 
+/* A staff card is the SAME card in a different colour, so that a drawer of
+   them is not mistaken for a drawer of children's. Every rule below is shared;
+   only these five values change. */
+.idc-wrap.staff { --ink: #171a33; --accent: #33406e; --accent-2: #46558c; --soft: #eef0f7; --hair: #c9cfe2; }
+
 /* nine to a sheet, the backs on the sheet that follows */
 /* 4mm down the page, not 6: three rows of 86mm plus the gaps must clear the
    273mm an A4 page leaves at a 12mm margin, and 270 of 273 is close enough
@@ -398,9 +403,14 @@ img.idc-photo { border-style: solid; object-fit: cover; }
 .idc-name {
   margin-top: 2mm; font-size: 9pt; font-weight: 700; line-height: 1.15; text-align: center;
 }
+/* max-width, because this pill holds a designation on a staff card and
+   "Assistant Head Teacher (Bangla)" would otherwise run off the 54mm and be
+   clipped by the body's overflow rather than shortened. */
 .idc-role {
   margin-top: 0.8mm; font-size: 6pt; font-weight: 600; letter-spacing: 0.04em;
   color: #fff; background: var(--accent); border-radius: 999px; padding: 0.6mm 2.2mm;
+  max-width: 100%; box-sizing: border-box;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 .idc-rows { width: 100%; margin-top: 2.2mm; }

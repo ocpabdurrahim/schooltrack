@@ -17,6 +17,7 @@ import GetApp from './pages/GetApp';
 import Holidays from './pages/Holidays';
 import Home from './pages/Home';
 import IdCards from './pages/IdCards';
+import StaffCards from './pages/StaffCards';
 import IncomeExpense from './pages/IncomeExpense';
 import Login from './pages/Login';
 import Noticeboard from './pages/Noticeboard';
@@ -153,6 +154,7 @@ export default function App() {
         <Route path="/certificates" element={recordsOnly(<Certificates />)} />
         <Route path="/certificates/:serialNo" element={recordsOnly(<Certificate />)} />
         <Route path="/id-cards" element={recordsOnly(<IdCards />)} />
+        <Route path="/staff/id-cards" element={recordsOnly(<StaffCards />)} />
         <Route path="/expenses" element={moneyOnly(<Expenses />)} />
         <Route path="/reports/income-expense" element={moneyOnly(<IncomeExpense />)} />
         <Route path="/payroll" element={adminOnly(<SalaryStructure />)} />

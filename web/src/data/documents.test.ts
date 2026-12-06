@@ -2,7 +2,7 @@ import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
 import { describe, expect, it } from 'vitest';
-import { cardCode } from './documents';
+import { cardCode, staffCardCode } from './documents';
 import { parseCode } from './attendance';
 
 /**
@@ -43,5 +43,45 @@ describe('ID card QR', () => {
     const text = cardCode('999999');
     expect(await decode(text)).toBe(text);
     expect(parseCode(text)).toBe('999999');
+  });
+});
+
+/**
+ * THE STAFF CARD MUST SCAN, AND MUST NOT SCAN AS A CHILD.
+ *
+ * The second half matters more than the first. A staff card carries a number
+ * from the SAME counter range as the students' -- staff 7 and student 7 both
+ * exist -- so if the gate scanner ever accepted SMS-STF-7, or fell through to
+ * its bare-number rule and read the 7, it would mark a child present every
+ * time a teacher walked past the gate. Nothing on screen would show it. The
+ * register would simply be wrong.
+ */
+describe('staff ID card QR', () => {
+  it('decodes back to the staff card code', async () => {
+    for (const staffId of ['1', '7', '21', '1234']) {
+      const text = staffCardCode(staffId);
+      expect(await decode(text)).toBe(text);
+    }
+  });
+
+  it('is a different code from a student card with the same number', () => {
+    expect(staffCardCode('7')).not.toBe(cardCode('7'));
+  });
+
+  it('is REFUSED by the gate scanner rather than marking a child present', async () => {
+    const decoded = await decode(staffCardCode('7'));
+    expect(decoded).toBe('SMS-STF-7');
+    // null = "that is not a student card", which is what the gate shows
+    expect(parseCode(decoded as string)).toBeNull();
+  });
+
+  it('is refused whatever the number, including one a student really has', () => {
+    for (const staffId of ['1', '7', '21', '76', '999999']) {
+      expect(parseCode(staffCardCode(staffId))).toBeNull();
+    }
+  });
+
+  it('is refused in lower case too, since the parser folds case first', () => {
+    expect(parseCode('sms-stf-7')).toBeNull();
   });
 });

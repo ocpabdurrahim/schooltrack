@@ -108,6 +108,8 @@ const ALL: NavGroup[] = [
     items: [
       { label: 'Classes and sections', to: '/classes', needs: 'admin' },
       { label: 'Staff', to: '/staff', needs: 'admin' },
+      { label: 'Staff ID cards', to: '/staff/id-cards', needs: 'records',
+        hint: 'printed sheet, with the QR code' },
       { label: 'Who can sign in', to: '/users', needs: 'admin', hint: 'staff roles and guardians' },
       { label: 'The public page', to: '/noticeboard', needs: 'admin',
         hint: 'notices, events, routines and results, with no sign-in' },

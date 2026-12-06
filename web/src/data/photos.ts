@@ -114,14 +114,24 @@ export async function deleteStudentPhoto(studentId: string) {
 // and on a card -- and a second box size would mean a second set of rules
 // about what prints well.
 //
-// There is deliberately no getStaffPhotos() taking a list. Twenty staff is a
-// listing somebody might innocently put a photograph on, and that would be
-// several megabytes fetched to draw a list of names. A staff photo is read one
-// person at a time, when their record is open.
+// A staff photo is read ONE PERSON AT A TIME by the staff record, and the
+// staff LIST must never fetch them -- twenty photographs is several megabytes
+// to draw a page of names.
+//
+// getStaffPhotos below is the single deliberate exception, and it is the same
+// exception the students have: a card sheet. The office has asked for a print,
+// so the reads are wanted. Keep it that way; if something else ever starts
+// calling it, that is the moment to ask what it is really doing.
 
 export async function getStaffPhoto(staffId: string): Promise<string | null> {
   const snap = await getDoc(doc(school(), 'staffPhotos', staffId));
   return snap.exists() ? ((snap.data().jpeg as string) ?? null) : null;
+}
+
+/** Photographs for a sheet of staff cards. One read each, on purpose. */
+export async function getStaffPhotos(ids: string[]): Promise<Record<string, string>> {
+  const pairs = await Promise.all(ids.map(async (id) => [id, await getStaffPhoto(id)] as const));
+  return Object.fromEntries(pairs.filter(([, jpeg]) => jpeg)) as Record<string, string>;
 }
 
 export async function saveStaffPhoto(staffId: string, jpeg: string, by: string) {

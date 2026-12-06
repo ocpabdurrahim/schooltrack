@@ -46,11 +46,28 @@ describe('who sees which menus', () => {
   });
 
   it('gives the office the student records but no money', () => {
+    // Setup appears for ONE item: the office prints the staff cards, and the
+    // rules let it read the staff register and the staff photographs. It
+    // still cannot edit the register, change a class or touch a salary.
     expect(labels(staffAs('OFFICE')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Setup']);
     expect(items(staffAs('OFFICE'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students',
         'ID cards', 'Certificates']);
+    expect(items(staffAs('OFFICE'), 'Setup')).toEqual(['Staff ID cards']);
+    expect(items(staffAs('OFFICE'), 'Finance')).toEqual([]);
+  });
+
+  it('keeps staff cards away from a teacher and the accounts user', () => {
+    expect(labels(staffAs('TEACHER'))).not.toContain('Setup');
+    expect(items(staffAs('ACCOUNTS'), 'Setup')).toEqual([]);
+  });
+
+  it('marks the staff CARD page active, not the staff register above it', () => {
+    // '/staff' covers '/staff/id-cards' too; the longest match must win or
+    // the menu highlights the wrong row.
+    const found = activeItem(menuFor(staffAs('ADMIN')), '/staff/id-cards');
+    expect(found?.item.label).toBe('Staff ID cards');
   });
 
   it('gives a guardian and an unknown account no menus whatsoever', () => {

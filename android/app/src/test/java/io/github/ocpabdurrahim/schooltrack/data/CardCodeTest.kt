@@ -73,6 +73,27 @@ class CardCodeTest {
         assertEquals("76", parseCardCode(decoded))
     }
 
+    /**
+     * A STAFF card must NOT mark a child present.
+     *
+     * The staff ID card carries 'SMS-STF-<id>' where the student card carries
+     * 'SMS-STU-<id>'. The different prefix is the whole point: attendance is
+     * students only, so a teacher's card waved at the gate scanner has to come
+     * back as nothing rather than as some child who happens to share the
+     * number. This encodes a real staff card and reads it back the same way a
+     * printed one would be read.
+     *
+     * The web app has the same test in web/src/data/documents.test.ts.
+     */
+    @Test
+    fun aStaffCardIsRefusedRatherThanMarkingAChildPresent() {
+        for (id in listOf("1", "7", "76", "999999")) {
+            val decoded = roundTrip("SMS-STF-$id")
+            assertEquals("SMS-STF-$id", decoded)   // the card does scan
+            assertNull(parseCardCode(decoded))     // and the gate refuses it
+        }
+    }
+
     @Test
     fun theScannerAlsoTakesABareNumberTypedByHand() {
         assertEquals("76", parseCardCode("76"))

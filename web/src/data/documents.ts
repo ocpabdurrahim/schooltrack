@@ -143,3 +143,19 @@ export async function documentsFor(studentId: string): Promise<IssuedDocument[]>
 
 /** What the ID card's QR carries — the same text the gate scanner parses. */
 export const cardCode = (studentId: string) => `SMS-STU-${studentId}`;
+
+/**
+ * The same, for a member of staff.
+ *
+ * A DIFFERENT prefix, and that is the point. The gate scanner parses
+ * `SMS-STU-<digits>` and marks the holder present; `SMS-STF-7` does not match
+ * it, and does not match the bare-number fallback either, so a staff card
+ * waved at the gate is refused rather than quietly marking some child with
+ * that number present. There is a test for exactly that, because it is the
+ * kind of thing nobody would find until a register was wrong.
+ *
+ * So this code IDENTIFIES the holder; it does not admit them anywhere. There
+ * is no staff attendance in this app, and the card must not pretend otherwise
+ * -- see the note printed on the back of it.
+ */
+export const staffCardCode = (staffId: string) => `SMS-STF-${staffId}`;
