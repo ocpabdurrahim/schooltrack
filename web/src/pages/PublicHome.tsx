@@ -209,7 +209,7 @@ export default function PublicHome() {
           {school?.email ? <div>Email: {school.email}</div> : null}
           {school?.headTeacher ? <div>Head teacher: {school.headTeacher}</div> : null}
           <div style={{ marginTop: 10 }}>
-            <Link to="/login">Staff and guardians sign in here</Link>
+            <Link to="/login">Sign in</Link>
           </div>
         </div>
       </div>
