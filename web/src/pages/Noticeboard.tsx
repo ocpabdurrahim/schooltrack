@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getSettings } from '../data/admin';
-import { type SchoolClass, listClasses } from '../data/attendance';
+import { getSettings, listStaff } from '../data/admin';
+import { type SchoolClass, listClasses, listStudents } from '../data/attendance';
+import { fileToSlide } from '../data/photoFile';
+import {
+  BLANK_FIGURES,
+  countStaff,
+  type CommitteeMember,
+  type Figures,
+} from '../data/publicfigures';
 import { type Exam, listExams, listSubjects, marksForExam, sheetFor } from '../data/exams';
 import { getRoutine } from '../data/examops';
 import { findStudents } from '../data/people';
@@ -18,8 +25,20 @@ import {
   listEvents,
   listNotices,
   listPublicExams,
+  BLANK_PLACE,
+  deleteSlide,
+  getCommittee,
+  getFigures,
+  getPlace,
+  listSlides,
   savePublicExam,
   savePublicSchool,
+  saveCommittee,
+  saveFigures,
+  savePlace,
+  saveSlide,
+  type PublicPlace,
+  type Slide,
   saveEvent,
   saveNotice,
   shareExamResults,
@@ -59,6 +78,12 @@ export default function Noticeboard() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [shared, setShared] = useState<PublicExam[]>([]);
 
+  const [figures, setFigures] = useState<Figures>(BLANK_FIGURES);
+  const [committee, setCommittee] = useState<CommitteeMember[]>([]);
+  const [place, setPlace] = useState<PublicPlace>(BLANK_PLACE);
+  const [slides, setSlides] = useState<Slide[]>([]);
+  const [picture, setPicture] = useState({ jpeg: '', caption: '' });
+
   const [notice, setNotice] = useState<Notice>(blankNotice());
   const [event, setEvent] = useState<SchoolEvent>(blankEvent());
 
@@ -67,10 +92,12 @@ export default function Noticeboard() {
   const [said, setSaid] = useState('');
 
   async function reload() {
-    const [s, n, e, x] = await Promise.all([
+    const [s, n, e, x, f, c, pl, sl] = await Promise.all([
       getPublicSchool(), listNotices(), listEvents(), listPublicExams(),
+      getFigures(), getCommittee(), getPlace(), listSlides(),
     ]);
     setNotices(n); setEvents(e); setShared(x);
+    setFigures(f); setCommittee(c); setPlace(pl); setSlides(sl);
     // Spread the stored card over a complete blank: a card written before a
     // field existed (eiin, say) would otherwise leave that input undefined,
     // which React treats as uncontrolled.
@@ -117,6 +144,51 @@ export default function Noticeboard() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * Count what the school actually holds, and put the totals in the boxes.
+   *
+   * Nothing is written until Save: this fills the form, it does not publish.
+   * The counting happens HERE, signed in as an admin, precisely so that the
+   * public page never needs to be able to do it -- see publicfigures.ts.
+   *
+   * NOT run through run(), and that is the whole point of it having its own
+   * body: run() reloads from Firestore when the job finishes, which is right
+   * for everything that writes and exactly wrong for this, which only fills
+   * the form. Sent through run() it reported "Counted" and then put the
+   * stored numbers straight back in the boxes.
+   */
+  async function countNow() {
+    setBusy(true); setProblem(''); setSaid('');
+    try {
+      const [students, staff, cls] = await Promise.all([
+        listStudents(null), listStaff(), listClasses(),
+      ]);
+      const { teachers, nonTeaching } = countStaff(staff);
+      setFigures({
+        students: students.length,
+        teachers,
+        nonTeaching,
+        classes: cls.length,
+        countedOn: new Date().toISOString().slice(0, 10),
+      });
+      setSaid('Counted. Nothing is on the public page until you save it.');
+    } catch {
+      setProblem('The records could not be counted just now.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addPicture() {
+    if (!picture.jpeg) throw new Error('no picture');
+    await saveSlide({
+      slideId: '', jpeg: picture.jpeg, caption: picture.caption,
+      // on the end, so the order is the order they were added
+      order: slides.length ? Math.max(...slides.map((s) => s.order || 0)) + 1 : 1,
+    });
+    setPicture({ jpeg: '', caption: '' });
   }
 
   const sharedFor = (examId: string) => shared.find((s) => s.examId === examId);
@@ -300,6 +372,127 @@ export default function Noticeboard() {
                 onClick={() => run('Saving the card', () => savePublicSchool(school))}>
           Save the card
         </button>
+      </div>
+
+      <div className="card">
+        <h2>The school in figures</h2>
+        <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
+          These four numbers are <strong>copied</strong> onto the public page.
+          They are not a live count: the public page has no sign-in and must
+          never be able to count the children itself. "Count them now" fills
+          the boxes from the records; nothing is published until you save.
+        </p>
+        <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
+          <label>Students<input style={field} type="number" min={0} value={figures.students}
+            onChange={(e) => setFigures({ ...figures, students: Number(e.target.value) })} /></label>
+          <label>Teachers<input style={field} type="number" min={0} value={figures.teachers}
+            onChange={(e) => setFigures({ ...figures, teachers: Number(e.target.value) })} /></label>
+          <label>Other staff<input style={field} type="number" min={0} value={figures.nonTeaching}
+            onChange={(e) => setFigures({ ...figures, nonTeaching: Number(e.target.value) })} /></label>
+          <label>Classes<input style={field} type="number" min={0} value={figures.classes}
+            onChange={(e) => setFigures({ ...figures, classes: Number(e.target.value) })} /></label>
+        </div>
+        <label>Counted on<input style={field} type="date" value={figures.countedOn}
+          onChange={(e) => setFigures({ ...figures, countedOn: e.target.value })} /></label>
+        <button className="ghost" disabled={busy}
+                onClick={countNow}>Count them now</button>
+        {' '}
+        <button disabled={busy}
+                onClick={() => run('Saving the figures', () => saveFigures(figures))}>
+          Save the figures
+        </button>
+      </div>
+
+      <div className="card">
+        <h2>Managing committee</h2>
+        <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
+          Shown on the public page in this order. A row with no name is dropped
+          when you save, so clearing a name is how you remove somebody.
+        </p>
+        {committee.map((m, i) => (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+            <label style={{ flex: '2 1 160px' }}>Name<input style={field} value={m.name}
+              onChange={(e) => setCommittee(committee.map((r, j) =>
+                j === i ? { ...r, name: e.target.value } : r))} /></label>
+            <label style={{ flex: '2 1 160px' }}>Role<input style={field} value={m.role}
+              onChange={(e) => setCommittee(committee.map((r, j) =>
+                j === i ? { ...r, role: e.target.value } : r))} /></label>
+            <button className="ghost" style={{ marginBottom: 8 }} disabled={busy}
+              onClick={() => setCommittee(committee.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        ))}
+        <button className="ghost" disabled={busy}
+          onClick={() => setCommittee([...committee, { name: '', role: '' }])}>Add a member</button>
+        {' '}
+        <button disabled={busy}
+          onClick={() => run('Saving the committee', () => saveCommittee(committee))}>
+          Save the committee
+        </button>
+      </div>
+
+      <div className="card">
+        <h2>Where the school is</h2>
+        <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
+          The address itself comes from the card above. A map link is optional:
+          paste one from Google Maps and the public page will use it, otherwise
+          it searches for the address. It must start with https.
+        </p>
+        <label>Landmark<input style={field} value={place.landmark}
+          placeholder="Beside the union parishad office"
+          onChange={(e) => setPlace({ ...place, landmark: e.target.value })} /></label>
+        <label>Map link<input style={field} value={place.mapUrl}
+          placeholder="https://maps.app.goo.gl/..."
+          onChange={(e) => setPlace({ ...place, mapUrl: e.target.value })} /></label>
+        <button disabled={busy}
+          onClick={() => run('Saving the location', () => savePlace(place))}>
+          Save the location
+        </button>
+      </div>
+
+      <div className="card">
+        <h2>Photographs</h2>
+        <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
+          These run as a carousel at the top of the public page. Each one is
+          shrunk to fit and stored with the school, so keep the number small:
+          the page is read on a phone on a village line, and every picture is
+          paid for by whoever opens it.
+        </p>
+        <label>Picture<input type="file" accept="image/*" style={field}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            setBusy(true); setProblem(''); setSaid('');
+            try {
+              setPicture({ ...picture, jpeg: await fileToSlide(file) });
+            } catch (err) {
+              setProblem(err instanceof Error ? err.message : 'That picture could not be read.');
+            } finally {
+              setBusy(false);
+            }
+          }} /></label>
+        {picture.jpeg ? (
+          <img src={picture.jpeg} alt="" style={{ width: '100%', borderRadius: 9, marginBottom: 8 }} />
+        ) : null}
+        <label>Caption<input style={field} value={picture.caption}
+          placeholder="The school building"
+          onChange={(e) => setPicture({ ...picture, caption: e.target.value })} /></label>
+        <button disabled={busy || !picture.jpeg}
+          onClick={() => run('Adding the picture', addPicture)}>Add this picture</button>
+
+        {slides.map((s) => (
+          <div key={s.slideId} style={{ ...row, display: 'flex', gap: 10, alignItems: 'center' }}>
+            <img src={s.jpeg} alt="" style={{ width: 96, borderRadius: 7, flex: '0 0 auto' }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div>{s.caption || <span style={muted}>No caption</span>}</div>
+              <div style={{ ...muted, fontSize: 13 }}>Position {s.order}</div>
+            </div>
+            <button className="ghost" disabled={busy}
+              onClick={() => run('Removing the picture', () => deleteSlide(s.slideId))}>
+              Remove
+            </button>
+          </div>
+        ))}
       </div>
 
       <div className="card">

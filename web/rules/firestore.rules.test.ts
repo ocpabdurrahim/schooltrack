@@ -939,6 +939,99 @@ describe('the public noticeboard', () => {
     );
   });
 
+  // ---- the carousel ------------------------------------------------------
+  //
+  // An open-to-the-world collection that carries an image is the one place
+  // somebody could try to park bytes, so it is checked the way the staff and
+  // student photographs are.
+
+  const slide = (over?: Partial<Record<string, unknown>>) => ({
+    jpeg: 'data:image/jpeg;base64,abcdef',
+    caption: 'The school field',
+    order: 1,
+    updatedAt: serverTimestamp(),
+    ...over,
+  });
+
+  it('lets anybody at all read a carousel slide — that is the point of it', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(admin(), p('publicSlides', 's1')), slide()));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicSlides', 's1'))));
+    await assertSucceeds(getDocs(collection(stranger(), p('publicSlides'))));
+  });
+
+  it('lets only the ADMIN put a picture up or take one down', async () => {
+    await seed();
+    await assertFails(setDoc(doc(stranger(), p('publicSlides', 's2')), slide()));
+    await assertFails(setDoc(doc(parent(), p('publicSlides', 's2')), slide()));
+    await assertFails(setDoc(doc(teacher(), p('publicSlides', 's2')), slide()));
+    await assertFails(setDoc(doc(office(), p('publicSlides', 's2')), slide()));
+    await assertSucceeds(setDoc(doc(admin(), p('publicSlides', 's2')), slide()));
+
+    await assertFails(deleteDoc(doc(stranger(), p('publicSlides', 's2'))));
+    await assertFails(deleteDoc(doc(teacher(), p('publicSlides', 's2'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('publicSlides', 's2'))));
+  });
+
+  it('refuses anything that is not a JPEG data URL', async () => {
+    await seed();
+    await assertFails(setDoc(doc(admin(), p('publicSlides', 's3')),
+      slide({ jpeg: 'https://example.com/picture.jpg' })));
+    await assertFails(setDoc(doc(admin(), p('publicSlides', 's3')),
+      slide({ jpeg: 'data:text/html,<script>alert(1)</script>' })));
+    await assertFails(setDoc(doc(admin(), p('publicSlides', 's3')), slide({ jpeg: 42 })));
+  });
+
+  it('refuses a picture too big to sit on a public page', async () => {
+    await seed();
+    const huge = `data:image/jpeg;base64,${'a'.repeat(200_001)}`;
+    await assertFails(setDoc(doc(admin(), p('publicSlides', 's4')), slide({ jpeg: huge })));
+  });
+
+  it('refuses a caption long enough to be an essay', async () => {
+    await seed();
+    await assertFails(setDoc(doc(admin(), p('publicSlides', 's5')),
+      slide({ caption: 'x'.repeat(200) })));
+  });
+
+  it('stamps a slide too', async () => {
+    await seed();
+    await assertFails(setDoc(doc(admin(), p('publicSlides', 's6')),
+      { jpeg: 'data:image/jpeg;base64,abc', caption: 'No stamp', order: 1 }));
+  });
+
+  // ---- the figures, the committee and the place --------------------------
+  //
+  // These three needed NO new rule: they are documents inside publicInfo,
+  // which was already public to read and ADMIN-only to write. This test is
+  // here so that stays true rather than being true by accident.
+
+  it('treats figures, committee and place like the rest of publicInfo', async () => {
+    await seed();
+    const figures = { students: 128, teachers: 9, updatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(stranger(), p('publicInfo', 'figures')), figures));
+    await assertFails(setDoc(doc(teacher(), p('publicInfo', 'figures')), figures));
+    await assertSucceeds(setDoc(doc(admin(), p('publicInfo', 'figures')), figures));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicInfo', 'figures'))));
+
+    const place = { mapUrl: 'https://maps.example/x', landmark: 'By the bazaar', updatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(office(), p('publicInfo', 'place')), place));
+    await assertSucceeds(setDoc(doc(admin(), p('publicInfo', 'place')), place));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicInfo', 'place'))));
+  });
+
+  it('does NOT let the figures become a way to count the children', async () => {
+    // The whole reason the totals are copied: a stranger who can read
+    // "students: 128" still cannot read one student.
+    await seed();
+    await assertSucceeds(setDoc(doc(admin(), p('publicInfo', 'figures')),
+      { students: 128, updatedAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicInfo', 'figures'))));
+    await assertFails(getDocs(collection(stranger(), p('students'))));
+    await assertFails(getDoc(doc(stranger(), p('students', '1'))));
+    await assertFails(getDocs(collection(stranger(), p('staff'))));
+  });
+
   it('opens NOTHING else — the private collections are untouched', async () => {
     // The point of copying into public* collections rather than relaxing a
     // rule: a stranger still cannot reach a student, a result or a payment.

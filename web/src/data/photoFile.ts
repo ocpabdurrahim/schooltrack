@@ -1,4 +1,13 @@
-import { PHOTO_QUALITY_STEPS, fitWithin, photoTooBig } from './photos';
+import {
+  PHOTO_BOX,
+  PHOTO_MAX_BYTES,
+  PHOTO_QUALITY_STEPS,
+  SLIDE_BOX,
+  SLIDE_MAX_BYTES,
+  fitWithin,
+  tooBig,
+  type Size,
+} from './photos';
 
 /**
  * Turning the file somebody picked into something a card can carry.
@@ -33,13 +42,18 @@ async function load(file: File): Promise<ImageBitmap | HTMLImageElement> {
 }
 
 /**
- * A picked file as a JPEG data URL inside the size cap.
+ * A picked file as a JPEG data URL inside a size cap.
  *
  * Quality is stepped down rather than the picture being shrunk further: a
  * slightly softer 480px photo prints better on a 23mm box than a sharp 200px
  * one blown up to fill it.
+ *
+ * One function for the card photo and the carousel slide, because the two
+ * differ only in the box and the cap. Written twice they would have drifted,
+ * and the one that drifted would be the EXIF rotation above -- which is the
+ * half nobody tests by hand and everybody notices.
  */
-export async function fileToCardPhoto(file: File): Promise<string> {
+async function fileToJpeg(file: File, box: Size, maxBytes: number): Promise<string> {
   if (!file.type.startsWith('image/')) {
     throw new Error('That is not an image. A JPEG or PNG photo is what is wanted here.');
   }
@@ -47,7 +61,7 @@ export async function fileToCardPhoto(file: File): Promise<string> {
   const source = await load(file);
   const w = 'width' in source ? source.width : 0;
   const h = 'height' in source ? source.height : 0;
-  const size = fitWithin(w, h);
+  const size = fitWithin(w, h, box);
   if (!size.width || !size.height) throw new Error('That image could not be read.');
 
   const canvas = document.createElement('canvas');
@@ -63,7 +77,17 @@ export async function fileToCardPhoto(file: File): Promise<string> {
 
   for (const quality of PHOTO_QUALITY_STEPS) {
     const url = canvas.toDataURL('image/jpeg', quality);
-    if (!photoTooBig(url)) return url;
+    if (!tooBig(url, maxBytes)) return url;
   }
   throw new Error('That photo is too detailed to store. Try a smaller crop of it.');
+}
+
+/** The picture on an ID card or a record: portrait, and small. */
+export function fileToCardPhoto(file: File): Promise<string> {
+  return fileToJpeg(file, PHOTO_BOX, PHOTO_MAX_BYTES);
+}
+
+/** The picture on the public page's carousel: wide, and still small. */
+export function fileToSlide(file: File): Promise<string> {
+  return fileToJpeg(file, SLIDE_BOX, SLIDE_MAX_BYTES);
 }

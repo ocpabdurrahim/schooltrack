@@ -1118,9 +1118,10 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   position: relative;
   overflow: hidden;
   color: #fff;
-  /* roomy at the foot: .pub-body pulls the first card up over it, and the
-     overlap only reads as deliberate if green still shows below the text */
-  padding: 18px 0 48px;
+  /* Deliberately shallow. This is a noticeboard, not a billboard: the
+     reader came for a result or a notice, and every pixel of green above
+     the fold is a pixel of notice they have to scroll to. */
+  padding: 13px 0 34px;
   background:
     radial-gradient(760px 240px at 88% -40%, rgba(255, 255, 255, .20), transparent),
     linear-gradient(135deg, #07372a 0%, #0a7d55 62%, #13a877 100%);
@@ -1129,27 +1130,35 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 /* the thin bar above the name: identity left, the way in right */
 .pub-bar { display: flex; align-items: center; gap: 12px; }
 .pub-mark {
-  width: 38px; height: 38px; flex: 0 0 auto;
-  border-radius: 11px;
+  width: 32px; height: 32px; flex: 0 0 auto;
+  border-radius: 9px;
   background: rgba(255, 255, 255, .16);
   border: 1px solid rgba(255, 255, 255, .3);
   display: grid; place-items: center;
-  font-size: 14px; font-weight: 700; letter-spacing: .02em;
+  font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
 }
-.pub-bar-name { font-size: 14px; font-weight: 600; color: rgba(255, 255, 255, .92); }
+.pub-bar-name { font-size: 13.5px; font-weight: 600; color: rgba(255, 255, 255, .92); }
 .pub-bar-right { margin-left: auto; }
 
-.pub-head { margin-top: 26px; max-width: 42ch; }
+/* name on the left, the one action on the right: side by side they cost
+   one band of hero instead of two */
+.pub-head {
+  margin-top: 18px;
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 16px 24px; flex-wrap: wrap;
+}
+.pub-head-text { max-width: 42ch; }
+.pub-head-cta { flex: 0 0 auto; }
 .pub-head h1 {
   color: #fff;
-  font-size: 31px;
+  font-size: 27px;
   line-height: 1.15;
   letter-spacing: -.02em;
   margin: 0;
 }
-.pub-addr { margin: 8px 0 0; font-size: 15px; color: rgba(255, 255, 255, .84); }
+.pub-addr { margin: 6px 0 0; font-size: 14.5px; color: rgba(255, 255, 255, .84); }
 
-.pub-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.pub-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
 .pub-chip {
   display: inline-block;
   padding: 4px 11px;
@@ -1161,7 +1170,6 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   color: rgba(255, 255, 255, .95);
 }
 
-.pub-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 
 /* Links, not buttons: they navigate. Styled as buttons because on a landing
    page the main action has to look pressable, and a bare underline does not. */
@@ -1314,12 +1322,12 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 /* --- the gate, on a phone -------------------------------------------------- */
 
 @media (max-width: 560px) {
-  .pub-hero { padding: 14px 0 44px; }
-  .pub-head { margin-top: 20px; }
-  .pub-head h1 { font-size: 25px; }
-  .pub-actions { gap: 8px; }
+  .pub-hero { padding: 11px 0 30px; }
+  .pub-head { margin-top: 15px; }
+  .pub-head h1 { font-size: 22px; }
   /* the main action goes full width: it is the reason the page was opened */
-  .pub-actions .pub-btn { flex: 1 1 100%; text-align: center; }
+  .pub-head-cta { flex: 1 1 100%; }
+  .pub-head-cta .pub-btn { display: block; text-align: center; }
   .pub-card, .pub-callout { padding: 16px; }
   .pub-item { grid-template-columns: 44px minmax(0, 1fr); gap: 11px; }
 }
@@ -1337,4 +1345,169 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   .pub-actions, .pub-bar-right { display: none; }
   .pub-body { margin-top: 0; }
   .pub-card, .pub-callout { box-shadow: none; break-inside: avoid; }
+}
+
+/* --- the carousel --------------------------------------------------------- */
+
+.pub-car { margin-bottom: 16px; }
+.pub-car-stage {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #0d2b22;          /* behind a picture still loading, not white */
+  box-shadow: var(--shadow);
+  /* A fixed shape, so the page does not jump as each picture arrives.
+     NOT capped with max-height: aspect-ratio plus max-height makes the
+     browser shrink the WIDTH to keep the ratio, and the carousel ends up
+     narrower than the cards under it. The wide case swaps the ratio for a
+     plain height instead -- see the media query below. */
+  aspect-ratio: 16 / 9;
+}
+
+/* On anything wider than a phone, 16:9 is 585px of photograph across a full
+   page and the notices start below the fold, so the picture gets a fixed
+   height and object-fit crops it. */
+@media (min-width: 700px) {
+  .pub-car-stage { aspect-ratio: auto; height: 340px; }
+}
+.pub-car-img {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity .5s ease;
+}
+.pub-car-img.on { opacity: 1; }
+
+.pub-car-arrow {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 38px; height: 38px; margin: 0; padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .5);
+  background: rgba(10, 30, 24, .45);
+  color: #fff;
+  font-size: 22px; line-height: 1;
+  display: grid; place-items: center;
+  box-shadow: none;
+  cursor: pointer;
+}
+.pub-car-arrow:hover { background: rgba(10, 30, 24, .72); }
+.pub-car-arrow.left { left: 10px; }
+.pub-car-arrow.right { right: 10px; }
+
+.pub-car-cap {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: 26px 14px 11px;
+  color: #fff;
+  font-size: 14px;
+  /* a wash rather than a bar: the caption stays readable over a bright photo
+     without boxing off the bottom of it */
+  background: linear-gradient(transparent, rgba(5, 20, 15, .78));
+}
+
+.pub-car-dots { display: flex; justify-content: center; gap: 7px; margin-top: 10px; }
+.pub-car-dot {
+  width: 8px; height: 8px; padding: 0; margin: 0;
+  border-radius: 999px;
+  border: 0;
+  background: var(--line);
+  box-shadow: none;
+  cursor: pointer;
+}
+.pub-car-dot:hover { background: var(--muted); }
+.pub-car-dot.on { background: var(--accent); width: 20px; }
+
+/* --- the school in figures ------------------------------------------------ */
+
+.pub-stats-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  box-shadow: var(--shadow-sm);
+  margin-bottom: 16px;
+}
+.pub-stats {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+.pub-stat {
+  text-align: center;
+  padding: 12px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--line-soft);
+  border: 1px solid var(--line);
+}
+.pub-stat-n {
+  display: block;
+  font-size: 27px; font-weight: 700; line-height: 1.05;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+.pub-stat-l {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted);
+}
+/* The date earns its place: a published figure with no date on it is a figure
+   nobody can judge. See the note at the top of publicfigures.ts. */
+.pub-counted { margin-top: 10px; text-align: center; font-size: 12.5px; }
+
+/* --- the managing committee ----------------------------------------------- */
+
+.pub-people {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+.pub-person {
+  display: flex; align-items: center; gap: 11px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--line-soft);
+  min-width: 0;
+}
+.pub-person-mark {
+  width: 36px; height: 36px; flex: 0 0 auto;
+  border-radius: 999px;
+  display: grid; place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: 13px; font-weight: 700;
+}
+.pub-person-name { font-size: 15px; font-weight: 650; }
+.pub-person-role { font-size: 12.5px; color: var(--muted); margin-top: 1px; }
+
+/* --- where the school is --------------------------------------------------- */
+
+.pub-where { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.pub-where-line { font-size: 15.5px; }
+.pub-btn.small { padding: 7px 14px; font-size: 13.5px; }
+/* the ghost button off the hero, where white-on-white would vanish */
+.pub-btn.ghost.dark {
+  background: #fff;
+  border-color: var(--line);
+  color: var(--ink-soft);
+  box-shadow: none;
+}
+.pub-btn.ghost.dark:hover { background: var(--line-soft); color: var(--ink); }
+
+@media (max-width: 560px) {
+  .pub-stat-n { font-size: 23px; }
+  .pub-stats { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+  .pub-car-arrow { width: 32px; height: 32px; font-size: 19px; }
+  .pub-where .pub-btn { flex: 1 1 100%; text-align: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pub-car-img { transition: none; }
+}
+
+@media print {
+  .pub-car-arrow, .pub-car-dots { display: none; }
+  .pub-stats-card, .pub-car-stage { box-shadow: none; break-inside: avoid; }
 }

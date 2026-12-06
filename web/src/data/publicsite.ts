@@ -28,6 +28,13 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import {
+  cleanCommittee,
+  orderSlides,
+  tidyFigures,
+  type CommitteeMember,
+  type Figures,
+} from './publicfigures';
 import type { RoutineEntry } from './examops';
 import type { StudentResult } from './exams';
 import { totalMarks } from './exams';
@@ -430,4 +437,96 @@ export async function findPublicResult(p: {
     if (snap.exists()) return snap.data() as PublicResult;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// the figures, the committee, the place and the carousel
+//
+// All four are DELIBERATE COPIES, exactly like a notice. The counts in
+// particular are copied and not read: see the long note at the top of
+// publicfigures.ts for why the public page must never be able to count the
+// children itself.
+//
+// The first three are plain documents inside publicInfo, which the rules
+// already open for reading and close for writing to an ADMIN -- so none of
+// them needed a rule of their own. The slides DID, because they carry an
+// image and an image needs a size cap.
+
+export async function getFigures(): Promise<Figures> {
+  const snap = await getDoc(doc(school(), 'publicInfo', 'figures'));
+  return tidyFigures(snap.exists() ? (snap.data() as Partial<Figures>) : null);
+}
+
+export async function saveFigures(f: Figures) {
+  await setDoc(doc(school(), 'publicInfo', 'figures'), stamp(tidyFigures(f)));
+}
+
+export async function getCommittee(): Promise<CommitteeMember[]> {
+  const snap = await getDoc(doc(school(), 'publicInfo', 'committee'));
+  const members = snap.exists() ? (snap.data().members as CommitteeMember[]) : [];
+  return cleanCommittee(members);
+}
+
+export async function saveCommittee(members: CommitteeMember[]) {
+  await setDoc(doc(school(), 'publicInfo', 'committee'),
+    stamp({ members: cleanCommittee(members) }));
+}
+
+/** Where the school is, as a link rather than an embedded map -- see mapLink. */
+export type PublicPlace = {
+  /** A maps link the school pasted. HTTPS only; see safeLink. */
+  mapUrl: string;
+  /** "Beside the union parishad office" -- how people actually give directions. */
+  landmark: string;
+};
+
+export const BLANK_PLACE: PublicPlace = { mapUrl: '', landmark: '' };
+
+export async function getPlace(): Promise<PublicPlace> {
+  const snap = await getDoc(doc(school(), 'publicInfo', 'place'));
+  if (!snap.exists()) return { ...BLANK_PLACE };
+  const d = snap.data() as Partial<PublicPlace>;
+  return { mapUrl: (d.mapUrl ?? '').trim(), landmark: (d.landmark ?? '').trim() };
+}
+
+export async function savePlace(place: PublicPlace) {
+  // Stored as typed, checked again on the way out by safeLink. Storing the
+  // cleaned value only would be one guard; doing it on render as well means a
+  // document written by some other route still cannot put a script on the page.
+  await setDoc(doc(school(), 'publicInfo', 'place'), stamp({
+    mapUrl: place.mapUrl.trim(),
+    landmark: place.landmark.trim(),
+  }));
+}
+
+// ---- the carousel ---------------------------------------------------------
+
+export type Slide = {
+  slideId: string;
+  /** A JPEG data URL, capped by the rules at 200 KB. */
+  jpeg: string;
+  caption: string;
+  order: number;
+};
+
+export async function listSlides(): Promise<Slide[]> {
+  const snap = await getDocs(collection(school(), 'publicSlides'));
+  const rows = snap.docs.map((d) => ({
+    slideId: d.id, ...(d.data() as Omit<Slide, 'slideId'>),
+  }));
+  return orderSlides(rows);
+}
+
+export async function saveSlide(s: Slide): Promise<string> {
+  const id = s.slideId || doc(collection(school(), 'publicSlides')).id;
+  await setDoc(doc(school(), 'publicSlides', id), stamp({
+    jpeg: s.jpeg,
+    caption: s.caption.trim(),
+    order: Math.max(0, Math.floor(s.order || 0)),
+  }));
+  return id;
+}
+
+export async function deleteSlide(slideId: string) {
+  await deleteDoc(doc(school(), 'publicSlides', slideId));
 }

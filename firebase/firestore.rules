@@ -566,6 +566,22 @@ service cloud.firestore {
         allow delete: if isAdmin(s);
       }
 
+      // The carousel. Public read like every other public collection, but this
+      // one carries an image, so it gets the same shape and size check the
+      // staff and student photographs get: a document on an open-to-the-world
+      // collection must not become a place to park arbitrary bytes, and 200 KB
+      // is already generous for a page read on a village line.
+      match /publicSlides/{slideId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped()
+          && request.resource.data.jpeg is string
+          && request.resource.data.jpeg.size() < 200000
+          && request.resource.data.jpeg.matches('^data:image/jpeg;base64,.*')
+          && request.resource.data.caption is string
+          && request.resource.data.caption.size() < 200;
+        allow delete: if isAdmin(s);
+      }
+
       // The exam as the street sees it: its name and its routine. Shared and
       // withdrawn by hand, so marking an exam `published` for guardians never
       // puts its timetable on the internet as a side effect.

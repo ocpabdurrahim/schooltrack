@@ -60,8 +60,28 @@ export function dataUrlBytes(dataUrl: string): number {
   return Math.max(0, Math.floor((body.length * 3) / 4) - padding);
 }
 
+export function tooBig(dataUrl: string, max: number): boolean {
+  return dataUrlBytes(dataUrl) > max;
+}
+
 export function photoTooBig(dataUrl: string): boolean {
-  return dataUrlBytes(dataUrl) > PHOTO_MAX_BYTES;
+  return tooBig(dataUrl, PHOTO_MAX_BYTES);
+}
+
+/**
+ * A carousel picture on the public page: wide, because it spans the width of
+ * a phone, and allowed to weigh more than a card photo for the same reason.
+ *
+ * Still small on purpose. The public page is read at the school gate on a
+ * slow line, so six of these is the budget for the whole carousel, not the
+ * opening shot of it. The rules cap the stored string at 200 KB; this leaves
+ * room for the caption and the stamp underneath it.
+ */
+export const SLIDE_BOX = { width: 1280, height: 720 };
+export const SLIDE_MAX_BYTES = 170_000;
+
+export function slideTooBig(dataUrl: string): boolean {
+  return tooBig(dataUrl, SLIDE_MAX_BYTES);
 }
 
 // ---------------------------------------------------------------------------

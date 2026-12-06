@@ -1,21 +1,35 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import PublicCarousel from './PublicCarousel';
 import {
+  hasFigures,
+  mapLink,
+  type CommitteeMember,
+  type Figures,
+} from '../data/publicfigures';
+import {
+  getCommittee,
+  getFigures,
+  getPlace,
   listEvents,
   listNotices,
   listPublicExams,
+  listSlides,
   publishDueText,
   resultAwaited,
   getPublicSchool,
+  BLANK_PLACE,
   type Notice,
   type PublicExam,
+  type PublicPlace,
   type PublicSchool,
   type SchoolEvent,
+  type Slide,
 } from '../data/publicsite';
 
 /**
- * The school's public page: notices, events, exam routines, and the way in to
- * a result.
+ * The school's public page: who the school is, how big it is, where it is,
+ * what is on, and the way in to a result.
  *
  * NO SIGN-IN, and no Nav bar either -- it is rendered before the access check
  * in App.tsx, so it paints immediately for someone who has never had an
@@ -24,13 +38,14 @@ import {
  *
  * Everything on it was copied here deliberately by the head teacher. The page
  * cannot reach a student record, a fee or a phone number, because the rules
- * do not let it and the documents do not contain them.
+ * do not let it and the documents do not contain them. That includes the
+ * figures in the strip: see the note at the top of publicfigures.ts for why
+ * "how many children are there" is a copied total and not a count.
  *
- * It is laid out as a landing page -- a hero, one obvious action, then the
- * board -- but with nothing that costs a download: no web font, no photograph,
- * no icon set. On the line this school has, a page that waits on an image is a
- * page that shows nothing, and the one thing a parent came for is a result.
- * See the .pub-* block in styles.css.
+ * It is laid out as a landing page, but with almost nothing that costs a
+ * download: no web font, no icon set, no map embed, no third-party script.
+ * The only weight is the carousel, which the school fills itself and which is
+ * fetched AFTER everything else -- see the second effect below.
  */
 
 /** "4 December 2026" -- the way a notice is dated here, not an ISO string. */
@@ -59,7 +74,7 @@ function dayMonth(iso: string): { d: string; m: string } | null {
   };
 }
 
-/** Up to two initials for the mark, so the page has an identity without a logo. */
+/** Up to two initials for a mark, so a name has a face without a photograph. */
 function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return 'S';
@@ -77,11 +92,26 @@ function DayBox({ iso, accent }: { iso: string; accent?: boolean }) {
   );
 }
 
+/** One figure in the strip. Left out entirely when it is zero. */
+function Stat({ n, label }: { n: number; label: string }) {
+  if (n <= 0) return null;
+  return (
+    <div className="pub-stat">
+      <span className="pub-stat-n">{n.toLocaleString()}</span>
+      <span className="pub-stat-l">{label}</span>
+    </div>
+  );
+}
+
 export default function PublicHome() {
   const [school, setSchool] = useState<PublicSchool | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [events, setEvents] = useState<SchoolEvent[]>([]);
   const [exams, setExams] = useState<PublicExam[]>([]);
+  const [figures, setFigures] = useState<Figures | null>(null);
+  const [committee, setCommittee] = useState<CommitteeMember[]>([]);
+  const [place, setPlace] = useState<PublicPlace>(BLANK_PLACE);
+  const [slides, setSlides] = useState<Slide[]>([]);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState('');
 
@@ -89,11 +119,13 @@ export default function PublicHome() {
     let live = true;
     (async () => {
       try {
-        const [s, n, e, x] = await Promise.all([
+        const [s, n, e, x, f, c, pl] = await Promise.all([
           getPublicSchool(), listNotices(), listEvents(), listPublicExams(),
+          getFigures(), getCommittee(), getPlace(),
         ]);
         if (!live) return;
         setSchool(s); setNotices(n); setEvents(e); setExams(x);
+        setFigures(f); setCommittee(c); setPlace(pl);
       } catch {
         // One message, not a stack trace: the reader can do nothing about it
         // either way, and this page has no sign-in to blame.
@@ -102,6 +134,25 @@ export default function PublicHome() {
         if (live) setLoading(false);
       }
     })();
+    return () => { live = false; };
+  }, []);
+
+  /**
+   * The photographs, fetched on their own and only after the rest.
+   *
+   * Each slide carries its picture inside the document, so this is by far the
+   * heaviest read on the page -- and it is also the one nobody is waiting for.
+   * Keeping it out of the Promise.all above means the name, the notices and
+   * the result button are on screen while the pictures are still coming, and
+   * a slow line costs the reader the carousel rather than the page.
+   *
+   * A failure here is swallowed on purpose: no carousel is not a broken page.
+   */
+  useEffect(() => {
+    let live = true;
+    listSlides()
+      .then((rows) => { if (live) setSlides(rows); })
+      .catch(() => { /* no pictures is not an error worth a message */ });
     return () => { live = false; };
   }, []);
 
@@ -117,8 +168,12 @@ export default function PublicHome() {
     .sort((a, b) => (a.publishDate ?? '').localeCompare(b.publishDate ?? ''));
 
   const name = school?.schoolName || 'School noticeboard';
+  const address = school?.address ?? '';
+  const where = mapLink(place.mapUrl, address);
+  const showFigures = !!figures && hasFigures(figures);
   const nothingYet = !loading && !problem
-    && !notices.length && !events.length && !routines.length && !awaited.length;
+    && !notices.length && !events.length && !routines.length && !awaited.length
+    && !slides.length && !showFigures && !committee.length;
 
   // Which column has anything in it. When only one does, the two-column grid
   // would leave half the page empty, so the page falls back to one column.
@@ -222,32 +277,53 @@ export default function PublicHome() {
             <div className="pub-mark" aria-hidden="true">{initials(name)}</div>
             <span className="pub-bar-name">Noticeboard</span>
             <span className="pub-bar-right">
-              <Link className="pub-btn ghost" to="/login">Sign in</Link>
+              <Link className="pub-btn ghost small" to="/login">Sign in</Link>
             </span>
           </div>
 
           <div className="pub-head">
-            <h1>{name}</h1>
-            {school?.address ? <p className="pub-addr">{school.address}</p> : null}
-            {school?.sessionLabel || school?.eiin ? (
-              <div className="pub-chips">
-                {school?.sessionLabel ? (
-                  <span className="pub-chip">Session {school.sessionLabel}</span>
-                ) : null}
-                {school?.eiin ? <span className="pub-chip">EIIN {school.eiin}</span> : null}
+            <div className="pub-head-text">
+              <h1>{name}</h1>
+              {address ? <p className="pub-addr">{address}</p> : null}
+              {school?.sessionLabel || school?.eiin ? (
+                <div className="pub-chips">
+                  {school?.sessionLabel ? (
+                    <span className="pub-chip">Session {school.sessionLabel}</span>
+                  ) : null}
+                  {school?.eiin ? <span className="pub-chip">EIIN {school.eiin}</span> : null}
+                </div>
+              ) : null}
+            </div>
+
+            {canLookUp ? (
+              <div className="pub-head-cta">
+                <Link className="pub-btn" to="/p/result">Find my result</Link>
               </div>
             ) : null}
           </div>
-
-          {canLookUp ? (
-            <div className="pub-actions">
-              <Link className="pub-btn" to="/p/result">Find my result</Link>
-            </div>
-          ) : null}
         </div>
       </header>
 
       <div className="pub-in pub-body">
+        <PublicCarousel slides={slides} />
+
+        {showFigures && figures ? (
+          <section className="pub-stats-card" aria-labelledby="pub-figures">
+            <h2 className="pub-h2" id="pub-figures">The school in figures</h2>
+            <div className="pub-stats">
+              <Stat n={figures.students} label="Students" />
+              <Stat n={figures.teachers} label="Teachers" />
+              <Stat n={figures.nonTeaching} label="Other staff" />
+              <Stat n={figures.classes} label="Classes" />
+            </div>
+            {figures.countedOn ? (
+              <p className="pub-quiet pub-counted">
+                Counted on {longDate(figures.countedOn)}.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
         {loading ? (
           <div className="pub-card"><p className="pub-quiet">Loading…</p></div>
         ) : null}
@@ -289,6 +365,46 @@ export default function PublicHome() {
         ) : (
           <>{mainCol}{sideCol}</>
         )}
+
+        {committee.length ? (
+          <section className="pub-card" aria-labelledby="pub-committee">
+            <h2 className="pub-h2" id="pub-committee">Managing committee</h2>
+            <div className="pub-people">
+              {committee.map((m, i) => (
+                <div className="pub-person" key={`${m.name}-${i}`}>
+                  <div className="pub-person-mark" aria-hidden="true">{initials(m.name)}</div>
+                  <div>
+                    <div className="pub-person-name">{m.name}</div>
+                    {m.role ? <div className="pub-person-role">{m.role}</div> : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {address || place.landmark ? (
+          <section className="pub-card" aria-labelledby="pub-where">
+            <h2 className="pub-h2" id="pub-where">Where the school is</h2>
+            <div className="pub-where">
+              <div>
+                {address ? <div className="pub-where-line">{address}</div> : null}
+                {place.landmark ? (
+                  <div className="pub-item-sub">{place.landmark}</div>
+                ) : null}
+              </div>
+              {where ? (
+                /* An ordinary link, not an embedded map: an iframe here would
+                   pull a third-party script onto a page that has none, and
+                   this opens whatever map app the phone already has. */
+                <a className="pub-btn ghost dark" href={where}
+                   target="_blank" rel="noreferrer noopener">
+                  Open in Maps
+                </a>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
       </div>
 
       <footer className="pub-foot">
@@ -314,7 +430,7 @@ export default function PublicHome() {
             ) : null}
           </div>
           <div className="pub-foot-end">
-            {name}{school?.address ? ` · ${school.address}` : ''}
+            {name}{address ? ` · ${address}` : ''}
           </div>
         </div>
       </footer>
