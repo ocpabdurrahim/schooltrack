@@ -533,6 +533,66 @@ describe('role boundaries', () => {
     await assertSucceeds(deleteDoc(doc(office(), p('studentPhotos', '76'))));
   });
 
+  // A STAFF photograph is not a student's. It follows the staff register --
+  // the head writes it, the head and the money-and-paper roles read it -- and
+  // the difference from studentPhotos above is the whole point of these tests.
+
+  it('an ADMIN may set a staff photo', async () => {
+    await assertSucceeds(
+      setDoc(doc(admin(), p('staffPhotos', '1')), {
+        jpeg: photo(1000), bytes: 750, updatedBy: 'admin@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+
+  it('the office and accounts may READ a staff photo but not change one', async () => {
+    await assertSucceeds(getDoc(doc(office(), p('staffPhotos', '1'))));
+    await assertSucceeds(getDoc(doc(accounts(), p('staffPhotos', '1'))));
+    // the office MAY set a student's -- it makes the student cards -- but the
+    // staff register is the head's own book
+    await assertFails(
+      setDoc(doc(office(), p('staffPhotos', '1')), {
+        jpeg: photo(1000), updatedBy: 'office@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(accounts(), p('staffPhotos', '1')), {
+        jpeg: photo(1000), updatedBy: 'accounts@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+
+  it('a TEACHER may not even read a staff photo', async () => {
+    // unlike a student's, which any member of staff may see
+    await assertFails(getDoc(doc(teacher(), p('staffPhotos', '1'))));
+  });
+
+  it('a parent may not read a staff photo', async () => {
+    await assertFails(getDoc(doc(parent(), p('staffPhotos', '1'))));
+  });
+
+  it('refuses a staff photo big enough to threaten the document limit', async () => {
+    await assertFails(
+      setDoc(doc(admin(), p('staffPhotos', '1')), {
+        jpeg: photo(200_001), updatedBy: 'admin@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+
+  it('refuses a staff photo that is not a JPEG data URL', async () => {
+    await assertFails(
+      setDoc(doc(admin(), p('staffPhotos', '1')), {
+        jpeg: 'https://example.test/photo.jpg',
+        updatedBy: 'admin@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+
+  it('lets the ADMIN take a staff photo off again, but not the office', async () => {
+    await assertFails(deleteDoc(doc(office(), p('staffPhotos', '1'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('staffPhotos', '1'))));
+  });
+
   it('a TEACHER cannot create a payment', async () => {
     await assertFails(
       setDoc(doc(teacher(), p('payments', 'RCPT-000002')), {

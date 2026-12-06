@@ -316,7 +316,10 @@ fun SchoolTrackApp(repo: AccessRepository = remember { AccessRepository() }) {
                     ClassesScreen(onBack = { back() })
 
                 screen == Screen.StaffAdmin && current.isAdmin ->
-                    StaffScreen(onBack = { back() })
+                    StaffScreen(
+                        onBack = { back() },
+                        email = (current as? Access.Staff)?.email.orEmpty(),
+                    )
 
                 screen == Screen.Users && current.isAdmin ->
                     UsersScreen(onBack = { back() })

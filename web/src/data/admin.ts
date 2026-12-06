@@ -10,6 +10,7 @@ import {
   Timestamp,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getCountFromServer,
   getDoc,
@@ -28,6 +29,7 @@ import type { StudentDetail } from './people';
 import { normalPrivilege } from './privileges';
 import type { ClassUse } from './classuse';
 import type { Move } from './promotion';
+import { canonicalScale, cleanIndexNo } from './staffscale';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
 
@@ -333,6 +335,35 @@ export async function saveStudent(input: StudentInput, classes: ClassRow[]): Pro
 // ---------------------------------------------------------------------------
 // staff
 
+/**
+ * A member of staff, as the register holds them.
+ *
+ * The shape follows the APEX staff table this school already keeps, field for
+ * field, so the same record reads the same in both systems: index number, PDS
+ * id, Bangla name, scale, grade, increments, subject.
+ *
+ * Three of these are worth a word.
+ *
+ *   `email` IS OPTIONAL AND GRANTS NOTHING. Being in the staff register is not
+ *   having a login. Access comes only from members/{email}, written on the
+ *   Users page, and a staff record with an email nobody granted is simply an
+ *   address to reach somebody on. That separation is deliberate -- see the
+ *   note on the form -- and it is why this field can be left empty for the
+ *   caretaker who has no address at all.
+ *
+ *   `subjectName` IS DESCRIPTIVE, NOT A PERMISSION. It says what somebody
+ *   teaches, for the staff list and a routine. What a teacher may actually
+ *   enter MARKS for is the `teaches` list on their member document, keyed by
+ *   email and checked by the Firestore rule -- see teaching.ts. Writing
+ *   "English" here does not let anybody near an English mark sheet, and it is
+ *   not meant to.
+ *
+ *   `payGrade`, `joinScale`, `payScale` and `increments` are a POSITION ON A
+ *   LADDER rather than loose numbers: the scale gives a starting basic, the
+ *   increments climb it, and staffscale.ts turns the three into a basic. The
+ *   scale is kept as text, the way the office writes it ("16000-38640"),
+ *   because a scale is two figures and a pay commission away from changing.
+ */
 export type StaffRow = {
   staffId: string;
   fullName: string;
@@ -340,7 +371,47 @@ export type StaffRow = {
   mobileNo?: string;
   staffStatus: 'ACTIVE' | 'ON_LEAVE' | 'LEFT';
   joinDate?: string;
+
+  // who they are on paper
+  /** The MPO index number, as quoted: "N9000001". */
+  indexNo?: string;
+  /** The PDS id, where the school has one. */
+  pdsId?: string;
+  /** The name in Bangla, for a letter or a certificate. */
+  fullNameBn?: string;
+
+  // the job
+  staffType?: 'TEACHING' | 'NON_TEACHING';
+  /** What they teach, in words. NOT what they may enter marks for. */
+  subjectName?: string;
+
+  // pay, as a position on a scale -- see staffscale.ts
+  /** The national pay grade, 1 to 20, as the number people say. */
+  payGrade?: string;
+  /** The scale they joined on, e.g. "16000-38640". */
+  joinScale?: string;
+  /** The scale they are on now, if they have moved. */
+  payScale?: string;
+  /** How many annual increments have been given. */
+  increments?: number;
+
+  // how to reach them
+  /** Optional, and it grants no access at all. See the note above. */
+  email?: string;
+  address?: string;
+  homeDistrict?: string;
+
+  // personal
+  dob?: string;
+  gender?: string;
+  bloodGroup?: string;
+  nid?: string;
+  /** For paying a salary into. Visible to ADMIN, ACCOUNTS and OFFICE only. */
+  bankAccount?: string;
 };
+
+/** The two kinds of staff, as the record stores them. */
+export const STAFF_TYPES = ['TEACHING', 'NON_TEACHING'] as const;
 
 /**
  * Carries out a promotion plan.
@@ -393,16 +464,65 @@ export async function listStaff(): Promise<StaffRow[]> {
   return snap.docs.map((d) => ({ staffId: d.id, ...(d.data() as Omit<StaffRow, 'staffId'>) }));
 }
 
+/**
+ * Writes a staff record.
+ *
+ * BLANKING A FIELD CLEARS IT, which sounds obvious and was not true before.
+ * The shared clean() helper drops empty strings so that a merge cannot erase a
+ * good value with nothing -- right for a half-filled import, wrong for a form
+ * somebody is correcting. With twenty fields on the record, "I took out the
+ * wrong index number and it came back" is a bug the office would hit in the
+ * first week. So here an empty box is an instruction: deleteField() takes the
+ * field off the document, rather than writing a null and leaving the record
+ * full of them. A field left `undefined` still means "not my business", so a
+ * caller that does not know about a field cannot wipe it.
+ */
 export async function saveStaff(s: Omit<StaffRow, 'staffId'> & { staffId?: string }) {
   const staffId = s.staffId ?? (await nextNumber('staff'));
+
+  /** '' clears the field; undefined leaves whatever is there. */
+  const t = (v: string | undefined) =>
+    v === undefined ? undefined : v.trim() === '' ? deleteField() : v.trim();
+
+  /** The same, for a count: 0 and a blank box both mean "no increments yet". */
+  const num = (v: number | string | undefined) => {
+    if (v === undefined) return undefined;
+    const n = Number(String(v).trim());
+    if (!String(v).trim() || !Number.isFinite(n) || n <= 0) return deleteField();
+    return Math.floor(n);
+  };
+
   await setDoc(
     doc(school(), 'staff', staffId),
     stamp(clean({
       fullName: s.fullName.trim(),
-      designation: s.designation,
-      mobileNo: s.mobileNo,
       staffStatus: s.staffStatus,
-      joinDate: s.joinDate,
+
+      designation: t(s.designation),
+      mobileNo: t(s.mobileNo),
+      joinDate: t(s.joinDate),
+
+      indexNo: t(s.indexNo === undefined ? undefined : cleanIndexNo(s.indexNo)),
+      pdsId: t(s.pdsId),
+      fullNameBn: t(s.fullNameBn),
+
+      staffType: t(s.staffType),
+      subjectName: t(s.subjectName),
+
+      payGrade: t(s.payGrade),
+      joinScale: t(s.joinScale === undefined ? undefined : canonicalScale(s.joinScale)),
+      payScale: t(s.payScale === undefined ? undefined : canonicalScale(s.payScale)),
+      increments: num(s.increments),
+
+      email: t(s.email === undefined ? undefined : s.email.trim().toLowerCase()),
+      address: t(s.address),
+      homeDistrict: t(s.homeDistrict),
+
+      dob: t(s.dob),
+      gender: t(s.gender),
+      bloodGroup: t(s.bloodGroup),
+      nid: t(s.nid),
+      bankAccount: t(s.bankAccount),
     })),
     { merge: true },
   );

@@ -42,6 +42,30 @@ data class ClassRow(
     override val classTeacher: String = "",
 ) : TaughtClass
 
+/**
+ * A member of staff, as the register holds them.
+ *
+ * The twin of StaffRow in web/src/data/admin.ts, field for field, and the
+ * shape follows the APEX staff table this school already keeps so that one
+ * record reads the same in both systems.
+ *
+ * Three of these are worth a word.
+ *
+ *   [email] IS OPTIONAL AND GRANTS NOTHING. Being in the staff register is
+ *   not having a login. Access comes only from members/{email}, written on
+ *   the Users screen; an email here is an address to reach somebody on, which
+ *   is why it may be left empty for the caretaker who has none.
+ *
+ *   [subjectName] IS DESCRIPTIVE, NOT A PERMISSION. It says what somebody
+ *   teaches, for the staff list and a routine. What a teacher may actually
+ *   enter MARKS for is the `teaches` list on their member document, keyed by
+ *   email and checked by the Firestore rule -- see Teaching.kt. Writing
+ *   "English" here does not let anybody near an English mark sheet.
+ *
+ *   [payGrade], [joinScale], [payScale] and [increments] are a POSITION ON A
+ *   LADDER rather than loose numbers: the scale gives a starting basic, the
+ *   increments climb it, and StaffScale.kt turns the three into a basic.
+ */
 data class StaffRow(
     val staffId: String,
     val fullName: String,
@@ -49,6 +73,42 @@ data class StaffRow(
     val mobileNo: String? = null,
     val staffStatus: String = "ACTIVE",
     val joinDate: String? = null,
+
+    // who they are on paper
+    /** The MPO index number, as quoted: "N9000001". */
+    val indexNo: String? = null,
+    val pdsId: String? = null,
+    /** The name in Bangla, for a letter or a certificate. */
+    val fullNameBn: String? = null,
+
+    // the job
+    val staffType: String? = null,
+    /** What they teach, in words. NOT what they may enter marks for. */
+    val subjectName: String? = null,
+
+    // pay, as a position on a scale -- see StaffScale.kt
+    /** The national pay grade, 1 to 20, as the number people say. */
+    val payGrade: String? = null,
+    /** The scale they joined on, e.g. "16000-38640". */
+    val joinScale: String? = null,
+    /** The scale they are on now, if they have moved. */
+    val payScale: String? = null,
+    /** How many annual increments have been given. */
+    val increments: Int = 0,
+
+    // how to reach them
+    /** Optional, and it grants no access at all. See the note above. */
+    val email: String? = null,
+    val address: String? = null,
+    val homeDistrict: String? = null,
+
+    // personal
+    val dob: String? = null,
+    val gender: String? = null,
+    val bloodGroup: String? = null,
+    val nid: String? = null,
+    /** For paying a salary into. Visible to ADMIN, ACCOUNTS and OFFICE only. */
+    val bankAccount: String? = null,
 )
 
 data class MemberRow(
@@ -70,6 +130,7 @@ data class GuardianRow(
 val ROLES = listOf("ADMIN", "TEACHER", "ACCOUNTS", "OFFICE")
 
 val STAFF_STATUS = listOf("ACTIVE", "ON_LEAVE", "LEFT")
+val STAFF_TYPES = listOf("TEACHING", "NON_TEACHING")
 
 class AdminRepository(
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -429,19 +490,77 @@ class AdminRepository(
                 mobileNo = it.getString("mobileNo"),
                 staffStatus = it.getString("staffStatus") ?: "ACTIVE",
                 joinDate = it.getString("joinDate"),
+                indexNo = it.getString("indexNo"),
+                pdsId = it.getString("pdsId"),
+                fullNameBn = it.getString("fullNameBn"),
+                staffType = it.getString("staffType"),
+                subjectName = it.getString("subjectName"),
+                payGrade = it.getString("payGrade"),
+                joinScale = it.getString("joinScale"),
+                payScale = it.getString("payScale"),
+                increments = it.getLong("increments")?.toInt() ?: 0,
+                email = it.getString("email"),
+                address = it.getString("address"),
+                homeDistrict = it.getString("homeDistrict"),
+                dob = it.getString("dob"),
+                gender = it.getString("gender"),
+                bloodGroup = it.getString("bloodGroup"),
+                nid = it.getString("nid"),
+                bankAccount = it.getString("bankAccount"),
             )
         }
 
+    /**
+     * Writes a staff record.
+     *
+     * BLANKING A FIELD CLEARS IT. [stamp] drops empty strings so that a merge
+     * cannot erase a good value with nothing -- right for a half-filled
+     * import, wrong for a form somebody is correcting. With twenty fields on
+     * the record, "I took out the wrong index number and it came back" is a
+     * bug the office would hit in the first week. So an empty box here is an
+     * instruction: FieldValue.delete() takes the field off the document,
+     * rather than writing a null and leaving the record full of them.
+     *
+     * The web twin does the same, in the same words.
+     */
     suspend fun saveStaff(s: StaffRow): String {
         val staffId = s.staffId.ifBlank { nextNumber("staff") }
+
+        /** A blank box clears the field. */
+        fun orClear(v: String?): Any =
+            if (v.isNullOrBlank()) FieldValue.delete() else v.trim()
+
         school().collection("staff").document(staffId).set(
             stamp(
                 mapOf(
                     "fullName" to s.fullName.trim(),
-                    "designation" to s.designation,
-                    "mobileNo" to s.mobileNo,
                     "staffStatus" to s.staffStatus,
-                    "joinDate" to s.joinDate,
+
+                    "designation" to orClear(s.designation),
+                    "mobileNo" to orClear(s.mobileNo),
+                    "joinDate" to orClear(s.joinDate),
+
+                    "indexNo" to orClear(cleanIndexNo(s.indexNo)),
+                    "pdsId" to orClear(s.pdsId),
+                    "fullNameBn" to orClear(s.fullNameBn),
+
+                    "staffType" to orClear(s.staffType),
+                    "subjectName" to orClear(s.subjectName),
+
+                    "payGrade" to orClear(s.payGrade),
+                    "joinScale" to orClear(canonicalScale(s.joinScale)),
+                    "payScale" to orClear(canonicalScale(s.payScale)),
+                    "increments" to if (s.increments > 0) s.increments else FieldValue.delete(),
+
+                    "email" to orClear(s.email?.trim()?.lowercase()),
+                    "address" to orClear(s.address),
+                    "homeDistrict" to orClear(s.homeDistrict),
+
+                    "dob" to orClear(s.dob),
+                    "gender" to orClear(s.gender),
+                    "bloodGroup" to orClear(s.bloodGroup),
+                    "nid" to orClear(s.nid),
+                    "bankAccount" to orClear(s.bankAccount),
                 ),
             ),
             SetOptions.merge(),

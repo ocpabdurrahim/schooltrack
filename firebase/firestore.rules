@@ -313,6 +313,31 @@ service cloud.firestore {
         allow delete: if clearing(s);
       }
 
+      /*
+       * A staff photograph, in the same shape as a student's and with the same
+       * size guard -- see studentPhotos above for why the cap is in the rule
+       * and not only in the app.
+       *
+       * READ follows the staff record exactly: the head, the accounts user and
+       * the office, and nobody else. A teacher cannot browse the staffroom's
+       * photographs any more than they can read the staff register.
+       *
+       * WRITE is ADMIN alone, also following the record. The office may put a
+       * photograph on a STUDENT because the office makes the student cards,
+       * but the staff register is the head's own book -- "only an
+       * administrator may change the staff list" -- and a photograph on
+       * somebody's service record is part of that book.
+       */
+      match /staffPhotos/{staffId} {
+        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']);
+        allow write: if isAdmin(s)
+          && (request.method == 'delete' || (
+            request.resource.data.jpeg is string
+            && request.resource.data.jpeg.size() < 200000
+            && request.resource.data.jpeg.matches('^data:image/jpeg;base64,.*')
+          ));
+      }
+
       match /subjects/{subjectId} {
         allow read: if isStaff(s) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();

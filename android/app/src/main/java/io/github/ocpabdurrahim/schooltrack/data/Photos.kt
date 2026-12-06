@@ -78,4 +78,40 @@ class PhotosRepository(
     suspend fun remove(studentId: String) {
         photos().document(studentId).delete().await()
     }
+
+    // -----------------------------------------------------------------------
+    // staff photographs
+    //
+    // The same arrangement in `staffPhotos/<staffId>`, and the same 480 x 600
+    // box, because it is wanted for the same thing -- a passport photograph on
+    // a record and on a card. A second box size would mean a second set of
+    // rules about what prints well.
+    //
+    // Separate methods rather than a repository pointed at a collection name:
+    // the two are read by different screens with different permissions behind
+    // them (a staff photograph is the head's business alone), and a single
+    // object that could be aimed at either is an object that can be aimed at
+    // the wrong one.
+
+    private fun staffPhotos() =
+        db.collection("schools").document(SCHOOL_ID).collection("staffPhotos")
+
+    suspend fun getStaff(staffId: String): String? =
+        staffPhotos().document(staffId).get().await().getString("jpeg")
+
+    suspend fun saveStaff(staffId: String, jpeg: String, by: String) {
+        require(!photoTooBig(jpeg)) { "That photo is too large to store." }
+        staffPhotos().document(staffId).set(
+            mapOf(
+                "jpeg" to jpeg,
+                "bytes" to dataUrlBytes(jpeg),
+                "updatedBy" to by,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+        ).await()
+    }
+
+    suspend fun removeStaff(staffId: String) {
+        staffPhotos().document(staffId).delete().await()
+    }
 }

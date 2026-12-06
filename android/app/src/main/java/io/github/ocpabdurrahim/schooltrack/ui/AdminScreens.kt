@@ -1,7 +1,13 @@
 ﻿package io.github.ocpabdurrahim.schooltrack.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +46,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -47,15 +58,25 @@ import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.IntegrationsRepository
 import io.github.ocpabdurrahim.schooltrack.data.Removal
+import io.github.ocpabdurrahim.schooltrack.data.PhotosRepository
 import io.github.ocpabdurrahim.schooltrack.data.STAFF_STATUS
+import io.github.ocpabdurrahim.schooltrack.data.STAFF_TYPES
 import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StaffRow
+import io.github.ocpabdurrahim.schooltrack.data.basicAfter
 import io.github.ocpabdurrahim.schooltrack.data.canRemoveClass
 import io.github.ocpabdurrahim.schooltrack.data.classIdFor
+import io.github.ocpabdurrahim.schooltrack.data.decodePhoto
 import io.github.ocpabdurrahim.schooltrack.data.listModels
 import io.github.ocpabdurrahim.schooltrack.data.maskKey
+import io.github.ocpabdurrahim.schooltrack.data.effectiveScale
+import io.github.ocpabdurrahim.schooltrack.data.payLine
 import io.github.ocpabdurrahim.schooltrack.data.rankVisionModels
+import io.github.ocpabdurrahim.schooltrack.data.taka
+import io.github.ocpabdurrahim.schooltrack.data.uriToCardPhoto
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import io.github.ocpabdurrahim.schooltrack.SchoolTrackApp
@@ -750,22 +771,73 @@ fun ClassesScreen(
 // ===========================================================================
 // staff register
 
+/** A heading inside the staff form, so twenty fields read as five short groups. */
+@Composable
+private fun GroupHeading(text: String) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 18.dp, bottom = 2.dp),
+    )
+}
+
+/** A quiet note under a group of fields. */
+@Composable
+private fun Note(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 6.dp),
+    )
+}
+
 @Composable
 fun StaffScreen(
     onBack: () -> Unit,
     repo: AdminRepository = remember { AdminRepository() },
+    photos: PhotosRepository = remember { PhotosRepository() },
+    email: String = "",
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var rows by remember { mutableStateOf<List<StaffRow>>(emptyList()) }
     var form by remember { mutableStateOf(StaffRow(staffId = "", fullName = "")) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
+    // The photograph is held here until the record is saved, so backing out of
+    // a half-finished form leaves nothing behind -- and so a NEW member of
+    // staff gets their picture filed under the number the save hands back.
+    var photo by remember { mutableStateOf<String?>(null) }
+    var photoChanged by remember { mutableStateOf(false) }
+    var photoBusy by remember { mutableStateOf(false) }
+
+    val pick = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        photoBusy = true
+        problem = ""
+        scope.launch {
+            try {
+                // off the main thread: decoding a 12-megapixel photo there
+                // drops frames on a cheap handset
+                photo = withContext(Dispatchers.Default) { uriToCardPhoto(context, uri) }
+                photoChanged = true
+            } catch (e: Exception) {
+                problem = e.message ?: "That photo could not be read."
+            }
+            photoBusy = false
+        }
+    }
+
     suspend fun load() {
         rows = try {
             repo.listStaff()
         } catch (_: Exception) {
-            problem = "Could not read the staff list — it is visible to the head, " +
+            problem = "Could not read the staff list \u2014 it is visible to the head, " +
                 "the accounts user and the office only."
             emptyList()
         }
@@ -774,26 +846,56 @@ fun StaffScreen(
 
     LaunchedEffect(Unit) { load() }
 
-    AdminScaffold("Staff", if (busy) "Working…" else "${rows.size} record(s)", onBack) {
+    fun fresh() {
+        form = StaffRow(staffId = "", fullName = "")
+        problem = ""
+        photo = null
+        photoChanged = false
+    }
+
+    AdminScaffold("Staff", if (busy) "Working\u2026" else "${rows.size} record(s)", onBack) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 rows.forEach { p ->
+                    val pay = payLine(p.payGrade, p.payScale, p.joinScale, p.increments)
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable { form = p; problem = "" }
+                            .clickable {
+                                form = p
+                                problem = ""
+                                photo = null
+                                photoChanged = false
+                                photoBusy = true
+                                scope.launch {
+                                    photo = runCatching { photos.getStaff(p.staffId) }.getOrNull()
+                                    photoBusy = false
+                                }
+                            }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(p.fullName, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 listOfNotNull(
                                     p.designation,
                                     if (p.staffStatus != "ACTIVE") p.staffStatus else null,
-                                ).joinToString("  ·  "),
+                                ).joinToString("  \u00b7  "),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            val second = listOfNotNull(
+                                p.indexNo?.ifBlank { null },
+                                p.subjectName?.ifBlank { null },
+                                pay.ifBlank { null },
+                            ).joinToString("  \u00b7  ")
+                            if (second.isNotEmpty()) {
+                                Text(
+                                    second,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         Text("edit", color = MaterialTheme.colorScheme.primary)
                     }
@@ -816,16 +918,166 @@ fun StaffScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Field("Full name", form.fullName) { form = form.copy(fullName = it) }
-                Field("Designation", form.designation.orEmpty()) { form = form.copy(designation = it) }
-                Field("Mobile", form.mobileNo.orEmpty()) { form = form.copy(mobileNo = it) }
-                Field("Joined (YYYY-MM-DD)", form.joinDate.orEmpty()) { form = form.copy(joinDate = it) }
+                Row(
+                    Modifier.padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .size(width = 72.dp, height = 90.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(8.dp),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val shown = remember(photo) { photo?.let { decodePhoto(it) } }
+                        when {
+                            shown != null -> Image(
+                                bitmap = shown.asImageBitmap(),
+                                contentDescription = "Staff photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            photoBusy -> Text("\u2026", style = MaterialTheme.typography.bodySmall)
+                            else -> Text(
+                                "no photo",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
 
+                    Column(Modifier.padding(start = 12.dp)) {
+                        TextButton(
+                            enabled = !photoBusy,
+                            onClick = {
+                                pick.launch(
+                                    PickVisualMediaRequest(
+                                        ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                    ),
+                                )
+                            },
+                        ) { Text(if (photo == null) "Choose photo" else "Change photo") }
+
+                        if (photo != null) {
+                            TextButton(onClick = { photo = null; photoChanged = true }) {
+                                Text("Remove")
+                            }
+                        }
+                    }
+                }
+
+                Field("Full name", form.fullName) { form = form.copy(fullName = it) }
+                Field("Designation", form.designation.orEmpty()) {
+                    form = form.copy(designation = it)
+                }
+
+                GroupHeading("On paper")
+                Field("Index number", form.indexNo.orEmpty()) { form = form.copy(indexNo = it) }
+                Field("PDS id", form.pdsId.orEmpty()) { form = form.copy(pdsId = it) }
+                Field("Name in Bangla", form.fullNameBn.orEmpty()) {
+                    form = form.copy(fullNameBn = it)
+                }
+
+                GroupHeading("The job")
+                Picker(
+                    "Kind of post",
+                    listOf("" to "\u2014") + STAFF_TYPES.map {
+                        it to it.lowercase().replace('_', '-').replaceFirstChar(Char::uppercase)
+                    },
+                    form.staffType.orEmpty(),
+                ) { form = form.copy(staffType = it.ifBlank { null }) }
+                Field("Subject taught", form.subjectName.orEmpty()) {
+                    form = form.copy(subjectName = it)
+                }
+                Field("Joined (YYYY-MM-DD)", form.joinDate.orEmpty()) {
+                    form = form.copy(joinDate = it)
+                }
                 Picker(
                     "Status",
                     STAFF_STATUS.map { it to it.lowercase().replace('_', ' ') },
                     form.staffStatus,
                 ) { form = form.copy(staffStatus = it) }
+                Note(
+                    "The subject here is for the register and the routine. Which papers a " +
+                        "teacher may enter MARKS for is set separately, on the Users screen.",
+                )
+
+                GroupHeading("Pay scale")
+                Field("Pay grade", form.payGrade.orEmpty(), numeric = true) {
+                    form = form.copy(payGrade = it)
+                }
+                Field("Scale on joining", form.joinScale.orEmpty()) {
+                    form = form.copy(joinScale = it)
+                }
+                Field("Scale now", form.payScale.orEmpty()) { form = form.copy(payScale = it) }
+                Field(
+                    "Increments",
+                    if (form.increments > 0) form.increments.toString() else "",
+                    numeric = true,
+                ) { form = form.copy(increments = it.filter(Char::isDigit).toIntOrNull() ?: 0) }
+
+                // Worked out as it is typed rather than after a save: a scale
+                // and an increment count that produce the wrong basic are worth
+                // seeing while the salary sheet is still in your hand.
+                val typed = form.payScale.orEmpty() + form.joinScale.orEmpty()
+                val scale = effectiveScale(form.payScale, form.joinScale)
+                if (typed.isNotBlank() && scale == null) {
+                    Note("That scale could not be read. Write it as 16000-38640, or just the start.")
+                } else if (scale != null) {
+                    val basic = basicAfter(scale.start, form.increments, scale.ceiling)
+                    Note(
+                        if (form.increments > 0) {
+                            val top = if (scale.ceiling in 1..basic) " \u2014 the top of the scale" else ""
+                            "After ${form.increments} increment(s) on the ${taka(scale.start)} " +
+                                "scale, the basic is ${taka(basic)}$top."
+                        } else {
+                            "The scale starts at ${taka(scale.start)}. Each year of service " +
+                                "adds 5%, rounded up to the next ten."
+                        },
+                    )
+                }
+                Note(
+                    "This records the scale; it does not change what anybody is paid. The " +
+                        "figures on a payslip come from the salary structure, under Payroll.",
+                )
+
+                GroupHeading("How to reach them")
+                Field("Mobile", form.mobileNo.orEmpty(), numeric = true) {
+                    form = form.copy(mobileNo = it)
+                }
+                Field("Email (optional)", form.email.orEmpty()) { form = form.copy(email = it) }
+                Field("Home district", form.homeDistrict.orEmpty()) {
+                    form = form.copy(homeDistrict = it)
+                }
+                Field("Address", form.address.orEmpty()) { form = form.copy(address = it) }
+                Note(
+                    "The email is optional and gives nobody a login. Access is granted on " +
+                        "the Users screen, and a staff record without an email simply " +
+                        "cannot sign in.",
+                )
+
+                GroupHeading("Personal")
+                Field("Date of birth (YYYY-MM-DD)", form.dob.orEmpty()) {
+                    form = form.copy(dob = it)
+                }
+                Picker(
+                    "Gender",
+                    listOf("" to "\u2014", "M" to "Male", "F" to "Female"),
+                    form.gender.orEmpty(),
+                ) { form = form.copy(gender = it.ifBlank { null }) }
+                Field("Blood group", form.bloodGroup.orEmpty()) {
+                    form = form.copy(bloodGroup = it)
+                }
+                Field("NID number", form.nid.orEmpty(), numeric = true) {
+                    form = form.copy(nid = it)
+                }
+                Field("Bank account", form.bankAccount.orEmpty(), numeric = true) {
+                    form = form.copy(bankAccount = it)
+                }
 
                 Button(
                     enabled = !busy,
@@ -837,8 +1089,18 @@ fun StaffScreen(
                         busy = true; problem = ""
                         scope.launch {
                             try {
-                                repo.saveStaff(form)
-                                form = StaffRow(staffId = "", fullName = "")
+                                val id = repo.saveStaff(form)
+
+                                // After the record, never before: a new member
+                                // of staff has no number to file a photograph
+                                // under until the save has handed one back.
+                                if (photoChanged) {
+                                    val jpeg = photo
+                                    if (jpeg != null) photos.saveStaff(id, jpeg, email)
+                                    else photos.removeStaff(id)
+                                }
+
+                                fresh()
                                 load()
                             } catch (_: Exception) {
                                 problem = REFUSED
@@ -846,13 +1108,11 @@ fun StaffScreen(
                             }
                         }
                     },
-                    modifier = Modifier.padding(top = 12.dp),
-                ) { Text(if (busy) "Saving…" else "Save staff member") }
+                    modifier = Modifier.padding(top = 18.dp),
+                ) { Text(if (busy) "Saving\u2026" else "Save staff member") }
 
                 if (form.staffId.isNotEmpty()) {
-                    TextButton(onClick = { form = StaffRow(staffId = "", fullName = "") }) {
-                        Text("cancel")
-                    }
+                    TextButton(onClick = { fresh() }) { Text("cancel") }
                 }
                 Problem(problem)
             }

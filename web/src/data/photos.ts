@@ -87,9 +87,9 @@ export async function getStudentPhotos(ids: string[]): Promise<Record<string, st
   return Object.fromEntries(pairs.filter(([, jpeg]) => jpeg)) as Record<string, string>;
 }
 
-export async function saveStudentPhoto(studentId: string, jpeg: string, by: string) {
+async function writePhoto(where: string, id: string, jpeg: string, by: string) {
   if (photoTooBig(jpeg)) throw new Error('That photo is too large to store.');
-  await setDoc(doc(school(), 'studentPhotos', studentId), {
+  await setDoc(doc(school(), where, id), {
     jpeg,
     bytes: dataUrlBytes(jpeg),
     updatedBy: by,
@@ -97,6 +97,37 @@ export async function saveStudentPhoto(studentId: string, jpeg: string, by: stri
   });
 }
 
+export async function saveStudentPhoto(studentId: string, jpeg: string, by: string) {
+  await writePhoto('studentPhotos', studentId, jpeg, by);
+}
+
 export async function deleteStudentPhoto(studentId: string) {
   await deleteDoc(doc(school(), 'studentPhotos', studentId));
+}
+
+// ---------------------------------------------------------------------------
+// staff photographs
+//
+// The same arrangement in `staffPhotos/<staffId>`: its own collection, a
+// capped JPEG data URL, no bucket. It is the same 480 x 600 box as a student's,
+// because it is wanted for the same thing -- a passport photograph on a record
+// and on a card -- and a second box size would mean a second set of rules
+// about what prints well.
+//
+// There is deliberately no getStaffPhotos() taking a list. Twenty staff is a
+// listing somebody might innocently put a photograph on, and that would be
+// several megabytes fetched to draw a list of names. A staff photo is read one
+// person at a time, when their record is open.
+
+export async function getStaffPhoto(staffId: string): Promise<string | null> {
+  const snap = await getDoc(doc(school(), 'staffPhotos', staffId));
+  return snap.exists() ? ((snap.data().jpeg as string) ?? null) : null;
+}
+
+export async function saveStaffPhoto(staffId: string, jpeg: string, by: string) {
+  await writePhoto('staffPhotos', staffId, jpeg, by);
+}
+
+export async function deleteStaffPhoto(staffId: string) {
+  await deleteDoc(doc(school(), 'staffPhotos', staffId));
 }
