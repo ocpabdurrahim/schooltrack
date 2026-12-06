@@ -1120,8 +1120,9 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   color: #fff;
   /* Deliberately shallow. This is a noticeboard, not a billboard: the
      reader came for a result or a notice, and every pixel of green above
-     the fold is a pixel of notice they have to scroll to. */
-  padding: 13px 0 34px;
+     the fold is a pixel of notice they have to scroll to. The foot is
+     tighter than it looks because .pub-body now adds a gap of its own. */
+  padding: 13px 0 22px;
   background:
     radial-gradient(760px 240px at 88% -40%, rgba(255, 255, 255, .20), transparent),
     linear-gradient(135deg, #07372a 0%, #0a7d55 62%, #13a877 100%);
@@ -1199,12 +1200,14 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 
 /* --- body ----------------------------------------------------------------- */
 
-/* Pulled up so the first panel overlaps the hero: the oldest trick there is
-   for making a page look composed rather than stacked. */
+/* A clear gap under the hero rather than the card overlapping it. The overlap
+   looked composed with a white card on it, but the first thing here is as
+   often the amber results callout or a photograph, and either one riding up
+   over the green read as a mistake rather than as a layout. */
 /* width:100% because this element is BOTH the flex item and the .pub-in
    wrapper, and an auto margin on a flex item stops it stretching -- without
    this it shrinks to its content and sits narrower than the hero above it. */
-.pub-body { margin-top: -20px; padding-bottom: 56px; flex: 1 0 auto; width: 100%; }
+.pub-body { margin-top: 18px; padding-bottom: 56px; flex: 1 0 auto; width: 100%; }
 
 /* minmax(0, 1fr), never a bare 1fr: a bare one is minmax(auto, 1fr), and the
    routine table's min-content width then stretches the column past the phone
@@ -1322,7 +1325,7 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 /* --- the gate, on a phone -------------------------------------------------- */
 
 @media (max-width: 560px) {
-  .pub-hero { padding: 11px 0 30px; }
+  .pub-hero { padding: 11px 0 18px; }
   .pub-head { margin-top: 15px; }
   .pub-head h1 { font-size: 22px; }
   /* the main action goes full width: it is the reason the page was opened */
