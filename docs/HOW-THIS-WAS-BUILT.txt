@@ -1,0 +1,1006 @@
+===============================================================================
+HOW SCHOOLTRACK WAS BUILT
+A step-by-step guide to building a school management system as a web app
+and an Android app, both on Firebase, for no monthly cost.
+===============================================================================
+
+Written: 7 December 2026
+For: Abdur Rahim (ocpabdurrahim)
+Project: SchoolTrack - Matkhola ML High School
+Live: https://schooltrack-1941.web.app
+Source: https://github.com/ocpabdurrahim/schooltrack
+
+PURPOSE OF THIS DOCUMENT
+------------------------
+This is the recipe for building the thing again. It is written so that you
+can follow it on your own, without help, to build a second system of the
+same shape - for another school, a coaching centre, a clinic, a shop.
+
+It is NOT a tutorial on how to write React or Kotlin. It is the ORDER OF
+OPERATIONS and the DECISIONS: what to do first, what each piece is for,
+what will bite you, and what must never be skipped.
+
+Read Part 0 and Part 14 even if you skip everything else. Part 0 tells you
+what you are building. Part 14 is every mistake already paid for.
+
+
+===============================================================================
+PART 0 - WHAT YOU ARE BUILDING, AND HOW THE PIECES FIT
+===============================================================================
+
+Four separate things. Understanding that they are separate is most of the
+battle, because almost every confusion comes from treating them as one.
+
+    1. THE SOURCE CODE        lives on your computer + GitHub
+    2. THE WEBSITE            lives on Firebase Hosting
+    3. THE DATABASE           lives on Firebase Firestore
+    4. THE ANDROID APP        lives on the phone; updates from GitHub Releases
+
+
+    YOUR COMPUTER
+    (the only place where all of it exists at once)
+         |                              |
+      git push                    npm run build
+         |                        firebase deploy
+         v                              v
+    +----------+                +----------------------+
+    | GitHub   |                | Firebase             |
+    |          |                |   Hosting  (website) |
+    | source   |                |   Firestore (data)   |
+    | history  |                |   Auth    (sign-in)  |
+    | releases |---+            +----------+-----------+
+    +----------+   |                       |
+                   |  APK download         | reads and writes
+                   |                       |
+                   |      +---------+      |
+                   +----->|  PHONE  |<-----+
+                          +---------+
+
+NOTICE: there is no arrow between GitHub and Firebase. They do not know
+about each other. YOU are the connection. This is why pushing code does
+not update the website, and why deploying does not back up your code.
+
+THE FOUR VERBS
+--------------
+    git commit            saves to your computer        nobody sees it
+    git push              sends to GitHub               users see nothing
+    firebase deploy       sends to Firebase Hosting     website changes
+    writing a document    sends to Firestore            content changes
+    release-apk           sends to GitHub Releases      phones update
+
+Learn these as four different actions with four different effects. You will
+constantly need to ask yourself "is this a CODE change or a DATA change?"
+A code change needs a deploy or a release. A data change needs neither.
+
+WHAT GOT BUILT, FOR SCALE
+-------------------------
+    Web pages (screens)            54
+    Web data modules (logic)       54
+    Kotlin source files            88
+    Security rules                 629 lines
+    Web tests                      1,059 passing
+    Android tests                  1,558 passing
+
+Do not be frightened by those numbers. It started as one page that listed
+students. Everything else was added one piece at a time over months.
+
+
+===============================================================================
+PART 1 - ACCOUNTS YOU NEED (ALL FREE)
+===============================================================================
+
+1.1  A Google account.
+     Used for Firebase. Use one you will not lose. If this account goes,
+     the database goes.
+
+2.2  A GitHub account.
+     https://github.com/signup
+     Used for source code and for distributing the Android app.
+
+That is all. No credit card. No domain name. No hosting company.
+
+A WARNING ABOUT THE GOOGLE ACCOUNT
+----------------------------------
+The Firebase project belongs to whoever owns that Google account. If it is
+a personal account and you later hand the system to a school, think about
+this early. Add a second owner in the Firebase console (Project settings ->
+Users and permissions) so the project does not die with one login.
+
+
+===============================================================================
+PART 2 - SOFTWARE TO INSTALL
+===============================================================================
+
+These are the versions this project actually uses. Newer usually works;
+much older usually does not.
+
+2.1  NODE.JS                    https://nodejs.org   (LTS version)
+     This project: v26.7.0, npm 11.19.0
+     Check:  node -v
+             npm -v
+
+2.2  GIT                        https://git-scm.com/download/win
+     Check:  git --version
+     During install, accept defaults. "Git Bash" comes with it and is
+     useful.
+
+2.3  GITHUB CLI (gh)            https://cli.github.com
+     Not strictly required, but it is how releases get published.
+     Check:  gh --version
+     Sign in once:  gh auth login
+
+2.4  JAVA JDK 17 OR 21          (needed only for the Android app)
+     This project: OpenJDK 21 (Microsoft build)
+     The Android code targets Java 17 bytecode; the JDK may be 21.
+     Check:  java -version
+
+2.5  ANDROID STUDIO             https://developer.android.com/studio
+     (needed only for the Android app)
+     Install it, open it once, and let it download the SDK.
+     You need: SDK Platform 35, and Build-Tools (36.0.0 here).
+     The command-line tools you will actually use - aapt2, apksigner -
+     live in:
+        C:\Users\<you>\AppData\Local\Android\Sdk\build-tools\<version>\
+
+2.6  A CODE EDITOR
+     VS Code is the common choice. Android Studio doubles as one for
+     Kotlin.
+
+2.7  FIREBASE CLI
+     Do NOT install globally. Run it through npx so the version is pinned
+     to the project:
+        npx firebase --version
+     First time only, sign in:
+        npx firebase login
+
+
+===============================================================================
+PART 3 - CREATE THE FIREBASE PROJECT
+===============================================================================
+
+Do this FIRST, before writing any code. Everything else needs the project
+to exist.
+
+3.1  Go to https://console.firebase.google.com
+3.2  "Create a project". Give it a name (e.g. schooltrack).
+     Firebase will make a globally unique ID like schooltrack-1941.
+     WRITE THAT ID DOWN. It appears everywhere afterwards.
+3.3  Google Analytics: you can turn it off. It is not needed.
+
+3.4  ENABLE AUTHENTICATION
+     Left menu -> Build -> Authentication -> Get started
+     Enable "Email/Password".
+     (Phone sign-in is NOT available on the free plan. Do not plan
+     around SMS.)
+
+3.5  ENABLE FIRESTORE
+     Left menu -> Build -> Firestore Database -> Create database
+     Choose a LOCATION CLOSE TO YOUR USERS. This project uses
+     asia-south1 (Mumbai) for Bangladesh.
+     *** THE LOCATION CAN NEVER BE CHANGED. Choose carefully. ***
+     Start in PRODUCTION MODE (locked). You will write the rules
+     yourself in Part 7.
+
+3.6  ENABLE HOSTING
+     Left menu -> Build -> Hosting -> Get started
+     You get <project-id>.web.app for free, with HTTPS.
+
+3.7  REGISTER A WEB APP
+     Project settings (gear icon) -> Your apps -> Web (</>)
+     Give it a nickname. Firebase shows you a config block:
+
+        apiKey, authDomain, projectId, storageBucket,
+        messagingSenderId, appId
+
+     Copy it. You will paste it into the web app in Part 5.
+
+     NOTE: this "apiKey" is NOT a secret. It identifies the project; it
+     does not grant access. Access is controlled by the security rules.
+     It is safe in a public repository. (Service account keys are a
+     completely different thing and must NEVER be published.)
+
+WHAT YOU DO NOT ENABLE
+----------------------
+    Cloud Storage   - as of 2026 this is PAID-PLAN ONLY.
+    Cloud Functions - also PAID-PLAN ONLY.
+
+This matters enormously for the design. See Part 6.4.
+
+
+===============================================================================
+PART 4 - CREATE THE REPOSITORY AND FOLDER LAYOUT
+===============================================================================
+
+4.1  Make the folder and start git:
+
+        mkdir schooltrack
+        cd schooltrack
+        git init
+        git branch -M main
+
+4.2  Create this layout. Doing it now saves a painful reshuffle later.
+
+        schooltrack/
+          firebase.json          how Firebase serves and what it deploys
+          .gitignore             what must never be committed
+          package.json           root: holds firebase-tools etc.
+          README.md
+          docs/                  written notes for humans
+          firebase/
+            firestore.rules      THE SECURITY RULES (the single most
+                                 important file in the project)
+            firestore.indexes.json
+          web/                   the React web app
+            src/
+              data/              all logic and all Firestore access
+              pages/             one file per screen
+              components/
+              firebase.ts        connects to Firebase
+              App.tsx            routes
+              main.tsx           entry point
+              styles.css
+            rules/               tests that attack the security rules
+            package.json
+          android/               the Kotlin app
+            app/src/main/java/...
+          tools/                 one-off scripts: import, backup, release
+
+4.3  WRITE .gitignore BEFORE YOUR FIRST COMMIT.
+     This is the most important file you will write today. Minimum:
+
+        node_modules/
+        dist/
+        build/
+        .env
+        *.jks
+        *.keystore
+        keystore.properties
+        serviceAccount*.json
+        google-services.json
+        *.apk
+        .firebase/
+        *.log
+
+     Reason: if a secret is committed even once, deleting it later does
+     NOT remove it. It stays in the history forever, and on a public
+     repository it must be treated as leaked and replaced.
+
+4.4  Create the GitHub repository and connect it:
+
+        gh repo create schooltrack --public --source=. --remote=origin
+
+     (Use --private if you prefer, BUT read Part 12.6 first: a private
+     repo breaks the Android self-update mechanism.)
+
+4.5  First commit:
+
+        git add -A
+        git status                 <-- LOOK AT THIS LIST. ALWAYS.
+        git commit -m "Initial layout"
+        git push -u origin main
+
+
+===============================================================================
+PART 5 - BUILD THE WEB APP SKELETON
+===============================================================================
+
+5.1  Create the Vite + React + TypeScript app:
+
+        cd web
+        npm create vite@latest . -- --template react-ts
+        npm install
+
+5.2  Install what the project actually needs:
+
+        npm install firebase react-router-dom
+        npm install -D vitest @firebase/rules-unit-testing @types/node
+
+     Versions used by this project:
+        firebase            11.0.2
+        react               18.3.1
+        react-router-dom    6.28.0
+        vite                5.4.11
+        typescript          5.6.3
+        vitest              2.1.8
+
+5.3  Set up the scripts in web/package.json:
+
+        "dev":          "vite"
+        "dev:emulator": "vite --mode emulator --port 5174"
+        "build":        "tsc --noEmit -p . && vite build"
+        "test":         "vitest run"
+        "test:rules":   "vitest run --config vitest.rules.config.ts"
+
+     NOTE the build script: it TYPECHECKS FIRST and refuses to produce
+     output if the types are broken. Do this. A build that fails has just
+     saved you from deploying a broken site.
+
+5.4  Create web/src/firebase.ts - the one place that connects to Firebase:
+
+        import { initializeApp } from 'firebase/app';
+        import { getAuth, connectAuthEmulator } from 'firebase/auth';
+        import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+
+        const app = initializeApp({
+          apiKey: '...',            // from Part 3.7
+          authDomain: '...',
+          projectId: '...',
+          appId: '...',
+        });
+
+        export const auth = getAuth(app);
+        export const db = getFirestore(app);
+        export const SCHOOL_ID = 'matkhola';   // your tenant id
+
+        // When running against the local emulators, point at them instead.
+        if (import.meta.env.MODE === 'emulator') {
+          connectAuthEmulator(auth, 'http://127.0.0.1:9099');
+          connectFirestoreEmulator(db, '127.0.0.1', 8080);
+        }
+
+     This single switch is what lets you develop safely. See Part 8.
+
+5.5  Run it:
+
+        npm run dev
+
+     Open the address it prints. You should see the Vite starter page.
+     That is your foundation.
+
+
+===============================================================================
+PART 6 - DESIGN THE DATA BEFORE WRITING SCREENS
+===============================================================================
+
+This is the step people skip, and it is the one that costs the most to fix
+later. Spend a day here.
+
+6.1  EVERYTHING UNDER ONE SCHOOL DOCUMENT
+
+     This project puts every collection under a single school:
+
+        schools/{schoolId}/students/{studentId}
+        schools/{schoolId}/staff/{staffId}
+        schools/{schoolId}/results/{resultId}
+        schools/{schoolId}/attendance/{date}
+        schools/{schoolId}/payments/{paymentId}
+        ...
+
+     Why: it makes "this user may only see their own school's data" a
+     single rule instead of a rule per collection. Even if you only ever
+     have one school, do it this way. Retrofitting it is miserable.
+
+6.2  MEMBERSHIP IS A DOCUMENT, NOT A FLAG ON THE USER
+
+        schools/{schoolId}/members/{uid}  ->  { role: 'ADMIN' }
+
+     Roles used here: ADMIN, TEACHER, ACCOUNTS.
+     The rules read this document to decide what someone may do. Firebase
+     Auth only says WHO you are; this says WHAT YOU MAY DO.
+
+6.3  WRITE THE MODEL DOWN IN docs/data-model.md
+     Collection by collection, field by field, with the type of each.
+     You will forget. The file is how you remember.
+
+6.4  THE PHOTO DECISION (IMPORTANT, AND COUNTER-INTUITIVE)
+
+     Cloud Storage - the obvious place for images - is NOT on the free
+     plan any more. So this project stores photographs as base64 JPEG
+     data URLs INSIDE Firestore documents.
+
+     That is unusual. It is deliberate. It is why the project still costs
+     nothing.
+
+     Rules to follow if you do the same:
+        - Shrink and re-encode every image in the browser before saving.
+        - Cap the size HARD, in the security rules, not just in the UI.
+          This project caps carousel images at 200 KB.
+        - Remember these count against the 1 GiB Firestore limit.
+
+     At 128 students with photos you are around 13 MB. Fine. At 10,000
+     students with photos you would need a different answer.
+
+
+===============================================================================
+PART 7 - WRITE THE SECURITY RULES (THE MOST IMPORTANT CHAPTER)
+===============================================================================
+
+7.1  THE PRINCIPLE, STATED ONCE AND NEVER FORGOTTEN:
+
+     *** THE RULE IS THE CONTROL. THE SCREEN IS ONLY A CONVENIENCE. ***
+
+     Hiding a button hides nothing. Anyone can open the browser console
+     and call the database directly. If the rule allows it, it is allowed,
+     no matter what your page shows.
+
+     Every time you think "teachers should not see salaries", the thought
+     is not finished until it is a LINE IN firestore.rules.
+
+7.2  THE SHAPE OF THE FILE
+
+        rules_version = '2';
+        service cloud.firestore {
+          match /databases/{database}/documents {
+
+            match /schools/{s} {
+
+              function member(s) {
+                return get(/databases/$(database)/documents/schools/$(s)
+                       /members/$(request.auth.uid)).data;
+              }
+              function isAdmin(s)   { return member(s).role == 'ADMIN'; }
+              function isTeacher(s) { return member(s).role == 'TEACHER'; }
+              function stamped() {
+                return request.resource.data.updatedAt == request.time;
+              }
+
+              match /students/{id} {
+                allow read:  if isAdmin(s) || isTeacher(s);
+                allow write: if isAdmin(s);
+              }
+
+              // A public page needs public collections. Note that these
+              // are SEPARATE collections holding COPIES - never a
+              // loosened rule on the real data.
+              match /publicInfo/{docId} {
+                allow read: if true;
+                allow create, update: if isAdmin(s) && stamped();
+              }
+            }
+          }
+        }
+
+7.3  THE PUBLIC-DATA PRINCIPLE (DELIBERATE COPIES, NEVER LOOSER RULES)
+
+     When the school wanted a public page showing "how many students",
+     the tempting move is to let the public read the students collection
+     and count it.
+
+     DO NOT. "How many children are there" and "here is the list of
+     children, with their guardians' phone numbers" are one query apart.
+
+     Instead: an admin COPIES the total into a public document. The
+     public page reads that. A mistake on the public page then cannot
+     reach a child's record, because the record was never readable.
+
+7.4  THREE STATEMENTS OF ONE RULE
+
+     The same rule ends up written in three places:
+
+        firebase/firestore.rules          <- ENFORCED. The truth.
+        web/src/data/*.ts                 <- the web app's assumption
+        android/.../data/*.kt             <- the Android app's assumption
+
+     When they disagree, THE RULES FILE WINS, because it is the only one
+     the database actually consults. Change the rule, then change both
+     clients to match.
+
+7.5  DEPLOY RULES SEPARATELY AND DELIBERATELY
+
+        npx firebase deploy --only firestore:rules
+
+     Editing the file changes nothing until you run this. A rule that is
+     committed and pushed but not deployed is protecting nobody.
+
+     To check what is ACTUALLY live, read it back from Firebase rather
+     than trusting the file on disk. The console shows it under
+     Firestore -> Rules.
+
+
+===============================================================================
+PART 8 - SET UP THE EMULATORS AND TESTS BEFORE BUILDING FEATURES
+===============================================================================
+
+This is the difference between a hobby project and something a school can
+rely on. Do it early; it gets harder to retrofit.
+
+8.1  THE EMULATORS: a complete fake Firebase on your own machine.
+     Add to firebase.json:
+
+        "emulators": {
+          "auth":      { "host": "0.0.0.0", "port": 9099 },
+          "firestore": { "host": "0.0.0.0", "port": 8080 },
+          "ui":        { "enabled": true },
+          "singleProjectMode": true
+        }
+
+     Run them:
+
+        npx firebase emulators:start
+
+     Then run the web app in emulator mode (see Part 5.4):
+
+        npm run dev:emulator
+
+     Now you are developing against a throwaway database. You cannot
+     damage the school's real data, and you can create any situation you
+     need to test.
+
+8.2  SEED THE EMULATOR
+     Write a script in tools/ that fills the emulator with fake students,
+     fake marks, fake staff. You will restart the emulators constantly
+     and they start empty every time.
+     USE OBVIOUSLY FAKE NAMES. These scripts get committed.
+
+8.3  TEST THE RULES BY ATTACKING THEM
+     Install @firebase/rules-unit-testing. Then write tests that try to
+     do forbidden things and assert that they FAIL:
+
+        it('does not let a teacher read salaries', async () => {
+          await assertFails(getDoc(doc(teacherDb, 'schools/s/staff/1')));
+        });
+
+     This project has 121 such tests. They are the reason you can change
+     a rule without fear. Every time you add a rule, add the test that
+     proves the thing it forbids is actually forbidden.
+
+8.4  TEST THE LOGIC AS PURE FUNCTIONS
+     Keep calculation OUT of screens. A function that takes marks and
+     returns a grade needs no database and no browser, so it can be
+     tested instantly:
+
+        web/src/data/grading.ts        the logic
+        web/src/data/grading.test.ts   the proof
+
+     This is why this project has 1,059 web tests that run in 14 seconds.
+
+8.5  RUN THEM:
+
+        npm test            logic tests
+        npm run test:rules  rules tests (needs emulators running)
+
+
+===============================================================================
+PART 9 - BUILD THE FEATURES, ONE AT A TIME
+===============================================================================
+
+9.1  THE ORDER THAT WORKED
+
+        1. Sign in / sign out
+        2. Add and list students          (proves the whole stack works)
+        3. Classes and subjects
+        4. Exams and mark entry
+        5. Results and grading
+        6. Attendance
+        7. Fees and payments
+        8. Staff and payroll
+        9. Reports and printing
+       10. ID cards and QR codes
+       11. The public page
+
+     Each one end to end - rule, data module, screen, test - before
+     starting the next. Do not build ten half-screens.
+
+9.2  THE SHAPE OF EACH FEATURE
+
+        firebase/firestore.rules    who may read and write this
+        web/src/data/thing.ts       functions to read/write + pure logic
+        web/src/data/thing.test.ts  tests for the pure logic
+        web/src/pages/Thing.tsx     the screen
+        web/src/App.tsx             the route
+        web/src/nav.ts              the menu entry
+
+9.3  KEEP FIRESTORE ACCESS OUT OF SCREENS
+     Screens call functions from data/. Only data/ touches the database.
+     This is what makes the logic testable and the app portable to
+     Android later.
+
+9.4  PRINTING
+     Schools need paper. Browser printing with a dedicated CSS block
+     (@media print) is enough: admit cards, result sheets, ID cards,
+     pay slips. No PDF library required.
+
+
+===============================================================================
+PART 10 - DEPLOY THE WEBSITE
+===============================================================================
+
+10.1  Configure hosting in firebase.json:
+
+        "hosting": {
+          "public": "web/dist",
+          "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+          "rewrites": [{ "source": "**", "destination": "/index.html" }],
+          "headers": [
+            { "source": "**",
+              "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+            { "source": "/assets/**",
+              "headers": [{ "key": "Cache-Control",
+                            "value": "public, max-age=31536000, immutable" }] }
+          ]
+        }
+
+      The "rewrites" line matters: it sends every URL to index.html so
+      that React Router can handle /students, /results and so on. Without
+      it, refreshing any page except the home page gives 404.
+
+      The two cache headers matter too: index.html is never cached, but
+      asset files are cached forever. Vite puts a content hash in every
+      asset filename, so a new build produces new filenames. The result
+      is that a deploy reaches users IMMEDIATELY, with no cache to clear.
+
+10.2  THE TWO COMMANDS, IN THIS ORDER:
+
+        cd web
+        npm run build
+
+        cd ..
+        npx firebase deploy --only hosting
+
+      *** THE BUILD STEP IS NOT OPTIONAL. ***
+      Firebase uploads the FOLDER web/dist. Editing source code does not
+      change that folder. Deploy without building and Firebase cheerfully
+      re-uploads the old build and reports success. This is the single
+      most common "I deployed but nothing changed" cause.
+
+10.3  --only hosting is deliberate. Without it you also deploy the
+      Firestore rules, and you do not want a stray rules change riding
+      along on a cosmetic deploy.
+
+10.4  Verify by looking, not by trusting the output. Open the site. If
+      you want certainty, fetch the live file and search it for the thing
+      you changed.
+
+
+===============================================================================
+PART 11 - BUILD THE ANDROID APP
+===============================================================================
+
+The Android app is a SECOND CLIENT on the same database. Same Firestore,
+same rules, same data. It is not a copy of the website; it is another way
+in.
+
+11.1  CREATE THE PROJECT
+      Android Studio -> New Project -> Empty Activity (Compose).
+      Package name: io.github.<you>.<app>
+      Minimum SDK: 24 (covers nearly every phone still in use)
+
+      This project uses:
+        compileSdk 35, minSdk 24, targetSdk 35
+        Gradle 8.11.1, AGP 8.7.3, Kotlin 2.1.0
+        Compose BOM 2024.12.01
+        Firebase BOM 33.7.0
+
+11.2  REGISTER THE ANDROID APP IN FIREBASE
+      Firebase console -> Project settings -> Add app -> Android.
+      Package name must match EXACTLY.
+      Download google-services.json into android/app/.
+      *** ADD IT TO .gitignore. ***
+
+11.3  ADD FIREBASE
+      In android/app/build.gradle.kts:
+
+        implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+        implementation("com.google.firebase:firebase-auth")
+        implementation("com.google.firebase:firebase-firestore")
+
+      and the google-services plugin.
+
+11.4  MIRROR THE DATA LAYER, NOT THE SCREENS
+      Port web/src/data/*.ts to android/.../data/*.kt - the same
+      collections, the same field names, the same calculations. Then
+      write Compose screens that suit a phone, which are NOT the same
+      shape as the web pages.
+
+      Port the TESTS too. If the web says a 79 is an A-, the phone must
+      agree. This project has 1,558 Android unit tests for exactly that.
+
+11.5  TURN OFF R8/MINIFICATION (at least at first)
+
+        isMinifyEnabled = false
+
+      Firestore, CameraX and ML Kit all need "keep" rules to survive
+      minification. Discovering at the school gate that the QR scanner
+      was stripped out is not worth the few megabytes saved.
+
+11.6  JAVA 17 AND DESUGARING
+      If you use java.time (dates, working days, month arithmetic), it
+      needs API 26+ unless you enable:
+
+        isCoreLibraryDesugaringEnabled = true
+        coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.3")
+
+      With minSdk 24, you need this.
+
+11.7  BUILD AND TEST
+
+        cd android
+        ./gradlew test             run the unit tests
+        ./gradlew assembleRelease  build the APK
+
+
+===============================================================================
+PART 12 - SIGNING AND RELEASING THE ANDROID APP
+===============================================================================
+
+There is no Play Store here. GitHub Releases is the app store, and the app
+updates itself. This part has a permanent, unrecoverable failure mode, so
+read it all before doing any of it.
+
+12.1  CREATE THE SIGNING KEY - ONCE, AND FOREVER
+
+        keytool -genkey -v -keystore schooltrack-release.jks \
+          -keyalg RSA -keysize 2048 -validity 10000 -alias schooltrack
+
+      *** THIS FILE CAN NEVER BE REPLACED. ***
+      Android identifies an app by its signature. An update signed with a
+      different key is, to the phone, a DIFFERENT APP. It will refuse to
+      install over the old one. The only fix is uninstalling from every
+      phone, which erases local data.
+
+      So:
+        - Back up the .jks file somewhere that is NOT this computer.
+        - Back up the passwords separately.
+        - NEVER commit it. It is 4 KB and it is the whole product.
+
+12.2  KEEP THE PASSWORDS OUT OF THE BUILD FILE
+      android/keystore.properties (gitignored):
+
+        storeFile=schooltrack-release.jks
+        storePassword=...
+        keyAlias=schooltrack
+        keyPassword=...
+
+      And in build.gradle.kts, read it only if present, so that a fresh
+      clone without the key still builds (unsigned).
+
+12.3  VERSION NUMBERS - TWO OF THEM, BOTH MATTER
+
+        versionCode = 68        an integer. MUST INCREASE every release.
+        versionName = "1.5.17"  the human label. Any text.
+
+      A phone decides "is this newer?" using versionCode ONLY. Forget to
+      bump it and every phone silently refuses the update while your
+      release looks perfectly successful.
+
+12.4  THE SELF-UPDATE MECHANISM
+      Compile the releases URL into the app:
+
+        https://api.github.com/repos/<you>/<repo>/releases/latest
+
+      The app asks that URL for the latest tag, compares it with its own
+      version, and downloads browser_download_url if newer.
+
+      This works with NO API key and NO account - because the repository
+      is PUBLIC.
+
+12.5  PUBLISHING, STEP BY STEP
+
+        1. bump versionCode and versionName
+        2. cd android && ./gradlew test assembleRelease
+        3. copy app/build/outputs/apk/release/app-release.apk
+           to SchoolTrack-<version>.apk
+        4. VERIFY THE SIGNATURE MATCHES THE LAST RELEASE (see 12.7)
+        5. commit the version bump, push
+        6. gh release create v<version> SchoolTrack-<version>.apk \
+             --title "SchoolTrack <version>" --notes "..."
+
+      Write a script for steps 3-6 that DEFAULTS TO A DRY RUN. Publishing
+      cannot be undone quietly: every phone starts downloading at once.
+
+12.6  THE PUBLIC-REPOSITORY TRAP
+      If you make the repository private, every installed phone starts
+      getting 404 on its update check - SILENTLY. Updates simply stop
+      reaching anyone and nothing tells you.
+
+      So the repository must stay public, which means the discipline
+      about secrets is not optional. It is the price of free
+      distribution.
+
+12.7  VERIFY THE SIGNATURE BEFORE EVERY RELEASE
+
+        apksigner verify --print-certs SchoolTrack-1.5.17.apk
+
+      Compare the SHA-256 digest with the previous release's. If they
+      differ, STOP. Publishing would strand every existing user.
+      Also confirm the version actually baked in:
+
+        aapt2 dump badging SchoolTrack-1.5.17.apk | head -1
+
+
+===============================================================================
+PART 13 - THE DAY-TO-DAY WORKFLOW
+===============================================================================
+
+Once it is built, this is the loop forever:
+
+    MAKING A CHANGE
+      1. git status                     start clean
+      2. edit code
+      3. npm test                       logic still correct?
+      4. npm run dev:emulator           try it against fake data
+      5. git add -A
+      6. git diff --cached --name-only  <-- READ THIS LIST
+      7. git commit -m "..."
+      8. git push origin main
+
+    PUTTING IT LIVE (web)
+      9. cd web && npm run build
+     10. cd .. && npx firebase deploy --only hosting
+     11. open the site and LOOK
+
+    PUTTING IT LIVE (rules)
+         npx firebase deploy --only firestore:rules
+
+    PUTTING IT LIVE (Android)
+         Part 12.5
+
+    CHANGING CONTENT (not code)
+         Just use the admin screens. No deploy, no release.
+
+ASK YOURSELF EVERY TIME: is this CODE or DATA?
+    Code -> needs a deploy (web) or a release (Android).
+    Data -> needs neither; it is live the moment it is saved.
+
+
+===============================================================================
+PART 14 - HARD-WON LESSONS (READ THIS TWICE)
+===============================================================================
+
+Every item below cost real time to discover.
+
+SECURITY
+14.1  The rule is the control; the screen is a convenience. Hiding a
+      button protects nothing.
+14.2  Never loosen a rule to serve a public page. Copy the few fields
+      into a separate public collection instead.
+14.3  A secret committed once is leaked forever. Deleting it later does
+      not remove it from history. Rotate it instead.
+14.4  Write .gitignore before the first commit, not after.
+14.5  Read the list of staged files before EVERY commit. The check only
+      works if you do it first and actually read it.
+
+FIREBASE
+14.6  The Firestore location can never be changed. Choose it carefully.
+14.7  Editing firestore.rules protects nobody until you deploy it.
+14.8  Cloud Storage and Cloud Functions are paid-plan only now. Design
+      around them or accept a billing account.
+14.9  The free limit that will actually catch you is 50,000 reads/day,
+      not the 1 GiB of storage. A loop that re-queries a collection can
+      burn it in minutes.
+14.10 The web apiKey is not a secret. The service account JSON very much
+      is.
+
+DEPLOYING
+14.11 Build before you deploy. Firebase uploads a folder, not your
+      source.
+14.12 Push does not deploy. Deploy does not push. Data changes need
+      neither.
+14.13 Always pass --only. An unqualified deploy sends rules too.
+
+ANDROID
+14.14 Lose the keystore and you can never update the app again.
+14.15 versionCode must increase or phones ignore the release.
+14.16 Verify the signing certificate matches the previous release BEFORE
+      publishing.
+14.17 Keep R8 off until you have time to get the keep-rules right.
+
+WINDOWS-SPECIFIC
+14.18 Python's open() defaults to cp1252 on Windows and will silently
+      corrupt any dash, ellipsis or non-English character you write.
+      ALWAYS pass encoding='utf-8'.
+14.19 PowerShell has no && operator. Use ; or separate commands.
+14.20 Git may convert line endings on checkout. Decide on a policy
+      (.gitattributes) early so diffs do not fill with whole-file
+      rewrites.
+
+GENERAL
+14.21 Tests passing does not mean it looks right. A typecheck and 1,000
+      tests once passed happily over text that rendered as garbage on
+      screen. LOOK at the page.
+14.22 Write the reason in the commit message, not just the change. In
+      six months the "what" is visible in the diff; the "why" is gone
+      unless you wrote it down.
+14.23 Verify against reality, not tool output. Fetch the live file. Read
+      the live rules. Ask GitHub what it has. "Success" messages lie
+      more often than you would think.
+
+
+===============================================================================
+PART 15 - WHAT IT COSTS
+===============================================================================
+
+Nothing, at this size.
+
+    FIREBASE FREE (SPARK) PLAN          this project uses
+    ----------------------------------  ---------------------------
+    Firestore storage   1 GiB           about 0.5 MB      (0.05%)
+    Firestore reads     50,000/day      far below
+    Firestore writes    20,000/day      far below
+    Hosting storage     10 GB           about 7.9 MB      (0.08%)
+    Hosting transfer    360 MB/day      far below
+    Auth users          50,000 MAU      3 accounts
+    No payment method required
+
+    GITHUB                              free, public repository
+    DOMAIN                              free <project>.web.app, with HTTPS
+
+Note: 1 GiB = 1,073,741,824 bytes (binary), slightly more than 1 GB.
+
+If you ever need the paid (Blaze) plan, it includes the same free
+allowances and bills only above them - but it removes the hard stop, so a
+runaway loop becomes a real bill. Set a budget alert the same day you
+switch.
+
+
+===============================================================================
+PART 16 - QUICK CHECKLISTS
+===============================================================================
+
+NEW PROJECT, FROM ZERO
+  [ ] Firebase project created, ID written down
+  [ ] Firestore location chosen (permanent)
+  [ ] Email/password auth enabled
+  [ ] Hosting enabled
+  [ ] Web app registered, config copied
+  [ ] git init, .gitignore written FIRST
+  [ ] GitHub repo created and pushed
+  [ ] Vite + React + TS app running
+  [ ] firebase.ts connects, with an emulator switch
+  [ ] Data model written down in docs/
+  [ ] firestore.rules written and DEPLOYED
+  [ ] Emulators running, seed script written
+  [ ] Rules tests written and passing
+  [ ] First real feature end to end
+
+BEFORE EVERY COMMIT
+  [ ] git diff --cached --name-only, and READ it
+  [ ] No keys, no keystore, no google-services.json, no real student data
+  [ ] Tests pass
+  [ ] Commit message says WHY
+
+BEFORE EVERY WEB DEPLOY
+  [ ] npm run build succeeded
+  [ ] deploying with --only hosting
+  [ ] opened the live site afterwards and looked
+
+BEFORE EVERY ANDROID RELEASE
+  [ ] versionCode increased
+  [ ] ./gradlew test passed
+  [ ] APK signature matches the previous release
+  [ ] version inside the APK is the one you intended
+  [ ] version bump committed and PUSHED before tagging
+  [ ] dry run inspected before publishing
+
+ONCE A MONTH
+  [ ] Back up Firestore (tools/backup-firestore.mjs)
+  [ ] Confirm the keystore backup still exists off this machine
+  [ ] Check Firebase usage against the free limits
+
+
+===============================================================================
+PART 17 - IF YOU BUILD THIS AGAIN, DO THESE DIFFERENTLY
+===============================================================================
+
+17.1  Write .gitattributes on day one to fix line endings across Windows
+      and everything else.
+
+17.2  Decide the photo strategy before building any screen that shows a
+      photo. Changing it later touches everything.
+
+17.3  Put the school/tenant id in one constant from the very first line
+      of code, even with one school.
+
+17.4  Write the data model document BEFORE the first screen, not after
+      the tenth.
+
+17.5  Add a second owner to the Firebase project early.
+
+17.6  Consider automating the deploy with a GitHub Action once the
+      project is stable - push becomes deploy. Keep it manual while you
+      are still learning, because the manual gap is also the moment you
+      get to look before something goes live.
+
+
+===============================================================================
+END
+===============================================================================
+
+If a step here does not work, the cause is almost always one of three
+things:
+
+    1. You changed code but did not build, or built but did not deploy.
+    2. You changed a rule but did not deploy the rules.
+    3. You changed DATA and expected a deploy to be involved.
+
+Check those three before anything else.
