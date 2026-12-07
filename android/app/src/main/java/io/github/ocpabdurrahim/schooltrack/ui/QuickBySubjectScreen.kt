@@ -109,6 +109,9 @@ fun QuickBySubjectBody(
     var busy by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    // Say it out loud too: a teacher entering marks is looking at the script,
+    // not at the screen, so a red box alone can go unread for several entries.
+    ErrorSound(problem)
     var savedTick by remember { mutableIntStateOf(0) }
 
     val rollFocus = remember { FocusRequester() }

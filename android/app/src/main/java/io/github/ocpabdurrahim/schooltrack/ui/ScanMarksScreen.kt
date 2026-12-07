@@ -119,6 +119,9 @@ fun ScanMarksScreen(
     var busy by remember { mutableStateOf(true) }
     var reading by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
+    // Say it out loud too: a teacher entering marks is looking at the script,
+    // not at the screen, so a red box alone can go unread for several entries.
+    ErrorSound(problem)
     var note by remember { mutableStateOf("") }
     var hasKey by remember { mutableStateOf<Boolean?>(null) }
 

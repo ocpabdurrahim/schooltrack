@@ -80,6 +80,9 @@ fun QuickByStudentBody(
     var busy by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    // Say it out loud too: a teacher entering marks is looking at the script,
+    // not at the screen, so a red box alone can go unread for several entries.
+    ErrorSound(problem)
 
     LaunchedEffect(Unit) {
         try {
@@ -148,6 +151,10 @@ fun QuickByStudentBody(
     }
     val live = tabulate(liveMarks)
     val over = mySubjects.any { overMax(it, typed[it.subjectId] ?: Typed()) }
+    // Worked out live as the teacher types, so it never reaches `problem`.
+    // Keyed on "is anything over" and not a count, so that correcting one bad
+    // mark of several does not sound like another one arriving.
+    ErrorSound(if (over) "a mark is above what that part is out of" else "")
 
     Column(Modifier.fillMaxWidth()) {
         Card(Modifier.fillMaxWidth()) {
