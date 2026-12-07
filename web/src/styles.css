@@ -201,6 +201,18 @@ button.ghost[disabled], button.ghost[disabled]:hover { background: #fff; }
 }
 .nav .nav-signout:hover { background: var(--line-soft); color: var(--ink); }
 
+/* Sound on this device. Round rather than a pill: it holds an icon and no
+   words, so a circle is the honest shape. Muted when off, inked when on --
+   the state has to be readable without hovering for the title. */
+.nav .nav-sound {
+  display: grid; place-items: center;
+  width: 32px; height: 32px; margin: 0; padding: 0;
+  background: none; box-shadow: none; border: 1px solid var(--line); border-radius: 999px;
+  color: var(--muted); cursor: pointer;
+}
+.nav .nav-sound.on { color: var(--ink); }
+.nav .nav-sound:hover { background: var(--line-soft); color: var(--ink); }
+
 /* the one button everything hides behind on a small screen */
 .nav .nav-burger {
   display: none; align-items: center; gap: 8px;

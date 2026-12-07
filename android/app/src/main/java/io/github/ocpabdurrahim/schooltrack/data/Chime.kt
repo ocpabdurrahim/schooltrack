@@ -91,8 +91,26 @@ private fun play(pcm: ShortArray) {
 private val successPcm by lazy { render(SUCCESS_CHIME) }
 private val errorPcm by lazy { render(ERROR_BUZZ) }
 
-fun playSuccess() = play(successPcm)
-fun playError() = play(errorPcm)
+/**
+ * Make the noise, unless this device has been silenced.
+ *
+ * The Context is not here for the audio -- AudioTrack needs none. It is here
+ * so that there is no way to make a noise WITHOUT asking: the gate used to
+ * ask for itself, with `if (sound)` around its own two calls, and when mark
+ * entry started buzzing at a refused mark it simply never asked, so a phone
+ * that had been silenced buzzed anyway. Requiring the Context makes the
+ * question unavoidable at every call site, including the next one.
+ *
+ * The twin of play() in web/src/data/play.ts, which puts the same gate in the
+ * same place for the same reason.
+ */
+fun playSuccess(context: Context) {
+    if (soundOn(context)) play(successPcm)
+}
+
+fun playError(context: Context) {
+    if (soundOn(context)) play(errorPcm)
+}
 
 // ---------------------------------------------------------------------------
 // whether to make a noise at all

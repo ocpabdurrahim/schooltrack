@@ -128,10 +128,9 @@ fun ScanScreen(
             val got = scans.scan(code, allowed = allowed, date = today, email = email)
             outcome = got
             // The sound IS the answer at a gate: nobody is looking at the
-            // screen with a queue of children pushing past.
-            if (sound) {
-                if (got is ScanOutcome.Refused) playError() else playSuccess()
-            }
+            // screen with a queue of children pushing past. Whether it is
+            // made at all is the player's decision now, not this screen's.
+            if (got is ScanOutcome.Refused) playError(context) else playSuccess(context)
         }
     }
 
@@ -150,14 +149,14 @@ fun ScanScreen(
             Modifier.fillMaxWidth().padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Bell on a scan", style = MaterialTheme.typography.bodyMedium)
+            Text("Sounds on this device", style = MaterialTheme.typography.bodyMedium)
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             Switch(
                 checked = sound,
                 onCheckedChange = {
                     sound = it
                     setSoundOn(context, it)
-                    if (it) playSuccess()   // so the choice is heard, not just read
+                    if (it) playSuccess(context)   // so the choice is heard, not read
                 },
             )
         }

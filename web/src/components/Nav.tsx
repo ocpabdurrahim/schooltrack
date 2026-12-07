@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { activeItem, menuFor } from '../nav';
+import SoundSwitch from './SoundSwitch';
 
 /**
  * The bar across the top.
@@ -145,6 +146,9 @@ export default function Nav() {
         )}
         {access.kind === 'staff' && <span className="nav-role">{access.role}</span>}
         {access.kind === 'guardian' && <span className="nav-role">Guardian</span>}
+        {/* Every screen, because the sounds are not all on one screen: the
+            bell is the gate's and the buzz is mark entry's. */}
+        <SoundSwitch />
         <button type="button" className="nav-signout" onClick={() => void logout()}>Sign out</button>
       </div>
     </nav>

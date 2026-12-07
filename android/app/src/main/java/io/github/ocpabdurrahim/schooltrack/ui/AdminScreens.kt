@@ -96,6 +96,9 @@ fun AdminScaffold(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
+            // Here, and so on every screen, because the sounds are not all on
+            // one screen: the bell is the gate's and the buzz is mark entry's.
+            SoundSwitch()
             TextButton(onClick = onBack) { Text("Back") }
         }
         if (subtitle != null) {
