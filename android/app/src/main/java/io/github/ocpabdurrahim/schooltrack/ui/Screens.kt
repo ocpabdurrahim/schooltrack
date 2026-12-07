@@ -22,10 +22,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.lastEmail
+import io.github.ocpabdurrahim.schooltrack.data.rememberEmail
 import kotlinx.coroutines.launch
 
 @Composable
@@ -42,7 +45,11 @@ fun SignInScreen(
     onSignIn: suspend (String, String) -> Boolean,
     onSignUp: suspend (String, String) -> Unit,
 ) {
-    var email by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val commitAutofill = rememberCommitAutofill()
+    // Whoever signed in on this phone last. The password box stays empty --
+    // that one is the phone's password manager to fill, not ours to keep.
+    var email by remember { mutableStateOf(lastEmail(context)) }
     var password by remember { mutableStateOf("") }
     var signingUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -69,7 +76,11 @@ fun SignInScreen(
                 keyboardType = KeyboardType.Email,
                 imeAction = ImeAction.Next,
             ),
-            modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+            // Both kinds: managers that filed this as a username find it too.
+            modifier = Modifier
+                .autofillEmail { email = it }
+                .fillMaxWidth()
+                .padding(top = 24.dp),
         )
         OutlinedTextField(
             value = password,
@@ -81,7 +92,10 @@ fun SignInScreen(
                 keyboardType = KeyboardType.Password,
                 imeAction = ImeAction.Done,
             ),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            modifier = Modifier
+                .autofillPassword { password = it }
+                .fillMaxWidth()
+                .padding(top = 8.dp),
         )
 
         Button(
@@ -94,15 +108,26 @@ fun SignInScreen(
                     try {
                         if (signingUp) {
                             onSignUp(email, password)
+                            rememberEmail(context, email)
+                            commitAutofill()
                             signingUp = false
                             note = "Account created. Confirm your email address using the " +
                                 "link we just sent, then sign in. An administrator still has " +
                                 "to grant you access before you can see anything."
                             busy = false
-                        } else if (!onSignIn(email, password)) {
-                            note = "Confirm your email address first — check your inbox " +
-                                "for the link, then sign in again."
-                            busy = false
+                        } else {
+                            val verified = onSignIn(email, password)
+                            // Accepted either way: an address still waiting to
+                            // be confirmed was still typed correctly, and that
+                            // is what is worth keeping. Never on the failure
+                            // path below, or managers store typos.
+                            rememberEmail(context, email)
+                            commitAutofill()
+                            if (!verified) {
+                                note = "Confirm your email address first — check your inbox " +
+                                    "for the link, then sign in again."
+                                busy = false
+                            }
                         }
                     } catch (_: Exception) {
                         // One message for every sign-in failure: naming the reason

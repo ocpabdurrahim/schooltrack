@@ -7,10 +7,13 @@ import {
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { auth } from '../firebase';
+import { lastEmail, rememberEmail } from '../data/signin';
 
 export default function Login() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
-  const [email, setEmail] = useState('');
+  // Whoever signed in on this device last. The password box stays empty --
+  // that one is the browser's password manager to fill, not ours to keep.
+  const [email, setEmail] = useState(lastEmail());
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -26,6 +29,9 @@ export default function Login() {
     try {
       if (mode === 'in') {
         const cred = await signInWithEmailAndPassword(auth, address, password);
+        // Only now, with the address proved to work. Remembering what was
+        // merely typed would prefill a typo for ever.
+        rememberEmail(address);
         if (!cred.user.emailVerified) {
           // The rules require a verified address, so a signed-in but unverified
           // account would land on "no access" with no way to tell why.
@@ -36,6 +42,7 @@ export default function Login() {
         }
       } else {
         const cred = await createUserWithEmailAndPassword(auth, address, password);
+        rememberEmail(address);
         await sendEmailVerification(cred.user);
         await signOut(auth);
         setMode('in');
