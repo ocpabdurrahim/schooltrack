@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { useAuth } from '../auth';
+import { useErrorSound } from '../sound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
@@ -55,6 +56,9 @@ export default function ScanMarks() {
   const [busy, setBusy] = useState(true);
   const [reading, setReading] = useState(false);
   const [problem, setProblem] = useState('');
+  // Say it out loud too: a teacher entering marks is looking at the script,
+  // not at the screen, so a red box alone can go unread for several entries.
+  useErrorSound(problem);
   const [note, setNote] = useState('');
   const [hasKey, setHasKey] = useState<boolean | null>(null);
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { useAuth } from '../auth';
+import { useErrorSound } from '../sound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
@@ -76,6 +77,9 @@ export default function MarkEntry() {
   const [busy, setBusy] = useState(true);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState('');
+  // Say it out loud too: a teacher entering marks is looking at the script,
+  // not at the screen, so a red box alone can go unread for several entries.
+  useErrorSound(problem);
 
 
   useEffect(() => {
@@ -373,6 +377,12 @@ export default function MarkEntry() {
   const over = subject
     ? sitters.filter((s) => overMax(subject, entries[s.studentId] ?? blankTyped())).length
     : 0;
+
+  // A mark above the paper's full marks never reaches `problem`: it is worked
+  // out live as the teacher types and shown in its own box, which is why it
+  // needs saying separately. Deliberately "is anything over" and not the
+  // count -- correcting one of three bad marks must not sound like a fourth.
+  useErrorSound(over > 0 ? 'a mark is above the full marks' : '');
 
   return (
     <div className="wrap">

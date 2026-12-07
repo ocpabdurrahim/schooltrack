@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { useAuth } from '../auth';
+import { useErrorSound } from '../sound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
@@ -68,6 +69,9 @@ export default function QuickBySubject() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState('');
+  // Say it out loud too: a teacher entering marks is looking at the script,
+  // not at the screen, so a red box alone can go unread for several entries.
+  useErrorSound(problem);
   const rollBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {

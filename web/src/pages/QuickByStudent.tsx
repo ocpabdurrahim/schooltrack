@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { useAuth } from '../auth';
+import { useErrorSound } from '../sound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
@@ -54,6 +55,9 @@ export default function QuickByStudent() {
   const [busy, setBusy] = useState(true);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState('');
+  // Say it out loud too: a teacher entering marks is looking at the script,
+  // not at the screen, so a red box alone can go unread for several entries.
+  useErrorSound(problem);
   const rollBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -148,6 +152,9 @@ export default function QuickByStudent() {
   });
   const live = tabulate(liveMarks);
   const over = mySubjects.some((s) => overMax(s, typed[s.subjectId] ?? blankTyped()));
+  // Worked out live as the teacher types, so it never reaches `problem` and
+  // needs saying on its own -- see the same call in MarkEntry.
+  useErrorSound(over ? 'a mark is above what that part is out of' : '');
 
   async function save(thenNext: boolean) {
     if (!student || !exam) return;
