@@ -12,6 +12,7 @@ import {
   publishableStaff,
   safeLink,
   sortForDisplay,
+  splitSubject,
   tidyFigures,
   toPublicStaff,
   wholeNumber,
@@ -265,6 +266,64 @@ describe('a staff record on its way to the open internet', () => {
       const out = toPublicStaff(full, { order: 0, jpeg: notAPhoto as string });
       expect('jpeg' in out).toBe(false);
     }
+  });
+});
+
+describe('the job and the subject, prised apart', () => {
+  // All four of these shapes are in the real staff register. The job titles
+  // are real; the people they belong to are not named here.
+  it('lifts a bracketed subject out of the job title', () => {
+    expect(splitSubject('Assistant Teacher [English]', ''))
+      .toEqual({ designation: 'Assistant Teacher', subject: 'English' });
+    expect(splitSubject('Assistant Teacher [Science]', undefined))
+      .toEqual({ designation: 'Assistant Teacher', subject: 'Science' });
+  });
+
+  it('unwraps a subject that was bracketed in its own field', () => {
+    expect(splitSubject('Assistant Teacher', '[Mathematics]'))
+      .toEqual({ designation: 'Assistant Teacher', subject: 'Mathematics' });
+  });
+
+  // The case the user pointed at: both filled in, so it printed twice.
+  it('does not say it twice when the title and the field agree', () => {
+    expect(splitSubject('Assistant Teacher [English]', 'English'))
+      .toEqual({ designation: 'Assistant Teacher', subject: 'English' });
+  });
+
+  it('lets the subject field win when the two disagree', () => {
+    expect(splitSubject('Assistant Teacher [English]', 'Bangla'))
+      .toEqual({ designation: 'Assistant Teacher', subject: 'Bangla' });
+  });
+
+  it('leaves an ordinary title completely alone', () => {
+    expect(splitSubject('Head Teacher', ''))
+      .toEqual({ designation: 'Head Teacher', subject: '' });
+    expect(splitSubject('Assistant Librarian', ''))
+      .toEqual({ designation: 'Assistant Librarian', subject: '' });
+    expect(splitSubject('Assistant Teacher', 'Mathematics'))
+      .toEqual({ designation: 'Assistant Teacher', subject: 'Mathematics' });
+  });
+
+  it('copes with nothing, and with a bracket and nothing else', () => {
+    expect(splitSubject('', '')).toEqual({ designation: '', subject: '' });
+    expect(splitSubject(undefined, undefined)).toEqual({ designation: '', subject: '' });
+    expect(splitSubject('[English]', '')).toEqual({ designation: '', subject: 'English' });
+    expect(splitSubject('Assistant Teacher []', ''))
+      .toEqual({ designation: 'Assistant Teacher', subject: '' });
+  });
+
+  it('does not touch a bracket in the middle, which is not a subject', () => {
+    expect(splitSubject('Teacher [acting] of Science', ''))
+      .toEqual({ designation: 'Teacher [acting] of Science', subject: '' });
+  });
+
+  it('reaches the published record, which is the point', () => {
+    const out = toPublicStaff(
+      { fullName: 'Someone', designation: 'Assistant Teacher [English]', subjectName: 'English' },
+      { order: 0 },
+    );
+    expect(out.designation).toBe('Assistant Teacher');
+    expect(out.subject).toBe('English');
   });
 });
 

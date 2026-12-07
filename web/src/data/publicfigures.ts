@@ -194,6 +194,41 @@ type StaffSource = {
 const text = (v: unknown): string => String(v ?? '').trim();
 
 /**
+ * The job and the subject, prised apart.
+ *
+ * The staff register was typed by people over years, and the subject ended up
+ * wherever there was room for it. All four of these are in the real register:
+ *
+ *   designation "Assistant Teacher [English]"  subject "English"
+ *   designation "Assistant Teacher"            subject "[Mathematics]"
+ *   designation "Assistant Teacher [Science]"  subject ""
+ *   designation "Assistant Teacher"            subject ""
+ *
+ * A parent reading the page wants "Assistant Teacher" and "English", not
+ * "Assistant Teacher [English]" followed by "English" again. So a trailing
+ * bracket on the designation is treated as the subject it plainly is, the
+ * subject field is unwrapped if somebody bracketed that too, and the field
+ * wins over the bracket when both say something.
+ *
+ * This runs at the COPY step rather than on the staff record itself: the
+ * brackets may well mean something in the office's own register, and this
+ * page has no business rewriting it. It only decides what gets published.
+ */
+export function splitSubject(
+  designation: string | undefined,
+  subject: string | undefined,
+): { designation: string; subject: string } {
+  const whole = text(designation);
+  // A trailing [...] is a subject, not part of a job title.
+  const bracketed = /^(.*?)\s*\[([^[\]]*)\]\s*$/.exec(whole);
+  const fromTitle = bracketed ? text(bracketed[2]) : '';
+  const job = bracketed ? text(bracketed[1]) : whole;
+  // The subject field may itself have arrived wrapped in brackets.
+  const given = text(text(subject).replace(/^\[\s*/, '').replace(/\s*\]$/, ''));
+  return { designation: job, subject: given || fromTitle };
+}
+
+/**
  * One staff record reduced to what a stranger may see.
  *
  * Built by naming each field. Anything not named here -- nid, bankAccount,
@@ -212,9 +247,8 @@ export function toPublicStaff(
   };
   const nameBn = text(row.fullNameBn);
   if (nameBn) out.nameBn = nameBn;
-  const designation = text(row.designation);
+  const { designation, subject } = splitSubject(row.designation, row.subjectName);
   if (designation) out.designation = designation;
-  const subject = text(row.subjectName);
   if (subject) out.subject = subject;
   // A photograph only when one was passed in, and only if it really is one.
   if (typeof opts.jpeg === 'string' && opts.jpeg.startsWith('data:image/jpeg;base64,')) {
