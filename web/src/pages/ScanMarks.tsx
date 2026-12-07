@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { useAuth } from '../auth';
-import { useErrorSound } from '../sound';
+import { useErrorSound } from '../errorsound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
   type Exam,
