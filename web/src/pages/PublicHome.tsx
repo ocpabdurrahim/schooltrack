@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PublicCarousel from './PublicCarousel';
 import {
+  groupPublicStaff,
   hasFigures,
   mapLink,
   type CommitteeMember,
   type Figures,
+  type PublicStaffMember,
 } from '../data/publicfigures';
 import {
   getCommittee,
@@ -14,6 +16,7 @@ import {
   listEvents,
   listNotices,
   listPublicExams,
+  listPublicStaff,
   listSlides,
   publishDueText,
   resultAwaited,
@@ -92,6 +95,39 @@ function DayBox({ iso, accent }: { iso: string; accent?: boolean }) {
   );
 }
 
+/**
+ * One member of staff, as the street sees them: a face, a name, a job.
+ *
+ * The photograph is alt="" on purpose. It is not decoration -- it is a real
+ * person -- but the name is printed immediately beside it, so giving the image
+ * the name as alt text would make a screen reader say it twice. Marking it
+ * empty lets the reader hear the name once, from the text.
+ *
+ * loading="lazy" because a school with thirty staff is thirty photographs, and
+ * nobody has scrolled this far when the page first paints.
+ */
+function StaffCard({ m }: { m: PublicStaffMember }) {
+  return (
+    <div className="pub-staff-card">
+      {m.jpeg ? (
+        <img className="pub-staff-photo" src={m.jpeg} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <div className="pub-staff-photo pub-staff-noface" aria-hidden="true">
+          {initials(m.name)}
+        </div>
+      )}
+      <div className="pub-staff-text">
+        <div className="pub-staff-name">{m.name}</div>
+        {m.nameBn ? (
+          <div className="pub-staff-name-bn" lang="bn">{m.nameBn}</div>
+        ) : null}
+        {m.designation ? <div className="pub-staff-role">{m.designation}</div> : null}
+        {m.subject ? <div className="pub-staff-subject">{m.subject}</div> : null}
+      </div>
+    </div>
+  );
+}
+
 /** One figure in the strip. Left out entirely when it is zero. */
 function Stat({ n, label }: { n: number; label: string }) {
   if (n <= 0) return null;
@@ -112,6 +148,7 @@ export default function PublicHome() {
   const [committee, setCommittee] = useState<CommitteeMember[]>([]);
   const [place, setPlace] = useState<PublicPlace>(BLANK_PLACE);
   const [slides, setSlides] = useState<Slide[]>([]);
+  const [staff, setStaff] = useState<PublicStaffMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState('');
 
@@ -140,19 +177,24 @@ export default function PublicHome() {
   /**
    * The photographs, fetched on their own and only after the rest.
    *
-   * Each slide carries its picture inside the document, so this is by far the
-   * heaviest read on the page -- and it is also the one nobody is waiting for.
-   * Keeping it out of the Promise.all above means the name, the notices and
-   * the result button are on screen while the pictures are still coming, and
-   * a slow line costs the reader the carousel rather than the page.
+   * Each slide carries its picture inside the document, and so does each
+   * published member of staff, so these two are by far the heaviest reads on
+   * the page -- and they are also the ones nobody is waiting for. Keeping them
+   * out of the Promise.all above means the name, the notices and the result
+   * button are on screen while the pictures are still coming, and a slow line
+   * costs the reader the faces rather than the page.
    *
-   * A failure here is swallowed on purpose: no carousel is not a broken page.
+   * A failure here is swallowed on purpose: no carousel and no staff list is
+   * not a broken page.
    */
   useEffect(() => {
     let live = true;
     listSlides()
       .then((rows) => { if (live) setSlides(rows); })
       .catch(() => { /* no pictures is not an error worth a message */ });
+    listPublicStaff()
+      .then((rows) => { if (live) setStaff(rows); })
+      .catch(() => { /* nor is an empty staff list */ });
     return () => { live = false; };
   }, []);
 
@@ -160,6 +202,7 @@ export default function PublicHome() {
   const upcoming = events.filter((e) => (e.endDate || e.date) >= today);
   const past = events.filter((e) => (e.endDate || e.date) < today).reverse();
   const routines = exams.filter((e) => e.routineShared && e.routine?.length);
+  const people = groupPublicStaff(staff);
   // Shared is not enough: an unpublished exam answers nothing, so offering
   // the button would walk a parent into an empty page.
   const canLookUp = exams.some((e) => e.resultsShared && e.published === true);
@@ -371,6 +414,28 @@ export default function PublicHome() {
         ) : (
           <>{mainCol}{sideCol}</>
         )}
+
+        {people.teaching.length || people.nonTeaching.length ? (
+          <section className="pub-card" aria-labelledby="pub-staff">
+            <h2 className="pub-h2" id="pub-staff">Teachers and staff</h2>
+            {people.teaching.length ? (
+              <>
+                <h3 className="pub-h3">Teaching staff</h3>
+                <div className="pub-staff">
+                  {people.teaching.map((m) => <StaffCard key={m.staffId} m={m} />)}
+                </div>
+              </>
+            ) : null}
+            {people.nonTeaching.length ? (
+              <>
+                <h3 className="pub-h3">Office and support staff</h3>
+                <div className="pub-staff">
+                  {people.nonTeaching.map((m) => <StaffCard key={m.staffId} m={m} />)}
+                </div>
+              </>
+            ) : null}
+          </section>
+        ) : null}
 
         {committee.length ? (
           <section className="pub-card" aria-labelledby="pub-committee">

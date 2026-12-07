@@ -139,3 +139,140 @@ export function nextIndex(current: number, count: number, step = 1): number {
   if (count <= 0) return 0;
   return (((current + step) % count) + count) % count;
 }
+
+// ---------------------------------------------------------------------------
+// the staff, as the street sees them
+//
+// A staff record holds a national ID number, a bank account, a pay grade, a
+// mobile number and a date of birth. The `staff` collection is readable by
+// ADMIN, ACCOUNTS and OFFICE and by nobody else, and `publicStaff` is readable
+// by the whole internet. Those two facts are only safe together because the
+// public document is BUILT FIELD BY FIELD below, never copied and trimmed.
+//
+// That distinction is the whole safety argument. Copy-then-delete fails open:
+// add `nidNumber` to the staff record next year, forget to delete it here, and
+// it is on the public page the next time somebody presses publish. Build-by-
+// naming fails closed: a field nobody named simply never arrives.
+//
+// firestore.rules says the same thing a second time with hasOnly(), so an
+// honest mistake in this file still cannot write a forbidden field.
+
+/** The only keys that may ever exist on a publicStaff document.
+ *  firestore.rules enforces this same list -- keep the two in step. */
+export const PUBLIC_STAFF_KEYS = [
+  'name', 'nameBn', 'designation', 'subject', 'group', 'order', 'jpeg', 'updatedAt',
+] as const;
+
+export type PublicStaffMember = {
+  /** The staff id. It is the document id, not a stored field. */
+  staffId: string;
+  name: string;
+  nameBn?: string;
+  designation?: string;
+  subject?: string;
+  group: 'TEACHING' | 'NON_TEACHING';
+  order: number;
+  /** A JPEG data URL, present only where the school published a photograph. */
+  jpeg?: string;
+};
+
+/** What actually gets written: the member without its document id. */
+export type PublicStaffFields = Omit<PublicStaffMember, 'staffId'>;
+
+/** The shape this reads FROM. Deliberately narrow: naming only these fields in
+ *  the parameter type means a new sensitive field on StaffRow cannot be picked
+ *  up here by accident later. */
+type StaffSource = {
+  fullName?: string;
+  fullNameBn?: string;
+  designation?: string;
+  subjectName?: string;
+  staffType?: string;
+  staffStatus?: string;
+};
+
+const text = (v: unknown): string => String(v ?? '').trim();
+
+/**
+ * One staff record reduced to what a stranger may see.
+ *
+ * Built by naming each field. Anything not named here -- nid, bankAccount,
+ * mobileNo, dob, payScale, indexNo, address -- cannot appear in the result,
+ * whatever the input holds. An empty optional field is left out altogether
+ * rather than stored as '', so the document carries only what it has.
+ */
+export function toPublicStaff(
+  row: StaffSource,
+  opts: { order: number; jpeg?: string },
+): PublicStaffFields {
+  const out: PublicStaffFields = {
+    name: text(row.fullName),
+    group: row.staffType === 'NON_TEACHING' ? 'NON_TEACHING' : 'TEACHING',
+    order: wholeNumber(opts.order),
+  };
+  const nameBn = text(row.fullNameBn);
+  if (nameBn) out.nameBn = nameBn;
+  const designation = text(row.designation);
+  if (designation) out.designation = designation;
+  const subject = text(row.subjectName);
+  if (subject) out.subject = subject;
+  // A photograph only when one was passed in, and only if it really is one.
+  if (typeof opts.jpeg === 'string' && opts.jpeg.startsWith('data:image/jpeg;base64,')) {
+    out.jpeg = opts.jpeg;
+  }
+  return out;
+}
+
+/** Somebody the school would list first. Matches English and Bangla titles. */
+export function isHeadTeacher(designation: string | undefined): boolean {
+  const d = text(designation).toLowerCase();
+  if (!d) return false;
+  if (d.includes('assistant head') || d.includes('asst head')) return false;
+  return d.includes('head teacher') || d.includes('headmaster')
+    || d.includes('head master') || d.includes('principal')
+    || text(designation).includes('প্রধান');  // প্রধান
+}
+
+/**
+ * The order a school would read its own staff list in: the head teacher first,
+ * then whatever order the office put them in, then by name so that two people
+ * with the same order number do not swap places between page loads.
+ */
+export function sortForDisplay<T extends { name: string; designation?: string; order?: number }>(
+  rows: T[],
+): T[] {
+  return [...rows].sort((a, b) => {
+    const headA = isHeadTeacher(a.designation) ? 0 : 1;
+    const headB = isHeadTeacher(b.designation) ? 0 : 1;
+    if (headA !== headB) return headA - headB;
+    const orderA = wholeNumber(a.order);
+    const orderB = wholeNumber(b.order);
+    if (orderA !== orderB) return orderA - orderB;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+/** The published staff split into the two groups the page shows, each sorted.
+ *  A member with no name is dropped: the page must never print an empty card. */
+export function groupPublicStaff(
+  members: PublicStaffMember[] | null | undefined,
+): { teaching: PublicStaffMember[]; nonTeaching: PublicStaffMember[] } {
+  const usable = (members ?? []).filter((m) => text(m?.name) !== '');
+  return {
+    teaching: sortForDisplay(usable.filter((m) => m.group !== 'NON_TEACHING')),
+    nonTeaching: sortForDisplay(usable.filter((m) => m.group === 'NON_TEACHING')),
+  };
+}
+
+/** Anybody still working here, in the order the public list should show them.
+ *  Whoever has LEFT is not on the staff of the school, so they are not offered. */
+export function publishableStaff<T extends StaffSource>(staff: T[]): T[] {
+  return (staff ?? [])
+    .filter((s) => s?.staffStatus !== 'LEFT')
+    .sort((a, b) => {
+      const headA = isHeadTeacher(a.designation) ? 0 : 1;
+      const headB = isHeadTeacher(b.designation) ? 0 : 1;
+      if (headA !== headB) return headA - headB;
+      return text(a.fullName).localeCompare(text(b.fullName));
+    });
+}

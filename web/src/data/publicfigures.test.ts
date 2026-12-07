@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PUBLIC_STAFF_KEYS,
   cleanCommittee,
   countStaff,
+  groupPublicStaff,
   hasFigures,
+  isHeadTeacher,
   mapLink,
   nextIndex,
   orderSlides,
+  publishableStaff,
   safeLink,
+  sortForDisplay,
   tidyFigures,
+  toPublicStaff,
   wholeNumber,
 } from './publicfigures';
 
@@ -172,5 +178,183 @@ describe('the carousel', () => {
   it('stays at zero when there are no slides, so nothing divides by nothing', () => {
     expect(nextIndex(0, 0)).toBe(0);
     expect(nextIndex(5, 0, -1)).toBe(0);
+  });
+});
+
+// Every person below is invented. This file is in a public repository.
+describe('a staff record on its way to the open internet', () => {
+  // A FULL record, carrying everything a real one carries. The point of the
+  // first test is that none of the dangerous half survives the journey.
+  const full = {
+    staffId: '7',
+    fullName: 'Abdul Karim',
+    fullNameBn: 'আব্দুল করিম',
+    designation: 'Assistant Teacher',
+    subjectName: 'Mathematics',
+    staffType: 'TEACHING',
+    staffStatus: 'ACTIVE',
+    // none of this may ever reach a public document
+    nid: '1234567890',
+    bankAccount: '0123456789012',
+    mobileNo: '01700000000',
+    email: 'karim@example.school',
+    dob: '1980-01-01',
+    address: 'Somewhere',
+    homeDistrict: 'Kishoreganj',
+    payGrade: '11',
+    payScale: '12500-30230',
+    increments: 4,
+    indexNo: 'N9000001',
+    pdsId: '99999',
+    bloodGroup: 'B+',
+    gender: 'M',
+  };
+
+  // THE TEST THIS WHOLE FEATURE RESTS ON.
+  it('carries across the name and the job, and NOTHING ELSE', () => {
+    const out = toPublicStaff(full, { order: 0 });
+
+    expect(out).toEqual({
+      name: 'Abdul Karim',
+      nameBn: 'আব্দুল করিম',
+      designation: 'Assistant Teacher',
+      subject: 'Mathematics',
+      group: 'TEACHING',
+      order: 0,
+    });
+
+    // Said again the other way round, so that adding a field to the staff
+    // record later cannot quietly widen what is published.
+    for (const forbidden of [
+      'nid', 'bankAccount', 'mobileNo', 'email', 'dob', 'address', 'homeDistrict',
+      'payGrade', 'payScale', 'increments', 'indexNo', 'pdsId', 'bloodGroup',
+      'gender', 'staffId', 'staffStatus', 'staffType',
+    ]) {
+      expect(Object.keys(out)).not.toContain(forbidden);
+    }
+
+    // And nothing at all outside the agreed list.
+    for (const key of Object.keys(out)) {
+      expect(PUBLIC_STAFF_KEYS as readonly string[]).toContain(key);
+    }
+  });
+
+  it('leaves an empty field out rather than storing a blank', () => {
+    const out = toPublicStaff({ fullName: '  Rahima Khatun  ' }, { order: 3 });
+    expect(out).toEqual({ name: 'Rahima Khatun', group: 'TEACHING', order: 3 });
+    expect('designation' in out).toBe(false);
+    expect('subject' in out).toBe(false);
+    expect('nameBn' in out).toBe(false);
+  });
+
+  it('treats a record with no type as teaching, as the rest of the app does', () => {
+    expect(toPublicStaff({ fullName: 'A' }, { order: 0 }).group).toBe('TEACHING');
+    expect(toPublicStaff({ fullName: 'A', staffType: 'NON_TEACHING' }, { order: 0 }).group)
+      .toBe('NON_TEACHING');
+  });
+
+  it('takes a photograph only when it is actually a JPEG data URL', () => {
+    const jpeg = 'data:image/jpeg;base64,abc';
+    expect(toPublicStaff(full, { order: 0, jpeg }).jpeg).toBe(jpeg);
+
+    for (const notAPhoto of [
+      undefined, '', 'https://example.com/photo.jpg', 'data:text/html,<script>',
+      'data:image/svg+xml;base64,abc',          // SVG can carry script
+      'javascript:alert(1)',
+    ]) {
+      const out = toPublicStaff(full, { order: 0, jpeg: notAPhoto as string });
+      expect('jpeg' in out).toBe(false);
+    }
+  });
+});
+
+describe('the order a school reads its own staff list in', () => {
+  it('knows a head teacher by several titles, in both languages', () => {
+    expect(isHeadTeacher('Head Teacher')).toBe(true);
+    expect(isHeadTeacher('headmaster')).toBe(true);
+    expect(isHeadTeacher('Head Master')).toBe(true);
+    expect(isHeadTeacher('Principal')).toBe(true);
+    expect(isHeadTeacher('প্রধান শিক্ষক')).toBe(true);
+  });
+
+  it('does NOT mistake the assistant head for the head', () => {
+    expect(isHeadTeacher('Assistant Head Teacher')).toBe(false);
+    expect(isHeadTeacher('Asst Head Teacher')).toBe(false);
+    expect(isHeadTeacher('Assistant Teacher')).toBe(false);
+    expect(isHeadTeacher('')).toBe(false);
+    expect(isHeadTeacher(undefined)).toBe(false);
+  });
+
+  it('puts the head first, then the school\'s own order, then the name', () => {
+    const rows = [
+      { name: 'Zahir', order: 2 },
+      { name: 'Ayesha', order: 1 },
+      { name: 'Bodrul', designation: 'Head Teacher', order: 9 },
+      { name: 'Anwar', order: 1 },
+    ];
+    expect(sortForDisplay(rows).map((r) => r.name))
+      .toEqual(['Bodrul', 'Anwar', 'Ayesha', 'Zahir']);
+  });
+
+  it('does not reorder the caller\'s array', () => {
+    const rows = [{ name: 'B', order: 2 }, { name: 'A', order: 1 }];
+    sortForDisplay(rows);
+    expect(rows.map((r) => r.name)).toEqual(['B', 'A']);
+  });
+});
+
+describe('the published staff, split for the page', () => {
+  const member = (name: string, group: 'TEACHING' | 'NON_TEACHING', order = 0) =>
+    ({ staffId: name, name, group, order });
+
+  it('splits teaching from everybody else', () => {
+    const { teaching, nonTeaching } = groupPublicStaff([
+      member('Teacher One', 'TEACHING'),
+      member('Office Clerk', 'NON_TEACHING'),
+      member('Teacher Two', 'TEACHING'),
+    ]);
+    expect(teaching.map((m) => m.name)).toEqual(['Teacher One', 'Teacher Two']);
+    expect(nonTeaching.map((m) => m.name)).toEqual(['Office Clerk']);
+  });
+
+  it('drops a nameless row rather than printing an empty card', () => {
+    const { teaching } = groupPublicStaff([
+      member('Real Person', 'TEACHING'),
+      { staffId: 'x', name: '   ', group: 'TEACHING', order: 0 },
+    ]);
+    expect(teaching).toHaveLength(1);
+  });
+
+  it('survives a missing list', () => {
+    expect(groupPublicStaff(null)).toEqual({ teaching: [], nonTeaching: [] });
+    expect(groupPublicStaff(undefined)).toEqual({ teaching: [], nonTeaching: [] });
+  });
+});
+
+describe('who may be offered for the public list', () => {
+  it('leaves out anybody who has left, because they are not staff here', () => {
+    const rows = publishableStaff([
+      { fullName: 'Still Here', staffStatus: 'ACTIVE' },
+      { fullName: 'Gone Away', staffStatus: 'LEFT' },
+      { fullName: 'On Leave', staffStatus: 'ON_LEAVE' },
+    ]);
+    expect(rows.map((r) => r.fullName)).toEqual(['On Leave', 'Still Here']);
+  });
+
+  it('does not reorder the caller\'s array', () => {
+    const rows = [
+      { fullName: 'Zed', staffStatus: 'ACTIVE' },
+      { fullName: 'Amin', staffStatus: 'ACTIVE' },
+    ];
+    publishableStaff(rows);
+    expect(rows.map((r) => r.fullName)).toEqual(['Zed', 'Amin']);
+  });
+
+  it('offers the head teacher first', () => {
+    const rows = publishableStaff([
+      { fullName: 'Zed Teacher', staffStatus: 'ACTIVE' },
+      { fullName: 'The Head', designation: 'Head Teacher', staffStatus: 'ACTIVE' },
+    ]);
+    expect(rows[0].fullName).toBe('The Head');
   });
 });

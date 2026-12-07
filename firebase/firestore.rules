@@ -582,6 +582,43 @@ service cloud.firestore {
         allow delete: if isAdmin(s);
       }
 
+      // The staff list as the street sees it.
+      //
+      // `staff` holds a national ID number, a bank account, a pay scale, a
+      // mobile number and a date of birth, and is readable by ADMIN, ACCOUNTS
+      // and OFFICE only. This collection is readable by the whole internet.
+      // The two live side by side safely ONLY because of hasOnly() below.
+      //
+      // hasOnly is the point of this block. Without it the rule would trust
+      // the page not to send a field it should not -- and a page is a
+      // convenience, not a control. With it, a document carrying `nid` or
+      // `bankAccount` is refused by the database itself, whatever the client
+      // believes it is doing, and whoever wrote that client.
+      //
+      // The same list is named in web/src/data/publicfigures.ts as
+      // PUBLIC_STAFF_KEYS. Keep them in step; this one is the one that counts.
+      match /publicStaff/{staffId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped()
+          && request.resource.data.keys().hasOnly([
+               'name', 'nameBn', 'designation', 'subject', 'group', 'order',
+               'jpeg', 'updatedAt'
+             ])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() < 120
+          && request.resource.data.group in ['TEACHING', 'NON_TEACHING']
+          && request.resource.data.order is int
+          // A photograph is optional, but if one is sent it must be a JPEG
+          // data URL within the same budget every other picture here gets.
+          && (!('jpeg' in request.resource.data) || (
+               request.resource.data.jpeg is string
+               && request.resource.data.jpeg.size() < 200000
+               && request.resource.data.jpeg.matches('^data:image/jpeg;base64,.*')
+             ));
+        allow delete: if isAdmin(s);
+      }
+
       // The exam as the street sees it: its name and its routine. Shared and
       // withdrawn by hand, so marking an exam `published` for guardians never
       // puts its timetable on the internet as a side effect.

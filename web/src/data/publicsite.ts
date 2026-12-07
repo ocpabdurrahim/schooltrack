@@ -32,8 +32,11 @@ import {
   cleanCommittee,
   orderSlides,
   tidyFigures,
+  toPublicStaff,
   type CommitteeMember,
   type Figures,
+  type PublicStaffFields,
+  type PublicStaffMember,
 } from './publicfigures';
 import type { RoutineEntry } from './examops';
 import type { StudentResult } from './exams';
@@ -536,4 +539,55 @@ export async function saveSlide(s: Slide): Promise<string> {
 
 export async function deleteSlide(slideId: string) {
   await deleteDoc(doc(school(), 'publicSlides', slideId));
+}
+
+// ---- the staff list -------------------------------------------------------
+//
+// Another deliberate copy, and the most careful one on this page: the records
+// it is copied FROM carry a national ID number and a bank account. Nothing
+// here passes a staff row through. toPublicStaff() builds a new object out of
+// named fields, and firestore.rules refuses anything outside that list even if
+// this file one day gets it wrong.
+//
+// The document id is the staffId, so publishing twice updates the same person
+// rather than making a second card for them.
+
+export async function listPublicStaff(): Promise<PublicStaffMember[]> {
+  const snap = await getDocs(collection(school(), 'publicStaff'));
+  return snap.docs.map((d) => ({
+    staffId: d.id, ...(d.data() as PublicStaffFields),
+  }));
+}
+
+/**
+ * Put exactly these people on the page, and take everybody else off.
+ *
+ * `chosen` is the whole published list, not an addition to it: anybody absent
+ * is deleted. That is what makes the admin screen's tick boxes mean what they
+ * look like -- unticking somebody removes them, rather than leaving them up
+ * because nothing explicitly said to delete them.
+ */
+export async function savePublicStaffList(
+  chosen: { staffId: string; row: Parameters<typeof toPublicStaff>[0]; jpeg?: string }[],
+): Promise<{ published: number; removed: number }> {
+  const existing = await getDocs(collection(school(), 'publicStaff'));
+  const keep = new Set(chosen.map((c) => c.staffId));
+
+  const batch = writeBatch(db);
+  chosen.forEach((c, i) => {
+    batch.set(
+      doc(school(), 'publicStaff', c.staffId),
+      stamp(toPublicStaff(c.row, { order: i, jpeg: c.jpeg })),
+    );
+  });
+
+  let removed = 0;
+  for (const d of existing.docs) {
+    if (keep.has(d.id)) continue;
+    batch.delete(d.ref);
+    removed += 1;
+  }
+
+  await batch.commit();
+  return { published: chosen.length, removed };
 }

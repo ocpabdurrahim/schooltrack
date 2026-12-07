@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getSettings, listStaff } from '../data/admin';
+import { type StaffRow, getSettings, listStaff } from '../data/admin';
 import { type SchoolClass, listClasses, listStudents } from '../data/attendance';
 import { fileToSlide } from '../data/photoFile';
+import { getStaffPhotos } from '../data/photos';
 import {
   BLANK_FIGURES,
   countStaff,
+  publishableStaff,
   type CommitteeMember,
   type Figures,
 } from '../data/publicfigures';
@@ -25,6 +27,8 @@ import {
   listEvents,
   listNotices,
   listPublicExams,
+  listPublicStaff,
+  savePublicStaffList,
   BLANK_PLACE,
   deleteSlide,
   getCommittee,
@@ -85,6 +89,12 @@ export default function Noticeboard() {
   const [slides, setSlides] = useState<Slide[]>([]);
   const [picture, setPicture] = useState({ jpeg: '', caption: '' });
 
+  // The staff list. `onPage` holds the staffIds currently published, so the
+  // tick boxes show what the public page actually has rather than an intention.
+  const [staffRows, setStaffRows] = useState<StaffRow[]>([]);
+  const [onPage, setOnPage] = useState<Set<string>>(new Set());
+  const [withPhotos, setWithPhotos] = useState(true);
+
   const [notice, setNotice] = useState<Notice>(blankNotice());
   const [event, setEvent] = useState<SchoolEvent>(blankEvent());
 
@@ -93,12 +103,21 @@ export default function Noticeboard() {
   const [said, setSaid] = useState('');
 
   async function reload() {
-    const [s, n, e, x, f, c, pl, sl] = await Promise.all([
+    const [s, n, e, x, f, c, pl, sl, st, ps] = await Promise.all([
       getPublicSchool(), listNotices(), listEvents(), listPublicExams(),
       getFigures(), getCommittee(), getPlace(), listSlides(),
+      listStaff(), listPublicStaff(),
     ]);
     setNotices(n); setEvents(e); setShared(x);
     setFigures(f); setCommittee(c); setPlace(pl); setSlides(sl);
+
+    // Only people still working here can be offered, and the ticks start as
+    // whatever is actually on the page right now.
+    setStaffRows(publishableStaff(st));
+    setOnPage(new Set(ps.map((m) => m.staffId)));
+    // The photograph switch reflects the page as it stands, so it cannot
+    // silently strip faces off a list somebody published with them.
+    if (ps.length) setWithPhotos(ps.some((m) => !!m.jpeg));
     // Spread the stored card over a complete blank: a card written before a
     // field existed (eiin, say) would otherwise leave that input undefined,
     // which React treats as uncontrolled.
@@ -180,6 +199,33 @@ export default function Noticeboard() {
     } finally {
       setBusy(false);
     }
+  }
+
+  /**
+   * Put the ticked people on the public page, and take everybody else off.
+   *
+   * The photographs are fetched HERE, at the moment of publishing, rather than
+   * when this screen loads. A staff photograph is up to 120 KB and a school
+   * has dozens; somebody who opened this page to write a notice should not pay
+   * for all of them. When the switch is off they are never read at all.
+   *
+   * What is written is built by toPublicStaff() in publicfigures.ts, which
+   * names each field it copies. A staff row is never passed through whole --
+   * these records hold a national ID number and a bank account.
+   */
+  async function publishStaff() {
+    await run('Saving the staff list', async () => {
+      const chosen = staffRows.filter((r) => onPage.has(r.staffId));
+      const photos = withPhotos
+        ? await getStaffPhotos(chosen.map((r) => r.staffId))
+        : {};
+      const { published, removed } = await savePublicStaffList(
+        chosen.map((r) => ({ staffId: r.staffId, row: r, jpeg: photos[r.staffId] })),
+      );
+      return removed
+        ? `${published} shown on the public page, ${removed} taken off it.`
+        : `${published} shown on the public page.`;
+    });
   }
 
   async function addPicture() {
@@ -432,6 +478,74 @@ export default function Noticeboard() {
           onClick={() => run('Saving the committee', () => saveCommittee(committee))}>
           Save the committee
         </button>
+      </div>
+
+      <div className="card">
+        <h2>Teachers and staff</h2>
+        <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
+          Tick who appears on the public page. Only the name, the Bangla name,
+          the designation and the subject are published — never a phone number,
+          an index number, a pay scale or a bank account. Anyone who has left
+          is not offered at all.
+        </p>
+        <p style={{ ...muted, fontSize: 13 }}>
+          A photograph on a public page can be found by anyone, for as long as
+          it is up. Please ask each person before you put their face on it.
+        </p>
+
+        <label style={{ display: 'block', margin: '10px 0' }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={withPhotos}
+            onChange={(e) => setWithPhotos(e.target.checked)} />
+          {' '}Include photographs
+        </label>
+
+        {staffRows.length === 0 ? (
+          <p style={muted}>No staff records to show.</p>
+        ) : (
+          <>
+            <div style={{ margin: '10px 0' }}>
+              <button className="ghost" disabled={busy}
+                onClick={() => setOnPage(new Set(staffRows.map((r) => r.staffId)))}>
+                Tick everyone
+              </button>
+              {' '}
+              <button className="ghost" disabled={busy}
+                onClick={() => setOnPage(new Set())}>Tick nobody</button>
+            </div>
+
+            <div style={{ display: 'grid', gap: 2 }}>
+              {staffRows.map((r) => (
+                <label key={r.staffId}
+                  style={{ display: 'flex', gap: 8, alignItems: 'baseline', padding: '3px 0' }}>
+                  <input type="checkbox" style={{ width: 'auto' }}
+                    checked={onPage.has(r.staffId)}
+                    onChange={() => setOnPage((was) => {
+                      const next = new Set(was);
+                      if (next.has(r.staffId)) next.delete(r.staffId);
+                      else next.add(r.staffId);
+                      return next;
+                    })} />
+                  <span style={{ flex: '1 1 auto', minWidth: 0 }}>
+                    {r.fullName}
+                    {r.designation ? (
+                      <span style={{ ...muted, fontSize: 13 }}> — {r.designation}</span>
+                    ) : null}
+                  </span>
+                  <span style={{ ...muted, fontSize: 12 }}>
+                    {r.staffType === 'NON_TEACHING' ? 'Support' : 'Teaching'}
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <p style={{ ...muted, fontSize: 13 }}>
+              {onPage.size} of {staffRows.length} will be shown.
+            </p>
+            <button disabled={busy} onClick={publishStaff}>
+              Save the staff list
+            </button>
+          </>
+        )}
       </div>
 
       <div className="card">

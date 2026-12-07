@@ -1032,6 +1032,106 @@ describe('the public noticeboard', () => {
     await assertFails(getDocs(collection(stranger(), p('staff'))));
   });
 
+  // ---- the staff list ----------------------------------------------------
+
+  const member = (over: Record<string, unknown> = {}) => ({
+    name: 'Abdul Karim',
+    designation: 'Assistant Teacher',
+    subject: 'Mathematics',
+    group: 'TEACHING',
+    order: 1,
+    updatedAt: serverTimestamp(),
+    ...over,
+  });
+
+  it('lets anybody at all read the staff list — that is the point of it', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(admin(), p('publicStaff', '1')), member()));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicStaff', '1'))));
+    await assertSucceeds(getDocs(collection(stranger(), p('publicStaff'))));
+  });
+
+  it('lets only the ADMIN publish a person or take one down', async () => {
+    await seed();
+    await assertFails(setDoc(doc(stranger(), p('publicStaff', '2')), member()));
+    await assertFails(setDoc(doc(parent(), p('publicStaff', '2')), member()));
+    await assertFails(setDoc(doc(teacher(), p('publicStaff', '2')), member()));
+    await assertFails(setDoc(doc(office(), p('publicStaff', '2')), member()));
+    await assertSucceeds(setDoc(doc(admin(), p('publicStaff', '2')), member()));
+
+    await assertFails(deleteDoc(doc(teacher(), p('publicStaff', '2'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('publicStaff', '2'))));
+  });
+
+  // THE RULE THIS COLLECTION EXISTS FOR.
+  //
+  // The admin is trusted to publish a staff list. The admin is NOT trusted to
+  // get every field right every time, and nor is any page written later by
+  // anybody. hasOnly() means a forbidden field is refused by the database,
+  // not merely left out by a well-behaved client.
+  it('REFUSES a private field even from the ADMIN, which is the whole point', async () => {
+    await seed();
+    for (const leak of [
+      { nid: '1234567890' },
+      { bankAccount: '0123456789012' },
+      { mobileNo: '01700000000' },
+      { email: 'someone@example.school' },
+      { dob: '1980-01-01' },
+      { address: 'Somewhere' },
+      { payScale: '12500-30230' },
+      { payGrade: '11' },
+      { increments: 4 },
+      { indexNo: 'N9000001' },
+      { staffStatus: 'ACTIVE' },
+      { anythingAtAll: 'x' },
+    ]) {
+      await assertFails(setDoc(doc(admin(), p('publicStaff', '3')), member(leak)));
+    }
+    // and the same document without the extra field is fine
+    await assertSucceeds(setDoc(doc(admin(), p('publicStaff', '3')), member()));
+  });
+
+  it('insists on a real name and a real group', async () => {
+    await seed();
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '4')), member({ name: '' })));
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '4')), member({ name: 42 })));
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '4')),
+      member({ name: 'x'.repeat(120) })));
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '4')), member({ group: 'STUDENT' })));
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '4')), member({ order: 'first' })));
+  });
+
+  it('takes a photograph only as a JPEG data URL, within budget', async () => {
+    await seed();
+    await assertSucceeds(setDoc(doc(admin(), p('publicStaff', '5')),
+      member({ jpeg: 'data:image/jpeg;base64,abc' })));
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '5')),
+      member({ jpeg: 'https://example.com/face.jpg' })));
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '5')),
+      member({ jpeg: 'data:image/svg+xml;base64,abc' })));
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '5')),
+      member({ jpeg: `data:image/jpeg;base64,${'a'.repeat(200_001)}` })));
+  });
+
+  it('stamps a staff member too', async () => {
+    await seed();
+    await assertFails(setDoc(doc(admin(), p('publicStaff', '6')),
+      { name: 'No Stamp', group: 'TEACHING', order: 1 }));
+  });
+
+  it('does NOT let the public list become a way into the staff records', async () => {
+    // The same argument as the figures: a stranger may read the published
+    // name and job, and still cannot reach the record it was copied from.
+    await seed();
+    await assertSucceeds(setDoc(doc(admin(), p('publicStaff', '7')), member()));
+    await assertSucceeds(getDoc(doc(stranger(), p('publicStaff', '7'))));
+    await assertFails(getDocs(collection(stranger(), p('staff'))));
+    await assertFails(getDoc(doc(stranger(), p('staff', '7'))));
+    await assertFails(getDoc(doc(stranger(), p('staffPhotos', '7'))));
+    // and a teacher still cannot read a colleague's record either
+    await assertFails(getDoc(doc(teacher(), p('staff', '7'))));
+  });
+
   it('opens NOTHING else — the private collections are untouched', async () => {
     // The point of copying into public* collections rather than relaxing a
     // rule: a stranger still cannot reach a student, a result or a payment.
