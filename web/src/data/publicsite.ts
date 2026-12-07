@@ -52,6 +52,13 @@ const BATCH = 400;
 
 export type PublicSchool = {
   schoolName: string;
+  /**
+   * The school's name in Bangla, which is its real name -- the English one is
+   * a transliteration for forms. Optional, and absent from every card written
+   * before this field existed, so everything that reads it must cope with
+   * undefined rather than assume a string.
+   */
+  schoolNameBn?: string;
   address: string;
   /** The school's registration number, printed on the result sheet the way
    *  every other sheet in the app prints it. Public by the user's decision:

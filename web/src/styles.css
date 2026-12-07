@@ -1157,6 +1157,25 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   letter-spacing: -.02em;
   margin: 0;
 }
+/* The Bangla name, under the English one.
+
+   The font list is all SYSTEM faces -- Nirmala UI and Shonar Bangla ship with
+   Windows, Noto Sans Bengali with Android, Kalpurush is the one most often
+   already installed in Bangladesh. So this keeps the no-web-fonts rule at the
+   top of the file: without a Bengali face named, some systems fall back to a
+   face with no Bengali glyphs and the name renders as empty boxes.
+
+   Bengali needs the looser line-height: its vowel signs sit above the letters
+   and clip against a tight one. */
+.pub-name-bn {
+  margin: 5px 0 0;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #fff;
+  font-family: 'Nirmala UI', 'Shonar Bangla', 'Noto Sans Bengali', Kalpurush, sans-serif;
+}
+
 .pub-addr { margin: 6px 0 0; font-size: 14.5px; color: rgba(255, 255, 255, .84); }
 
 .pub-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }

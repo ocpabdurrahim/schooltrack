@@ -284,6 +284,12 @@ export default function PublicHome() {
           <div className="pub-head">
             <div className="pub-head-text">
               <h1>{name}</h1>
+              {/* lang="bn" so the browser picks a Bengali face and a screen
+                  reader switches language, rather than reading Bangla as
+                  though it were English. */}
+              {school?.schoolNameBn ? (
+                <p className="pub-name-bn" lang="bn">{school.schoolNameBn}</p>
+              ) : null}
               {address ? <p className="pub-addr">{address}</p> : null}
               {school?.sessionLabel || school?.eiin ? (
                 <div className="pub-chips">

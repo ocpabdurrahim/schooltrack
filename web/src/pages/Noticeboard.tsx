@@ -67,7 +67,8 @@ const blankEvent = (): SchoolEvent => ({
 });
 
 const BLANK_SCHOOL: PublicSchool = {
-  schoolName: '', address: '', eiin: '', headTeacher: '', sessionLabel: '', phone: '', email: '',
+  schoolName: '', schoolNameBn: '', address: '', eiin: '', headTeacher: '',
+  sessionLabel: '', phone: '', email: '',
 };
 
 export default function Noticeboard() {
@@ -356,6 +357,9 @@ export default function Noticeboard() {
         <h2>The school's own card</h2>
         <label>Name<input style={field} value={school.schoolName}
           onChange={(e) => setSchool({ ...school, schoolName: e.target.value })} /></label>
+        <label>Name in Bangla<input style={field} lang="bn" value={school.schoolNameBn ?? ''}
+          placeholder="মঠখোলা বহুমুখী উচ্চ বিদ্যালয়"
+          onChange={(e) => setSchool({ ...school, schoolNameBn: e.target.value })} /></label>
         <label>Address<input style={field} value={school.address}
           onChange={(e) => setSchool({ ...school, address: e.target.value })} /></label>
         <label>EIIN<input style={field} value={school.eiin}
