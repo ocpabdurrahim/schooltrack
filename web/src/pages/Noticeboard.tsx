@@ -7,9 +7,12 @@ import { getStaffPhotos } from '../data/photos';
 import {
   BLANK_FIGURES,
   countStaff,
+  hasDrift,
   publishableStaff,
+  staffDrift,
   type CommitteeMember,
   type Figures,
+  type PublicStaffMember,
 } from '../data/publicfigures';
 import { type Exam, listExams, listSubjects, marksForExam, sheetFor } from '../data/exams';
 import { getRoutine } from '../data/examops';
@@ -94,6 +97,9 @@ export default function Noticeboard() {
   const [staffRows, setStaffRows] = useState<StaffRow[]>([]);
   const [onPage, setOnPage] = useState<Set<string>>(new Set());
   const [withPhotos, setWithPhotos] = useState(true);
+  // The published cards themselves, not just their ids, so that the screen can
+  // compare their WORDING against the register and say when it has gone stale.
+  const [published, setPublished] = useState<PublicStaffMember[]>([]);
 
   const [notice, setNotice] = useState<Notice>(blankNotice());
   const [event, setEvent] = useState<SchoolEvent>(blankEvent());
@@ -115,6 +121,7 @@ export default function Noticeboard() {
     // whatever is actually on the page right now.
     setStaffRows(publishableStaff(st));
     setOnPage(new Set(ps.map((m) => m.staffId)));
+    setPublished(ps);
     // The photograph switch reflects the page as it stands, so it cannot
     // silently strip faces off a list somebody published with them.
     if (ps.length) setWithPhotos(ps.some((m) => !!m.jpeg));
@@ -385,6 +392,20 @@ export default function Noticeboard() {
   const field = { width: '100%', marginBottom: 8 } as const;
   const row = { borderTop: '1px solid var(--line)', paddingTop: 10, marginTop: 10 } as const;
 
+  // Where the published cards and the register have come apart. Publishing
+  // copies the register, so correcting a staff record leaves the public page
+  // saying the old thing until somebody presses Save again -- and nothing on
+  // this screen used to admit that. Recomputed on every render from state the
+  // screen already holds, so it costs no reads.
+  const drift = staffDrift(staffRows, published);
+  const changedIds = new Set(drift.changed.map((c) => c.staffId));
+
+  // How many will actually go up -- which is NOT onPage.size. `onPage` starts
+  // as whoever is published, and somebody who has since left is published but
+  // no longer offered, so counting the ticks alone once read "5 of 4". This
+  // counts the ticks that match a row, the same filter publishStaff() uses.
+  const willShow = staffRows.filter((r) => onPage.has(r.staffId)).length;
+
   return (
     <div className="wrap">
       <div className="card">
@@ -530,6 +551,12 @@ export default function Noticeboard() {
                     {r.designation ? (
                       <span style={{ ...muted, fontSize: 13 }}> — {r.designation}</span>
                     ) : null}
+                    {changedIds.has(r.staffId) ? (
+                      <span className="pub-drift-tag"
+                        title="This record has been edited since the list was published.">
+                        edited
+                      </span>
+                    ) : null}
                   </span>
                   <span style={{ ...muted, fontSize: 12 }}>
                     {r.staffType === 'NON_TEACHING' ? 'Support' : 'Teaching'}
@@ -539,8 +566,39 @@ export default function Noticeboard() {
             </div>
 
             <p style={{ ...muted, fontSize: 13 }}>
-              {onPage.size} of {staffRows.length} will be shown.
+              {willShow} of {staffRows.length} will be shown.
             </p>
+
+            {hasDrift(drift) ? (
+              <p className="callout" style={{ display: 'block' }}>
+                {drift.changed.length > 0 ? (
+                  <>
+                    <strong>
+                      {drift.changed.length === 1
+                        ? 'One record has'
+                        : `${drift.changed.length} records have`}
+                      {' '}been edited since this list was published:
+                    </strong>
+                    {' '}{drift.changed.map((c) => c.name).join(', ')}.{' '}
+                    The public page still shows the old wording.
+                  </>
+                ) : null}
+                {drift.departed.length > 0 ? (
+                  <>
+                    {drift.changed.length > 0 ? ' ' : null}
+                    <strong>
+                      {drift.departed.length === 1
+                        ? 'One person is'
+                        : `${drift.departed.length} people are`}
+                      {' '}on the public page but no longer on the staff:
+                    </strong>
+                    {' '}{drift.departed.map((c) => c.name).join(', ')}.
+                  </>
+                ) : null}
+                {' '}Press <strong>Save the staff list</strong> to put it right.
+              </p>
+            ) : null}
+
             <button disabled={busy} onClick={publishStaff}>
               Save the staff list
             </button>

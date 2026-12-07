@@ -310,3 +310,75 @@ export function publishableStaff<T extends StaffSource>(staff: T[]): T[] {
       return text(a.fullName).localeCompare(text(b.fullName));
     });
 }
+
+// ---------------------------------------------------------------------------
+// has the page gone stale?
+//
+// Publishing COPIES the register, so the moment somebody corrects a staff
+// record the published card still says the old thing -- silently, and for as
+// long as it takes a person to remember to press publish again. This works out
+// what has drifted apart, so the admin screen can say so out loud.
+//
+// It compares the WORDING, not the timestamps. Pressing Save on a staff form
+// without changing anything moves `updatedAt` and would raise a false alarm;
+// comparing the fields themselves cannot. The cost of that choice is that a
+// swapped PHOTOGRAPH goes unnoticed -- photographs are deliberately read only
+// at publish time, being the better part of a megabyte each -- so this reports
+// wording, never faces.
+//
+// It describes the page AS PUBLISHED. Somebody unticked on the screen but not
+// yet saved is not drift: the tick boxes already say what is about to happen.
+
+export type StaffDrift = {
+  /** Published, still on the staff, but the register now says something else. */
+  changed: { staffId: string; name: string }[];
+  /** Published, but no longer anywhere in the publishable register. */
+  departed: { staffId: string; name: string }[];
+};
+
+/** The wording of one card, a missing field and an empty one treated alike.
+ *  NUL-joined, so that no value can imitate a field boundary. */
+function cardWording(m: {
+  name?: string; nameBn?: string; designation?: string; subject?: string; group?: string;
+}): string {
+  return [
+    text(m.name), text(m.nameBn), text(m.designation), text(m.subject),
+    m.group === 'NON_TEACHING' ? 'NON_TEACHING' : 'TEACHING',
+  ].join('\u0000');
+}
+
+/**
+ * What the public page says that the register no longer agrees with.
+ *
+ * `register` is the PUBLISHABLE staff -- what publishableStaff() returns -- so
+ * anybody who has left is already absent from it, and their published card
+ * comes back as `departed`. That is the staleness that matters most: a teacher
+ * who has gone is still being shown to the street as working here.
+ */
+export function staffDrift(
+  register: (StaffSource & { staffId: string })[] | null | undefined,
+  published: PublicStaffMember[] | null | undefined,
+): StaffDrift {
+  const live = new Map((register ?? []).map((r) => [r.staffId, r]));
+  const changed: StaffDrift['changed'] = [];
+  const departed: StaffDrift['departed'] = [];
+
+  for (const card of published ?? []) {
+    const row = live.get(card.staffId);
+    if (!row) {
+      departed.push({ staffId: card.staffId, name: text(card.name) });
+      continue;
+    }
+    if (cardWording(toPublicStaff(row, { order: 0 })) !== cardWording(card)) {
+      changed.push({ staffId: card.staffId, name: text(row.fullName) || text(card.name) });
+    }
+  }
+
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+  return { changed: changed.sort(byName), departed: departed.sort(byName) };
+}
+
+/** Is there anything here for the admin screen to warn about? */
+export function hasDrift(d: StaffDrift): boolean {
+  return d.changed.length > 0 || d.departed.length > 0;
+}

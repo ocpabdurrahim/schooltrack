@@ -4,6 +4,7 @@ import {
   cleanCommittee,
   countStaff,
   groupPublicStaff,
+  hasDrift,
   hasFigures,
   isHeadTeacher,
   mapLink,
@@ -13,6 +14,7 @@ import {
   safeLink,
   sortForDisplay,
   splitSubject,
+  staffDrift,
   tidyFigures,
   toPublicStaff,
   wholeNumber,
@@ -415,5 +417,125 @@ describe('who may be offered for the public list', () => {
       { fullName: 'The Head', designation: 'Head Teacher', staffStatus: 'ACTIVE' },
     ]);
     expect(rows[0].fullName).toBe('The Head');
+  });
+});
+
+describe('staffDrift', () => {
+  const ACTIVE = { staffStatus: 'ACTIVE' };
+
+  it('says nothing when nothing is published', () => {
+    const d = staffDrift([{ staffId: '1', fullName: 'Abdur Rahim', ...ACTIVE }], []);
+    expect(hasDrift(d)).toBe(false);
+  });
+
+  it('says nothing when the page and the register agree', () => {
+    const row = { staffId: '1', fullName: 'Abdur Rahim', designation: 'Assistant Teacher', subjectName: 'English', ...ACTIVE };
+    const d = staffDrift([row], [{ staffId: '1', ...toPublicStaff(row, { order: 0 }) }]);
+    expect(d).toEqual({ changed: [], departed: [] });
+  });
+
+  // the real case: the register was corrected AFTER the list was published
+  it('notices a designation corrected since publishing', () => {
+    const published = [{
+      staffId: '1', name: 'Abdur Rahim', designation: 'Assistant Teacher [English]',
+      subject: 'English', group: 'TEACHING' as const, order: 0,
+    }];
+    const d = staffDrift(
+      [{ staffId: '1', fullName: 'Abdur Rahim', designation: 'Assistant Teacher', subjectName: 'English', ...ACTIVE }],
+      published,
+    );
+    expect(d.changed).toEqual([{ staffId: '1', name: 'Abdur Rahim' }]);
+    expect(d.departed).toEqual([]);
+  });
+
+  it('notices a subject corrected since publishing', () => {
+    const published = [{
+      staffId: '13', name: 'AKRAM HOSSAIN', designation: 'Assistant Teacher',
+      subject: '[Mathematics]', group: 'TEACHING' as const, order: 3,
+    }];
+    const d = staffDrift(
+      [{ staffId: '13', fullName: 'AKRAM HOSSAIN', designation: 'Assistant Teacher', subjectName: 'Mathematics', ...ACTIVE }],
+      published,
+    );
+    expect(d.changed.map((c) => c.name)).toEqual(['AKRAM HOSSAIN']);
+  });
+
+  it('notices somebody moved between the two groups', () => {
+    const published = [{
+      staffId: '10', name: 'MOHAMMAD RAHMAT ULLAH', designation: 'Assistant Librarian',
+      group: 'TEACHING' as const, order: 0,
+    }];
+    const d = staffDrift(
+      [{ staffId: '10', fullName: 'MOHAMMAD RAHMAT ULLAH', designation: 'Assistant Librarian', staffType: 'NON_TEACHING', ...ACTIVE }],
+      published,
+    );
+    expect(d.changed.map((c) => c.name)).toEqual(['MOHAMMAD RAHMAT ULLAH']);
+  });
+
+  it('reports somebody still on the page who has left the school', () => {
+    // publishableStaff() drops LEFT, so a departed teacher is simply absent
+    const register = publishableStaff([
+      { staffId: '1', fullName: 'Still Here', ...ACTIVE },
+      { staffId: '2', fullName: 'Gone Away', staffStatus: 'LEFT' },
+    ] as (typeof ACTIVE & { staffId: string; fullName: string })[]);
+    const d = staffDrift(register, [
+      { staffId: '1', name: 'Still Here', group: 'TEACHING', order: 0 },
+      { staffId: '2', name: 'Gone Away', group: 'TEACHING', order: 1 },
+    ]);
+    expect(d.departed).toEqual([{ staffId: '2', name: 'Gone Away' }]);
+    expect(d.changed).toEqual([]);
+  });
+
+  it('treats a missing optional field and an empty one as the same thing', () => {
+    // toPublicStaff leaves an empty nameBn OUT; a hand-written card may hold ''
+    const row = { staffId: '1', fullName: 'Abdur Rahim', fullNameBn: '', designation: 'Assistant Teacher', ...ACTIVE };
+    const d = staffDrift([row], [{
+      staffId: '1', name: 'Abdur Rahim', nameBn: '', designation: 'Assistant Teacher',
+      subject: '', group: 'TEACHING', order: 0,
+    }]);
+    expect(hasDrift(d)).toBe(false);
+  });
+
+  it('does NOT compare photographs, which are only read at publish time', () => {
+    const row = { staffId: '1', fullName: 'Abdur Rahim', designation: 'Assistant Teacher', ...ACTIVE };
+    const d = staffDrift([row], [{
+      staffId: '1', name: 'Abdur Rahim', designation: 'Assistant Teacher',
+      group: 'TEACHING', order: 0, jpeg: 'data:image/jpeg;base64,AAAA',
+    }]);
+    expect(hasDrift(d)).toBe(false);
+  });
+
+  it('does not call a reordering a change', () => {
+    const row = { staffId: '1', fullName: 'Abdur Rahim', designation: 'Assistant Teacher', ...ACTIVE };
+    const d = staffDrift([row], [{
+      staffId: '1', name: 'Abdur Rahim', designation: 'Assistant Teacher',
+      group: 'TEACHING', order: 97,
+    }]);
+    expect(hasDrift(d)).toBe(false);
+  });
+
+  it('ignores a staff record that was never published, which is a choice not a fault', () => {
+    const d = staffDrift([
+      { staffId: '1', fullName: 'On The Page', ...ACTIVE },
+      { staffId: '2', fullName: 'Deliberately Not', ...ACTIVE },
+    ], [{ staffId: '1', name: 'On The Page', group: 'TEACHING', order: 0 }]);
+    expect(hasDrift(d)).toBe(false);
+  });
+
+  it('puts the names in a settled order rather than the order they were read', () => {
+    const register = [
+      { staffId: '1', fullName: 'Zed', designation: 'New Title', ...ACTIVE },
+      { staffId: '2', fullName: 'Amin', designation: 'New Title', ...ACTIVE },
+    ];
+    const d = staffDrift(register, [
+      { staffId: '1', name: 'Zed', designation: 'Old Title', group: 'TEACHING', order: 0 },
+      { staffId: '2', name: 'Amin', designation: 'Old Title', group: 'TEACHING', order: 1 },
+    ]);
+    expect(d.changed.map((c) => c.name)).toEqual(['Amin', 'Zed']);
+  });
+
+  it('survives nothing at all', () => {
+    expect(hasDrift(staffDrift(null, null))).toBe(false);
+    expect(hasDrift(staffDrift(undefined, undefined))).toBe(false);
   });
 });
