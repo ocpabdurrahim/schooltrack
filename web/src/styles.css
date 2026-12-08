@@ -180,12 +180,17 @@ button.ghost[disabled], button.ghost[disabled]:hover { background: #fff; }
 .nav-item.here { background: var(--accent-soft); color: var(--accent-ink) !important; font-weight: 600; }
 .nav-item.here small { color: var(--accent-ink); opacity: .75; }
 
-.nav-user { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+/* min-width: 0 so the NAME gives way first when the bar is squeezed. A flex
+   item will not shrink below its own text unless told it may, so without
+   this the name pushed Sign out off a small phone instead of ellipsising --
+   it is the one thing in here that can be shortened without costing a
+   control. The cap and the ellipsis are on .nav-who below. */
+.nav-user { display: flex; align-items: center; gap: 10px; white-space: nowrap; min-width: 0; }
 /* The signed-in person's name. Capped and ellipsised rather than allowed to
    grow: a full Bangladeshi name is often four words, and the bar has a Menu
    button and Sign out to fit beside it. The full name is in the title. */
 .nav-who {
-  max-width: 16ch;
+  max-width: 16ch; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--ink); font-size: 13.5px; font-weight: 600;
 }
@@ -226,36 +231,47 @@ button.ghost[disabled], button.ghost[disabled]:hover { background: #fff; }
 .nav .nav-burger.open { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-ink); }
 .nav .nav-burger.open b { background: var(--accent-ink); }
 
-@media (max-width: 900px) {
-  .nav { padding: 9px 12px; }
-  .nav .nav-burger { display: inline-flex; }
-  /* Home stays in the bar itself, so it is one tap on a phone too */
-  .nav .nav-home { width: auto; padding: 8px 11px; font-size: 14px; }
+/* THE BAR COLLAPSED, because it does not fit on one line -- never because
+   the window is under some number. This was a media query at 900px, which
+   was true of a bar with four menus and quietly false once it had seven:
+   from 900px to about 1155px the full bar was drawn in a space too small to
+   hold it, and the whole PAGE scrolled sideways on every screen in the app.
+   Nav.tsx measures the bar against the room it has and puts `tight` on;
+   shouldCollapse in nav.ts holds the reasoning. */
+.nav.tight { padding: 9px 12px; }
+.nav.tight .nav-burger { display: inline-flex; }
 
-  .nav-menu {
-    display: none;
-    position: absolute; top: 100%; left: 0; right: 0; z-index: 40;
-    margin: 0;
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
-    box-shadow: 0 14px 30px rgba(16, 24, 40, .12);
-    padding: 8px;
-    max-height: calc(100vh - 58px); overflow-y: auto;
-  }
-  .nav-menu.open { display: block; }
-
-  .nav-group { position: static; }
-  .nav .nav-top { width: 100%; justify-content: space-between; border-radius: 10px; padding: 11px 12px; font-size: 15px; }
-
-  /* the dropdown becomes an indented list under its own heading */
-  .nav-panel {
-    position: static; min-width: 0;
-    margin: 2px 0 6px 12px; padding: 0 0 0 10px;
-    border: 0; border-left: 2px solid var(--line); border-radius: 0;
-    box-shadow: none;
-  }
-  .nav-item { padding: 10px 10px; }
+.nav.tight .nav-menu {
+  display: none;
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 40;
+  margin: 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 14px 30px rgba(16, 24, 40, .12);
+  padding: 8px;
+  max-height: calc(100vh - 58px); overflow-y: auto;
 }
+.nav.tight .nav-menu.open { display: block; }
+
+.nav.tight .nav-group { position: static; }
+/* Full width because each one is a row of the dropped-down list. */
+.nav.tight .nav-top { width: 100%; justify-content: space-between; border-radius: 10px; padding: 11px 12px; font-size: 15px; }
+
+/* Home is NOT in that list -- it stays in the bar itself, so it is one tap
+   on a phone too. It must come after the rule above and not before it: both
+   selectors weigh the same, so the later one wins, and written the other way
+   round Home took the full width of the bar (562px of a 1100px one, measured)
+   and squeezed the Menu button and the name into what was left. */
+.nav.tight .nav-home { width: auto; padding: 8px 11px; font-size: 14px; }
+
+/* the dropdown becomes an indented list under its own heading */
+.nav.tight .nav-panel {
+  position: static; min-width: 0;
+  margin: 2px 0 6px 12px; padding: 0 0 0 10px;
+  border: 0; border-left: 2px solid var(--line); border-radius: 0;
+  box-shadow: none;
+}
+.nav.tight .nav-item { padding: 10px 10px; }
 
 @media (max-width: 420px) {
   .nav-brand { font-size: 0; gap: 0; padding-right: 10px; margin-right: 6px; }  /* the mark alone */

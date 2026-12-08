@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { activeItem, menuFor } from '../nav';
+import { activeItem, menuFor, shouldCollapse } from '../nav';
 import SoundSwitch from './SoundSwitch';
 
 /**
  * The bar across the top.
  *
  * It used to be every link the person could reach, in one row, which ran off
- * the side of a laptop and was unusable on a phone. Now it is six menus at
+ * the side of a laptop and was unusable on a phone. Now it is seven menus at
  * most (nav.ts decides which), each opening a panel — a dropdown on a desktop,
  * an accordion inside the collapsed menu on a small screen. The same markup
  * serves both; only the CSS differs, so there is one set of behaviour to get
@@ -22,7 +22,8 @@ export default function Nav() {
   const { pathname } = useLocation();
   const { access, logout } = useAuth();
   const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(false);   // the small-screen panel, open?
+  const [collapsed, setCollapsed] = useState(false);   // the menu panel, open?
+  const [tight, setTight] = useState(false);           // too narrow for one line?
   const bar = useRef<HTMLElement | null>(null);
 
   const groups = menuFor(access);
@@ -38,6 +39,77 @@ export default function Nav() {
   const who = access.kind === 'staff' || access.kind === 'guardian'
     ? { name: access.name.trim() || access.email, email: access.email }
     : null;
+
+  /**
+   * Does the whole bar fit on one line?
+   *
+   * MEASURED, not assumed from the window width. A stylesheet cannot know
+   * how many menus a role is given or how long their labels are, and the
+   * number that used to decide this went stale the moment a menu was added:
+   * see shouldCollapse in nav.ts.
+   *
+   * The reading is taken with `tight` OFF, because the expanded row is the
+   * layout being asked about. While the bar is collapsed the menu hangs
+   * below it and is not on the line at all, so measuring it there would
+   * always answer "it fits" and the bar would spring open again. The class
+   * comes off and goes back on inside one task, so nothing is painted in
+   * between and there is no flicker.
+   */
+  const fit = useCallback(() => {
+    const nav = bar.current;
+    if (!nav) return;
+    const was = nav.classList.contains('tight');
+    if (was) nav.classList.remove('tight');
+
+    const style = getComputedStyle(nav);
+    const gap = parseFloat(style.columnGap) || 0;
+    const room = nav.getBoundingClientRect().width
+      - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+
+    // Only what is actually drawn on the line: the Menu button is display:none
+    // while expanded, so it measures zero and is rightly left out.
+    //
+    // Fractional widths, from the rects rather than offsetWidth. offsetWidth
+    // is rounded to whole pixels, and four children each rounded down by up
+    // to half a pixel hid two pixels of the bar -- enough for a window at
+    // 1150px to report a comfortable fit and still scroll sideways.
+    let wide = 0;
+    let drawn = 0;
+    for (const child of Array.from(nav.children) as HTMLElement[]) {
+      const w = Math.max(child.getBoundingClientRect().width, child.scrollWidth);
+      if (w > 0) { wide += w; drawn += 1; }
+    }
+    // Up, not down: half a pixel over still puts a scrollbar on the page.
+    const needed = Math.ceil(wide + gap * Math.max(0, drawn - 1));
+
+    if (was) nav.classList.add('tight');
+    setTight(shouldCollapse(needed, room, was));
+  }, []);
+
+  /**
+   * Re-measure when the bar's width changes, and when its CONTENTS change —
+   * signing in as somebody else swaps both the menus and the name, and the
+   * bar itself never changes size, so a width observer alone would miss it.
+   */
+  const shape = `${groups.map((g) => g.label).join('|')}|${who?.name ?? ''}`;
+
+  useLayoutEffect(() => {
+    fit();
+    const nav = bar.current;
+    if (!nav || typeof ResizeObserver === 'undefined') return undefined;
+    // Straight through, with no requestAnimationFrame in the way. A frame is
+    // already the most often this can fire, so throttling bought nothing --
+    // and it cost: frames do not run while the tab is not being painted, so
+    // a window resized in the background was measured only much later, if at
+    // all. That was not theoretical; it left the bar overflowing at 1100px.
+    const watch = new ResizeObserver(fit);
+    watch.observe(nav);
+    return () => watch.disconnect();
+  }, [fit, shape]);
+
+  // Widening the window past the collapse leaves the panel open over a bar
+  // that no longer has a button to close it.
+  useEffect(() => { if (!tight) setCollapsed(false); }, [tight]);
 
   // Going somewhere closes whatever was open. Without this the panel is still
   // hanging over the page you just navigated to.
@@ -70,7 +142,7 @@ export default function Nav() {
   if (access.kind === 'loading' || access.kind === 'signedOut') return null;
 
   return (
-    <nav className="nav" aria-label="Main" ref={bar}>
+    <nav className={`nav${tight ? ' tight' : ''}`} aria-label="Main" ref={bar}>
       <Link className="nav-brand" to="/" aria-label="SchoolTrack home">
         <i aria-hidden="true" />SchoolTrack
       </Link>

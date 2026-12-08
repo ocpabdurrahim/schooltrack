@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Access, Role } from './auth';
-import { activeItem, covers, menuFor } from './nav';
+import { SLACK, activeItem, covers, menuFor, shouldCollapse } from './nav';
 
 const staffAs = (role: Role): Access =>
   ({ kind: 'staff', role, name: role, email: `${role}@test.local`, teaches: [] });
@@ -126,5 +126,40 @@ describe('activeItem', () => {
   it('is null for a page outside the menu', () => {
     expect(activeItem(menu, '/')).toBeNull();
     expect(activeItem(menu, '/report/half-yearly-2026/76')).toBeNull();
+  });
+});
+
+describe('whether the bar fits on one line', () => {
+  it('leaves it whole when there is room', () => {
+    expect(shouldCollapse(900, 1200, false)).toBe(false);
+  });
+
+  it('collapses it when the menus are wider than the bar', () => {
+    // The bug itself: an administrator's seven menus needed about 1155px and
+    // were drawn into 1009px, so the whole page scrolled sideways.
+    expect(shouldCollapse(1155, 1009, false)).toBe(true);
+  });
+
+  it('collapses on exactly one pixel short, because one pixel still scrolls', () => {
+    expect(shouldCollapse(1000, 999, false)).toBe(true);
+    expect(shouldCollapse(1000, 1000, false)).toBe(false);
+  });
+
+  it('will not spring open the moment it fits again', () => {
+    // Collapsing frees the width the menu took. Re-expanding on a bare fit
+    // would make the bar too narrow, which collapses it, which makes it fit:
+    // a bar that flickers forever at one window size. Room to spare is
+    // required to come back out, so the two thresholds cannot meet.
+    expect(shouldCollapse(1000, 1000, true)).toBe(true);
+    expect(shouldCollapse(1000, 1000 + SLACK - 1, true)).toBe(true);
+    expect(shouldCollapse(1000, 1000 + SLACK, true)).toBe(false);
+  });
+
+  it('shows the bar whole when nothing has been measured yet', () => {
+    // A first paint, or a bar that is not on screen: collapsing a bar that
+    // may well fit is the worse guess of the two.
+    expect(shouldCollapse(0, 1200, false)).toBe(false);
+    expect(shouldCollapse(1155, 0, false)).toBe(false);
+    expect(shouldCollapse(0, 0, true)).toBe(false);
   });
 });

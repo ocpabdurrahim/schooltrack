@@ -120,6 +120,36 @@ const ALL: NavGroup[] = [
   },
 ];
 
+/**
+ * Should the bar collapse behind the Menu button?
+ *
+ * BECAUSE IT DOES NOT FIT — not because the screen is under some number.
+ * There was a media query at 900px here, and it was right when the bar had
+ * four menus. Menus were added, nobody moved the number, and from 900px to
+ * about 1155px the full bar was drawn in a space too small to hold it, so
+ * the whole PAGE scrolled sideways on every screen in the app. A width in a
+ * stylesheet cannot know how many menus a role is given, how long their
+ * labels are, or what the reader has done to their font size. Measuring can.
+ *
+ * `needed` and `available` come from the bar itself (see Nav.tsx).
+ *
+ * SLACK is hysteresis, and it is not decoration. Collapsing frees the width
+ * the menu took, which can make the bar fit, which would expand it, which
+ * makes it too narrow again: a bar that flickers forever at one exact window
+ * size. Re-expanding demands room to spare, so the two thresholds differ and
+ * the loop cannot close.
+ */
+export const SLACK = 12;
+
+export function shouldCollapse(
+  needed: number, available: number, collapsedNow: boolean,
+): boolean {
+  // Nothing measured yet (a hidden bar, a first paint): show it whole rather
+  // than collapse a bar that may well fit. The measurement follows in a tick.
+  if (needed <= 0 || available <= 0) return false;
+  return collapsedNow ? available < needed + SLACK : available < needed;
+}
+
 /** The same rules the route guards use — written once, read by both. */
 export function allows(access: Access, needs: Need): boolean {
   if (access.kind !== 'staff') return false;
