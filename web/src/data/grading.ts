@@ -415,3 +415,73 @@ export function letterForGpa(gpa: number): string {
 }
 
 export const gpaText = (gpa: number | null) => (gpa === null ? '—' : gpa.toFixed(2));
+
+// ---------------------------------------------------------------------------
+// one paper, counted
+//
+// What a teacher wants to know while the marks are going in, and again when
+// they are all in: how many of this paper's students have been dealt with,
+// and how the class did.
+
+export type PaperTally = {
+  onRoll: number;             // students who sit this paper at all
+  appeared: number;           // a usable total, and not marked absent
+  absent: number;             // marked absent
+  waiting: number;            // nothing entered yet, or only part of it
+  passed: number;             // of those who appeared
+  failed: number;             // of those who appeared
+  highest: number | null;     // of those who appeared
+  average: number | null;     // of those who appeared, unrounded
+};
+
+/**
+ * Count one paper: who has been marked, and how they did.
+ *
+ * ABSENT IS COUNTED APART FROM FAILED, which is the one decision in here
+ * worth arguing about. gradeForSubject() grades an absent student F, and the
+ * marksheet must go on saying so -- a child who did not sit has not passed.
+ * But a teacher reading "4 failed" wants to know how many scripts fell short,
+ * not how many were never written, and a head comparing two sections wants
+ * the pass rate of those who turned up. So they are two numbers here and the
+ * screen says both; neither is hidden, and the marksheet is untouched.
+ *
+ * WAITING IS NOT A FAIL EITHER. A paper half entered would otherwise show a
+ * frightening fail count that melts away as the teacher keys in the rest --
+ * which is exactly when they are most likely to believe it. A part-entered
+ * subject has no total (see subjectTotal), so it waits with the untouched.
+ *
+ * onRoll counts the students handed in; a paper only some of the class sits
+ * -- Hindu Religion, a 4th subject -- should be given only its own sitters,
+ * which is what MarkEntry.tsx passes.
+ */
+export function tallyPaper(marks: SubjectMark[]): PaperTally {
+  const tally: PaperTally = {
+    onRoll: marks.length,
+    appeared: 0, absent: 0, waiting: 0, passed: 0, failed: 0,
+    highest: null, average: null,
+  };
+
+  let sum = 0;
+  for (const m of marks) {
+    if (m.absent) { tally.absent += 1; continue; }
+
+    const grade = gradeForSubject(m);
+    // '-' is gradeForSubject's word for "no total yet", which covers both the
+    // untouched student and the one whose MCQ is in but whose CQ is not.
+    if (grade.total === null || grade.letter === '-') { tally.waiting += 1; continue; }
+
+    tally.appeared += 1;
+    if (grade.letter === 'F') tally.failed += 1; else tally.passed += 1;
+
+    sum += grade.total;
+    if (tally.highest === null || grade.total > tally.highest) tally.highest = grade.total;
+  }
+
+  if (tally.appeared > 0) tally.average = sum / tally.appeared;
+  return tally;
+}
+
+/** The pass rate of those who appeared, 0-100, or null before anyone has. */
+export function passRate(t: PaperTally): number | null {
+  return t.appeared > 0 ? (t.passed / t.appeared) * 100 : null;
+}

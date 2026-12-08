@@ -13,6 +13,8 @@ import {
   enteredSoFar,
   marksTotal,
   missingAsZero,
+  passRate,
+  tallyPaper,
 } from './grading';
 
 /**
@@ -492,5 +494,121 @@ describe('missingAsZero', () => {
     missingAsZero(marks);
     expect(marks[0].marks).toBeNull();
     expect(marks[1].parts).toEqual({ MCQ: 20 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('tallyPaper', () => {
+  /** One student's paper out of 100, marked as a whole. */
+  const sat = (marks: number | null): SubjectMark =>
+    ({ subjectId: 'MATH', subjectName: 'Mathematics', fullMarks: 100, marks });
+  const away: SubjectMark =
+    { subjectId: 'MATH', subjectName: 'Mathematics', fullMarks: 100, marks: null, absent: true };
+
+  it('counts nobody when nobody sits the paper', () => {
+    expect(tallyPaper([])).toEqual({
+      onRoll: 0, appeared: 0, absent: 0, waiting: 0,
+      passed: 0, failed: 0, highest: null, average: null,
+    });
+  });
+
+  it('counts a finished paper', () => {
+    const t = tallyPaper([sat(80), sat(33), sat(32), sat(10)]);
+    expect(t.onRoll).toBe(4);
+    expect(t.appeared).toBe(4);
+    expect(t.passed).toBe(2);       // 33 is the pass mark, so 33 passes
+    expect(t.failed).toBe(2);
+    expect(t.highest).toBe(80);
+    expect(t.average).toBe((80 + 33 + 32 + 10) / 4);
+  });
+
+  it('keeps absent apart from failed', () => {
+    // The decision this whole function turns on. The marksheet still grades
+    // an absent student F -- that is gradeForSubject's business and it is
+    // unchanged -- but a teacher reading "failed" means scripts that fell
+    // short, not scripts that were never written.
+    const t = tallyPaper([sat(70), away, away]);
+    expect(t.appeared).toBe(1);
+    expect(t.passed).toBe(1);
+    expect(t.failed).toBe(0);
+    expect(t.absent).toBe(2);
+    // and the marksheet has not changed its mind
+    expect(gradeForSubject(away).letter).toBe('F');
+  });
+
+  it('does not count an unmarked student as failed', () => {
+    // Half way through keying in, a fail count that includes the untouched
+    // would read as a disaster and then quietly melt away.
+    const t = tallyPaper([sat(70), sat(null), sat(null)]);
+    expect(t.appeared).toBe(1);
+    expect(t.waiting).toBe(2);
+    expect(t.failed).toBe(0);
+  });
+
+  it('does not count a part-entered paper as failed', () => {
+    const components: Component[] = [
+      { name: 'CQ', max: 70, pass: 23 },
+      { name: 'MCQ', max: 30, pass: 10 },
+    ];
+    const parts: Parts = { CQ: 60, MCQ: null };   // the MCQ has not arrived
+    const half: SubjectMark = {
+      subjectId: 'MATH', subjectName: 'Mathematics', fullMarks: 100,
+      marks: null, components, parts,
+    };
+    const t = tallyPaper([half]);
+    expect(t.waiting).toBe(1);
+    expect(t.appeared).toBe(0);
+    expect(t.failed).toBe(0);
+  });
+
+  it('fails a paper that passed on total but failed a component', () => {
+    // 60 + 8 is 68 out of 100 and still a fail, because the MCQ pass is 10.
+    const components: Component[] = [
+      { name: 'CQ', max: 70, pass: 23 },
+      { name: 'MCQ', max: 30, pass: 10 },
+    ];
+    const t = tallyPaper([{
+      subjectId: 'MATH', subjectName: 'Mathematics', fullMarks: 100,
+      marks: null, components, parts: { CQ: 60, MCQ: 8 },
+    }]);
+    expect(t.appeared).toBe(1);
+    expect(t.failed).toBe(1);
+    expect(t.passed).toBe(0);
+    expect(t.highest).toBe(68);     // it still counts as a mark
+  });
+
+  it('counts everyone exactly once', () => {
+    const t = tallyPaper([sat(90), sat(5), sat(null), away]);
+    expect(t.appeared + t.absent + t.waiting).toBe(t.onRoll);
+    expect(t.passed + t.failed).toBe(t.appeared);
+  });
+
+  it('takes the highest and the average from those who appeared only', () => {
+    // An absent student must not drag the average down as a zero: they sat
+    // nothing, so there is no mark of theirs to average.
+    const t = tallyPaper([sat(60), sat(40), away, sat(null)]);
+    expect(t.highest).toBe(60);
+    expect(t.average).toBe(50);
+  });
+});
+
+describe('passRate', () => {
+  const sat = (marks: number | null): SubjectMark =>
+    ({ subjectId: 'MATH', subjectName: 'Mathematics', fullMarks: 100, marks });
+
+  it('is null before anybody has appeared', () => {
+    expect(passRate(tallyPaper([]))).toBeNull();
+    expect(passRate(tallyPaper([sat(null)]))).toBeNull();
+  });
+
+  it('is out of those who appeared, not those on the roll', () => {
+    const away: SubjectMark =
+      { subjectId: 'MATH', subjectName: 'Mathematics', fullMarks: 100, marks: null, absent: true };
+    expect(passRate(tallyPaper([sat(50), sat(10), away, away]))).toBe(50);
+  });
+
+  it('is 100 when everyone who sat it passed', () => {
+    expect(passRate(tallyPaper([sat(50), sat(90)]))).toBe(100);
   });
 });

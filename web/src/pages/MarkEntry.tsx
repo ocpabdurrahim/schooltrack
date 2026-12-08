@@ -28,7 +28,7 @@ import {
 } from '../data/marktemplate';
 // `save` here would collide with this page's own save() for marks.
 import { safeFileName, save as saveFile, xlsxOf, zip } from '../data/xlsx';
-import { gradeForSubject } from '../data/grading';
+import { gradeForSubject, passRate, tallyPaper } from '../data/grading';
 import {
   type Typed,
   blankTyped,
@@ -384,6 +384,30 @@ export default function MarkEntry() {
   // count -- correcting one of three bad marks must not sound like a fourth.
   useErrorSound(over > 0 ? 'a mark is above the full marks' : '');
 
+  /**
+   * How this paper is going: who is still to be marked, and how the class did.
+   *
+   * Counted from what is ON SCREEN, not from what has been saved, so the
+   * figures move as the marks are typed and a teacher can see the last few
+   * stragglers go. Built the same way each row builds its own grade, so the
+   * tally and the grade beside a name can never disagree.
+   */
+  const tally = subject
+    ? tallyPaper(sitters.map((s) => {
+      const e = entries[s.studentId] ?? blankTyped();
+      const got = partsAndTotal(subject, e);
+      return {
+        subjectId: subject.subjectId,
+        subjectName: subject.subjectName,
+        fullMarks: subject.fullMarks,
+        marks: got.marks,
+        parts: got.parts ?? undefined,
+        components: subject.components?.length ? subject.components : undefined,
+        absent: e.absent,
+      };
+    }))
+    : null;
+
   return (
     <div className="wrap">
       <div className="card">
@@ -590,6 +614,37 @@ export default function MarkEntry() {
               'students sit this paper'
             : ''}
         </h2>
+
+        {/* How the paper is going. Hidden until there is something to say:
+            an empty sheet showing six zeroes is noise, not information. */}
+        {tally && (tally.appeared > 0 || tally.absent > 0) ? (
+          <div className="tally">
+            <span className="tally-fig"><b>{tally.appeared}</b> appeared</span>
+            <span className="tally-fig pass"><b>{tally.passed}</b> passed</span>
+            <span className="tally-fig fail"><b>{tally.failed}</b> failed</span>
+            {tally.absent > 0 && (
+              <span
+                className="tally-fig"
+                title={'Still graded F on the marksheet. Counted apart from failed '
+                  + 'here because nobody wrote those scripts.'}
+              >
+                <b>{tally.absent}</b> absent
+              </span>
+            )}
+            {tally.waiting > 0 && (
+              <span className="tally-fig waiting"><b>{tally.waiting}</b> still to mark</span>
+            )}
+            {passRate(tally) !== null && (
+              <span className="tally-fig"><b>{(passRate(tally) ?? 0).toFixed(0)}%</b> pass rate</span>
+            )}
+            {tally.highest !== null && (
+              <span className="tally-fig"><b>{tally.highest}</b> highest</span>
+            )}
+            {tally.average !== null && (
+              <span className="tally-fig"><b>{tally.average.toFixed(1)}</b> average</span>
+            )}
+          </div>
+        ) : null}
 
         {subject?.components?.length ? (
           <div style={{

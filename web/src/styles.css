@@ -1616,3 +1616,23 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   letter-spacing: .02em;
   vertical-align: 1px;
 }
+
+/* --- how a paper is going, on the mark entry page -------------------------- */
+/* A row of small figures, not the big tiles the reports use: this sits above
+   a list of forty names and has to stay out of the way of the typing. */
+.tally {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 10px 0 2px;
+}
+.tally-fig {
+  padding: 4px 10px; border-radius: 999px;
+  background: var(--line-soft); color: var(--muted);
+  font-size: 13px; white-space: nowrap;
+}
+.tally-fig b { color: var(--ink); font-weight: 700; }
+.tally-fig.pass { background: var(--accent-soft); color: var(--accent-ink); }
+.tally-fig.pass b { color: var(--accent-ink); }
+.tally-fig.fail { background: var(--bad-soft); color: var(--bad); }
+.tally-fig.fail b { color: var(--bad); }
+.tally-fig.waiting { background: var(--warn-soft); color: var(--warn); }
+.tally-fig.waiting b { color: var(--warn); }
