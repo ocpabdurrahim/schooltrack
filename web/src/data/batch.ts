@@ -155,7 +155,14 @@ export function normalDate(raw: string): string {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 
-function normalGender(raw: string): string {
+/**
+ * M or F however it was written, and '' for anything else.
+ *
+ * Shared with bulkedit.ts, which treats that '' as a REFUSAL rather than as a
+ * blank: on a page that corrects records, an unreadable sex must not quietly
+ * erase the one already stored.
+ */
+export function normalGender(raw: string): string {
   const s = letters(raw);
   if (s === 'm' || s === 'male' || s === 'boy' || s === 'b') return 'M';
   if (s === 'f' || s === 'female' || s === 'girl' || s === 'g') return 'F';

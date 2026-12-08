@@ -52,6 +52,7 @@ import StudentFees from './pages/StudentFees';
 import StudentResults from './pages/StudentResults';
 import Students from './pages/Students';
 import StudentsBatch from './pages/StudentsBatch';
+import StudentsBulk from './pages/StudentsBulk';
 import Users from './pages/Users';
 
 export default function App() {
@@ -122,6 +123,7 @@ export default function App() {
         <Route path="/students" element={staffOnly(<Students />)} />
         <Route path="/students/new" element={recordsOnly(<StudentEdit />)} />
         <Route path="/students/batch" element={recordsOnly(<StudentsBatch />)} />
+        <Route path="/students/bulk" element={recordsOnly(<StudentsBulk />)} />
         {/* "Update from a list" was removed. Without this the old address
             falls through to /students/:studentId and says "No student with
             id update", which reads as a fault rather than as a page that

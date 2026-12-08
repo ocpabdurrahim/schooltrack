@@ -332,6 +332,42 @@ export async function saveStudent(input: StudentInput, classes: ClassRow[]): Pro
   return studentId;
 }
 
+/**
+ * Correct fields on an existing student, including emptying one.
+ *
+ * saveStudent() is next door and does NOT do this job. It runs every value
+ * through clean(), which drops the empty ones so that a merge can never erase
+ * a good value with nothing — exactly right when a form posts a whole record
+ * and a field it does not carry must survive. On a page whose whole purpose
+ * is correcting records it is wrong: emptying a mobile number typed against
+ * the wrong child would report success and change nothing.
+ *
+ * So this writes only the fields it was handed, and writes deleteField() for
+ * the ones it was handed empty. It cannot touch a field that is not in
+ * `changes`, which is what makes it safe to point at a whole section at once.
+ *
+ * The caller decides what may be emptied; bulkedit.ts refuses to empty a name
+ * or a roll, and refuses an unreadable date rather than treating it as one.
+ */
+export async function saveStudentEdits(
+  studentId: string,
+  changes: Record<string, string>,
+): Promise<void> {
+  const fields = Object.entries(changes);
+  if (fields.length === 0) return;
+
+  await setDoc(
+    doc(school(), 'students', studentId),
+    stamp(Object.fromEntries(fields.map(([field, value]) => [
+      field,
+      // rollNo is the one number among them; stored as a number everywhere
+      // else, and a string here would break every lookup that compares it.
+      value === '' ? deleteField() : (field === 'rollNo' ? Number(value) : value),
+    ]))),
+    { merge: true },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // staff
 

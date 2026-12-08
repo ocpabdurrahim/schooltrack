@@ -34,6 +34,8 @@ const ALL: NavGroup[] = [
       { label: 'Add a student', to: '/students/new', needs: 'records' },
       { label: 'Add many students', to: '/students/batch', needs: 'records',
         hint: 'a form like a spreadsheet, a row each' },
+      { label: 'Correct many students', to: '/students/bulk', needs: 'records',
+        hint: 'a section at a time, in one form' },
       { label: 'ID cards', to: '/id-cards', needs: 'records', hint: 'printed sheet, with the QR code' },
       { label: 'Certificates', to: '/certificates', needs: 'records', hint: 'testimonial, transfer, character' },
     ],

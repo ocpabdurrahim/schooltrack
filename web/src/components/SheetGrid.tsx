@@ -24,6 +24,13 @@ import {
  *
  * It holds strings and knows nothing about students. What a column means is
  * the caller's business, and what the values mean is the list parser's.
+ *
+ * `fixedRows` turns all three of those off. A caller that has PAIRED each row
+ * with a record it already holds -- "Correct many students" does -- cannot
+ * survive a row being added or removed: removing row 3 shifts row 4 up into
+ * it, and the caller would then write one child's details onto another child
+ * and report success. So in that mode there is no remove button, no growing,
+ * and the number of rows is exactly what the caller handed in.
  */
 export type Column = {
   key: string;
@@ -38,12 +45,17 @@ export default function SheetGrid({
   cells,
   onChange,
   disabled = false,
+  fixedRows = false,
 }: {
   columns: Column[];
   cells: Cells;
   onChange: (next: Cells) => void;
   disabled?: boolean;
+  /** Each row belongs to a record the caller holds: never add or remove one. */
+  fixedRows?: boolean;
 }) {
+  /** Grow the form, unless every row is somebody's record. */
+  const grown = (next: Cells) => (fixedRows ? next : withSpareRows(next));
   const boxes = useRef<(HTMLInputElement | null)[][]>([]);
 
   const focus = (row: number, col: number) => {
@@ -56,7 +68,7 @@ export default function SheetGrid({
     // column of names is typed down and not across.
     if (e.key === 'Enter') {
       e.preventDefault();
-      const next = withSpareRows(cells);
+      const next = grown(cells);
       if (next !== cells) onChange(next);
       setTimeout(() => focus(row + 1, col), 0);
       return;
@@ -69,7 +81,7 @@ export default function SheetGrid({
     const text = e.clipboardData.getData('text/plain');
     if (!text.includes('\t') && !text.includes('\n')) return;  // ordinary typing
     e.preventDefault();
-    onChange(withSpareRows(pasteInto(cells, row, col, text)));
+    onChange(grown(pasteInto(cells, row, col, text)));
   }
 
   return (
@@ -81,7 +93,7 @@ export default function SheetGrid({
             {columns.map((c) => (
               <th key={c.key} title={c.hint}>{c.label}</th>
             ))}
-            <th style={{ width: 34 }} aria-label="remove" />
+            {!fixedRows && <th style={{ width: 34 }} aria-label="remove" />}
           </tr>
         </thead>
         <tbody>
@@ -99,28 +111,37 @@ export default function SheetGrid({
                     value={row[i] ?? ''}
                     disabled={disabled}
                     size={c.size ?? 10}
+                    // `size` alone does nothing here: the stylesheet gives
+                    // every box width:100%, so the columns share the table
+                    // evenly and a name ends up in a box for ten characters
+                    // while "Sex" gets the same. A minimum width puts the
+                    // column back in charge and lets the table outgrow its
+                    // container, which is what the scroll wrapper is for.
+                    style={{ minWidth: `${(c.size ?? 10) * 0.62}em` }}
                     aria-label={`${c.label}, row ${r + 1}`}
                     onChange={(e) => {
                       // Typing in the last row makes another, so the form
                       // never runs out underneath somebody.
-                      onChange(withSpareRows(setCell(cells, r, i, e.target.value)));
+                      onChange(grown(setCell(cells, r, i, e.target.value)));
                     }}
                     onKeyDown={(e) => onKeyDown(e, r, i)}
                     onPaste={(e) => onPaste(e, r, i)}
                   />
                 </td>
               ))}
-              <td>
-                <button
-                  type="button"
-                  className="link"
-                  disabled={disabled}
-                  aria-label={`Remove row ${r + 1}`}
-                  onClick={() => onChange(withSpareRows(removeRow(cells, r)))}
-                >
-                  ×
-                </button>
-              </td>
+              {!fixedRows && (
+                <td>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={disabled}
+                    aria-label={`Remove row ${r + 1}`}
+                    onClick={() => onChange(withSpareRows(removeRow(cells, r)))}
+                  >
+                    ×
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
