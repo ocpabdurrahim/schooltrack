@@ -4,8 +4,10 @@ import {
   type ClassRow, type SchoolSettings, getSettings, listAllClasses, saveStudentEdits,
 } from '../data/admin';
 import {
-  type Edit, COLUMNS, cellsFor, countOf, describe, parseRolls, planFor, wantedRoll,
+  type Choices, type Edit,
+  COLUMNS, cellsFor, countOf, describe, parseRolls, planFor, wantedRoll,
 } from '../data/bulkedit';
+import { type Subject, listSubjects } from '../data/exams';
 import type { Cells } from '../data/gridedit';
 import { type StudentDetail, findStudents } from '../data/people';
 import SheetGrid, { type Column } from '../components/SheetGrid';
@@ -34,6 +36,7 @@ import SheetGrid, { type Column } from '../components/SheetGrid';
  */
 export default function StudentsBulk() {
   const [classes, setClasses] = useState<ClassRow[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
 
   const [className, setClassName] = useState('');
@@ -53,6 +56,9 @@ export default function StudentsBulk() {
 
   useEffect(() => {
     listAllClasses().then(setClasses).catch(() => setProblem('Could not read the class list.'));
+    // The 4th subject column accepts only papers this class is really
+    // offered, so the subject list is not decoration -- see Choices.
+    listSubjects().then(setSubjects).catch(() => {});
     getSettings().then(setSettings).catch(() => {});
   }, []);
 
@@ -74,6 +80,15 @@ export default function StudentsBulk() {
   }, [sections, classId]);
 
   const { wanted, problem: rollProblem } = parseRolls(rolls);
+
+  /** The optional (4th) papers offered to the class on screen. */
+  const choices: Choices = useMemo(() => ({
+    // Whole subjects: whether a particular child may take one depends on
+    // their group, which only the subject itself knows. See Choices.
+    optionals: subjects.filter(
+      (s) => s.isOptional && (s.classNames ?? []).includes(className),
+    ),
+  }), [subjects, className]);
 
   /** Everything typed is thrown away when the section changes: holding edits
    *  across a section change is how one class's corrections end up looked at
@@ -115,7 +130,7 @@ export default function StudentsBulk() {
   const plan = shown.length
     ? planFor(shown, cells, section.map((s) => ({
       studentId: s.studentId, rollNo: s.rollNo, fullName: s.fullName,
-    })))
+    })), choices)
     : { edits: [] as Edit[], problems: [] as string[] };
 
   async function save() {
@@ -234,6 +249,31 @@ export default function StudentsBulk() {
             mobile number typed against the wrong child is taken off. The name
             and the roll cannot be emptied, and a date or a sex that cannot be
             read is refused rather than treated as empty.
+          </p>
+          <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
+            <strong>Fee privilege</strong> is Regular, Scholarship, Donor
+            family or Half fee. An empty box is Regular — the card rate — and
+            only tuition is ever waived.
+          </p>
+          <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
+            <strong>4th subject</strong>{' '}
+            {choices.optionals.length > 0 ? (
+              <>
+                takes a code or the paper's own name:{' '}
+                {choices.optionals.map((o, i) => (
+                  <span key={o.subjectId}>
+                    {i > 0 ? ', ' : ''}
+                    <code>{o.subjectId}</code> for {o.subjectName}
+                  </span>
+                ))}
+                . Empty means nobody has recorded one, and the child is then
+                left in every optional paper rather than taken out of all of
+                them.
+              </>
+            ) : (
+              <>— this class is offered no optional paper, so the column has
+                nothing to take.</>
+            )}
           </p>
 
           {plan.problems.length > 0 && (

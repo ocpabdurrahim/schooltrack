@@ -27,7 +27,9 @@
  */
 
 import { normalDate, normalGender } from './batch';
+import { type Subject, excludedBy } from './exams';
 import { normalGroup } from './groups';
+import { normalPrivilege } from './privileges';
 import type { Cells } from './gridedit';
 import type { StudentDetail } from './people';
 import { normalReligion } from './religions';
@@ -37,7 +39,8 @@ import { normalReligion } from './religions';
  *  left is the edit form's, where it is one decision with its own wording. */
 export type EditField =
   | 'rollNo' | 'fullName' | 'fatherName' | 'motherName' | 'mobileNo'
-  | 'dob' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup';
+  | 'dob' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup'
+  | 'privilege' | 'optionalSubjectId';
 
 export type EditColumn = {
   /** The heading, in the same words as the "Add many students" grid, so the
@@ -63,15 +66,71 @@ export const COLUMNS: EditColumn[] = [
   { key: 'religion', field: 'religion', size: 8 },
   { key: 'sex', field: 'gender', size: 5 },
   { key: 'blood', field: 'bloodGroup', size: 6 },
+  {
+    key: 'fee privilege',
+    field: 'privilege',
+    size: 12,
+    hint: 'Regular, Scholarship, Donor family, Half fee — blank is Regular',
+  },
+  {
+    key: '4th subject',
+    field: 'optionalSubjectId',
+    size: 8,
+    hint: 'the subject code, or its name — blank means nobody has recorded it',
+  },
 ];
 
-/** What one student looks like in the grid, column for column. */
-export function rowFor(s: StudentDetail): string[] {
-  return COLUMNS.map((c) => {
-    if (c.field === 'rollNo') return s.rollNo ? String(s.rollNo) : '';
-    return (s[c.field] as string | undefined) ?? '';
-  });
+/**
+ * The optional (4th) papers in play, as whole subjects.
+ *
+ * Only the 4th subject column needs this, and it needs it badly.
+ * optionalSubjectId is an id, and excludedBy() reads an id it does not
+ * recognise as "this child's 4th subject is something else", which shuts
+ * them out of EVERY optional paper at once. A slip in this column is
+ * therefore not a wrong label — it is a child quietly missing from a paper
+ * they sit, found out when the marksheet is printed.
+ *
+ * WHOLE subjects rather than id and name, because the check is per CHILD and
+ * not per class. This school's two optional papers are streamed: Higher
+ * Maths is Science's, Agriculture is Humanities' and Business Studies'.
+ * Giving a Science student Agriculture passes any class-level check and
+ * leaves them sitting neither paper.
+ */
+export type Choices = {
+  optionals: Subject[];
+};
+
+export const NO_CHOICES: Choices = { optionals: [] };
+
+/** Letters and digits only, for matching a code however it was written. */
+const loose = (raw: string) => raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * A paper's name without the marker that says it is the 4th subject.
+ *
+ * The school names these papers "AGRICULTURE (4th)" and "HIGHER MATHS (4th)"
+ * so that a subject list reads properly. Nobody types the marker, and
+ * refusing "Agriculture" because of it would be the app being clever at the
+ * office's expense.
+ */
+const looseName = (raw: string) => loose(raw.replace(/\(?\s*4th\s*\)?/gi, ''));
+
+/**
+ * What goes IN the box for one student and one column.
+ *
+ * Mostly the stored value as it stands, so the grid is the record rather than
+ * a rendering of it. Privilege is the exception: a blank there means Regular
+ * everywhere else in the app, so showing it blank would leave a column that
+ * is empty for nearly every child and invite somebody to "fill it in".
+ */
+function shownValue(s: StudentDetail, c: EditColumn): string {
+  if (c.field === 'rollNo') return s.rollNo ? String(s.rollNo) : '';
+  if (c.field === 'privilege') return normalPrivilege(s.privilege);
+  return (s[c.field] as string | undefined) ?? '';
 }
+
+/** What one student looks like in the grid, column for column. */
+export const rowFor = (s: StudentDetail): string[] => COLUMNS.map((c) => shownValue(s, c));
 
 export const cellsFor = (students: StudentDetail[]): Cells => students.map(rowFor);
 
@@ -131,13 +190,23 @@ export const wantedRoll = (wanted: Set<number> | null, rollNo: number): boolean 
 // what changed
 
 /** A value as it will be STORED, or a reason it cannot be. */
-function readCell(column: EditColumn, raw: string): { value: string; problem: string } {
+function readCell(
+  column: EditColumn,
+  raw: string,
+  choices: Choices,
+  student: StudentDetail,
+): { value: string; problem: string } {
   const typed = raw.trim();
 
   if (typed === '') {
-    return column.required
-      ? { value: '', problem: `${column.key} cannot be left empty` }
-      : { value: '', problem: '' };
+    if (column.required) {
+      return { value: '', problem: `${column.key} cannot be left empty` };
+    }
+    // Blank privilege is not "no privilege", it is Regular -- every student
+    // added before the field existed has a blank one and pays the card rate.
+    // See privileges.ts, which this is only restating.
+    if (column.field === 'privilege') return { value: 'Regular', problem: '' };
+    return { value: '', problem: '' };
   }
 
   switch (column.field) {
@@ -166,6 +235,38 @@ function readCell(column: EditColumn, raw: string): { value: string; problem: st
       return { value: normalGroup(typed), problem: '' };
     case 'religion':
       return { value: normalReligion(typed), problem: '' };
+    case 'privilege':
+      return { value: normalPrivilege(typed), problem: '' };
+    case 'optionalSubjectId': {
+      // The code as stored, or the paper's own name -- the office reads
+      // "Agriculture" off a register and should not have to know it is AGRI.
+      const found = choices.optionals.find((o) => loose(o.subjectId) === loose(typed))
+        ?? choices.optionals.find((o) => looseName(o.subjectName) === looseName(typed));
+
+      if (!found) {
+        const offered = choices.optionals.length
+          ? choices.optionals.map((o) => `${o.subjectId} (${o.subjectName})`).join(', ')
+          : 'this class is offered none';
+        return { value: '', problem: `"${typed}" is not a 4th subject here — ${offered}` };
+      }
+
+      // Would this child sit it, if it WERE their 4th subject? Asked of
+      // excludedBy, the app's own rule, rather than a second copy of it --
+      // with optionalSubjectId set to this paper, so the branch being
+      // decided here cannot answer its own question.
+      const shutOut = excludedBy(found, { ...student, optionalSubjectId: found.subjectId });
+      if (shutOut === 'group') {
+        return {
+          value: '',
+          problem: `${found.subjectName} is not offered to ${student.groupName || 'this group'}`,
+        };
+      }
+      if (shutOut !== null) {
+        return { value: '', problem: `${found.subjectName} is not a paper this student sits` };
+      }
+
+      return { value: found.subjectId, problem: '' };
+    }
     default:
       return { value: typed, problem: '' };
   }
@@ -178,6 +279,7 @@ function storedValue(s: StudentDetail, column: EditColumn): string {
   const held = (s[column.field] as string | undefined) ?? '';
   if (column.field === 'groupName') return normalGroup(held);
   if (column.field === 'religion') return normalReligion(held);
+  if (column.field === 'privilege') return normalPrivilege(held);
   return held.trim();
 }
 
@@ -199,12 +301,21 @@ export type Edit = {
 export function changesIn(
   student: StudentDetail,
   row: string[],
+  choices: Choices = NO_CHOICES,
 ): { changes: Partial<Record<EditField, string>>; problems: string[] } {
   const changes: Partial<Record<EditField, string>> = {};
   const problems: string[] = [];
 
   COLUMNS.forEach((column, i) => {
-    const got = readCell(column, row[i] ?? '');
+    const typed = (row[i] ?? '').trim();
+
+    // A box still holding what was put in it is not examined at all. Without
+    // this, a value already in the database that this page would refuse --
+    // an old 4th subject for a paper the class no longer offers, say -- would
+    // report a problem on a row nobody touched and block the whole save.
+    if (typed === shownValue(student, column).trim()) return;
+
+    const got = readCell(column, typed, choices, student);
     if (got.problem) { problems.push(got.problem); return; }
     if (got.value !== storedValue(student, column)) changes[column.field] = got.value;
   });
@@ -233,12 +344,13 @@ export function planFor(
   shown: StudentDetail[],
   cells: Cells,
   inSection: { studentId: string; rollNo: number; fullName: string }[],
+  choices: Choices = NO_CHOICES,
 ): Plan {
   const edits: Edit[] = [];
   const problems: string[] = [];
 
   shown.forEach((student, i) => {
-    const got = changesIn(student, cells[i] ?? []);
+    const got = changesIn(student, cells[i] ?? [], choices);
     for (const problem of got.problems) problems.push(`${student.fullName}: ${problem}.`);
     if (Object.keys(got.changes).length > 0) {
       edits.push({

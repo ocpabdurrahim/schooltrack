@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type Choices,
   COLUMNS, cellsFor, changesIn, describe as describeEdit, parseRolls, planFor, rowFor, wantedRoll,
 } from './bulkedit';
 import type { StudentDetail } from './people';
@@ -36,17 +37,22 @@ describe('rowFor', () => {
       rollNo: 12, fullName: 'Ishrat Jahan', fatherName: 'Karim', motherName: 'Fatema',
       mobileNo: '01711000000', dob: '2011-03-05', regNo: 'R-9', groupName: 'Science',
       religion: 'Islam', gender: 'F', bloodGroup: 'B+',
+      privilege: 'Half fee', optionalSubjectId: 'AGRI',
     }));
     expect(row).toEqual([
       '12', 'Ishrat Jahan', 'Karim', 'Fatema', '01711000000',
       '2011-03-05', 'R-9', 'Science', 'Islam', 'F', 'B+',
+      'Half fee', 'AGRI',
     ]);
   });
 
   it('leaves a box empty for a field the record does not carry', () => {
     // Not the word "undefined", which is what a careless template gives you
     // and what the office would then dutifully save back.
-    expect(rowFor(student())).toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '']);
+    // Privilege is the one exception, and deliberately so: blank MEANS
+    // Regular, so the box says Regular. See the fee privilege tests.
+    expect(rowFor(student()))
+      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', 'Regular', '']);
   });
 
   it('gives one row per student, in the order handed to it', () => {
@@ -243,5 +249,162 @@ describe('describe', () => {
       studentId: 's1', fullName: 'Hasan Ali', rollNo: 1,
       changes: { rollNo: '14', mobileNo: '' },
     })).toBe('roll → 14, mobile cleared');
+  });
+});
+
+describe('fee privilege', () => {
+  it('shows Regular for a student who has none, rather than an empty box', () => {
+    // Blank MEANS Regular -- privileges.ts says so, and every student added
+    // before the field existed has a blank one and pays the card rate. An
+    // empty column would invite somebody to "fill it in" for 78 children.
+    const row = rowFor(student());
+    expect(row[COLUMNS.findIndex((c) => c.key === 'fee privilege')]).toBe('Regular');
+  });
+
+  it('writes nothing when Regular is left as it was', () => {
+    expect(changesIn(student(), rowFor(student())).changes).toEqual({});
+    const held = student({ privilege: 'Half fee' });
+    expect(changesIn(held, rowFor(held)).changes).toEqual({});
+  });
+
+  it("reads the office's own words for an arrangement", () => {
+    const s = student();
+    expect(changesIn(s, rowWith(s, 'fee privilege', 'half')).changes)
+      .toEqual({ privilege: 'Half fee' });
+    expect(changesIn(s, rowWith(s, 'fee privilege', 'britti')).changes)
+      .toEqual({ privilege: 'Scholarship' });
+  });
+
+  it('reads an emptied box as Regular, not as nothing', () => {
+    // Clearing the field would ALSO read as Regular everywhere, but writing
+    // the word says what was meant and survives somebody changing the
+    // default later.
+    const s = student({ privilege: 'Half fee' });
+    expect(changesIn(s, rowWith(s, 'fee privilege', '')).changes)
+      .toEqual({ privilege: 'Regular' });
+  });
+
+  it('takes an arrangement it has never heard of rather than dropping it', () => {
+    // The record belongs to the school. normalPrivilege passes an unknown
+    // word through, and so must this.
+    const s = student();
+    expect(changesIn(s, rowWith(s, 'fee privilege', 'Trustee ward')).changes)
+      .toEqual({ privilege: 'Trustee ward' });
+  });
+});
+
+describe('4th subject', () => {
+  /** The live school's two, streamed exactly as its own subject table has
+   *  them: Higher Maths is Science's, Agriculture is the other two streams'. */
+  const offered: Choices = {
+    optionals: [
+      {
+        subjectId: 'HMATH', subjectName: 'HIGHER MATHS (4th)', classNames: ['Class 9'],
+        fullMarks: 100, isOptional: true, sortOrder: 20, groupNames: ['Science'],
+      },
+      {
+        subjectId: 'AGRI', subjectName: 'AGRICULTURE (4th)', classNames: ['Class 9'],
+        fullMarks: 100, isOptional: true, sortOrder: 21,
+        groupNames: ['Humanities', 'Business Studies'],
+      },
+    ],
+  };
+  /** Agriculture is this student's stream's paper. */
+  const humanities = (over: Partial<StudentDetail> = {}) =>
+    student({ groupName: 'Humanities', ...over });
+
+  it('takes the code, in any case', () => {
+    const s = humanities();
+    expect(changesIn(s, rowWith(s, '4th subject', 'agri'), offered).changes)
+      .toEqual({ optionalSubjectId: 'AGRI' });
+  });
+
+  it('REFUSES a paper this child\u2019s stream does not sit', () => {
+    // The reason the check is per CHILD and not per class. Higher Maths is
+    // Science's paper; giving it to a Humanities student passes any
+    // class-level check and leaves them sitting NEITHER optional paper,
+    // because excludedBy then shuts them out of Agriculture too.
+    const s = humanities();
+    const got = changesIn(s, rowWith(s, '4th subject', 'HMATH'), offered);
+    expect(got.problems[0]).toBe('HIGHER MATHS (4th) is not offered to Humanities');
+    expect(got.changes).toEqual({});
+  });
+
+  it('lets the Science stream have Higher Maths', () => {
+    const s = student({ groupName: 'Science' });
+    expect(changesIn(s, rowWith(s, '4th subject', 'HMATH'), offered).changes)
+      .toEqual({ optionalSubjectId: 'HMATH' });
+  });
+
+  it("takes the paper's own name, however it is written", () => {
+    // The office reads "Agriculture" off a register and should not have to
+    // know the app calls it AGRI -- nor type the "(4th)" the subject list
+    // carries so that it reads properly.
+    const s = humanities();
+    expect(changesIn(s, rowWith(s, '4th subject', 'agriculture'), offered).changes)
+      .toEqual({ optionalSubjectId: 'AGRI' });
+    expect(changesIn(s, rowWith(s, '4th subject', 'AGRICULTURE (4th)'), offered).changes)
+      .toEqual({ optionalSubjectId: 'AGRI' });
+    const sci = student({ groupName: 'Science' });
+    expect(changesIn(sci, rowWith(sci, '4th subject', 'higher maths'), offered).changes)
+      .toEqual({ optionalSubjectId: 'HMATH' });
+  });
+
+  it('REFUSES a paper this class is not offered', () => {
+    // The whole reason this column needs a list. excludedBy() reads an id it
+    // does not know as "this child's 4th subject is something else", which
+    // shuts them out of EVERY optional paper -- a child silently missing
+    // from a paper they sit, discovered when the marksheet is printed.
+    const s = humanities();
+    const got = changesIn(s, rowWith(s, '4th subject', 'PHYSICS'), offered);
+    expect(got.problems[0]).toContain('is not a 4th subject here');
+    expect(got.problems[0]).toContain('AGRI (AGRICULTURE (4th))');
+    expect(got.changes).toEqual({});
+  });
+
+  it('refuses anything at all when the class is offered none', () => {
+    const s = student();
+    const got = changesIn(s, rowWith(s, '4th subject', 'AGRI'));
+    expect(got.problems[0]).toContain('this class is offered none');
+    expect(got.changes).toEqual({});
+  });
+
+  it('clears it, which leaves the child in every optional paper', () => {
+    // Not the same as a wrong id. Empty is the documented neutral state:
+    // nobody has recorded one. See StudentDetail.optionalSubjectId.
+    const s = humanities({ optionalSubjectId: 'AGRI' });
+    expect(changesIn(s, rowWith(s, '4th subject', ''), offered).changes)
+      .toEqual({ optionalSubjectId: '' });
+  });
+
+  it('writes nothing when the code is left as it was', () => {
+    const s = humanities({ optionalSubjectId: 'AGRI' });
+    expect(changesIn(s, rowFor(s), offered).changes).toEqual({});
+  });
+});
+
+describe('a box nobody touched', () => {
+  const onlyAgri: Choices = {
+    optionals: [{
+      subjectId: 'AGRI', subjectName: 'AGRICULTURE (4th)', classNames: ['Class 9'],
+      fullMarks: 100, isOptional: true, sortOrder: 21,
+    }],
+  };
+
+  it('is not examined, so old data cannot block a different correction', () => {
+    // This student's 4th subject is a paper the class no longer offers. That
+    // is worth fixing, but it must not stop the office correcting a mobile
+    // number three columns away -- which is what validating every box, every
+    // time, would do.
+    const s = student({ optionalSubjectId: 'RETIRED', mobileNo: '01711000000' });
+    const got = changesIn(s, rowWith(s, 'mobile', '01722000000'), onlyAgri);
+    expect(got.problems).toEqual([]);
+    expect(got.changes).toEqual({ mobileNo: '01722000000' });
+  });
+
+  it('still refuses that same value once somebody does touch it', () => {
+    const s = student({ optionalSubjectId: 'RETIRED' });
+    const got = changesIn(s, rowWith(s, '4th subject', 'RETIRE'), onlyAgri);
+    expect(got.problems[0]).toContain('is not a 4th subject here');
   });
 });
