@@ -34,6 +34,7 @@ import {
   blankTyped,
   numOrNull,
   overMax,
+  papersFor,
   partsAndTotal,
   typedFrom,
 } from '../data/markentry';
@@ -408,6 +409,22 @@ export default function MarkEntry() {
     }))
     : null;
 
+  /**
+   * How EVERY subject in this section is going, not only the one being typed.
+   *
+   * The page already fetched every subject's marks for the spreadsheets, so
+   * this costs one pass over rows that are already in hand. It reads what has
+   * been SAVED -- except for the paper on screen, which reads what is on
+   * screen, so this table and the row of figures above the names can never
+   * contradict each other while somebody is typing.
+   */
+  const perSubject = papersFor(classSubjects, students, allMarks)
+    .map((p) => ({
+      subject: p.subject,
+      tally: p.subject.subjectId === subjectId && tally ? tally : tallyPaper(p.marks),
+      live: p.subject.subjectId === subjectId && !!tally,
+    }));
+
   return (
     <div className="wrap">
       <div className="card">
@@ -470,6 +487,68 @@ export default function MarkEntry() {
         )}
         {problem && <div className="err">{problem}</div>}
       </div>
+
+      {/*
+        Every subject in this section, counted.
+
+        Deliberately NOT hidden when a subject is empty: which papers have not
+        been started is half of what this table is for, and a head asking "is
+        Class 9 finished?" is asking exactly that. A dash means nothing has
+        been entered, which is a different thing from a zero.
+      */}
+      {perSubject.length > 0 && (
+        <div className="card">
+          <h2>Every subject in {section?.displayName ?? 'this section'}</h2>
+          <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: 14 }}>
+            As saved. The paper you are entering counts what is on screen, so it
+            keeps step with the figures above the names.
+          </p>
+          <div style={{ overflowX: 'auto' }}>
+            <table className="subject-tally">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Sit</th>
+                  <th>Appeared</th>
+                  <th>Passed</th>
+                  <th>Failed</th>
+                  <th>Absent</th>
+                  <th>To mark</th>
+                  <th>Pass rate</th>
+                  <th>Highest</th>
+                  <th>Average</th>
+                </tr>
+              </thead>
+              <tbody>
+                {perSubject.map(({ subject: sub, tally: t, live }) => {
+                  const rate = passRate(t);
+                  const started = t.appeared > 0 || t.absent > 0;
+                  return (
+                    <tr key={sub.subjectId}
+                        className={sub.subjectId === subjectId ? 'here' : undefined}>
+                      <td>
+                        {sub.subjectName}{sub.isOptional ? ' (4th)' : ''}
+                        {live && <span className="live-tag">being entered</span>}
+                      </td>
+                      <td>{t.onRoll}</td>
+                      <td>{started ? t.appeared : '—'}</td>
+                      <td className="pass">{started ? t.passed : '—'}</td>
+                      <td className="fail">{started ? t.failed : '—'}</td>
+                      <td>{t.absent || '—'}</td>
+                      <td className={t.waiting ? 'waiting' : undefined}>
+                        {t.waiting || '—'}
+                      </td>
+                      <td>{rate === null ? '—' : `${rate.toFixed(0)}%`}</td>
+                      <td>{t.highest ?? '—'}</td>
+                      <td>{t.average === null ? '—' : t.average.toFixed(1)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/*
         ONE way in, for every paper: a spreadsheet.

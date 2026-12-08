@@ -1636,3 +1636,26 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 .tally-fig.fail b { color: var(--bad); }
 .tally-fig.waiting { background: var(--warn-soft); color: var(--warn); }
 .tally-fig.waiting b { color: var(--warn); }
+
+/* every subject in a section, counted — the mark entry page's summary table */
+.subject-tally { width: 100%; border-collapse: collapse; font-size: 14px; }
+.subject-tally th {
+  padding: 7px 10px; text-align: right; white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted); font-size: 12.5px; font-weight: 600;
+}
+.subject-tally th:first-child, .subject-tally td:first-child { text-align: left; }
+.subject-tally td {
+  padding: 7px 10px; text-align: right; white-space: nowrap;
+  border-bottom: 1px solid var(--line-soft);
+}
+.subject-tally tbody tr.here { background: var(--accent-soft); }
+.subject-tally td.pass { color: var(--accent-ink); font-weight: 600; }
+.subject-tally td.fail { color: var(--bad); font-weight: 600; }
+.subject-tally td.waiting { color: var(--warn); font-weight: 600; }
+/* which paper is open right now, said in the row rather than only by colour */
+.live-tag {
+  margin-left: 8px; padding: 2px 7px; border-radius: 999px;
+  background: var(--accent); color: #fff;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .03em;
+}

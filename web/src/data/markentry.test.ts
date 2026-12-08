@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Subject } from './exams';
-import { blankTyped, numOrNull, overMax, partsAndTotal, typedFrom } from './markentry';
+import type { ResultRow } from './exams';
+import { gradeForSubject } from './grading';
+import {
+  blankTyped, numOrNull, overMax, papersFor, partsAndTotal, typedFrom,
+} from './markentry';
 
 /**
  * The SAME cases exist in android/.../data/MarkEntryDataTest.kt. A mark typed
@@ -89,5 +93,63 @@ describe('overMax', () => {
   it('catches a whole paper typed above its full marks', () => {
     expect(overMax(whole, { ...blankTyped(), marks: '101' })).toBe(true);
     expect(overMax(whole, { ...blankTyped(), marks: '100' })).toBe(false);
+  });
+});
+
+describe('papersFor', () => {
+  const optional: Subject = {
+    ...whole, subjectId: 'AGRI', subjectName: 'Agriculture', isOptional: true, sortOrder: 3,
+  };
+  const students = [
+    { studentId: 's1', className: 'Class 9', optionalSubjectId: 'AGRI' },
+    { studentId: 's2', className: 'Class 9', optionalSubjectId: 'HECO' },
+  ];
+  const row = (studentId: string, subjectId: string, extra: Partial<ResultRow> = {}) => ({
+    examId: 'e1', studentId, subjectId, subjectName: subjectId,
+    marks: null, absent: false, ...extra,
+  }) as ResultRow;
+
+  it('gives one paper per subject, in the order it was handed', () => {
+    const got = papersFor([parted, whole], students, []);
+    expect(got.map((p) => p.subject.subjectId)).toEqual(['MATH', 'ENG1']);
+  });
+
+  it('counts only the students who sit the paper', () => {
+    // The whole point of the table: a 4th subject is two students' paper, not
+    // the class's, and a table that said "2 to mark" for Agriculture would
+    // send a teacher looking for a mark that is never coming.
+    const [agri] = papersFor([optional], students, []);
+    expect(agri.marks).toHaveLength(1);
+    const [eng] = papersFor([whole], students, []);
+    expect(eng.marks).toHaveLength(2);
+  });
+
+  it('leaves a student with no saved row unmarked, not zero', () => {
+    const [eng] = papersFor([whole], students, [row('s1', 'ENG1', { marks: 71 })]);
+    expect(eng.marks.map((m) => m.marks)).toEqual([71, null]);
+    // null is "nobody has typed it yet". A 0 here would fail a child who has
+    // not been marked, which is the one mistake this table exists to show.
+    expect(gradeForSubject(eng.marks[1]).letter).toBe('-');
+  });
+
+  it('carries absence through', () => {
+    const [eng] = papersFor([whole], students, [row('s1', 'ENG1', { absent: true })]);
+    expect(eng.marks[0].absent).toBe(true);
+    expect(gradeForSubject(eng.marks[0]).letter).toBe('F');
+  });
+
+  it('carries the parts and the components through, so a part minimum still bites', () => {
+    const [math] = papersFor([parted], students, [
+      row('s1', 'MATH', { marks: 68, parts: { CQ: 60, MCQ: 8 } }),
+    ]);
+    expect(math.marks[0].components).toEqual(parted.components);
+    // 68 out of 100 is a B, but 8 out of 30 in the MCQ is below its pass of
+    // 10 -- the subject is failed, and the table must say so.
+    expect(gradeForSubject(math.marks[0]).letter).toBe('F');
+  });
+
+  it("does not let one subject read another subject's marks", () => {
+    const [eng] = papersFor([whole], students, [row('s1', 'MATH', { marks: 99 })]);
+    expect(eng.marks[0].marks).toBeNull();
   });
 });

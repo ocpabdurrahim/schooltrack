@@ -7,8 +7,10 @@
  * is never typed and never trusted from the caller.
  */
 
-import type { Subject } from './exams';
-import { type Parts, subjectTotal } from './grading';
+import {
+  type ResultRow, type Sitter, type Subject, sitsSubject, subjectMarkFor,
+} from './exams';
+import { type Parts, type SubjectMark, subjectTotal } from './grading';
 
 /** One student's boxes for one subject, exactly as they are on screen. */
 export type Typed = {
@@ -87,4 +89,56 @@ export function overMax(
     return subject.components.some((c) => (numOrNull(typed.parts[c.name] ?? '') ?? 0) > c.max);
   }
   return (numOrNull(typed.marks) ?? 0) > subject.fullMarks;
+}
+
+// ---------------------------------------------------------------------------
+// every subject at once
+//
+// The mark entry page already holds every subject's marks for the class on
+// screen -- it fetched them for the spreadsheets -- so the question "how is
+// each subject going?" costs nothing more to answer. What it does need is
+// care about WHO sits each paper: a class of forty has forty sitting Bangla
+// and six sitting Hindu Religion, and counting both out of forty would say
+// thirty-four Hindu Religion papers are missing for ever.
+
+/** One subject's roster, ready to be counted or graded. */
+export type Paper = {
+  subject: Subject;
+  marks: SubjectMark[];
+};
+
+/**
+ * Build every subject's roster for one class, from what has been saved.
+ *
+ * A student who sits the paper but has no saved row gets a blank mark rather
+ * than being left out -- that is what makes "still to mark" countable. A
+ * student who does NOT sit the paper is absent from its roster entirely, and
+ * so is never counted as missing.
+ */
+export function papersFor(
+  subjects: Subject[],
+  students: (Sitter & { studentId: string })[],
+  saved: ResultRow[],
+): Paper[] {
+  // One pass over the saved rows rather than a scan per student per subject:
+  // a class of 50 with 20 subjects is 1,000 lookups, on every keystroke.
+  const bySubject = new Map<string, Map<string, ResultRow>>();
+  for (const r of saved) {
+    let forOne = bySubject.get(r.subjectId);
+    if (!forOne) { forOne = new Map(); bySubject.set(r.subjectId, forOne); }
+    forOne.set(r.studentId, r);
+  }
+
+  return subjects.map((subject) => {
+    const rows = bySubject.get(subject.subjectId);
+    const marks = students
+      .filter((s) => sitsSubject(subject, s))
+      // subjectMarkFor, not a second copy of it: the components, the combine
+      // group and the full marks reach this table exactly as they reach the
+      // marksheet and the report card. Pass subjects already scoped to the
+      // class (subjectsForClass) so the junior classes' own full marks and
+      // part minimums are the ones counted.
+      .map((s) => subjectMarkFor(subject, rows?.get(s.studentId)));
+    return { subject, marks };
+  });
 }
