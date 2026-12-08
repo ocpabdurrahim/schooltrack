@@ -240,7 +240,7 @@ export default function Promote() {
             <p key={w} className="warn" style={{ fontSize: 13 }}>{w}</p>
           ))}
 
-          <div className="scroll">
+          <div className="scroll-x">
             <table className="grid">
               <thead>
                 <tr>

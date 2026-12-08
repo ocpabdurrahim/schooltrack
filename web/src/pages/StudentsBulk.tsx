@@ -235,6 +235,10 @@ export default function StudentsBulk() {
             cells={cells}
             disabled={busy}
             fixedRows
+            // Thirteen columns do not fit a screen, so the grid scrolls --
+            // and a row number would leave the office typing a fee privilege
+            // against "row 7". The gutter says who, and stays put.
+            rowLabel={(r) => shown[r]?.fullName ?? ''}
             onChange={(next) => { setCells(next); setNote(''); }}
           />
 

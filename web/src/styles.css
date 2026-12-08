@@ -999,6 +999,28 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 }
 .grid.sheet tr:nth-child(even) td { background: var(--line-soft); }
 
+/* A GRID WIDE ENOUGH TO SCROLL keeps its first column still, so the row
+   never becomes anonymous. The gutter holds the student's name (see
+   SheetGrid's rowLabel), and without this, scrolling right to the 4th
+   subject column would leave somebody typing against nothing but a stripe.
+
+   The background is restated per row because the cell is lifted out of the
+   flow: a transparent sticky cell shows the scrolling row straight through
+   itself, which is worse than no pinning at all. */
+.grid.sheet.pinned th:first-child,
+.grid.sheet.pinned td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+.grid.sheet.pinned tr:nth-child(even) td:first-child { background: var(--line-soft); }
+
 /* ---------------------------------------------------------------------------
    The progress report, printed
 

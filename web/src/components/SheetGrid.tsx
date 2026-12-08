@@ -46,6 +46,7 @@ export default function SheetGrid({
   onChange,
   disabled = false,
   fixedRows = false,
+  rowLabel,
 }: {
   columns: Column[];
   cells: Cells;
@@ -53,6 +54,15 @@ export default function SheetGrid({
   disabled?: boolean;
   /** Each row belongs to a record the caller holds: never add or remove one. */
   fixedRows?: boolean;
+  /**
+   * What to put in the left-hand gutter instead of the row's number.
+   *
+   * A wide grid scrolls sideways, and a row number is no help at all once
+   * the name has scrolled out of sight: the office would be typing a fee
+   * privilege against "row 7". Give this and the gutter says WHO, and is
+   * pinned so it stays put while the rest of the row scrolls under it.
+   */
+  rowLabel?: (row: number) => string;
 }) {
   /** Grow the form, unless every row is somebody's record. */
   const grown = (next: Cells) => (fixedRows ? next : withSpareRows(next));
@@ -85,11 +95,11 @@ export default function SheetGrid({
   }
 
   return (
-    <div className="scroll">
-      <table className="grid sheet">
+    <div className="scroll-x">
+      <table className={`grid sheet${rowLabel ? ' pinned' : ''}`}>
         <thead>
           <tr>
-            <th style={{ width: 34 }} aria-label="row number" />
+            <th style={{ width: rowLabel ? 132 : 34 }} aria-label="row" />
             {columns.map((c) => (
               <th key={c.key} title={c.hint}>{c.label}</th>
             ))}
@@ -100,7 +110,9 @@ export default function SheetGrid({
           {cells.map((row, r) => (
             // eslint-disable-next-line react/no-array-index-key
             <tr key={r}>
-              <td className="muted small">{r + 1}</td>
+              <td className="muted small" title={rowLabel ? rowLabel(r) : undefined}>
+                {rowLabel ? rowLabel(r) : r + 1}
+              </td>
               {columns.map((c, i) => (
                 <td key={c.key}>
                   <input
