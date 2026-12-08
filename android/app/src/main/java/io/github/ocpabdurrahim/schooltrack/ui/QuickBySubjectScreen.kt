@@ -60,6 +60,8 @@ import io.github.ocpabdurrahim.schooltrack.data.lookupRoll
 import io.github.ocpabdurrahim.schooltrack.data.markFor
 import io.github.ocpabdurrahim.schooltrack.data.nextBox
 import io.github.ocpabdurrahim.schooltrack.data.progress
+import io.github.ocpabdurrahim.schooltrack.data.tallyLine
+import io.github.ocpabdurrahim.schooltrack.data.tallyRoster
 import io.github.ocpabdurrahim.schooltrack.data.resultRowFor
 import io.github.ocpabdurrahim.schooltrack.data.subjectsForClass
 import kotlinx.coroutines.launch
@@ -209,6 +211,9 @@ fun QuickBySubjectBody(
     val live = subject?.let { markFor(it, typed) }
     val grade = live?.let { gradeForSubject(it) }
     val done = progress(roster)
+    // How the class did, not only how far through the typing is. The twin of
+    // the row of figures on the website's quick entry screen.
+    val tally = subject?.let { tallyRoster(roster, it) }
 
     suspend fun save() {
         val who = open ?: return
@@ -336,6 +341,16 @@ fun QuickBySubjectBody(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 10.dp),
                     )
+
+                    // Hidden until there is something to say: a row of zeroes
+                    // above an untouched paper is noise, not information.
+                    if (tally != null && (tally.appeared > 0 || tally.absent > 0)) {
+                        Text(
+                            tallyLine(tally),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
         }

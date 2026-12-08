@@ -27,10 +27,11 @@ import {
   markFor,
   nextBox,
   progress,
+  tallyRoster,
   resultRowFor,
 } from '../data/quickentry';
 import { findStudents } from '../data/people';
-import { gradeForSubject } from '../data/grading';
+import { gradeForSubject, passRate } from '../data/grading';
 
 /**
  * Quick entry, one subject at a time — the APEX "Quick Mark Entry" page as
@@ -174,6 +175,16 @@ export default function QuickBySubject() {
   const boxes = subject && boxNames(subject).length ? boxNames(subject) : [WHOLE];
   const peek = lookupRoll(roster, roll);
   const done = progress(roster);
+  /**
+   * How the class DID, not only how far through the typing is.
+   *
+   * Read off the roster, which is what has been SAVED -- deliberately not the
+   * row open on screen. These figures sit beside `done`, which counts the same
+   * way, and a strip that counted the half-typed row would stand next to
+   * "48 of 49 entered" saying "49 appeared". The mark entry page's strip
+   * counts what is on screen instead, because there every row IS on screen.
+   */
+  const tally = subject ? tallyRoster(roster, subject) : null;
 
   /**
    * Focus is moved from an effect, not from the handler that asked for it.
@@ -382,6 +393,40 @@ export default function QuickBySubject() {
             {' · '}<strong>{done.done} of {done.takes}</strong> entered
           </p>
         )}
+
+        {/* How the section did on this paper. This screen shows one student
+            at a time, so these figures are its only view of the whole class.
+            Hidden until there is something to say. */}
+        {tally && (tally.appeared > 0 || tally.absent > 0) ? (
+          <div className="tally">
+            <span className="tally-fig"><b>{tally.appeared}</b> appeared</span>
+            <span className="tally-fig pass"><b>{tally.passed}</b> passed</span>
+            <span className="tally-fig fail"><b>{tally.failed}</b> failed</span>
+            {tally.absent > 0 && (
+              <span
+                className="tally-fig"
+                title={'Still graded F on the marksheet. Counted apart from failed '
+                  + 'here because nobody wrote those scripts.'}
+              >
+                <b>{tally.absent}</b> absent
+              </span>
+            )}
+            {tally.waiting > 0 && (
+              <span className="tally-fig waiting"><b>{tally.waiting}</b> still to mark</span>
+            )}
+            {passRate(tally) !== null && (
+              <span className="tally-fig">
+                <b>{(passRate(tally) ?? 0).toFixed(0)}%</b> pass rate
+              </span>
+            )}
+            {tally.highest !== null && (
+              <span className="tally-fig"><b>{tally.highest}</b> highest</span>
+            )}
+            {tally.average !== null && (
+              <span className="tally-fig"><b>{tally.average.toFixed(1)}</b> average</span>
+            )}
+          </div>
+        ) : null}
       </div>
 
       {subject && (

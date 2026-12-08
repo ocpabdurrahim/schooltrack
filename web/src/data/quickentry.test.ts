@@ -12,6 +12,7 @@ import {
   nextBox,
   progress,
   resultRowFor,
+  tallyRoster,
 } from './quickentry';
 
 /**
@@ -265,5 +266,91 @@ describe('resultRowFor', () => {
     });
     expect(row.absent).toBe(true);
     expect(row.marks).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('tallyRoster', () => {
+  /** One roster row, typed as the screen holds it. */
+  const sitting = (
+    id: string, roll: number, typed: Partial<ReturnType<typeof blankTyped>>, takes = true,
+  ) => ([id, {
+    studentId: id,
+    rollNo: roll,
+    fullName: `Student ${roll}`,
+    className: 'Class 9',
+    groupName: 'Science',
+    religion: 'Islam',
+    takes,
+    typed: { ...blankTyped(), ...typed },
+    stored: true,
+    savedAt: null,
+  }] as const);
+
+  const build = (...rows: ReturnType<typeof sitting>[]): Roster =>
+    Object.fromEntries(rows.map(([, r]) => [String(r.rollNo), r]));
+
+  it('counts the marks on the roster', () => {
+    // Maths is CQ + MCQ, so a pass needs 23 and 10 as well as 33 overall.
+    const t = tallyRoster(build(
+      sitting('s1', 1, { parts: { CQ: '55', MCQ: '22' } }),   // 77, passes
+      sitting('s2', 2, { parts: { CQ: '10', MCQ: '5' } }),    // 15, fails
+    ), maths);
+    expect(t.onRoll).toBe(2);
+    expect(t.appeared).toBe(2);
+    expect(t.passed).toBe(1);
+    expect(t.failed).toBe(1);
+    expect(t.highest).toBe(77);
+  });
+
+  it('leaves out students who do not sit the paper', () => {
+    // Physics is Science only. A Humanities student is not a missing Physics
+    // script, and counting them would say the paper is never finished.
+    const t = tallyRoster(build(
+      sitting('s1', 1, { parts: { CQ: '55', MCQ: '22' } }),
+      sitting('s2', 2, {}, false),
+    ), maths);
+    expect(t.onRoll).toBe(1);
+    expect(t.waiting).toBe(0);
+  });
+
+  it('counts an untyped box as still to mark, not as a fail', () => {
+    const t = tallyRoster(build(
+      sitting('s1', 1, { parts: { CQ: '55', MCQ: '22' } }),
+      sitting('s2', 2, {}),
+    ), maths);
+    expect(t.appeared).toBe(1);
+    expect(t.waiting).toBe(1);
+    expect(t.failed).toBe(0);
+  });
+
+  it('counts a half-typed paper as still to mark', () => {
+    const t = tallyRoster(build(
+      sitting('s1', 1, { parts: { CQ: '55' } }),     // the MCQ has not arrived
+    ), maths);
+    expect(t.waiting).toBe(1);
+    expect(t.appeared).toBe(0);
+  });
+
+  it('keeps absent apart from failed', () => {
+    const t = tallyRoster(build(
+      sitting('s1', 1, { parts: { CQ: '55', MCQ: '22' } }),
+      sitting('s2', 2, { absent: true }),
+    ), maths);
+    expect(t.appeared).toBe(1);
+    expect(t.absent).toBe(1);
+    expect(t.failed).toBe(0);
+  });
+
+  it('agrees with progress() about who is on the paper', () => {
+    // Both count `takes` rows and nothing else; if they ever disagreed the
+    // screen would say "3 of 2 entered" beside a tally of 2.
+    const roster2 = build(
+      sitting('s1', 1, { parts: { CQ: '55', MCQ: '22' } }),
+      sitting('s2', 2, {}, false),
+      sitting('s3', 3, { absent: true }),
+    );
+    expect(tallyRoster(roster2, maths).onRoll).toBe(progress(roster2).takes);
   });
 });

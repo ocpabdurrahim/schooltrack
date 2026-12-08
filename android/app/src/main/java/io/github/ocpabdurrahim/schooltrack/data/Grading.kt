@@ -413,3 +413,95 @@ fun letterForGpa(gpa: Double): String = when {
 
 fun gpaText(gpa: Double?): String =
     if (gpa == null) "—" else String.format(Locale.UK, "%.2f", gpa)
+
+// ---------------------------------------------------------------------------
+// one paper, counted
+//
+// The twin of tallyPaper() in web/src/data/grading.ts. Same counts, same
+// decisions, so the phone and the website never tell a teacher two different
+// stories about the same class.
+
+data class PaperTally(
+    val onRoll: Int = 0,        // students who sit this paper at all
+    val appeared: Int = 0,      // a usable total, and not marked absent
+    val absent: Int = 0,        // marked absent
+    val waiting: Int = 0,       // nothing entered yet, or only part of it
+    val passed: Int = 0,        // of those who appeared
+    val failed: Int = 0,        // of those who appeared
+    val highest: Double? = null,
+    val average: Double? = null,
+)
+
+/**
+ * Count one paper: who has been marked, and how they did.
+ *
+ * ABSENT IS COUNTED APART FROM FAILED. gradeForSubject() grades an absent
+ * student F and the marksheet goes on saying so — a child who did not sit has
+ * not passed. But a teacher reading "4 failed" wants to know how many scripts
+ * fell short, not how many were never written. Two numbers, both shown.
+ *
+ * WAITING IS NOT A FAIL EITHER, or a half-entered paper would show a
+ * frightening fail count that melts away as the rest is keyed in.
+ */
+fun tallyPaper(marks: List<SubjectMark>): PaperTally {
+    var appeared = 0
+    var absent = 0
+    var waiting = 0
+    var passed = 0
+    var failed = 0
+    var highest: Double? = null
+    var sum = 0.0
+
+    for (m in marks) {
+        if (m.absent) { absent++; continue }
+        val grade = gradeForSubject(m)
+        val total = grade.total
+        // "-" is gradeForSubject's word for "no total yet", which covers the
+        // untouched student and the one whose MCQ is in but whose CQ is not.
+        if (total == null || grade.letter == "-") { waiting++; continue }
+
+        appeared++
+        if (grade.letter == "F") failed++ else passed++
+        sum += total
+        if (highest == null || total > highest) highest = total
+    }
+
+    return PaperTally(
+        onRoll = marks.size,
+        appeared = appeared, absent = absent, waiting = waiting,
+        passed = passed, failed = failed,
+        highest = highest,
+        average = if (appeared > 0) sum / appeared else null,
+    )
+}
+
+/** The pass rate of those who appeared, 0-100, or null before anyone has. */
+fun passRate(t: PaperTally): Double? =
+    if (t.appeared > 0) t.passed.toDouble() / t.appeared * 100 else null
+
+/**
+ * The tally as one line of text.
+ *
+ * The website lays these out as a row of pills; a phone is too narrow for
+ * that, so they run on in one sentence. The WORDS are deliberately identical,
+ * because a teacher who uses both should not have to translate between them.
+ *
+ * Pure, so the wording is pinned by a test rather than by reading the screen.
+ */
+fun tallyLine(t: PaperTally): String {
+    val bits = mutableListOf(
+        "${t.appeared} appeared",
+        "${t.passed} passed",
+        "${t.failed} failed",
+    )
+    if (t.absent > 0) bits += "${t.absent} absent"
+    if (t.waiting > 0) bits += "${t.waiting} still to mark"
+    passRate(t)?.let { bits += String.format(Locale.UK, "%.0f%% pass rate", it) }
+    // Whole where it is whole: "93 highest", never "93.0 highest".
+    t.highest?.let {
+        val whole = it == Math.floor(it) && !it.isInfinite()
+        bits += (if (whole) it.toLong().toString() else it.toString()) + " highest"
+    }
+    t.average?.let { bits += String.format(Locale.UK, "%.1f average", it) }
+    return bits.joinToString("  ·  ")
+}

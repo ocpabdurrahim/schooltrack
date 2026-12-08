@@ -17,7 +17,14 @@
  */
 
 import { type ResultRow, type Subject, sitsSubject, subjectMarkFor } from './exams';
-import { type Parts, type SubjectGrade, type SubjectMark, gradeForSubject } from './grading';
+import {
+  type Parts,
+  type PaperTally,
+  type SubjectGrade,
+  type SubjectMark,
+  gradeForSubject,
+  tallyPaper,
+} from './grading';
 import { type Typed, blankTyped, numOrNull, partsAndTotal, typedFrom } from './markentry';
 
 /** What the roster needs to know about a student. */
@@ -249,4 +256,24 @@ export function resultRowFor(
     fullMarks: subject.fullMarks,
     isOptional: subject.isOptional,
   };
+}
+
+/**
+ * How the section is doing on this subject, counted from the roster.
+ *
+ * The quick screen shows one student at a time, so the figures are the only
+ * view of the whole section it has -- `done of takes` says how far through
+ * the typing is, and this says how the class did. Counted from the roster's
+ * own typed boxes, which are kept in step with each save, so it moves as the
+ * marks go in rather than at the next page load.
+ *
+ * Only `takes` rows: a student who does not sit this paper is not missing
+ * from it. That is the same rule progress() uses two lines up.
+ */
+export function tallyRoster(roster: Roster, subject: Subject): PaperTally {
+  return tallyPaper(
+    Object.values(roster)
+      .filter((r) => r.takes)
+      .map((r) => markFor(subject, r.typed)),
+  );
 }

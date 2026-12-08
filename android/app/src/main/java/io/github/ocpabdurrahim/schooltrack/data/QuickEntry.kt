@@ -232,3 +232,15 @@ fun resultRowFor(
         parts = parts,
     )
 }
+
+/**
+ * How the section is doing on this subject, counted from the roster.
+ *
+ * The twin of tallyRoster() in web/src/data/quickentry.ts. The quick screen
+ * shows one student at a time, so these figures are its only view of the
+ * whole section: `progress` says how far through the typing is, this says how
+ * the class did. Only `takes` rows — a student who does not sit this paper is
+ * not missing from it.
+ */
+fun tallyRoster(roster: Map<String, RosterRow>, subject: Subject): PaperTally =
+    tallyPaper(roster.values.filter { it.takes }.map { markFor(subject, it.typed) })
