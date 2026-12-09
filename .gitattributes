@@ -1,0 +1,57 @@
+# Line endings are decided HERE, in the repository, not by whatever
+# core.autocrlf each machine happens to have set. Added 2026-12-09
+# (lessons 14.20 and 17.1 in docs/HOW-THIS-WAS-BUILT.txt).
+#
+# Why this file matters: without it, Git guesses per machine. A Windows
+# checkout gets CRLF, a Linux one gets LF, and the first person to save a
+# file on the other platform commits a diff that rewrites every line of
+# it. The real change is then invisible inside a whole-file rewrite.
+
+# ---------------------------------------------------------------------
+# Default for everything: store LF in the repository, check out LF.
+#
+# `text=auto` deliberately KEEPS Git's own binary detection rather than
+# forcing text handling on every file. That matters here: one source file
+# (web/src/pages/StudentResults.tsx) contains a literal NUL byte, so Git
+# classifies it as binary. Forcing `text` on it would change how Git
+# handles that file. Auto-detection leaves it alone.
+# ---------------------------------------------------------------------
+*               text=auto eol=lf
+
+# ---------------------------------------------------------------------
+# Scripts, where the line ending is not cosmetic.
+# ---------------------------------------------------------------------
+# cmd.exe can mis-parse a batch file that uses LF.
+*.bat           text eol=crlf
+*.cmd           text eol=crlf
+
+# A shell script with CRLF fails with a confusing "bad interpreter".
+*.sh            text eol=lf
+android/gradlew text eol=lf
+
+# ---------------------------------------------------------------------
+# Binary: never convert line endings, never diff as text.
+# Present in the repo today: .jar (gradle wrapper), .xlsx (test fixtures).
+# The rest are defensive - an accidental `git add -f` of an APK or a
+# keystore that got mangled by EOL conversion would be unrecoverable.
+# ---------------------------------------------------------------------
+*.jar           binary
+*.xlsx          binary
+*.xls           binary
+*.apk           binary
+*.aab           binary
+*.keystore      binary
+*.jks           binary
+*.pdf           binary
+*.png           binary
+*.jpg           binary
+*.jpeg          binary
+*.webp          binary
+*.gif           binary
+*.ico           binary
+*.ttf           binary
+*.otf           binary
+*.woff          binary
+*.woff2         binary
+*.zip           binary
+*.mp4           binary
