@@ -5,6 +5,7 @@ and an Android app, both on Firebase, for no monthly cost.
 ===============================================================================
 
 Written: 7 December 2026
+Last updated: 9 December 2026 (figures, Part 14, new Part 18)
 For: Abdur Rahim (ocpabdurrahim)
 Project: SchoolTrack - Matkhola ML High School
 Live: https://schooltrack-1941.web.app
@@ -74,12 +75,16 @@ A code change needs a deploy or a release. A data change needs neither.
 
 WHAT GOT BUILT, FOR SCALE
 -------------------------
-    Web pages (screens)            54
-    Web data modules (logic)       54
-    Kotlin source files            88
-    Security rules                 629 lines
-    Web tests                      1,059 passing
-    Android tests                  1,558 passing
+    Web pages (screens)            55
+    Web data modules (logic)       56
+    Kotlin source files            93
+    Security rules                 666 lines
+    Web tests                      1,061 passing
+                                   + 128 that need the emulator (14.36)
+    Android tests                  1,604 passing
+
+    Counted and run on 9 December 2026. The two test totals were measured
+    by actually running both suites, not read off an older note.
 
 Do not be frightened by those numbers. It started as one page that listed
 students. Everything else was added one piece at a time over months.
@@ -895,6 +900,63 @@ GENERAL
       the live rules. Ask GitHub what it has. "Success" messages lie
       more often than you would think.
 
+WEB UI AND CSS
+14.24 A CSS class that does not exist fails SILENTLY. Two scrolling
+      wrappers used `.scroll`, which was defined nowhere, so neither ever
+      scrolled - and `width: 100%` hid that until a per-column minimum
+      made the table genuinely wider than the page. Grep the stylesheet
+      for every class name you write.
+14.25 Never guess a breakpoint. A width in a stylesheet cannot know how
+      many menus a role gets: the bar collapsed below 900px, which was
+      right for four menus and wrong once an admin had seven. Measure the
+      content against its container instead, and put the decision in ONE
+      function you can unit-test.
+14.26 offsetWidth is integer-rounded. Four children each losing half a
+      pixel is a two-pixel overflow that your arithmetic says cannot
+      happen. Use getBoundingClientRect().width, and round up.
+14.27 requestAnimationFrame does not run while a tab is not painting, so
+      a rAF "throttle" inside a ResizeObserver can simply never fire.
+      ResizeObserver already fires at most once per frame. Do not
+      throttle it.
+14.28 Equal-specificity CSS rules are decided by SOURCE ORDER - and that
+      order has to survive minification. One rule lost to another for no
+      reason except that it was written first.
+14.29 A flex item will not shrink below its own content unless you give
+      it min-width: 0. Without it one long name pushes the whole bar off
+      the screen at narrow widths.
+14.30 Anything that measures and then toggles needs hysteresis, or it
+      oscillates at one exact window size. Collapse when the space runs
+      out; expand again only once there is a margin of slack.
+14.31 Three separate defects in one small fix were each found only by
+      measuring in a real browser across a range of widths. The
+      arithmetic was right every single time while the page was still
+      broken. Look at it, at several sizes.
+
+VERIFYING WHAT YOU SHIPPED
+14.32 "Deploy complete" is not evidence. Fetch the live page, read the
+      asset filename it references, and compare the sha256 of your local
+      build output against that live asset. A hash match is proof that
+      the bundle you tested is the one being served.
+14.33 Know what that does NOT prove. A matching hash says nothing about
+      whether a signed-in screen renders correctly, because you cannot
+      see one without signing in as somebody real. Say which of the two
+      you actually checked.
+
+THE IN-APP UPDATER
+14.34 The phone asks GitHub's releases API WITHOUT credentials, and that
+      quota is 60 requests an hour per IP address. If you have been
+      running release tooling on the same connection, the phone reports a
+      failure until the hour rolls over - because any answer that is not
+      200 or 404 becomes a failed state. On mobile data it works at once.
+14.35 A release's download count is not an install count. Your own
+      checksum fetch counts as a download.
+
+TESTS
+14.36 The rules tests need the emulator. Without it the whole file fails
+      with ECONNREFUSED on 127.0.0.1:8080 and its tests are reported as
+      SKIPPED - so a green "1,061 passing" can mean the security rules
+      were never tested at all. Start the emulator, then run them.
+
 
 ===============================================================================
 PART 15 - WHAT IT COSTS
@@ -990,6 +1052,34 @@ PART 17 - IF YOU BUILD THIS AGAIN, DO THESE DIFFERENTLY
       project is stable - push becomes deploy. Keep it manual while you
       are still learning, because the manual gap is also the moment you
       get to look before something goes live.
+
+
+===============================================================================
+PART 18 - WHAT IS STILL OPEN (as of 9 December 2026)
+===============================================================================
+
+So that you do not mistake this project for finished.
+
+18.1  Android 1.5.21 (versionCode 72, released 8 December 2026) has never
+      been installed on a phone. Nor has anything since 1.5.16 - five
+      releases that were only ever compiled and unit-tested. The build is
+      sound; the app running on a real device is unconfirmed.
+
+18.2  The security rules tests did not run in the latest check, because
+      the emulator was not started (see 14.36). 1,061 web tests pass
+      without it. Start the emulator and run the rules suite before
+      trusting any claim about the rules.
+
+18.3  "Correct many students" (bulk editing) exists on the web only.
+      There is no Android screen for it.
+
+18.4  The navigation bar has NO breakpoint, deliberately (8 December
+      2026). It measures its own contents and collapses when they do not
+      fit. If you find no number in that CSS, it is not an omission - do
+      not put one back.
+
+18.5  Noted and not done: the promoted-students report carries no heading
+      saying which year it covers.
 
 
 ===============================================================================
