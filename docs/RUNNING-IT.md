@@ -35,20 +35,39 @@ A Firebase project id is permanent, so `schooltrack-1941` could not be renamed
 into something a parent would recognise. What CAN be added is a second hosting
 **site** inside the same project, with any free name. So there are two:
 
-| Site | Address |
-|---|---|
-| `matkholahighschool` | <https://matkholahighschool.web.app> |
-| `schooltrack-1941` | <https://schooltrack-1941.web.app> (and `.firebaseapp.com`) |
+| Site | Address | Serves |
+|---|---|---|
+| `matkholahighschool` | <https://matkholahighschool.web.app> | the app |
+| `schooltrack-1941` | <https://schooltrack-1941.web.app>, `.firebaseapp.com` | a 301 to the above |
 
-Both serve the same build, from the same `web/dist`, against the same database.
-`firebase.json` lists the hosting block twice, once per `site`, so one
-`npm run web:deploy` releases to both. Keep it that way: if only the new site
-were deployed, the old address would quietly go stale for anybody who has it
-bookmarked, while still talking to a live and evolving database.
+The old site is **parked**: `firebase.json` gives it `web/parked` and two
+redirects, so every path answers `301` to the same path on the school's
+address. An old bookmark or printed link still lands in the right place
+instead of showing a Firebase error. `web/parked/index.html` is only a
+fallback for a request the redirects somehow miss — verified unreachable in
+normal use, because Firebase answers redirects BEFORE static files.
 
-The old address is NOT redirected, deliberately — `schooltrack-1941.firebaseapp.com`
-is also where Firebase serves the password-reset and email-action pages at
-`/__/auth/*`, and that is not worth disturbing to tidy up a URL.
+**The one thing still served from the old name**, and it must stay: Firebase's
+`/__/auth/*` pages, which is where the password-reset email sends people.
+That namespace is reserved and outranks both redirects and static files, so
+parking the site did not touch it. Checked after every change above:
+
+```
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" \
+  https://schooltrack-1941.firebaseapp.com/__/auth/handler
+# must print "200" with an EMPTY redirect_url -- never a 301
+```
+
+**Two console jobs left**, neither of which the CLI can do, both under
+Authentication → Settings:
+
+1. Add `matkholahighschool.web.app` to **Authorized domains**. Sign-in is
+   email and password, so nothing is broken today; it would start to matter
+   the moment a `continueUrl` or an OAuth provider is used.
+2. The reset email still points at `schooltrack-1941.firebaseapp.com`. To put
+   the school's name in that email too, set the action URL to
+   `https://matkholahighschool.web.app/__/auth/action` — but do job 1 FIRST,
+   or the links break.
 
 To give the school a proper domain of its own later (`matkholahighschool.com`,
 or a `.edu.bd`), buy the name and add it under Hosting → Add custom domain;
