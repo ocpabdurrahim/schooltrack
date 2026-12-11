@@ -34,6 +34,32 @@ would rather not think about it, `npm i -g firebase-tools` once, and then
 `firebase ...` works anywhere — but keep using `npx firebase` inside the
 repository, so you get the version this project was tested with.
 
+## If a school lives under a different Google account
+
+The CLI holds several accounts at once. Add one — the browser handles the
+sign-in:
+
+```
+npx firebase login:add
+npx firebase login:list
+```
+
+Then name the account on every command; `--account` is a global flag:
+
+```
+npx firebase projects:list --account head@uskill.example
+npx firebase deploy --only hosting --account head@uskill.example
+```
+
+**Prefer `--account` over `login:use`.** `login:use` sets a default for the
+project DIRECTORY, and every school shares this one directory, so a default
+set while working on one school silently applies to the next. Naming the
+account each time cannot drift.
+
+`tools/bootstrap.mjs` is the exception: it does not use the CLI login at all,
+only `tools/serviceAccount.json` or gcloud credentials. Download that key from
+the owning project's own console.
+
 ## The six things that change per school
 
 | What | Where |
