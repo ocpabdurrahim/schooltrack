@@ -56,9 +56,20 @@ site is always `<project-id>.web.app`, so a project called
 `uskillenglishacademy` gives you `uskillenglishacademy.web.app` for free, with
 nothing further to do.
 
-If that id is taken, Firebase silently appends digits — that is exactly how
-this project became `schooltrack-1941`. The id can never be changed
-afterwards. If you get a suffix and want a clean address, add a named site:
+**Expect the plain name to be taken.** Project ids are globally unique across
+all of Google Cloud, by everyone, and are never released — `uskillenglishacademy`
+was already gone the first time it was tried. `projects:create` then fails
+outright with "there is already a project with ID". Nothing is created, so
+just try another id.
+
+Checking whether `<name>.web.app` serves a 404 does NOT tell you the id is
+free: a project can own the name while serving nothing. The only real test is
+to attempt the create.
+
+**So do not fight for a pretty project id.** The address comes from the
+hosting SITE name, which is a separate namespace — this project is
+`schooltrack-1941` serving `matkholahighschool.web.app`. Take any unique,
+boring id (`uskill-english-academy-bd`), then claim the best site name:
 
 ```
 npx firebase hosting:sites:create uskillenglishacademy
