@@ -19,6 +19,21 @@ which is which. Keep one repository, switch it between schools with
 `firebase use`, and deploy to each in turn. The only things that differ per
 school are the six values in the table below.
 
+## Run everything from inside this folder
+
+`firebase-tools` is a local devDependency of this repository, not a global
+install, so `npx firebase ...` only works with the repository as the current
+directory:
+
+```
+cd "D:\For Claude Project\SchoolTrack"
+```
+
+From anywhere else npx reports `could not determine executable to run`. If you
+would rather not think about it, `npm i -g firebase-tools` once, and then
+`firebase ...` works anywhere — but keep using `npx firebase` inside the
+repository, so you get the version this project was tested with.
+
 ## The six things that change per school
 
 | What | Where |
@@ -48,6 +63,11 @@ afterwards. If you get a suffix and want a clean address, add a named site:
 ```
 npx firebase hosting:sites:create uskillenglishacademy
 ```
+
+**Only after the new project exists and `npx firebase use` reports it.** This
+command acts on whichever project is currently selected, so run it while the
+CLI is still aimed at another school and you will add this school's address to
+that school's project.
 
 ...and give it its own block in `firebase.json` (see `RUNNING-IT.md`,
 "Two addresses, one app").
