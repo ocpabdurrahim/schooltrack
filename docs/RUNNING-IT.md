@@ -4,7 +4,9 @@ For whoever keeps the system alive: deploying, releasing, backups, and the
 handful of things only a person with the right accounts can do.
 
 Everything here is about **schooltrack-1941**, the Firebase project behind the
-live school.
+live school. That is the project's id, which Firebase will not let anybody
+change; it is not the address people use. The school's address is
+**matkholahighschool.web.app** — see "Two addresses, one app" below.
 
 ---
 
@@ -12,8 +14,9 @@ live school.
 
 | Thing | Where |
 |---|---|
-| Website | <https://schooltrack-1941.web.app> |
-| Android download page | <https://schooltrack-1941.web.app/app> |
+| Website | <https://matkholahighschool.web.app> — the one to give people |
+| Website (old address) | <https://schooltrack-1941.web.app> — still works, same app |
+| Android download page | <https://matkholahighschool.web.app/app> |
 | Releases (the .apk files) | <https://github.com/ocpabdurrahim/schooltrack/releases> |
 | Source | <https://github.com/ocpabdurrahim/schooltrack> — **public** |
 | Database, auth, hosting | Firebase project `schooltrack-1941` |
@@ -25,6 +28,31 @@ mobile number, a service-account key or the keystore may ever be committed.
 `git diff --cached --name-only` before every commit, every time.
 
 ---
+
+## 1a. Two addresses, one app
+
+A Firebase project id is permanent, so `schooltrack-1941` could not be renamed
+into something a parent would recognise. What CAN be added is a second hosting
+**site** inside the same project, with any free name. So there are two:
+
+| Site | Address |
+|---|---|
+| `matkholahighschool` | <https://matkholahighschool.web.app> |
+| `schooltrack-1941` | <https://schooltrack-1941.web.app> (and `.firebaseapp.com`) |
+
+Both serve the same build, from the same `web/dist`, against the same database.
+`firebase.json` lists the hosting block twice, once per `site`, so one
+`npm run web:deploy` releases to both. Keep it that way: if only the new site
+were deployed, the old address would quietly go stale for anybody who has it
+bookmarked, while still talking to a live and evolving database.
+
+The old address is NOT redirected, deliberately — `schooltrack-1941.firebaseapp.com`
+is also where Firebase serves the password-reset and email-action pages at
+`/__/auth/*`, and that is not worth disturbing to tidy up a URL.
+
+To give the school a proper domain of its own later (`matkholahighschool.com`,
+or a `.edu.bd`), buy the name and add it under Hosting → Add custom domain;
+Firebase issues the certificate free. Nothing in the app needs changing.
 
 ## 2. Deploying the website
 

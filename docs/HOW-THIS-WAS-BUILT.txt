@@ -8,7 +8,7 @@ Written: 7 December 2026
 Last updated: 9 December 2026 (figures, Part 14, new Part 18)
 For: Abdur Rahim (ocpabdurrahim)
 Project: SchoolTrack - Matkhola ML High School
-Live: https://schooltrack-1941.web.app
+Live: https://matkholahighschool.web.app  (also schooltrack-1941.web.app)
 Source: https://github.com/ocpabdurrahim/schooltrack
 
 PURPOSE OF THIS DOCUMENT
