@@ -1,0 +1,212 @@
+# Setting SchoolTrack up for another school
+
+One Firebase project per school. Each school gets its own database, its own
+sign-in accounts, its own free tier and its own address — nothing shared, so
+one school cannot see another and one school's traffic cannot slow another's.
+
+About 30 minutes, no cost. Example throughout: **uSkill English Academy**,
+school id `uskill`, address `uskillenglishacademy.web.app`.
+
+---
+
+## Read this first: keep ONE copy of the code
+
+It is tempting to copy the whole folder per school. Don't.
+
+Every school runs the same `firestore.rules`. The day you fix a security bug
+in a forked copy, the other schools keep the bug, and you will not remember
+which is which. Keep one repository, switch it between schools with
+`firebase use`, and deploy to each in turn. The only things that differ per
+school are the six values in the table below.
+
+## The six things that change per school
+
+| What | Where |
+|---|---|
+| Firebase project id | `.firebaserc` (via `firebase use`), `web/src/firebase.ts`, `tools/bootstrap.mjs` |
+| Web config, 6 fields | `web/src/firebase.ts` |
+| `SCHOOL_ID` | `web/src/firebase.ts`, `android/.../data/Access.kt` |
+| `google-services.json` | `android/app/` |
+| Hosting site name | the project id itself, or `firebase.json` |
+| First admin's email + password | Firebase console, then `tools/bootstrap.mjs` |
+
+---
+
+## 1. Create the Firebase project
+
+<https://console.firebase.google.com> → **Add project**.
+
+**Name it so the project id IS the address you want.** The default hosting
+site is always `<project-id>.web.app`, so a project called
+`uskillenglishacademy` gives you `uskillenglishacademy.web.app` for free, with
+nothing further to do.
+
+If that id is taken, Firebase silently appends digits — that is exactly how
+this project became `schooltrack-1941`. The id can never be changed
+afterwards. If you get a suffix and want a clean address, add a named site:
+
+```
+npx firebase hosting:sites:create uskillenglishacademy
+```
+
+...and give it its own block in `firebase.json` (see `RUNNING-IT.md`,
+"Two addresses, one app").
+
+Turn **Google Analytics off**. Nothing uses it.
+
+## 2. Turn on Email/Password sign-in
+
+Authentication → **Get started** → Email/Password → **Enable**. Leave
+"Email link (passwordless)" off.
+
+**This must stay enabled permanently.** It is not only how people sign in —
+it is also the call your own admin screen uses to create staff accounts. Turn
+it off and "Add a staff member" stops working.
+
+## 3. Point this repository at the new project
+
+```
+npx firebase use --add
+```
+
+Pick the new project, give it a short alias (`uskill`). Switch between schools
+later with `npx firebase use uskill` or `npx firebase use default`.
+
+Check before every deploy that you are aimed at the right school:
+
+```
+npx firebase use
+```
+
+## 4. Get the web config
+
+```
+npx firebase apps:create web "SchoolTrack Web"
+npx firebase apps:sdkconfig web
+```
+
+Copy the six values into `web/src/firebase.ts`, replacing the existing
+`firebaseConfig`, and set the school id on the line below it:
+
+```ts
+export const SCHOOL_ID = 'uskill';
+```
+
+That config is not a secret — it identifies the project and grants nothing.
+The rules are what protect the data.
+
+## 5. Get `google-services.json` (only if you want the phone app)
+
+Project settings → **Your apps** → Add app → Android, with package name
+`io.github.ocpabdurrahim.schooltrack` → download `google-services.json` and
+replace `android/app/google-services.json`.
+
+Then set the school in `android/app/src/main/java/io/github/ocpabdurrahim/schooltrack/data/Access.kt`:
+
+```kotlin
+const val SCHOOL_ID = "uskill"
+```
+
+**Note the limit:** every school's APK shares one `applicationId`, so a phone
+can hold only ONE school's app at a time, and each school needs its own APK
+built after this edit. If you ever need two schools on one phone, change
+`applicationId` in `android/app/build.gradle.kts` per school too.
+
+## 6. Create the database and deploy the rules
+
+```
+npm run rules:deploy
+```
+
+This one command creates the Firestore database as well — the location comes
+from `firebase.json` (`asia-south1`). There is no console step.
+
+Do this **before** anything touches the database. A project with no rules
+deployed is wide open.
+
+## 7. Deploy the website
+
+```
+npm run web:deploy
+```
+
+Visit `https://uskillenglishacademy.web.app` — you should get the sign-in
+page.
+
+## 8. Create the first admin's sign-in account — do not skip this
+
+Console → Authentication → **Users** → **Add user**. Enter the head teacher's
+email and the password you will hand over.
+
+**Why this is mandatory.** Since 11 December 2026 the app has no sign-up
+form, and `tools/bootstrap.mjs` only grants access — it cannot create a
+Firebase Auth account. So for a brand-new school there is nobody who can
+create the first account from inside the app, and nobody who can sign up from
+outside it. Without this console step the school is locked out of itself.
+
+Everybody after the first admin is made inside the app, on "Who can sign in".
+
+## 9. Grant that address ADMIN
+
+`bootstrap.mjs` writes the school document, its settings, and the first member
+record. It needs admin credentials for the NEW project:
+
+Project settings → **Service accounts** → **Generate new private key** → save
+as `tools/serviceAccount.json` (gitignored — this repository is public; never
+commit it, and delete it when you are done).
+
+Edit `PROJECT_ID` near the top of `tools/bootstrap.mjs` to the new project id,
+then dry-run it:
+
+```
+node tools/bootstrap.mjs --school uskill --admin head@uskill.example --name "uSkill English Academy"
+```
+
+Read what it says it will write, then commit it:
+
+```
+node tools/bootstrap.mjs --school uskill --admin head@uskill.example --name "uSkill English Academy" --commit
+```
+
+Ignore its `--verify` flag. Members no longer need a confirmed email address.
+
+## 10. Hand it over
+
+The head teacher signs in at the new address with the password from step 8,
+then on "Who can sign in" creates the rest of the staff and gives each their
+password. They can change their own from "Forgot your password?".
+
+---
+
+## Check it worked
+
+```
+npx firebase use                     # the right school?
+curl -s -o /dev/null -w "%{http_code}\n" https://uskillenglishacademy.web.app/
+```
+
+Then, signed in as the new admin:
+
+- the school's name shows in the app, not "My School"
+- "Who can sign in" lists exactly one person — the admin
+- creating a second staff account succeeds
+- signing out and in as that second account works
+
+And confirm the schools really are separate: sign in as the Matkhola admin
+and check you see nothing of uSkill's. They are different projects, so this
+should be impossible by construction — but look once.
+
+## What is still manual, and the risk
+
+Steps 4, 5 and 9 edit source files, so the repository is only ever configured
+for ONE school at a time. Before deploying to a school, you must set its
+config; deploy the wrong config and you point one school's website at
+another school's database.
+
+Guard against it by always running the two checks in "Check it worked"
+immediately after `firebase use`, and by never leaving the repository
+configured for a school you are not currently working on — switch it back to
+`default` (Matkhola) when you finish.
+
+A `tools/new-school.mjs` that writes all of these values from one answer file
+would remove that whole class of mistake. It does not exist yet.

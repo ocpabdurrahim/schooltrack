@@ -3,6 +3,9 @@
 For whoever keeps the system alive: deploying, releasing, backups, and the
 handful of things only a person with the right accounts can do.
 
+Setting the app up for a DIFFERENT school is its own runbook:
+[NEW-SCHOOL.md](NEW-SCHOOL.md).
+
 Everything here is about **schooltrack-1941**, the Firebase project behind the
 live school. That is the project's id, which Firebase will not let anybody
 change; it is not the address people use. The school's address is
