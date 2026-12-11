@@ -23,16 +23,40 @@ service cloud.firestore {
     // ---------- identity ---------------------------------------------------
 
     function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
+      return request.auth != null;
     }
 
     function myEmail() {
       return request.auth.token.email.lower();
     }
 
+    /**
+     * A mailbox the person has proved they own.
+     *
+     * This used to be part of signedIn(), so every screen needed it. It came
+     * out on 11 December 2026, when staff stopped making their own accounts:
+     * an administrator now creates each one inside the app and hands the
+     * password over, so the school already vouches for the person, and many
+     * schools give staff an address that receives no mail at all. A
+     * confirmation link in that world locks out the very people it is meant
+     * to admit.
+     *
+     * Nothing is lost by it. Signing in still grants NOTHING on its own --
+     * reach comes from members/{email} or guardians/{email}, and only an
+     * administrator may write those. An unconfirmed stranger gets exactly
+     * what an unconfirmed stranger got before: nothing.
+     *
+     * It is kept on the two paths where a mailbox is the actual point:
+     * joinRequests below (asking to be let in should cost a real address)
+     * and isAppAdmin (the highest reach in the database).
+     */
+    function confirmedAddress() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
     // The SchoolTrack owner, for first-run setup and support.
     function isAppAdmin() {
-      return signedIn() && myEmail() in ['ocpabdurrahim@gmail.com'];
+      return confirmedAddress() && myEmail() in ['ocpabdurrahim@gmail.com'];
     }
 
     // ---------- staff ------------------------------------------------------
@@ -203,7 +227,9 @@ service cloud.firestore {
       // only ever be PENDING when they write it. They cannot approve
       // themselves, cannot name a role, and cannot write anyone else's row.
       function asking(email) {
-        return signedIn() && email == myEmail() &&
+        // confirmedAddress, not signedIn: this is the one path a stranger can
+        // reach, so asking to be let in still costs a mailbox you own.
+        return confirmedAddress() && email == myEmail() &&
                request.resource.data.keys().hasOnly(
                  ['email', 'name', 'note', 'status', 'updatedAt']) &&
                request.resource.data.email == myEmail() &&

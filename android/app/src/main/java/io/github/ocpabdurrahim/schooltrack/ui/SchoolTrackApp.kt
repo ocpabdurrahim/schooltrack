@@ -81,11 +81,10 @@ fun SchoolTrackApp(repo: AccessRepository = remember { AccessRepository() }) {
         is Access.Loading -> LoadingScreen()
         is Access.SignedOut -> SignInScreen(
             onSignIn = { email, password ->
-                val verified = repo.signIn(email, password)
-                if (verified) refresh()
-                verified
+                repo.signIn(email, password)
+                refresh()
             },
-            onSignUp = { email, password -> repo.signUp(email, password) },
+            onForgot = { email -> repo.sendPasswordReset(email) },
         )
         else -> {
             // Back goes BACK. Without this the Activity closed instead, which is

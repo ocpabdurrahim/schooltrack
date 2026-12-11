@@ -1295,3 +1295,36 @@ describe('asking for access', () => {
     await assertFails(setDoc(doc(unverified, mine()), ask()));
   });
 });
+
+describe('accounts an administrator made', () => {
+  /**
+   * Staff no longer confirm an address. An administrator creates the account
+   * inside the app and hands the password over (web/src/data/staffaccounts.ts),
+   * and plenty of schools give staff an address that receives no mail at all
+   * -- under the old rule those people could never sign in to anything.
+   *
+   * What grants reach is the member record, which only an administrator can
+   * write, so dropping the confirmation costs nothing: the pair below is the
+   * whole argument. The same member doc, confirmed or not, works; no member
+   * doc, confirmed or not, does not.
+   */
+  const unconfirmed = (email: string) =>
+    env.authenticatedContext(email.replace(/\W/g, ''), { email, email_verified: false })
+      .firestore();
+
+  it('lets a member work with an unconfirmed address', async () => {
+    await assertSucceeds(getDocs(collection(unconfirmed('admin@school.test'), p('students'))));
+    await assertSucceeds(getDocs(collection(unconfirmed('teacher@school.test'), p('students'))));
+  });
+
+  it('still grants an unconfirmed stranger nothing', async () => {
+    await assertFails(getDocs(collection(unconfirmed('nobody@nowhere.test'), p('students'))));
+  });
+
+  it('keeps the app owner behind a confirmed address', async () => {
+    // isAppAdmin is the widest reach in the database and the owner certainly
+    // has a working mailbox, so that one did NOT follow the others.
+    const owner = unconfirmed('ocpabdurrahim@gmail.com');
+    await assertFails(getDocs(collection(owner, 'schools')));
+  });
+});

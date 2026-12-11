@@ -18,6 +18,7 @@ import {
   listJoinRequests,
   removeRequest,
 } from '../data/joinrequests';
+import { createStaffAccount, sendResetLink } from '../data/staffaccounts';
 
 const ROLES: Record<MemberRow['role'], string> = {
   ADMIN: 'Administrator — everything, including these permissions',
@@ -28,6 +29,9 @@ const ROLES: Record<MemberRow['role'], string> = {
 
 const blankMember: MemberRow = { email: '', name: '', role: 'TEACHER', active: true, teaches: [] };
 const blankGuardian: GuardianRow = { email: '', name: '', studentIds: [], active: true };
+const blankAccount = {
+  email: '', name: '', role: 'TEACHER' as MemberRow['role'], password: '',
+};
 
 export default function Users() {
   const [members, setMembers] = useState<MemberRow[]>([]);
@@ -45,6 +49,11 @@ export default function Users() {
   const [asRole, setAsRole] = useState<Record<string, MemberRow['role']>>({});
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
+  const [newAcc, setNewAcc] = useState({ ...blankAccount });
+  // Messages for the new-account card keep their own state: `problem`
+  // renders at the foot of the page, which is nowhere near this button.
+  const [accErr, setAccErr] = useState('');
+  const [accNote, setAccNote] = useState('');
 
   /**
    * Whether anybody could still get into this school if this account
@@ -193,6 +202,54 @@ export default function Users() {
     } catch { setProblem(refused); setBusy(false); }
   }
 
+  /**
+   * The sign-in account and the access record, in that order.
+   *
+   * An account on its own grants nothing, so failing halfway leaves someone
+   * who can sign in and see no school -- untidy, recoverable. The other way
+   * round would leave a staff record for an address nobody can sign in as,
+   * which LOOKS like access and is not.
+   */
+  async function createAccount() {
+    const address = newAcc.email.trim().toLowerCase();
+    const name = newAcc.name.trim();
+    if (!address.includes('@')) { setAccErr('A staff account needs the email they will sign in with.'); return; }
+    if (!name) { setAccErr('Give the person a name, so the list below means something.'); return; }
+    if (newAcc.password.length < 6) { setAccErr('Pick a password of at least six characters.'); return; }
+
+    setBusy(true); setAccErr(''); setAccNote('');
+    try {
+      await createStaffAccount({ email: address, password: newAcc.password });
+    } catch (e: unknown) {
+      setAccErr((e as Error).message);
+      setBusy(false);
+      return;
+    }
+    try {
+      await saveMember({ email: address, name, role: newAcc.role, active: true, teaches: [] });
+      setAccNote(`Account made for ${address}. Hand that password over -- they can `
+                 + 'change it themselves from "Forgot your password?" on the sign-in page.');
+      setNewAcc({ ...blankAccount });
+      await load();
+    } catch {
+      setAccErr('The sign-in account was made, but the staff record was refused. '
+                + 'Add that email in the staff list below to finish the job.');
+      setBusy(false);
+    }
+  }
+
+  /** Nobody can set another person's password, so send them the link. */
+  async function resetFor(email: string) {
+    setBusy(true); setAccErr(''); setAccNote('');
+    try {
+      await sendResetLink(email);
+      setAccNote(`A link to choose a new password is on its way to ${email}.`);
+    } catch {
+      setAccErr(`That reset link could not be sent to ${email}.`);
+    }
+    setBusy(false);
+  }
+
   return (
     <div className="wrap">
       <div className="card">
@@ -202,9 +259,10 @@ export default function Users() {
           and only an administrator can write them.
         </h2>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
-          The person creates their own account first, with their own password, and
-          confirms their email address. They can then ask to be let in, and you
-          approve below — or you add the email here yourself.
+          You make the account below and hand the password over — there is no
+          sign-up on the sign-in page, so nobody can let themselves in. Afterwards
+          nobody can set a password for anybody else: send them a reset link and
+          they choose their own.
         </p>
       </div>
 
@@ -271,6 +329,60 @@ export default function Users() {
         </div>
       )}
 
+      {/*
+        An administrator makes the account here and reads the password out.
+        Staff cannot make their own -- the sign-in page has no sign-up -- for
+        the reason the old join queue kept proving: a school already knows
+        who its teachers are, and every stranger's row was declined.
+      */}
+      <div className="card">
+        <h1>Add a staff member</h1>
+        <h2>Makes the sign-in account and the access record together</h2>
+
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ flex: '2 1 240px' }}>
+            <label htmlFor="ne">Email</label>
+            <input id="ne" type="email" autoComplete="off" value={newAcc.email}
+                   onChange={(e) => setNewAcc({ ...newAcc, email: e.target.value })} />
+          </div>
+          <div style={{ flex: '2 1 200px' }}>
+            <label htmlFor="nn">Name</label>
+            <input id="nn" value={newAcc.name}
+                   onChange={(e) => setNewAcc({ ...newAcc, name: e.target.value })} />
+          </div>
+        </div>
+
+        <label htmlFor="nr">Role</label>
+        <select id="nr" value={newAcc.role}
+                onChange={(e) => setNewAcc({ ...newAcc, role: e.target.value as MemberRow['role'] })}>
+          {Object.entries(ROLES).map(([key, label]) => (
+            <option key={key} value={key}>{label}</option>
+          ))}
+        </select>
+
+        {/* type="text", not "password": whoever fills this in is reading it
+            out to the person it belongs to, and a row of dots cannot be read
+            out. It is on screen for a moment in a page only an administrator
+            can open. */}
+        <label htmlFor="np">Password to give them</label>
+        <input id="np" type="text" autoComplete="off" value={newAcc.password}
+               placeholder="at least six characters"
+               onChange={(e) => setNewAcc({ ...newAcc, password: e.target.value })} />
+
+        <button onClick={createAccount} disabled={busy}>Create the account</button>
+
+        {accErr && <div className="err">{accErr}</div>}
+        {accNote && (
+          <div style={{ color: 'var(--accent)', fontSize: 14, marginTop: 10 }}>{accNote}</div>
+        )}
+
+        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 12 }}>
+          A teacher starts with no papers and can enter no marks until given some
+          in the staff list below. Nobody can set a password for somebody else
+          afterwards -- use <em>reset link</em> and they choose their own.
+        </p>
+      </div>
+
       <div className="card">
         <h1>Staff access</h1>
         <h2>{busy ? 'Working…' : `${members.length} account${members.length === 1 ? '' : 's'}`}</h2>
@@ -300,6 +412,8 @@ export default function Users() {
               </span>
               <button className="link"
                       onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setProblem(''); }}>edit</button>
+              <button className="link" style={{ marginLeft: 10 }} disabled={busy}
+                      onClick={() => resetFor(row.email)}>reset link</button>
             </span>
           </div>
         ))}

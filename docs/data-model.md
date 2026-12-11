@@ -68,6 +68,26 @@ rather than duplicating them.
 
 ## 2. Who may do what
 
+**Where accounts come from (changed 11 December 2026).** An administrator
+makes each staff account inside the app, on "Who can sign in", and hands the
+password over. The sign-in page has no sign-up on it. The client SDK cannot
+create an account for somebody else without signing the administrator out, so
+a second `FirebaseApp` is spun up for the one call and deleted after — see
+`web/src/data/staffaccounts.ts` and its Kotlin twin.
+
+Nor can it set somebody else's password: that needs the Admin SDK on a
+server, which would mean a billing plan on every school's project. So an
+administrator sets the password once, when the account is made, and
+afterwards sends a reset link; the person chooses their own.
+
+**`signedIn()` no longer requires `email_verified`.** It was dropped with the
+same change: the school now vouches for the person, and plenty of schools
+give staff an address that receives no mail at all, which the old check
+locked out entirely. Nothing is lost, because signing in still grants nothing
+— reach comes from the records below, which only an administrator writes. It
+is kept on exactly two paths, where a mailbox is the actual point:
+`joinRequests` and `isAppAdmin()`.
+
 ### Staff — `members/{emailLower}`
 
 ```ts
@@ -99,9 +119,14 @@ so the same person has the same powers in both systems during the transition:
 ```
 
 **This document grants nothing.** Access comes, as it always has, from
-`members/{emailLower}`, which only an ADMIN may write. The queue exists so a
-new teacher can sign up, confirm their address and type their own email
-correctly, instead of the office retyping one sent on paper.
+`members/{emailLower}`, which only an ADMIN may write.
+
+The queue is now a FALLBACK rather than the way in. It was built so a new
+teacher could sign up and type their own address correctly instead of the
+office retyping one sent on paper; since accounts are made by an
+administrator, nobody reaches it in normal use. It still answers for an
+account that exists with no member record — somebody whose access was
+switched off, say — and its rules are unchanged.
 
 The rules pin every field: the asker's own address as the id AND in the body,
 `status` only ever `PENDING` when they write it, and a bounded name and note.

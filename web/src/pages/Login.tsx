@@ -1,16 +1,20 @@
-import {
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  signInWithEmailAndPassword,
-  signOut,
-} from 'firebase/auth';
+import { sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { auth } from '../firebase';
 import { lastEmail, rememberEmail } from '../data/signin';
 
+/**
+ * Sign in. There is no "create an account" here any more.
+ *
+ * Staff accounts are made by an administrator on the Users page, who hands
+ * the password over. A school knows who its teachers are; letting strangers
+ * make accounts only ever produced rows for an administrator to decline.
+ *
+ * The one self-service left is the reset link, because the alternative is a
+ * school locked out of its own records -- see data/lockout.ts.
+ */
 export default function Login() {
-  const [mode, setMode] = useState<'in' | 'up'>('in');
   // Whoever signed in on this device last. The password box stays empty --
   // that one is the browser's password manager to fill, not ours to keep.
   const [email, setEmail] = useState(lastEmail());
@@ -27,54 +31,46 @@ export default function Login() {
 
     const address = email.trim().toLowerCase();
     try {
-      if (mode === 'in') {
-        const cred = await signInWithEmailAndPassword(auth, address, password);
-        // Only now, with the address proved to work. Remembering what was
-        // merely typed would prefill a typo for ever.
-        rememberEmail(address);
-        if (!cred.user.emailVerified) {
-          // The rules require a verified address, so a signed-in but unverified
-          // account would land on "no access" with no way to tell why.
-          await signOut(auth);
-          setNote('Confirm your email address first — check your inbox for the link, ' +
-                  'then sign in again.');
-          setBusy(false);
-        }
-      } else {
-        const cred = await createUserWithEmailAndPassword(auth, address, password);
-        rememberEmail(address);
-        await sendEmailVerification(cred.user);
-        await signOut(auth);
-        setMode('in');
-        setNote('Account created. Confirm your email address using the link we just sent, ' +
-                'then sign in. An administrator still has to grant you access before you ' +
-                'can see anything.');
-        setBusy(false);
-      }
-    } catch (e: unknown) {
-      const code = (e as { code?: string }).code ?? '';
-      if (mode === 'up' && code === 'auth/email-already-in-use') {
-        setError('There is already an account with that email. Sign in instead.');
-      } else if (mode === 'up' && code === 'auth/weak-password') {
-        setError('Pick a longer password — at least six characters.');
-      } else if (mode === 'up' && code === 'auth/operation-not-allowed') {
-        setError('Sign-up is switched off for this project.');
-      } else {
-        // Deliberately one message for every sign-in failure: saying "no such
-        // account" tells a stranger which addresses exist.
-        setError(mode === 'in'
-          ? 'That email and password did not match.'
-          : 'That account could not be created.');
-      }
+      await signInWithEmailAndPassword(auth, address, password);
+      // Only now, with the address proved to work. Remembering what was
+      // merely typed would prefill a typo for ever.
+      rememberEmail(address);
+      // No setBusy(false): signing in unmounts this page.
+    } catch {
+      // Deliberately one message for every failure: saying "no such account"
+      // tells a stranger which addresses exist.
+      setError('That email and password did not match.');
       setBusy(false);
     }
+  }
+
+  async function forgot() {
+    const address = email.trim().toLowerCase();
+    if (!address) {
+      setError('Type your email address in the box first, then ask for the link.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setNote('');
+    try {
+      await sendPasswordResetEmail(auth, address);
+    } catch {
+      // Swallowed on purpose -- see the message below.
+    }
+    // The same words whether or not that address has an account. Firebase
+    // answers auth/user-not-found, and passing that on would turn this box
+    // into a way of asking which of a school's addresses are real.
+    setNote(`If ${address} has an account, a link to choose a new password is on its `
+            + 'way. It expires in an hour, and it may land in the spam folder.');
+    setBusy(false);
   }
 
   return (
     <div className="wrap">
       <div className="card" style={{ maxWidth: 380, margin: '60px auto' }}>
         <h1>SchoolTrack</h1>
-        <h2>{mode === 'in' ? 'Sign in to continue' : 'Create your account'}</h2>
+        <h2>Sign in to continue</h2>
 
         <form onSubmit={submit}>
           <label htmlFor="email">Email</label>
@@ -82,14 +78,11 @@ export default function Login() {
                  value={email} onChange={(e) => setEmail(e.target.value)} />
 
           <label htmlFor="password">Password</label>
-          <input id="password" type="password" required
-                 autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
+          <input id="password" type="password" required autoComplete="current-password"
                  value={password} onChange={(e) => setPassword(e.target.value)} />
 
           <button type="submit" disabled={busy}>
-            {busy
-              ? (mode === 'in' ? 'Signing in…' : 'Creating…')
-              : (mode === 'in' ? 'Sign in' : 'Create account')}
+            {busy ? 'Signing in…' : 'Sign in'}
           </button>
 
           {error && <div className="err">{error}</div>}
@@ -98,24 +91,27 @@ export default function Login() {
           )}
         </form>
 
+        <p style={{ fontSize: 14, marginTop: 14 }}>
+          <button className="link" type="button" onClick={forgot} disabled={busy}>
+            Forgot your password?
+          </button>
+        </p>
+
         <p style={{ fontSize: 14, marginTop: 18, color: 'var(--muted)' }}>
           On a phone? <Link to="/app">Get the Android app</Link> — same account,
           same records.
         </p>
 
         {/* Most people arriving here want a result or a notice, not an
-            account. Saying so on the sign-in page saves them making one. */}
+            account. Saying so on the sign-in page saves them asking. */}
         <p style={{ fontSize: 14, marginTop: 10, color: 'var(--muted)' }}>
           Looking for a result, a notice or an exam routine?{' '}
           <Link to="/p">Open the public page</Link> — no account needed.
         </p>
 
-        <p style={{ fontSize: 14, marginTop: 18 }}>
-          {mode === 'in' ? 'First time here? ' : 'Already have an account? '}
-          <button className="link"
-                  onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setError(''); setNote(''); }}>
-            {mode === 'in' ? 'Create an account' : 'Sign in'}
-          </button>
+        <p style={{ fontSize: 14, marginTop: 18, color: 'var(--muted)' }}>
+          No account? Accounts are made by the school. Ask your administrator —
+          they create it and give you the password.
         </p>
       </div>
     </div>

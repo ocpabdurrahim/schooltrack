@@ -293,17 +293,18 @@ function AskForAccess({ email }: { email: string }) {
 
           {asked && !confirmed && (
             <p className="callout" style={{ marginTop: 0 }}>
-              <strong>Confirm your email address first.</strong> We sent a link
-              to <strong>{email}</strong> when the account was made — open it,
-              then come back and reload this page. Until the address is
-              confirmed the school cannot be sure the request is yours.{' '}
+              <strong>Confirm your email address first.</strong> Asking to be let
+              in is the one thing that still needs a confirmed address, so the
+              school can be sure the request is yours. Send a link to{' '}
+              <strong>{email}</strong>, open it, then come back and reload this
+              page.{' '}
               {sent ? (
-                <em>Sent again — check the inbox, and the spam folder.</em>
+                <em>Sent — check the inbox, and the spam folder.</em>
               ) : (
                 <button className="link" onClick={() => {
                   if (user) sendEmailVerification(user).catch(() => {});
                   setSent(true);
-                }}>Send the link again</button>
+                }}>Send me the link</button>
               )}
             </p>
           )}

@@ -30,10 +30,12 @@ import io.github.ocpabdurrahim.schooltrack.data.JoinRequestRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
+import io.github.ocpabdurrahim.schooltrack.data.StaffAccounts
 import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.subjectsForClass
 import io.github.ocpabdurrahim.schooltrack.data.teachKey
 import io.github.ocpabdurrahim.schooltrack.data.teachParts
+import io.github.ocpabdurrahim.schooltrack.data.AccessRepository
 import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.ROLES
@@ -54,13 +56,15 @@ private val ROLE_TEXT = mapOf(
  *
  * Signing in grants nothing by itself: access comes from these two records,
  * and only an administrator may write them. Nothing here creates the Firebase
- * account — the person signs up themselves, with their own password, and
- * confirms their email address.
+ * account. The administrator MAKES the account here too and hands the
+ * password over: there is no sign-up on the sign-in screen, and no
+ * confirmation email to wait for.
  */
 @Composable
 fun UsersScreen(
     onBack: () -> Unit,
     admin: AdminRepository = remember { AdminRepository() },
+    access: AccessRepository = remember { AccessRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     requests: JoinRequestRepository = remember { JoinRequestRepository() },
     exams: ExamsRepository = remember { ExamsRepository() },
@@ -82,6 +86,14 @@ fun UsersScreen(
     var pickSubject by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    // The new-account card keeps its own messages: `problem` is rendered far
+    // down the screen, nowhere near this button.
+    var newEmail by remember { mutableStateOf("") }
+    var newName by remember { mutableStateOf("") }
+    var newRole by remember { mutableStateOf("TEACHER") }
+    var newPassword by remember { mutableStateOf("") }
+    var accErr by remember { mutableStateOf("") }
+    var accNote by remember { mutableStateOf("") }
 
     suspend fun load() {
         members = try { admin.listMembers() } catch (_: Exception) { emptyList() }
@@ -106,6 +118,68 @@ fun UsersScreen(
     }
 
     val refused = "That save was refused. Only an administrator may change who can sign in."
+
+    /**
+     * The sign-in account and the access record, in that order.
+     *
+     * An account on its own grants nothing, so failing halfway leaves someone
+     * who can sign in and see no school — untidy, recoverable. The other way
+     * round would leave a staff record for an address nobody can sign in as,
+     * which LOOKS like access and is not.
+     */
+    fun createAccount() {
+        val address = newEmail.trim().lowercase()
+        val name = newName.trim()
+        when {
+            !address.contains("@") -> {
+                accErr = "A staff account needs the email they will sign in with."
+                return
+            }
+            name.isEmpty() -> {
+                accErr = "Give the person a name, so the list means something."
+                return
+            }
+            newPassword.length < 6 -> {
+                accErr = "Pick a password of at least six characters."
+                return
+            }
+        }
+        busy = true; accErr = ""; accNote = ""
+        scope.launch {
+            try {
+                StaffAccounts.create(address, newPassword)
+            } catch (e: Exception) {
+                accErr = StaffAccounts.problemFor(e)
+                busy = false
+                return@launch
+            }
+            try {
+                admin.saveMember(MemberRow(address, name, newRole, true))
+                accNote = "Account made for $address. Hand that password over — they can " +
+                    "change it themselves from \"Forgot your password?\" on the sign-in screen."
+                newEmail = ""; newName = ""; newPassword = ""; newRole = "TEACHER"
+                load()
+            } catch (_: Exception) {
+                accErr = "The sign-in account was made, but the staff record was refused. " +
+                    "Add that email in the staff list below to finish the job."
+                busy = false
+            }
+        }
+    }
+
+    /** Nobody can set another person's password, so send them the link. */
+    fun resetFor(email: String) {
+        busy = true; accErr = ""; accNote = ""
+        scope.launch {
+            try {
+                access.sendPasswordReset(email)
+                accNote = "A link to choose a new password is on its way to $email."
+            } catch (_: Exception) {
+                accErr = "That reset link could not be sent to $email."
+            }
+            busy = false
+        }
+    }
 
     AdminScaffold(
         "Who can sign in",
@@ -232,6 +306,61 @@ fun UsersScreen(
             }
         }
 
+        // ---- a new staff account ------------------------------------------
+        // The administrator makes it here and reads the password out. There
+        // is no sign-up on the sign-in screen: a school already knows who its
+        // teachers are, and every stranger's row in the queue was declined.
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Add a staff member", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Makes the sign-in account and the access record together",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Field("Email", newEmail) { newEmail = it }
+                Field("Name", newName) { newName = it }
+                Picker("Role", ROLES.map { it to (ROLE_TEXT[it] ?: it) }, newRole) { newRole = it }
+                // Shown, not dotted: whoever fills this in is reading it out
+                // to the person it belongs to, on a screen only an
+                // administrator can open.
+                Field("Password to give them", newPassword) { newPassword = it }
+
+                Button(
+                    enabled = !busy,
+                    onClick = { createAccount() },
+                    modifier = Modifier.padding(top = 12.dp),
+                ) { Text("Create the account") }
+
+                if (accErr.isNotEmpty()) {
+                    Text(
+                        accErr,
+                        color = Bad,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+                if (accNote.isNotEmpty()) {
+                    Text(
+                        accNote,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+
+                Text(
+                    "A teacher starts with no papers and can enter no marks until given " +
+                        "some below. Nobody can set a password for anybody else afterwards " +
+                        "— use reset link and they choose their own.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        }
+
         // ---- staff -------------------------------------------------------
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
@@ -266,7 +395,17 @@ fun UsersScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text("edit", color = MaterialTheme.colorScheme.primary)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("edit", color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "reset link",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clickable(enabled = !busy) { resetFor(row.email) },
+                            )
+                        }
                     }
                     HorizontalDivider()
                 }

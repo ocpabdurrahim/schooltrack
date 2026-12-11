@@ -166,29 +166,32 @@ class AccessRepository(
     }
 
     /**
-     * Returns false when the account exists but its address was never
-     * confirmed. The rules require a verified address, so staying signed in
-     * would land on "no access" with nothing to explain why — better to sign
-     * straight back out and say what is missing.
+     * Signing in no longer needs a confirmed address.
+     *
+     * Staff accounts are made by an administrator inside the app, who hands
+     * the password over (StaffAccounts.kt), so the school already vouches for
+     * the person — and plenty of schools give staff an address that receives
+     * no mail at all, which the old check locked out entirely. The rules were
+     * changed to match on 11 December 2026: reach still comes only from the
+     * member record, which only an administrator can write, so signing in
+     * grants nothing by itself either way.
+     *
+     * There is no signUp here any more for the same reason: a school knows
+     * who its teachers are, and strangers only ever filled the join queue.
      */
-    suspend fun signIn(email: String, password: String): Boolean {
-        val cred = auth.signInWithEmailAndPassword(email.trim().lowercase(), password).await()
-        if (cred.user?.isEmailVerified != true) {
-            auth.signOut()
-            return false
-        }
-        return true
+    suspend fun signIn(email: String, password: String) {
+        auth.signInWithEmailAndPassword(email.trim().lowercase(), password).await()
     }
 
     /**
-     * Creates the account and sends the confirmation email, then signs out:
-     * a new account has no access record yet, and an administrator still has
-     * to grant it. Nothing here grants anything.
+     * Email somebody a link to choose a new password for themselves.
+     *
+     * The only self-service left, and it has to exist: without it a school
+     * that loses its one administrator password loses the school — see
+     * Lockout.kt.
      */
-    suspend fun signUp(email: String, password: String) {
-        val cred = auth.createUserWithEmailAndPassword(email.trim().lowercase(), password).await()
-        cred.user?.sendEmailVerification()?.await()
-        auth.signOut()
+    suspend fun sendPasswordReset(email: String) {
+        auth.sendPasswordResetEmail(email.trim().lowercase()).await()
     }
 
     fun signOut() = auth.signOut()

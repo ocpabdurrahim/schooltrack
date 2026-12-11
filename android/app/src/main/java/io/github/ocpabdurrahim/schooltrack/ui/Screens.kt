@@ -42,8 +42,8 @@ fun LoadingScreen() {
 
 @Composable
 fun SignInScreen(
-    onSignIn: suspend (String, String) -> Boolean,
-    onSignUp: suspend (String, String) -> Unit,
+    onSignIn: suspend (String, String) -> Unit,
+    onForgot: suspend (String) -> Unit,
 ) {
     val context = LocalContext.current
     val commitAutofill = rememberCommitAutofill()
@@ -51,7 +51,6 @@ fun SignInScreen(
     // that one is the phone's password manager to fill, not ours to keep.
     var email by remember { mutableStateOf(lastEmail(context)) }
     var password by remember { mutableStateOf("") }
-    var signingUp by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
@@ -62,10 +61,7 @@ fun SignInScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         Text("SchoolTrack", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            if (signingUp) "Create your account" else "Sign in to continue",
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        Text("Sign in to continue", style = MaterialTheme.typography.bodyMedium)
 
         OutlinedTextField(
             value = email,
@@ -106,60 +102,62 @@ fun SignInScreen(
                 note = ""
                 scope.launch {
                     try {
-                        if (signingUp) {
-                            onSignUp(email, password)
-                            rememberEmail(context, email)
-                            commitAutofill()
-                            signingUp = false
-                            note = "Account created. Confirm your email address using the " +
-                                "link we just sent, then sign in. An administrator still has " +
-                                "to grant you access before you can see anything."
-                            busy = false
-                        } else {
-                            val verified = onSignIn(email, password)
-                            // Accepted either way: an address still waiting to
-                            // be confirmed was still typed correctly, and that
-                            // is what is worth keeping. Never on the failure
-                            // path below, or managers store typos.
-                            rememberEmail(context, email)
-                            commitAutofill()
-                            if (!verified) {
-                                note = "Confirm your email address first — check your inbox " +
-                                    "for the link, then sign in again."
-                                busy = false
-                            }
-                        }
+                        onSignIn(email, password)
+                        // Only with the address proved to work. Never on the
+                        // failure path below, or managers store typos.
+                        rememberEmail(context, email)
+                        commitAutofill()
+                        // No busy = false: signing in replaces this screen.
                     } catch (_: Exception) {
-                        // One message for every sign-in failure: naming the reason
+                        // One message for every failure: naming the reason
                         // would tell a stranger which addresses exist.
-                        error = if (signingUp) {
-                            "That account could not be created. It may already exist, " +
-                                "or the password may be too short."
-                        } else {
-                            "That email and password did not match."
-                        }
+                        error = "That email and password did not match."
                         busy = false
                     }
                 }
             },
             modifier = Modifier.padding(top = 16.dp),
         ) {
-            Text(
-                when {
-                    busy && signingUp -> "Creating…"
-                    busy -> "Signing in…"
-                    signingUp -> "Create account"
-                    else -> "Sign in"
-                },
-            )
+            Text(if (busy) "Signing in\u2026" else "Sign in")
         }
 
         TextButton(
-            onClick = { signingUp = !signingUp; error = ""; note = "" },
+            enabled = !busy,
+            onClick = {
+                val address = email.trim()
+                if (address.isEmpty()) {
+                    error = "Type your email address in the box first, then ask for the link."
+                } else {
+                    busy = true
+                    error = ""
+                    note = ""
+                    scope.launch {
+                        // The outcome is not reported either way. Firebase
+                        // says when an address has no account, and passing
+                        // that on would turn this button into a way of asking
+                        // which of a school's addresses are real.
+                        try {
+                            onForgot(address)
+                        } catch (_: Exception) {
+                        }
+                        note = "If $address has an account, a link to choose a new " +
+                            "password is on its way. It expires in an hour, and it may " +
+                            "land in the spam folder."
+                        busy = false
+                    }
+                }
+            },
             modifier = Modifier.padding(top = 4.dp),
         ) {
-            Text(if (signingUp) "I already have an account" else "First time here? Create an account")
+            Text("Forgot your password?")
         }
+
+        Text(
+            "No account? Accounts are made by the school. Ask your administrator \u2014 " +
+                "they create it and give you the password.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 12.dp),
+        )
 
         if (error.isNotEmpty()) {
             Text(
