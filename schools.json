@@ -22,6 +22,15 @@
       "appId": "1:265452320590:android:4c2c58cea65fe62129501f",
       "senderId": "265452320590",
       "storageBucket": "schooltrack-1941.firebasestorage.app"
+    },
+    {
+      "id": "uskill",
+      "name": "uSkill English Academy",
+      "projectId": "uskillenglishacademy",
+      "apiKey": "AIzaSyCSZHyeO8aJT4qck90yZS3PDmfBrNbVacA",
+      "appId": "1:401195010438:android:05153b1c48d802c954c407",
+      "senderId": "401195010438",
+      "storageBucket": "uskillenglishacademy.firebasestorage.app"
     }
   ]
 }
