@@ -35,7 +35,9 @@ enum class Screen {
 @Composable
 fun SchoolTrackApp(
     repo: AccessRepository = remember { AccessRepository() },
-    onSwitchSchool: () -> Unit = {},
+    // NO DEFAULT. `= {}` would hand any new caller a switch-school control
+    // that is visible, tappable, and does nothing -- the worst of the three.
+    onSwitchSchool: () -> Unit,
 ) {
     var access by remember { mutableStateOf<Access>(Access.Loading) }
     // A REAL BACK STACK, so the handset's Back button goes back instead of

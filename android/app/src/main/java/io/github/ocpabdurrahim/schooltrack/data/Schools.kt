@@ -207,10 +207,22 @@ object Schools {
      * Fetch the registry and keep it for next time. Quiet on failure: a phone
      * with no signal still has its cache and the built-in school.
      */
-    fun refresh(context: Context): List<SchoolEntry> {
-        val body = runCatching { get(REGISTRY_URL) }.getOrNull() ?: return known(context)
+    fun refresh(context: Context): List<SchoolEntry> = fetch(context) ?: known(context)
+
+    /**
+     * The same fetch, but it ADMITS FAILURE: null means the registry could not
+     * be read, as opposed to "this phone knows one school".
+     *
+     * refresh() cannot tell those apart -- it returns the cache either way --
+     * and a screen built on it shows a one-school list identically whether the
+     * school list is short or the network is down. A user whose phone quietly
+     * failed to reach the registry is told, in effect, that the other school
+     * does not exist. That is the difference this function exists to carry.
+     */
+    fun fetch(context: Context): List<SchoolEntry>? {
+        val body = runCatching { get(REGISTRY_URL) }.getOrNull() ?: return null
         val fetched = runCatching { schoolsFromJson(body) }.getOrDefault(emptyList())
-        if (fetched.isEmpty()) return known(context)
+        if (fetched.isEmpty()) return null
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_REGISTRY, body).apply()
         return merge(fetched)

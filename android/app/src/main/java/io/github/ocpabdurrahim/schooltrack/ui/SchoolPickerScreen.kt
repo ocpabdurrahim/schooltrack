@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,12 +43,18 @@ import kotlinx.coroutines.withContext
 fun SchoolPickerScreen(onChosen: (SchoolEntry) -> Unit) {
     val context = LocalContext.current
     var schools by remember { mutableStateOf(Schools.known(context)) }
+    var checking by remember { mutableStateOf(true) }
+    var unreachable by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(attempt) {
+        checking = true
+        unreachable = false
         // Off the main thread: this is a network call, and a phone on a bad
         // connection would otherwise freeze on the first screen it ever shows.
-        val fresh = withContext(Dispatchers.IO) { Schools.refresh(context) }
-        schools = fresh
+        val fresh = withContext(Dispatchers.IO) { Schools.fetch(context) }
+        if (fresh != null) schools = fresh else unreachable = true
+        checking = false
     }
 
     Column(
@@ -65,6 +72,27 @@ fun SchoolPickerScreen(onChosen: (SchoolEntry) -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // A SHORT LIST AND A FAILED FETCH LOOK THE SAME without this. The
+        // phone always knows its built-in school, so an unreachable registry
+        // still draws a tidy one-school list -- and the person looking for
+        // their own school is quietly told it does not exist. Say which it is.
+        if (checking) {
+            Text(
+                "Checking for other schools\u2026",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (unreachable) {
+            Text(
+                "Could not reach the school list, so this shows only what this " +
+                    "phone already knows. Check the connection and try again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            TextButton(onClick = { attempt++ }) { Text("Try again") }
+        }
 
         for (school in schools) {
             Card(

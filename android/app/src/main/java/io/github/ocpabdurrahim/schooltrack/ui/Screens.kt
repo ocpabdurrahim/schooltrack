@@ -73,13 +73,18 @@ fun SignInScreen(
             Text(school.name, style = MaterialTheme.typography.titleMedium)
         }
         Text("Sign in to continue", style = MaterialTheme.typography.bodyMedium)
+        // A BUTTON, NOT A HINT. This was one line of bodySmall under "Sign in
+        // to continue", and it is the ONLY route to a second school: someone
+        // signing out to switch schools sees a sign-in screen for the school
+        // they just left and nothing that looks like a way onward. The text
+        // was there; being there is not the same as being found.
         if (onSwitchSchool != null) {
-            Text(
-                "Not your school? Choose another",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(top = 4.dp).clickable { onSwitchSchool() },
-            )
+            TextButton(
+                onClick = { onSwitchSchool() },
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Text("Not your school? Choose another")
+            }
         }
 
         OutlinedTextField(
