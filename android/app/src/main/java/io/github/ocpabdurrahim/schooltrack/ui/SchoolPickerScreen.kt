@@ -86,8 +86,11 @@ fun SchoolPickerScreen(onChosen: (SchoolEntry) -> Unit) {
             }
         }
 
+        // Says where the way back actually is. It pointed at a Settings entry
+        // that does not exist until the emulator showed this screen next to
+        // the sign-in one, which is where the way back really lives.
         Text(
-            "Picked the wrong one? Settings → Switch school.",
+            "Picked the wrong one? The next screen can change it.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
