@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { getSettings } from '../data/admin';
 import { activeItem, menuFor, shouldCollapse } from '../nav';
 import SoundSwitch from './SoundSwitch';
 
@@ -25,9 +26,40 @@ export default function Nav() {
   const [collapsed, setCollapsed] = useState(false);   // the menu panel, open?
   const [tight, setTight] = useState(false);           // too narrow for one line?
   const bar = useRef<HTMLElement | null>(null);
+  const [schoolName, setSchoolName] = useState('');
 
   const groups = menuFor(access);
   const active = activeItem(groups, pathname);
+
+  /**
+   * The school's own name, in the bar and in the browser tab.
+   *
+   * One deployment serves one school, so "SchoolTrack" told the person
+   * nothing they did not already know, while the name of their own school
+   * tells a teacher with three tabs open which one this is.
+   *
+   * Read HERE rather than in App: the name lives in settings/school, which
+   * the rules open only to staff and guardians, and this bar is mounted only
+   * once somebody has access. On the sign-in and public pages the name is
+   * genuinely unreadable, so they keep the static title from index.html.
+   *
+   * One document, once per load, and the Firestore cache answers it offline.
+   * `none` is skipped: signed in without access, the read would be refused.
+   */
+  useEffect(() => {
+    if (access.kind !== 'staff' && access.kind !== 'guardian') return;
+    let alive = true;
+    getSettings()
+      .then((s) => {
+        if (alive && s?.instituteName?.trim()) setSchoolName(s.instituteName.trim());
+      })
+      .catch(() => {});   // denied or offline: the fallback below is fine
+    return () => { alive = false; };
+  }, [access.kind]);
+
+  useEffect(() => {
+    document.title = schoolName || 'SchoolTrack';
+  }, [schoolName]);
 
   /**
    * Who you are signed in as. This matters more than it used to: marks are
@@ -143,8 +175,9 @@ export default function Nav() {
 
   return (
     <nav className={`nav${tight ? ' tight' : ''}`} aria-label="Main" ref={bar}>
-      <Link className="nav-brand" to="/" aria-label="SchoolTrack home">
-        <i aria-hidden="true" />SchoolTrack
+      <Link className="nav-brand" to="/"
+            aria-label={`${schoolName || 'SchoolTrack'} home`}>
+        <i aria-hidden="true" />{schoolName || 'SchoolTrack'}
       </Link>
 
       {/* Outside the collapsible part on purpose: a guardian has no menus, so
