@@ -351,6 +351,9 @@ fun SchoolTrackApp(
                         home()
                         scope.launch { refresh() }
                     },
+                    // No signOut() here ON PURPOSE. The session stays, so the
+                    // way back to this school is a tap rather than a password.
+                    onSwitchSchool = onSwitchSchool,
                 )
             }
         }

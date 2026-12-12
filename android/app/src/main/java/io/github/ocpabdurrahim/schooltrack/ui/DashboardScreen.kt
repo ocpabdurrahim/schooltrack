@@ -29,6 +29,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequestRepository
 import io.github.ocpabdurrahim.schooltrack.data.faultInRequest
@@ -112,6 +115,7 @@ fun HomeScreen(
     onOpenResults: (String) -> Unit,
     onOpenFees: (String) -> Unit,
     onSignOut: () -> Unit,
+    onSwitchSchool: () -> Unit,
     people: PeopleRepository = remember { PeopleRepository() },
     admin: AdminRepository = remember { AdminRepository() },
     dash: DashboardRepository = remember { DashboardRepository() },
@@ -201,7 +205,18 @@ fun HomeScreen(
                         else -> ""
                     }
                     Column {
-                        Text("SchoolTrack", fontWeight = FontWeight.Bold)
+                        // THE SCHOOL, not the product. One app now opens two
+                        // schools that look identical, and the only thing that
+                        // distinguishes a fee recorded in the right place from
+                        // one recorded in the wrong place is a line of text at
+                        // the top. The product name is on the sign-in screen
+                        // and the launcher; it does not need saying twice.
+                        Text(
+                            Schools.chosen?.name ?: "SchoolTrack",
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         if (who.isNotEmpty()) {
                             Text(
                                 who,
@@ -234,8 +249,24 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = onSignOut) {
-                        Text("Sign out", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                    // SIGNING OUT WAS THE ONLY WAY TO REACH ANOTHER SCHOOL,
+                    // and it is the one way that costs something: Firebase
+                    // keeps a session per school, so signing out of this one to
+                    // visit the other means typing this one's password again
+                    // on the way back. Switching keeps both.
+                    var menuOpen by remember { mutableStateOf(false) }
+                    TextButton(onClick = { menuOpen = true }) {
+                        Text("\u22EE", color = Muted, style = MaterialTheme.typography.titleMedium)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Switch school") },
+                            onClick = { menuOpen = false; onSwitchSchool() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Sign out") },
+                            onClick = { menuOpen = false; onSignOut() },
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
