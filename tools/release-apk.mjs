@@ -44,17 +44,37 @@ if (!existsSync(apk)) {
 
 const mb = (statSync(apk).size / 1024 / 1024).toFixed(1);
 
-/** The release notes: the commits since the last tag, in the user's words. */
+/**
+ * The release notes: the commits since the last tag that actually changed the
+ * ANDROID app, in the user's words.
+ *
+ * THE PATH FILTER IS THE POINT. Without it this listed every commit in the
+ * repository, and 1.6.0 went out announcing fifteen changes when exactly one
+ * of them was in the APK -- the other fourteen were the website, the hosting
+ * and the docs, none of which a phone ever sees. A changelog naming things
+ * the build does not contain is worse than no changelog: it is what somebody
+ * reads when the app behaves unexpectedly, and it sends them looking for a
+ * feature that was never there.
+ *
+ * A commit touching both sides still counts; it changed android/ too.
+ */
+const ANDROID = 'android/';
 let notes = '';
+let since = '';
 try {
-  const last = execFileSync('git', ['describe', '--tags', '--abbrev=0'], {
+  since = execFileSync('git', ['describe', '--tags', '--abbrev=0'], {
     encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
   }).trim();
-  notes = execFileSync('git', ['log', '--format=- %s', `${last}..HEAD`], { encoding: 'utf8' });
+  notes = execFileSync('git', ['log', '--format=- %s', `${since}..HEAD`, '--', ANDROID],
+    { encoding: 'utf8' });
 } catch {
-  notes = execFileSync('git', ['log', '-12', '--format=- %s'], { encoding: 'utf8' });
+  notes = execFileSync('git', ['log', '-12', '--format=- %s', '--', ANDROID], { encoding: 'utf8' });
 }
-notes = notes.trim() || 'No change recorded.';
+// Worth saying out loud rather than leaving blank: a release with nothing new
+// in it for a phone is usually a sign the version was bumped by mistake.
+notes = notes.trim() || (since
+  ? `No change to the Android app since ${since}.`
+  : 'No change recorded.');
 
 console.log(`SchoolTrack ${name} (versionCode ${code})`);
 console.log(`  tag    ${tag}`);
