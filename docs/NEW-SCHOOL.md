@@ -67,6 +67,7 @@ the owning project's own console.
 | Firebase project id | `.firebaserc` (via `firebase use`), `web/src/firebase.ts`, `tools/bootstrap.mjs` |
 | Web config, 6 fields | `web/src/firebase.ts` |
 | `SCHOOL_ID` | `web/src/firebase.ts`, `android/.../data/Access.kt` |
+| `SCHOOL_NAME` | `web/src/firebase.ts` — the name on an installed phone icon |
 | `google-services.json` | `android/app/` |
 | Hosting site name | the project id itself, or `firebase.json` |
 | First admin's email + password | Firebase console, then `tools/bootstrap.mjs` |
@@ -147,7 +148,16 @@ Copy the six values into `web/src/firebase.ts`, replacing the existing
 
 ```ts
 export const SCHOOL_ID = 'uskill';
+export const SCHOOL_NAME = 'uSkill English Academy';
 ```
+
+`SCHOOL_NAME` is the label under the icon when somebody installs the site on a
+phone, and the manifest is built from it (`vite.config.ts`). It has to be here
+rather than read from `settings/school` like the name inside the app, because
+a browser reads the manifest at install time, before anyone has signed in —
+and the rules keep `settings/school` closed to a signed-out reader. Get it
+wrong and uSkill's phones say "Matkhola", which nobody notices until they
+install it.
 
 That config is not a secret — it identifies the project and grants nothing.
 The rules are what protect the data.

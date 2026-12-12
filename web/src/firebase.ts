@@ -26,6 +26,17 @@ export const firebaseConfig = {
 /** One school for now, but every path is tenant-scoped (data-model.md §1). */
 export const SCHOOL_ID = 'matkhola';
 
+/**
+ * The school's name, for the installed app's icon and splash screen.
+ *
+ * Yes, settings/school holds this too, and that stays the name shown INSIDE
+ * the app. A manifest is read once at install time, by the browser, before
+ * anybody has signed in -- and settings/school is closed to a signed-out
+ * reader. So the home-screen label has to be known at build time, which means
+ * here, beside the SCHOOL_ID it is switched with.
+ */
+export const SCHOOL_NAME = 'Matkhola ML High School';
+
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 
