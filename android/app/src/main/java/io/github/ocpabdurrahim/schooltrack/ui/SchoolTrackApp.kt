@@ -33,7 +33,10 @@ enum class Screen {
  * exactly as on the web: signing in successfully grants nothing by itself.
  */
 @Composable
-fun SchoolTrackApp(repo: AccessRepository = remember { AccessRepository() }) {
+fun SchoolTrackApp(
+    repo: AccessRepository = remember { AccessRepository() },
+    onSwitchSchool: () -> Unit = {},
+) {
     var access by remember { mutableStateOf<Access>(Access.Loading) }
     // A REAL BACK STACK, so the handset's Back button goes back instead of
     // closing the app. Every screen is pushed when it opens and popped when it
@@ -85,6 +88,7 @@ fun SchoolTrackApp(repo: AccessRepository = remember { AccessRepository() }) {
                 refresh()
             },
             onForgot = { email -> repo.sendPasswordReset(email) },
+            onSwitchSchool = onSwitchSchool,
         )
         else -> {
             // Back goes BACK. Without this the Activity closed instead, which is

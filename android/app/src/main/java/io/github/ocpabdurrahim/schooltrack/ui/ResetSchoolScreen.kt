@@ -31,6 +31,7 @@ import io.github.ocpabdurrahim.schooltrack.data.ARMED_FOR_MINUTES
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.Leftover
 import io.github.ocpabdurrahim.schooltrack.data.ResetMode
+import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.confirms
 import io.github.ocpabdurrahim.schooltrack.data.leftoverList
 import io.github.ocpabdurrahim.schooltrack.data.planFor
@@ -285,7 +286,7 @@ fun ResetSchoolScreen(
                             busy = true; problem = ""; done = emptyList(); left = emptyList()
                             scope.launch {
                                 try {
-                                    repo.armReset(FirebaseAuth.getInstance().currentUser?.email ?: "")
+                                    repo.armReset(Schools.auth.currentUser?.email ?: "")
                                     repo.clearCollections(plan.clear) { name, removed ->
                                         done = done + "$name — $removed"
                                     }

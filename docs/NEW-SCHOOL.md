@@ -68,6 +68,7 @@ the owning project's own console.
 | Web config, 6 fields | `web/src/firebase.ts` |
 | `SCHOOL_ID` | `web/src/firebase.ts`, `android/.../data/Access.kt` |
 | `SCHOOL_NAME` | `web/src/firebase.ts` — the name on an installed phone icon |
+| Android app + config | registered in the school's project, listed in `schools.json` |
 | `google-services.json` | `android/app/` |
 | Hosting site name | the project id itself, or `firebase.json` |
 | First admin's email + password | Firebase console, then `tools/bootstrap.mjs` |
@@ -277,3 +278,38 @@ configured for a school you are not currently working on — switch it back to
 
 A `tools/new-school.mjs` that writes all of these values from one answer file
 would remove that whole class of mistake. It does not exist yet.
+
+## The Android app
+
+The app is **not** rebuilt per school. One APK serves every school: it asks
+which one on first run and talks to that school's project from then on
+(`android/.../data/Schools.kt`).
+
+What a new school needs is an Android app inside its own Firebase project,
+and a line in `schools.json`:
+
+```bash
+npx firebase apps:create android io.github.ocpabdurrahim.schooltrack \
+  --project <projectId> --account <the school's google account>
+npx firebase apps:sdkconfig ANDROID <appId> --project <projectId> --account <...>
+```
+
+Take `mobilesdk_app_id`, the `current_key`, `project_number` and
+`storage_bucket` out of that config and add an entry to `schools.json`:
+
+```json
+{ "id": "uskill", "name": "uSkill English Academy",
+  "projectId": "uskillenglishacademy", "apiKey": "...",
+  "appId": "1:...:android:...", "senderId": "...",
+  "storageBucket": "uskillenglishacademy.firebasestorage.app" }
+```
+
+Commit it. Phones read `schools.json` from the repository at startup, so the
+school appears in the picker **without a new release** — that is the whole
+point of the file. Nothing is secret in it: a Firebase config names a project
+and grants nothing, and `firebase/firestore.rules` is what keeps one school
+out of another's records.
+
+The package name is the same for every school on purpose. Separate
+applicationIds would mean separate APKs, separate keystores and separate
+update channels — the treadmill this replaced.

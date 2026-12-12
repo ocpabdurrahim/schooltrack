@@ -196,9 +196,9 @@ fun belowThreshold(rows: List<MonthlyRow>, threshold: Double): List<MonthlyRow> 
         .sortedBy { it.percent ?: 0.0 }
 
 class AttendanceReportsRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
 
     suspend fun listHolidays(from: String? = null, to: String? = null): List<Holiday> {
         val base = school().collection("holidays")

@@ -99,11 +99,11 @@ fun expenseBreakdown(rows: List<Expense>): Pair<Double, List<Pair<String, Double
 }
 
 class ExpensesRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
     private val fees: FeesRepository = FeesRepository(),
     private val payroll: PayrollRepository = PayrollRepository(),
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
     private fun stamp(d: Map<String, Any?>) = d + ("updatedAt" to FieldValue.serverTimestamp())
 
     suspend fun listHeads(): List<ExpenseHead> =

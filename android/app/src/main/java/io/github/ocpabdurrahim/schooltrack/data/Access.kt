@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-const val SCHOOL_ID = "matkhola"
 
 /**
  * Development only. With -PuseEmulators=true the app talks to the Firebase
@@ -25,14 +24,20 @@ const val SCHOOL_ID = "matkhola"
  * listening on 0.0.0.0 rather than loopback.
  */
 object Emulators {
-    private var wired = false
+    private val wired = mutableSetOf<String>()
 
-    fun wireIfRequested() {
-        if (wired || !io.github.ocpabdurrahim.schooltrack.BuildConfig.USE_EMULATORS) return
-        wired = true
+    /**
+     * Wired PER FirebaseApp, not once for the process: each school has its own
+     * app now, and an app that was never pointed at the emulators would quietly
+     * talk to that school's real records instead -- which is the exact accident
+     * this object exists to prevent.
+     */
+    fun wire(app: com.google.firebase.FirebaseApp) {
+        if (!io.github.ocpabdurrahim.schooltrack.BuildConfig.USE_EMULATORS) return
+        if (!wired.add(app.name)) return
         val host = io.github.ocpabdurrahim.schooltrack.BuildConfig.EMULATOR_HOST
-        FirebaseAuth.getInstance().useEmulator(host, 9099)
-        FirebaseFirestore.getInstance().useEmulator(host, 8080)
+        FirebaseAuth.getInstance(app).useEmulator(host, 9099)
+        FirebaseFirestore.getInstance(app).useEmulator(host, 8080)
     }
 }
 
@@ -76,10 +81,10 @@ suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
 }
 
 class AccessRepository(
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val auth: FirebaseAuth = Schools.auth,
+    private val db: FirebaseFirestore = Schools.db,
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
 
     /**
      * Resolves access the same way the rules do: staff first, then guardian,

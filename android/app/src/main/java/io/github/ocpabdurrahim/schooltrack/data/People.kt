@@ -61,10 +61,10 @@ data class SchoolStats(
 )
 
 class PeopleRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
     private val attendance: AttendanceRepository = AttendanceRepository(),
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
 
     private fun detail(id: String, d: Map<String, Any?>) = StudentDetail(
         studentId = id,

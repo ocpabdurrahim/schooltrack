@@ -1,5 +1,6 @@
 ﻿package io.github.ocpabdurrahim.schooltrack.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.lastEmail
 import io.github.ocpabdurrahim.schooltrack.data.rememberEmail
 import kotlinx.coroutines.launch
@@ -44,6 +46,7 @@ fun LoadingScreen() {
 fun SignInScreen(
     onSignIn: suspend (String, String) -> Unit,
     onForgot: suspend (String) -> Unit,
+    onSwitchSchool: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val commitAutofill = rememberCommitAutofill()
@@ -61,7 +64,23 @@ fun SignInScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         Text("SchoolTrack", style = MaterialTheme.typography.headlineMedium)
+        // WHICH SCHOOL, before the password rather than after it. A password
+        // is checked against one school's sign-ins, so the wrong school here
+        // rejects a perfectly good password -- and the old app said only that
+        // nobody had granted access, which sounded like a permissions problem
+        // and was not one.
+        Schools.chosen?.let { school ->
+            Text(school.name, style = MaterialTheme.typography.titleMedium)
+        }
         Text("Sign in to continue", style = MaterialTheme.typography.bodyMedium)
+        if (onSwitchSchool != null) {
+            Text(
+                "Not your school? Choose another",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp).clickable { onSwitchSchool() },
+            )
+        }
 
         OutlinedTextField(
             value = email,

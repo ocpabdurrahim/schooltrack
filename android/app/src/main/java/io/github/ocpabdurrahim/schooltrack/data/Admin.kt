@@ -133,9 +133,9 @@ val STAFF_STATUS = listOf("ACTIVE", "ON_LEAVE", "LEFT")
 val STAFF_TYPES = listOf("TEACHING", "NON_TEACHING")
 
 class AdminRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
 
     /** The rules require updatedAt == request.time on every write. */
     private fun stamp(data: Map<String, Any?>) =
@@ -409,7 +409,7 @@ class AdminRepository(
             }
         }
         return mapOf(
-            "school" to SCHOOL_ID,
+            "school" to Schools.id,
             "projectId" to projectId,
             "takenAt" to java.time.Instant.now().toString(),
             "collections" to collections,

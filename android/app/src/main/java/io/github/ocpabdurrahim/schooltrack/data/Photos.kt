@@ -55,10 +55,10 @@ fun dataUrlBytes(dataUrl: String): Int {
 fun photoTooBig(dataUrl: String): Boolean = dataUrlBytes(dataUrl) > PHOTO_MAX_BYTES
 
 class PhotosRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
     private fun photos() =
-        db.collection("schools").document(SCHOOL_ID).collection("studentPhotos")
+        db.collection("schools").document(Schools.id).collection("studentPhotos")
 
     suspend fun get(studentId: String): String? =
         photos().document(studentId).get().await().getString("jpeg")
@@ -94,7 +94,7 @@ class PhotosRepository(
     // the wrong one.
 
     private fun staffPhotos() =
-        db.collection("schools").document(SCHOOL_ID).collection("staffPhotos")
+        db.collection("schools").document(Schools.id).collection("staffPhotos")
 
     suspend fun getStaff(staffId: String): String? =
         staffPhotos().document(staffId).get().await().getString("jpeg")

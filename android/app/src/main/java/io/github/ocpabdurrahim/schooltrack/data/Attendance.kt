@@ -48,9 +48,9 @@ data class Student(
 data class RegisterRow(val student: Student, val status: Status, val via: String?)
 
 class AttendanceRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
     private fun marks() = school().collection("attendanceMarks")
 
     /** The date in Dhaka, whatever the device's own clock is set to. */

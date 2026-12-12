@@ -166,9 +166,9 @@ fun seatOf(plans: List<RoomPlan>, studentId: String): Pair<String, Int>? {
 }
 
 class ExamOpsRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
     private fun examRef(examId: String) = school().collection("exams").document(examId)
     private fun roomsRef() = school().collection("settings").document("rooms")
 

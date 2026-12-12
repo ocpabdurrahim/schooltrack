@@ -26,10 +26,10 @@ sealed interface ScanOutcome {
 }
 
 class ScanRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
     private val attendance: AttendanceRepository = AttendanceRepository(),
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
 
     private val outstanding = AtomicInteger(0)
     private val _pending = MutableStateFlow(0)

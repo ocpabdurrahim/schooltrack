@@ -248,9 +248,9 @@ fun money(n: Double): String =
     else String.format(Locale.UK, "%,.2f", n)
 
 class FeesRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
     private fun stamp(d: Map<String, Any?>) =
         d.filterValues { it != null } + ("updatedAt" to FieldValue.serverTimestamp())
 

@@ -73,9 +73,9 @@ fun qrBitmap(text: String, size: Int = 512): Bitmap {
 }
 
 class DocumentsRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
 
     /**
      * Issues one certificate: the serial and the record are written in a single

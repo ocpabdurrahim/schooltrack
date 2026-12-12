@@ -1,0 +1,27 @@
+{
+  "_comment": [
+    "Every school SchoolTrack can be used with, and how to reach its Firebase",
+    "project. The Android app reads this at startup, so a school added here",
+    "appears on phones without anybody installing a new version.",
+    "",
+    "None of it is secret. A Firebase config names a project and grants",
+    "nothing: it is in every copy of the app already. firebase/firestore.rules",
+    "is what keeps one school out of another's records, enforced at the server",
+    "whoever is asking.",
+    "",
+    "To add a school: run tools/bootstrap.mjs against its project, register an",
+    "Android app in it (firebase apps:create android <package>), put the values",
+    "here, and commit. docs/NEW-SCHOOL.md has the whole sequence."
+  ],
+  "schools": [
+    {
+      "id": "matkhola",
+      "name": "Matkhola ML High School",
+      "projectId": "schooltrack-1941",
+      "apiKey": "AIzaSyB6_nAgJNQKMBvLDOvjXxJjWnpbpUwMVvE",
+      "appId": "1:265452320590:android:4c2c58cea65fe62129501f",
+      "senderId": "265452320590",
+      "storageBucket": "schooltrack-1941.firebasestorage.app"
+    }
+  ]
+}

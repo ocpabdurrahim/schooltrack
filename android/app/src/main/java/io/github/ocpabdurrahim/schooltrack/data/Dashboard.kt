@@ -106,14 +106,14 @@ data class MoneySnapshot(
 }
 
 class DashboardRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
     private val admin: AdminRepository = AdminRepository(),
     private val attendance: AttendanceRepository = AttendanceRepository(),
     private val reports: AttendanceReportsRepository = AttendanceReportsRepository(),
     private val fees: FeesRepository = FeesRepository(),
     private val expenses: ExpensesRepository = ExpensesRepository(),
 ) {
-    private fun school() = db.collection("schools").document(SCHOOL_ID)
+    private fun school() = db.collection("schools").document(Schools.id)
 
     /** The school's own day, not the handset's. Dhaka, as everywhere else here. */
     fun today(): String = attendance.todayInDhaka()

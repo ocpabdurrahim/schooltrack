@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import io.github.ocpabdurrahim.schooltrack.data.Emulators
-import io.github.ocpabdurrahim.schooltrack.ui.SchoolTrackApp
+import io.github.ocpabdurrahim.schooltrack.data.Schools
+import io.github.ocpabdurrahim.schooltrack.ui.SchoolTrackRoot
 import io.github.ocpabdurrahim.schooltrack.ui.SchoolTrackTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Emulators.wireIfRequested()
+        // Whichever school this phone chose last time. Before anything can
+        // ask for a database: see data/Schools.kt. The emulators are wired as
+        // part of choosing, because they are wired per school now.
+        Schools.restore(this)
         // Android 15 draws every app edge to edge whether it asks to or not, so
         // this says so out loud and then pads for it.
         enableEdgeToEdge()
@@ -31,7 +34,7 @@ class MainActivity : ComponentActivity() {
                 Surface(
                     modifier = Modifier.fillMaxSize().safeDrawingPadding(),
                     color = MaterialTheme.colorScheme.background,
-                ) { SchoolTrackApp() }
+                ) { SchoolTrackRoot() }
             }
         }
     }

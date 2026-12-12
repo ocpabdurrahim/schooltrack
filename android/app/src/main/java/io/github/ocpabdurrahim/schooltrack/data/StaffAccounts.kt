@@ -31,7 +31,11 @@ object StaffAccounts {
      * record written next to it is what actually lets the person in.
      */
     suspend fun create(email: String, password: String) {
-        val primary = FirebaseApp.getInstance()
+        // THE CHOSEN SCHOOL'S app, not the default one. Cloning the default
+        // would have created uSkill's new teacher an account in Matkhola's
+        // project: a sign-in that works, for a school it does not belong to,
+        // and no error anywhere to say so.
+        val primary = Schools.auth.app
         // A unique name, so two accounts made in the same moment cannot
         // collide with each other or with the default app.
         val name = "staff-" + System.nanoTime()

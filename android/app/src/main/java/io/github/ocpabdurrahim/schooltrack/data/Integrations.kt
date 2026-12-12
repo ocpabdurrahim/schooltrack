@@ -51,10 +51,10 @@ fun maskKey(key: String): String {
 }
 
 class IntegrationsRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
 ) {
     private fun ref() =
-        db.collection("schools").document(SCHOOL_ID)
+        db.collection("schools").document(Schools.id)
             .collection("integrations").document("gemini")
 
     /**

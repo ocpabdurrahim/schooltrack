@@ -47,11 +47,11 @@ fun faultInRequest(name: String, note: String): String {
 }
 
 class JoinRequestRepository(
-    private val db: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
+    private val db: FirebaseFirestore = Schools.db,
+    private val auth: FirebaseAuth = Schools.auth,
 ) {
     private fun queue() =
-        db.collection("schools").document(SCHOOL_ID).collection("joinRequests")
+        db.collection("schools").document(Schools.id).collection("joinRequests")
 
     /**
      * Deliberately NOT AdminRepository.stamp, which drops empty strings: the
