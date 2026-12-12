@@ -37,6 +37,7 @@ val ALL_COLLECTIONS = listOf(
     "attendanceMarks",
     "classes",
     "counters",
+    "courseSignups",
     "discounts",
     "documents",
     "exams",
@@ -47,13 +48,24 @@ val ALL_COLLECTIONS = listOf(
     "guardians",
     "holidays",
     "integrations",
+    "joinRequests",
     "members",
     "payments",
+    "publicBatches",
+    "publicCourses",
+    "publicEvents",
+    "publicExams",
+    "publicInfo",
+    "publicNotices",
+    "publicResults",
+    "publicSlides",
+    "publicStaff",
     "results",
     "salaryPayments",
     "salaryStructure",
     "settings",
     "staff",
+    "staffPhotos",
     "studentPhotos",
     "students",
     "subjects",
@@ -76,6 +88,18 @@ val ALWAYS_KEPT = listOf("members", "settings", "integrations")
  * The "it is July and last year is over" reset. The classes, the subjects,
  * what things cost and who teaches stay; the children, their marks, their
  * attendance and their money go.
+ *
+ * The public page splits the same way, along the same seam. What DESCRIBES
+ * the school is kept -- its own card, its staff and their photographs, its
+ * photographs of itself, and the courses and batches it offers. What belongs
+ * to the year that just ended goes: notices, events, shared exam routines,
+ * the public result slips, and the course signups.
+ *
+ * Signups go in BOTH modes on purpose, and they are the one entry here worth
+ * arguing about. Every other thing cleared is the school's own record of its
+ * own year. A signup is a stranger's name and mobile number, given to ask
+ * about a course that school may no longer run -- so the reset that ends the
+ * year is the right moment for it to stop being kept.
  */
 val SETUP_COLLECTIONS = listOf(
     "classes",
@@ -85,7 +109,13 @@ val SETUP_COLLECTIONS = listOf(
     "expenseHeads",
     "holidays",
     "staff",
+    "staffPhotos",
     "salaryStructure",
+    "publicInfo",
+    "publicStaff",
+    "publicSlides",
+    "publicCourses",
+    "publicBatches",
 )
 
 enum class ResetMode { ALL, RECORDS }

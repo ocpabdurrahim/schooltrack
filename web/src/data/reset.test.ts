@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   ALL_COLLECTIONS, ALWAYS_KEPT, confirms, leftoverList, planFor, stillThere,
@@ -55,8 +56,11 @@ describe('what a reset clears', () => {
     for (const named of [
       'students', 'studentPhotos', 'results', 'exams', 'attendance', 'attendanceMarks',
       'classes', 'subjects', 'holidays', 'feeHeads', 'feeStructure', 'discounts',
-      'payments', 'counters', 'expenseHeads', 'expenses', 'staff', 'salaryStructure',
-      'salaryPayments', 'documents', 'guardians', 'members', 'settings', 'integrations',
+      'payments', 'counters', 'expenseHeads', 'expenses', 'staff', 'staffPhotos',
+      'salaryStructure', 'salaryPayments', 'documents', 'guardians', 'members',
+      'settings', 'integrations', 'joinRequests',
+      'publicInfo', 'publicNotices', 'publicEvents', 'publicSlides', 'publicStaff',
+      'publicExams', 'publicResults', 'publicCourses', 'publicBatches', 'courseSignups',
     ]) {
       expect(ALL_COLLECTIONS).toContain(named);
     }
@@ -112,5 +116,32 @@ describe('what is still there afterwards', () => {
     expect(leftoverList([
       { name: 'students', count: 78 }, { name: 'results', count: 36 }, { name: 'exams', count: 2 },
     ])).toBe('students (78), results (36) and exams (2)');
+  });
+  /**
+   * The list above is hand-written, and a hand-written list of what to
+   * delete rots the moment somebody adds a collection. This one is not
+   * hand-written: it reads the rules and insists every collection the
+   * database knows about is accounted for here.
+   *
+   * It is the test that was missing. Eight public collections and the staff
+   * photographs sat outside ALL_COLLECTIONS for a long time, and nothing
+   * failed -- "Start a new school" simply left the old school's notices,
+   * pictures, staff names and result slips on the public page under the new
+   * school's address, with no error anywhere to say so.
+   */
+  it('accounts for every collection the rules define', () => {
+    const rules = readFileSync('../firebase/firestore.rules', 'utf8');
+    const defined = [...rules.matchAll(/^ {6}match \/(\w+)\/\{/gm)].map((m) => m[1]);
+    expect(defined.length).toBeGreaterThan(30);   // the regex still matches
+
+    // `reports` is written by a Cloud Function and carries
+    // `allow write: if false`, so a client delete is refused by the
+    // database. Listing it would make every reset fail. See reset.ts.
+    const serverOnly = ['reports'];
+
+    const missing = defined
+      .filter((c) => !serverOnly.includes(c))
+      .filter((c) => !(ALL_COLLECTIONS as readonly string[]).includes(c));
+    expect(missing).toEqual([]);
   });
 });

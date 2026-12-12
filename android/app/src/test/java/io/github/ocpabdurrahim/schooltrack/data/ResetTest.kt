@@ -63,12 +63,52 @@ class ResetTest {
             named in listOf(
                 "students", "studentPhotos", "results", "exams", "attendance", "attendanceMarks",
                 "classes", "subjects", "holidays", "feeHeads", "feeStructure", "discounts",
-                "payments", "counters", "expenseHeads", "expenses", "staff", "salaryStructure",
-                "salaryPayments", "documents", "guardians", "members", "settings", "integrations",
+                "payments", "counters", "expenseHeads", "expenses", "staff", "staffPhotos",
+                "salaryStructure", "salaryPayments", "documents", "guardians", "members",
+                "settings", "integrations", "joinRequests",
+                "publicInfo", "publicNotices", "publicEvents", "publicSlides", "publicStaff",
+                "publicExams", "publicResults", "publicCourses", "publicBatches", "courseSignups",
             )
         ) {
             assertTrue(named, ALL_COLLECTIONS.contains(named))
         }
+    }
+
+    /**
+     * The list above is hand-written, and a hand-written list of what to
+     * delete rots the moment somebody adds a collection. This one is not: it
+     * reads the rules and insists every collection the database knows about
+     * is accounted for here.
+     *
+     * It is the test that was missing on BOTH sides. Eight public
+     * collections and the staff photographs sat outside ALL_COLLECTIONS for
+     * a long time and nothing failed -- "Start a new school" simply left the
+     * old school's notices, pictures, staff names and result slips on the
+     * public page under the new school's address.
+     *
+     * The web twin reads the same file: see reset.test.ts.
+     */
+    @Test
+    fun `accounts for every collection the rules define`() {
+        // Unit tests run with app/ as the working directory, so the
+        // repository root is two levels up.
+        val rules = java.io.File("../../firebase/firestore.rules")
+        assertTrue("rules file not found at " + rules.absolutePath, rules.exists())
+
+        val defined = Regex("^ {6}match /(\\w+)/\\{", RegexOption.MULTILINE)
+            .findAll(rules.readText())
+            .map { it.groupValues[1] }
+            .toList()
+        assertTrue("the regex stopped matching", defined.size > 30)
+
+        // `reports` is written by a Cloud Function and carries
+        // `allow write: if false`, so a client delete is refused by the
+        // database. Listing it would make every reset fail. See Reset.kt.
+        val serverOnly = listOf("reports")
+
+        val missing = defined.filterNot { serverOnly.contains(it) }
+            .filterNot { ALL_COLLECTIONS.contains(it) }
+        assertEquals(emptyList<String>(), missing)
     }
 
     @Test
