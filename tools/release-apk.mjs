@@ -97,9 +97,34 @@ if (!publish) {
   process.exit(0);
 }
 
+/**
+ * The tag must name the commit this APK WAS BUILT FROM.
+ *
+ * Without --target, gh tags whatever the default branch points at ON GITHUB,
+ * which is not necessarily what is on this machine. 1.7.0 was published
+ * before its own version bump had been pushed, so the tag named a tree still
+ * saying 1.6.0: checking it out and building would not have reproduced the
+ * release. That is a trap worth an afternoon when a version has to be
+ * rebuilt, which is exactly when nobody has an afternoon.
+ *
+ * Refusing an unpushed HEAD rather than tagging it: GitHub cannot tag a
+ * commit it does not have, and a release pointing at nothing is worse than
+ * one that did not happen.
+ */
+const head = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const onGitHub = execFileSync('git', ['branch', '-r', '--contains', head], {
+  encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+}).trim();
+if (!onGitHub) {
+  console.error(`\n${head.slice(0, 8)} is not pushed. Push it first, or the tag`);
+  console.error('would name a commit GitHub does not have.');
+  process.exit(1);
+}
+
 execFileSync('gh', [
   'release', 'create', tag, apk,
   '--repo', 'ocpabdurrahim/schooltrack',
+  '--target', head,
   '--title', `SchoolTrack ${name}`,
   '--notes', notes,
 ], { stdio: 'inherit' });
