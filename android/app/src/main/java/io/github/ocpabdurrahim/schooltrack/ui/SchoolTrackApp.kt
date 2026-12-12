@@ -26,6 +26,7 @@ enum class Screen {
     Payroll, PaySalary, SalaryRegister, Payslip,
     Expenses, IncomeExpense,
     FeeSetup, Collect, Receipts, Receipt, Dues,
+    Courses, Signups,
 }
 
 /**
@@ -328,6 +329,14 @@ fun SchoolTrackApp(
 
                 screen == Screen.Users && current.isAdmin ->
                     UsersScreen(onBack = { back() })
+
+                screen == Screen.Courses && current.isAdmin ->
+                    CoursesScreen(onBack = { back() })
+
+                // canEditStudents, not isAdmin: ADMIN and OFFICE, the same
+                // pair the rules let read courseSignups. The office rings.
+                screen == Screen.Signups && current.canEditStudents ->
+                    SignupsScreen(onBack = { back() }, isAdmin = current.isAdmin)
 
                 else -> HomeScreen(
                     access = current,

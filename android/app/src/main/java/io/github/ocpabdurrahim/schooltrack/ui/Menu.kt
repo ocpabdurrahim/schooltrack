@@ -116,6 +116,11 @@ private val ALL = listOf(
             MenuItem("Staff", Screen.StaffAdmin, Need.ADMIN),
             MenuItem("Who can sign in", Screen.Users, Need.ADMIN, "staff roles and guardians"),
             MenuItem("School setup", Screen.Setup, Need.ADMIN, "name, session, weekend"),
+            MenuItem("Courses", Screen.Courses, Need.ADMIN, "what the public page offers"),
+            MenuItem(
+                "Course signups", Screen.Signups, Need.RECORDS,
+                "people who asked for a place",
+            ),
         ),
     ),
 )

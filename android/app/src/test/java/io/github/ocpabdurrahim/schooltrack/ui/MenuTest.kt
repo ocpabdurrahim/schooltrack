@@ -65,8 +65,13 @@ class MenuTest {
 
     @Test
     fun `the office gets the student records but no money`() {
+        // Setup appears here for ONE item, and only since the course signups
+        // arrived: the office rings the people who asked for a place, so it
+        // reads that queue, and nothing else in Setup is theirs. On the web
+        // the same group also holds "Staff ID cards"; this app prints an ID
+        // card from the student instead, so there it is a group of one.
         assertEquals(
-            listOf("Students", "Attendance", "Exams", "Results"),
+            listOf("Students", "Attendance", "Exams", "Results", "Setup"),
             groups(staff("OFFICE")),
         )
         assertEquals(
@@ -76,6 +81,7 @@ class MenuTest {
             ),
             items(staff("OFFICE"), "Students"),
         )
+        assertEquals(listOf("Course signups"), items(staff("OFFICE"), "Setup"))
     }
 
     @Test
