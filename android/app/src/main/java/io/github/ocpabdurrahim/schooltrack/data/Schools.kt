@@ -115,6 +115,9 @@ object Schools {
     private const val KEY_CHOSEN = "chosen.id"
     private const val KEY_REGISTRY = "registry.json"
 
+    /** Copied from the repository's schools.json at build time. */
+    const val SEED_ASSET = "schools.json"
+
     private var current: SchoolEntry? = null
 
     /** The chosen school, or null when nobody has chosen one on this phone yet. */
@@ -179,8 +182,24 @@ object Schools {
         val fetched = if (cached.isNullOrEmpty()) emptyList() else runCatching {
             schoolsFromJson(cached)
         }.getOrDefault(emptyList())
-        return merge(fetched)
+        // ORDER IS PRECEDENCE: merge() lets later entries overwrite earlier
+        // ones by id, so the seed fills in schools this phone has never
+        // fetched, and anything actually fetched then wins. A school that
+        // moves project or rotates a key is corrected by the registry; the
+        // seed only ever answers for what the registry has not said yet.
+        return merge(seed(context) + fetched)
     }
+
+    /**
+     * The registry as it stood when this APK was built, read from assets.
+     *
+     * Empty on any failure, which is the honest answer: BUILT_IN is added by
+     * merge() regardless, so a missing or broken asset costs the extra schools
+     * and nothing else -- the app still starts and still knows its own school.
+     */
+    fun seed(context: Context): List<SchoolEntry> = runCatching {
+        context.assets.open(SEED_ASSET).bufferedReader().use { schoolsFromJson(it.readText()) }
+    }.getOrDefault(emptyList())
 
     /**
      * The built-in school first, then the rest, with no duplicates.

@@ -130,4 +130,60 @@ class SchoolsTest {
         assertTrue(Schools.REGISTRY_URL.startsWith("https://"))
         assertTrue(Schools.REGISTRY_URL.endsWith("schools.json"))
     }
+
+    /**
+     * The file the build copies into the APK. Reading it here is the point:
+     * the seed is only worth having if the registry it is cut from parses,
+     * which is a property of a FILE and cannot be asserted about a constant.
+     */
+    private fun registryFile(): java.io.File {
+        val candidates = listOf("../schools.json", "../../schools.json", "schools.json")
+        return candidates.map { java.io.File(it).absoluteFile }.firstOrNull { it.isFile }
+            ?: throw AssertionError(
+                "schools.json not found from ${java.io.File(".").absolutePath}",
+            )
+    }
+
+    @Test
+    fun `the bundled registry parses and carries more than the built-in school`() {
+        // A seed that does not parse is a seed that silently does nothing, and
+        // the symptom is indistinguishable from having no network -- which is
+        // the exact confusion the seed exists to remove.
+        val schools = schoolsFromJson(registryFile().readText())
+        assertTrue("registry parsed to nothing", schools.isNotEmpty())
+        assertTrue(
+            "the seed adds no school the app did not already have",
+            schools.any { it.id != Schools.BUILT_IN.id },
+        )
+        for (s in schools) {
+            assertTrue("${s.id}: apiKey", s.apiKey.startsWith("AIza"))
+            assertTrue("${s.id}: appId", s.appId.contains(":android:"))
+        }
+    }
+
+    @Test
+    fun `the built-in school is in the bundled registry, and agrees with it`() {
+        // Two copies of Matkhola's configuration now exist: the constants and
+        // the registry. They must not disagree -- the app would talk to one
+        // project before the fetch and another one after it.
+        val seeded = schoolsFromJson(registryFile().readText())
+            .firstOrNull { it.id == Schools.BUILT_IN.id }
+            ?: throw AssertionError("the built-in school is missing from schools.json")
+        assertEquals(Schools.BUILT_IN.projectId, seeded.projectId)
+        assertEquals(Schools.BUILT_IN.apiKey, seeded.apiKey)
+        assertEquals(Schools.BUILT_IN.appId, seeded.appId)
+        assertEquals(Schools.BUILT_IN.senderId, seeded.senderId)
+    }
+
+    @Test
+    fun `a fetched school overrides the seeded one, not the other way round`() {
+        // known() merges seed THEN fetched. If that order ever flips, a school
+        // that moves project is pinned to whatever shipped in the APK, and the
+        // registry stops being able to correct anything.
+        val seeded = schoolFromJson(entry(projectId = "stale"))!!
+        val fetched = schoolFromJson(entry(projectId = "current"))!!
+        val merged = Schools.merge(listOf(seeded) + listOf(fetched))
+        assertEquals(1, merged.count { it.id == "uskill" })
+        assertEquals("current", merged.first { it.id == "uskill" }.projectId)
+    }
 }

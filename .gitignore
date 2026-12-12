@@ -90,3 +90,7 @@ schooltrack-backup-*.json
 # Mark-entry templates carry the section's real roll numbers and names.
 # Regenerate them with tools/mark-templates.mjs; never commit them.
 Mark entry templates/
+
+# Copied from the root schools.json at build time (see app/build.gradle.kts).
+# Generated, never edited: the root file is the registry.
+android/app/src/main/assets/schools.json

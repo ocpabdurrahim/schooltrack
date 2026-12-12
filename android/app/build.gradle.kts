@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.ocpabdurrahim.schooltrack"
         minSdk = 24
         targetSdk = 35
-        versionCode = (project.findProperty("versionCodeOverride") as String?)?.toInt() ?: 75
-        versionName = (project.findProperty("versionNameOverride") as String?) ?: "1.7.1"
+        versionCode = (project.findProperty("versionCodeOverride") as String?)?.toInt() ?: 76
+        versionName = (project.findProperty("versionNameOverride") as String?) ?: "1.7.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // ./gradlew assembleDebug -PuseEmulators=true  points the app at the
@@ -150,3 +150,22 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
+
+/**
+ * THE REGISTRY SHIPS WITH THE APP, copied from the one file that is the real
+ * registry so the two cannot drift. A committed second copy would be a lie
+ * waiting to happen: edit schools.json, forget the copy, and the app seeds
+ * itself from a registry nobody has read in months.
+ *
+ * It is a SEED, not the truth -- the fetched registry still wins. What it buys
+ * is the first run: a phone that cannot reach GitHub, on a school network or a
+ * bad mobile connection, used to know only the school this build was made
+ * around. uSkill's staff would install the app and be told, in effect, that
+ * their academy does not exist. Now the schools known on the day of the build
+ * are there before the network is asked for anything.
+ */
+val syncRegistry by tasks.registering(Copy::class) {
+    from(rootProject.file("../schools.json"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+}
+tasks.named("preBuild") { dependsOn(syncRegistry) }
