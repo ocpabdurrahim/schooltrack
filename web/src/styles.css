@@ -1379,6 +1379,94 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 .pub-table td { padding: 10px; border-top: 1px solid var(--line); vertical-align: top; }
 .pub-table td:nth-child(2) { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
 
+/* --- courses, batches and the signup form ---------------------------------- */
+
+/* A card each. The section's own heading therefore sits OUTSIDE the cards,
+   on the page background, where every other pub-h2 sits inside one -- so it
+   gets a little air above it and none of a card's padding. */
+.pub-section-lab { margin: 2px 0 10px; }
+
+/* Title left, the facts right. They share a baseline-ish row on a wide page
+   and stack on a narrow one, so the duration never squeezes the title. */
+.pub-course-head {
+  display: flex; flex-wrap: wrap; gap: 8px 18px;
+  align-items: flex-start; justify-content: space-between;
+}
+.pub-course-title { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.01em; color: var(--ink); }
+/* System Bengali faces only, same list and same reason as .pub-name-bn. */
+.pub-course-title-bn {
+  margin: 3px 0 0; font-size: 15px; line-height: 1.5; font-weight: 600; color: var(--muted);
+  font-family: 'Nirmala UI', 'Shonar Bangla', 'Noto Sans Bengali', Kalpurush, sans-serif;
+}
+
+.pub-course-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.pub-meta-chip {
+  display: inline-block; padding: 4px 10px; border-radius: 999px;
+  background: var(--line-soft); border: 1px solid var(--line);
+  font-size: 12.5px; font-weight: 600; color: var(--ink-soft); white-space: nowrap;
+}
+/* The fee carries the accent: it is the one fact on the card a reader hunts
+   for, and a neutral pill buries it among the others. */
+.pub-meta-chip.fee { background: var(--accent-soft); border-color: #cce8dc; color: var(--accent-ink); }
+
+.pub-course-summary { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--ink-soft); }
+
+.pub-course-block { margin-top: 14px; }
+.pub-course-lab {
+  margin: 0 0 8px; font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
+}
+
+/* Topics as pills. A syllabus of six reads well as a list and one of twenty
+   reads badly; pills wrap, so a long subject costs height rather than a
+   scrollbar, and they can be scanned without being read. */
+.pub-topics { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pub-topic {
+  padding: 5px 11px; border-radius: 999px;
+  background: var(--accent-soft); border: 1px solid #cce8dc;
+  font-size: 13px; font-weight: 500; color: var(--accent-ink);
+}
+
+/* auto-fit, so one batch fills the row and four sit in a grid, without the
+   page having to know how many a course has. */
+.pub-batches { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.pub-batch {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: 11px 13px; background: var(--surface);
+}
+/* Dashed and faded: a full batch is still information -- it tells a reader
+   the course runs -- but it is not an offer, so it must not look like one. */
+.pub-batch.closed { border-style: dashed; background: var(--line-soft); }
+.pub-batch.closed .pub-batch-name { color: var(--muted); }
+.pub-batch-name { font-size: 15px; font-weight: 650; color: var(--ink); }
+.pub-batch-full {
+  margin-left: 7px; padding: 1px 7px; border-radius: 999px;
+  background: var(--warn-soft); color: var(--warn);
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+}
+.pub-batch-when { margin-top: 3px; font-size: 13.5px; color: var(--ink-soft); }
+.pub-batch-detail { margin-top: 2px; font-size: 13px; color: var(--muted); }
+
+.pub-course-foot { margin-top: 16px; }
+
+/* --- the form ------------------------------------------------------------- */
+
+.pub-signup-intro { margin-bottom: 4px; }
+/* Two columns on anything but a phone. minmax(0, 1fr) so a long option in a
+   select cannot push the column past the card. */
+.pub-form-grid { display: grid; gap: 0 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 620px) {
+  .pub-form-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.pub-opt { font-weight: 400; color: var(--muted); font-size: 12px; }
+
+/* Reserved height, so the card does not jump downwards the moment a
+   refusal appears under the last field. */
+.pub-form-problem { min-height: 20px; margin: 12px 0 0; font-size: 13.5px; line-height: 1.5; }
+.pub-form-send { margin-top: 4px; }
+.pub-signup-privacy { margin-top: 12px; }
+.pub-signup-done { margin: 0 0 8px; font-size: 15.5px; line-height: 1.55; color: var(--ink); }
+
 /* --- footer --------------------------------------------------------------- */
 
 .pub-foot { border-top: 1px solid var(--line); background: var(--surface); padding: 26px 0 32px; }
@@ -1402,6 +1490,10 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   .pub-head-cta .pub-btn { display: block; text-align: center; }
   .pub-card, .pub-callout { padding: 16px; }
   .pub-item { grid-template-columns: 44px minmax(0, 1fr); gap: 11px; }
+  .pub-course-head { flex-direction: column; gap: 8px; }
+  .pub-course-title { font-size: 17px; }
+  .pub-batches { grid-template-columns: minmax(0, 1fr); }
+  .pub-course-foot button, .pub-form-send { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1417,6 +1509,8 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   .pub-actions, .pub-bar-right { display: none; }
   .pub-body { margin-top: 0; }
   .pub-card, .pub-callout { box-shadow: none; break-inside: avoid; }
+  .pub-course { break-inside: avoid; }
+  #signup, .pub-course-foot { display: none; }
 }
 
 /* --- the carousel --------------------------------------------------------- */

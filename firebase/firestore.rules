@@ -592,6 +592,129 @@ service cloud.firestore {
         allow delete: if isAdmin(s);
       }
 
+      // ---- courses, batches, and asking to join one -----------------------
+      //
+      // The first two are ordinary public-page collections: the world reads
+      // them, an administrator writes them. A coaching centre's prospectus is
+      // exactly the kind of thing that belongs at an address anyone can open.
+      match /publicCourses/{courseId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped()
+          && request.resource.data.keys().hasOnly([
+               'title', 'titleBn', 'level', 'duration', 'summary',
+               'topics', 'fee', 'order', 'open', 'updatedAt'
+             ])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 90
+          && request.resource.data.summary is string
+          && request.resource.data.summary.size() <= 400
+          && request.resource.data.topics is list
+          && request.resource.data.topics.size() <= 40
+          && request.resource.data.order is int
+          && request.resource.data.open is bool;
+        allow delete: if isAdmin(s);
+      }
+
+      match /publicBatches/{batchId} {
+        allow read: if true;
+        allow create, update: if isAdmin(s) && stamped()
+          && request.resource.data.keys().hasOnly([
+               'courseId', 'name', 'days', 'time', 'startDate',
+               'seats', 'order', 'open', 'updatedAt'
+             ])
+          && request.resource.data.courseId is string
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 90
+          && request.resource.data.days is list
+          && request.resource.data.days.size() <= 7
+          && request.resource.data.seats is int
+          && request.resource.data.seats >= 0
+          && request.resource.data.order is int
+          && request.resource.data.open is bool;
+        allow delete: if isAdmin(s);
+      }
+
+      // THE ONLY OPEN WRITE IN THIS FILE.
+      //
+      // Every other public collection above is read-to-the-world and
+      // write-to-an-administrator. A signup form cannot be: the person
+      // filling it in has no account and never will, which is the whole
+      // point of it. So this one rule lets an anonymous request create a
+      // document in a database that also holds a school's marks, fees and
+      // salaries, and it is worth being plain about what keeps that safe.
+      //
+      // 1. THE ID IS NOT THE WRITER'S TO CHOOSE. It must be the mobile
+      //    number and the course, joined, and the line below checks it. So a
+      //    number can leave one request per course and no more: a second
+      //    press lands on the same address and `update` is closed to the
+      //    public, so it is refused rather than overwriting a request the
+      //    school may already have acted on. Without this a loop could write
+      //    documents until the project's quota ran out -- which on a free
+      //    plan would take the register and the sign-in down with it.
+      //
+      // 2. EVERY FIELD IS PINNED AND SIZED by hasOnly() below, so this
+      //    cannot become somewhere to park arbitrary bytes, and a client
+      //    nobody here wrote cannot invent a field the office's list will
+      //    later print.
+      //
+      // 3. THE COURSE MUST EXIST. exists() costs one document read and stops
+      //    a request being filed against a course the school does not offer
+      //    -- including one withdrawn between the page loading and the form
+      //    being sent.
+      //
+      // 4. NOBODY MAY READ IT BACK. get and list are staff-only, and that is
+      //    the rule to read twice. These documents carry a child's name and a
+      //    parent's mobile number, and the id IS the mobile number -- so an
+      //    open `get` would let anyone ask "has this number signed up", one
+      //    number at a time, which is a phone book with extra steps.
+      //
+      // What this does NOT do: stop someone holding a list of real numbers
+      // from filing one request per number. No rule can -- the form is open
+      // because it has to be. The honest answer there is App Check, which
+      // this project does not have turned on yet. These four bound the damage
+      // to one small document per number per course, keep the fields clean,
+      // and keep every number already in there unreadable from outside.
+      //
+      // The same limits are mirrored in web/src/data/publiccourses.ts so the
+      // form can refuse a mistake in words instead of as a denial. THIS one
+      // is the one that counts.
+      match /courseSignups/{signupId} {
+        allow get, list: if hasRole(s, ['ADMIN', 'OFFICE']);
+
+        allow create: if stamped()
+          // The derivation, checked. See 1 above.
+          && signupId == request.resource.data.phone + '_' + request.resource.data.courseId
+          && request.resource.data.keys().hasOnly([
+               'name', 'phone', 'email', 'courseId', 'batchId',
+               'grade', 'note', 'status', 'updatedAt'
+             ])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 80
+          // Eleven digits, 01, then an operator digit. Narrow on purpose:
+          // it validates the number AND bounds the id space.
+          && request.resource.data.phone is string
+          && request.resource.data.phone.matches('^01[3-9][0-9]{8}$')
+          && request.resource.data.email is string
+          && request.resource.data.email.size() <= 120
+          && request.resource.data.courseId is string
+          && request.resource.data.batchId is string
+          && request.resource.data.batchId.size() <= 64
+          && request.resource.data.grade is string
+          && request.resource.data.grade.size() <= 40
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 300
+          // Nobody files themselves as already enrolled.
+          && request.resource.data.status == 'NEW'
+          && exists(/databases/$(database)/documents/schools/$(s)/publicCourses/$(request.resource.data.courseId));
+
+        // Marking a request contacted or enrolled is the office's work. The
+        // public cannot update at all -- that is what makes 1 above hold.
+        allow update: if hasRole(s, ['ADMIN', 'OFFICE']) && stamped();
+        allow delete: if isAdmin(s);
+      }
+
       // The carousel. Public read like every other public collection, but this
       // one carries an image, so it gets the same shape and size check the
       // staff and student photographs get: a document on an open-to-the-world

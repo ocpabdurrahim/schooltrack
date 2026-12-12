@@ -158,6 +158,15 @@ beforeEach(async () => {
       date: '2026-12-16', name: 'Victory Day', source: 'SCHOOL', updatedAt: now,
     });
 
+    // A course on the public page, so the signup rule's exists() has
+    // something real to find -- and so a test for a course that is NOT
+    // there means something.
+    await setDoc(doc(db, p('publicCourses', 'grammar')), {
+      title: 'English Grammar', titleBn: '', level: 'Grade 8 to 12',
+      duration: '4 months', summary: '', topics: ['Tenses'], fee: '',
+      order: 1, open: true, updatedAt: now,
+    });
+
     await setDoc(doc(db, p('exams', 'HALF_YEARLY-2026')), {
       examName: 'Half Yearly', examYear: 2026, published: false, updatedAt: now,
     });
@@ -1326,5 +1335,135 @@ describe('accounts an administrator made', () => {
     // has a working mailbox, so that one did NOT follow the others.
     const owner = unconfirmed('ocpabdurrahim@gmail.com');
     await assertFails(getDocs(collection(owner, 'schools')));
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('the prospectus and the signup form', () => {
+  const SIGNUP = {
+    name: 'A Student', phone: '01712345678', email: '', courseId: 'grammar',
+    batchId: '', grade: '', note: '', status: 'NEW',
+  };
+  const ID = '01712345678_grammar';
+
+  it('lets anybody at all read the courses and the batches', async () => {
+    await assertSucceeds(getDocs(collection(stranger(), p('publicCourses'))));
+    await assertSucceeds(getDocs(collection(stranger(), p('publicBatches'))));
+  });
+
+  it('does not let a stranger write a course', async () => {
+    await assertFails(setDoc(doc(stranger(), p('publicCourses', 'fake')), {
+      title: 'Free money', titleBn: '', level: '', duration: '', summary: '',
+      topics: [], fee: '', order: 1, open: true, updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('does not let a TEACHER write a course either -- the page is the head\'s', async () => {
+    await assertFails(setDoc(doc(teacher(), p('publicCourses', 'grammar')), {
+      title: 'Mine now', titleBn: '', level: '', duration: '', summary: '',
+      topics: [], fee: '', order: 1, open: true, updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('takes a well-formed request from somebody with no account', async () => {
+    await assertSucceeds(setDoc(doc(stranger(), p('courseSignups', ID)), {
+      ...SIGNUP, updatedAt: serverTimestamp(),
+    }));
+  });
+
+  // THE control. Without it an open create is an open write, and a loop
+  // could fill the project.
+  it('REFUSES a request whose id is not the number and the course', async () => {
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', 'anything-i-like')), {
+      ...SIGNUP, updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', '01712345678_academic')), {
+      ...SIGNUP, updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('refuses a second request for the same number and course', async () => {
+    const ref = () => doc(stranger(), p('courseSignups', ID));
+    await assertSucceeds(setDoc(ref(), { ...SIGNUP, updatedAt: serverTimestamp() }));
+    // Not an overwrite: the first request stands, name and all.
+    await assertFails(setDoc(ref(), {
+      ...SIGNUP, name: 'Someone Else', updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('refuses a number that is not a mobile number', async () => {
+    for (const phone of ['12345', '0171234567', '0121234567', '+8801712345678']) {
+      await assertFails(setDoc(doc(stranger(), p('courseSignups', `${phone}_grammar`)), {
+        ...SIGNUP, phone, updatedAt: serverTimestamp(),
+      }));
+    }
+  });
+
+  it('refuses a request against a course the school does not offer', async () => {
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', '01712345678_nosuch')), {
+      ...SIGNUP, courseId: 'nosuch', updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('refuses a request that files itself as already enrolled', async () => {
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', ID)), {
+      ...SIGNUP, status: 'ENROLLED', updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('refuses a field nobody here invented', async () => {
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', ID)), {
+      ...SIGNUP, role: 'ADMIN', updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('refuses an unstamped request, like everything else here', async () => {
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', ID)), { ...SIGNUP }));
+  });
+
+  it('refuses a note or a name longer than the form allows', async () => {
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', ID)), {
+      ...SIGNUP, note: 'x'.repeat(301), updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(stranger(), p('courseSignups', ID)), {
+      ...SIGNUP, name: 'x'.repeat(81), updatedAt: serverTimestamp(),
+    }));
+  });
+
+  // The privacy half. These documents carry a child's name and a parent's
+  // number, and the id IS the number -- so an open get would be a phone
+  // book one lookup at a time.
+  it('lets NOBODY outside the office read a request back', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('courseSignups', ID)), SIGNUP);
+    });
+    await assertFails(getDoc(doc(stranger(), p('courseSignups', ID))));
+    await assertFails(getDocs(collection(stranger(), p('courseSignups'))));
+    await assertFails(getDoc(doc(teacher(), p('courseSignups', ID))));
+    await assertFails(getDocs(collection(parent(), p('courseSignups'))));
+    await assertSucceeds(getDocs(collection(admin(), p('courseSignups'))));
+    await assertSucceeds(getDocs(collection(office(), p('courseSignups'))));
+  });
+
+  it('lets the office mark a request contacted, and nobody else', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('courseSignups', ID)), SIGNUP);
+    });
+    await assertFails(updateDoc(doc(stranger(), p('courseSignups', ID)), {
+      status: 'DECLINED', updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(office(), p('courseSignups', ID)), {
+      status: 'CONTACTED', updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('lets only an administrator delete a request', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('courseSignups', ID)), SIGNUP);
+    });
+    await assertFails(deleteDoc(doc(stranger(), p('courseSignups', ID))));
+    await assertFails(deleteDoc(doc(office(), p('courseSignups', ID))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('courseSignups', ID))));
   });
 });

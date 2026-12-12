@@ -43,6 +43,7 @@ import SalaryRegister from './pages/SalaryRegister';
 import SalaryStructure from './pages/SalaryStructure';
 import Scan from './pages/Scan';
 import SeatPlan from './pages/SeatPlan';
+import Courses from './pages/Courses';
 import Setup from './pages/Setup';
 import Staff from './pages/Staff';
 import Student from './pages/Student';
@@ -53,6 +54,7 @@ import StudentResults from './pages/StudentResults';
 import Students from './pages/Students';
 import StudentsBatch from './pages/StudentsBatch';
 import StudentsBulk from './pages/StudentsBulk';
+import Signups from './pages/Signups';
 import Users from './pages/Users';
 
 export default function App() {
@@ -178,6 +180,10 @@ export default function App() {
         <Route path="/classes" element={adminOnly(<Classes />)} />
         <Route path="/staff" element={adminOnly(<Staff />)} />
         <Route path="/users" element={adminOnly(<Users />)} />
+        <Route path="/courses" element={adminOnly(<Courses />)} />
+        {/* recordsOnly, not adminOnly: ADMIN and OFFICE, the same pair the
+            rules let read courseSignups. The office does the ringing. */}
+        <Route path="/signups" element={recordsOnly(<Signups />)} />
         <Route path="/noticeboard" element={adminOnly(<Noticeboard />)} />
         <Route path="/setup" element={adminOnly(<Setup />)} />
         <Route path="/setup/reset" element={adminOnly(<ResetSchool />)} />

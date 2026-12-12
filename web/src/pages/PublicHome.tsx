@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import PublicCarousel from './PublicCarousel';
+import PublicCourses from './PublicCourses';
+import PublicSignupForm from './PublicSignupForm';
+import {
+  listBatches,
+  listCourses,
+  type Batch,
+  type Course,
+} from '../data/publiccourses';
 import {
   groupPublicStaff,
   hasFigures,
@@ -149,6 +157,10 @@ export default function PublicHome() {
   const [place, setPlace] = useState<PublicPlace>(BLANK_PLACE);
   const [slides, setSlides] = useState<Slide[]>([]);
   const [staff, setStaff] = useState<PublicStaffMember[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [batches, setBatches] = useState<Batch[]>([]);
+  /** Which course the signup form arrives already set to. */
+  const [wants, setWants] = useState('');
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState('');
 
@@ -156,13 +168,15 @@ export default function PublicHome() {
     let live = true;
     (async () => {
       try {
-        const [s, n, e, x, f, c, pl] = await Promise.all([
+        const [s, n, e, x, f, c, pl, co, ba] = await Promise.all([
           getPublicSchool(), listNotices(), listEvents(), listPublicExams(),
           getFigures(), getCommittee(), getPlace(),
+          listCourses(), listBatches(),
         ]);
         if (!live) return;
         setSchool(s); setNotices(n); setEvents(e); setExams(x);
         setFigures(f); setCommittee(c); setPlace(pl);
+        setCourses(co); setBatches(ba);
       } catch {
         // One message, not a stack trace: the reader can do nothing about it
         // either way, and this page has no sign-in to blame.
@@ -198,6 +212,29 @@ export default function PublicHome() {
     return () => { live = false; };
   }, []);
 
+  /**
+   * Choosing a course from its card fills the form in AND goes to it.
+   *
+   * Without the second half the button looks broken. The form is several
+   * screens below the card on a phone, so a reader who presses "Sign up for
+   * this course" sees nothing happen at all -- the state changed somewhere
+   * they cannot see. Focus follows the scroll for the same reason, one step
+   * further on: a reader on a keyboard or a screen reader gets no benefit
+   * from a view that moved without their caret.
+   */
+  function wantCourse(courseId: string) {
+    setWants(courseId);
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('signup')?.scrollIntoView({
+      behavior: reduce ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    // Only when it is empty: moving the caret out of a half-typed name
+    // because they tapped a second course would lose their place.
+    const name = document.getElementById('su-name') as HTMLInputElement | null;
+    if (name && !name.value) name.focus({ preventScroll: true });
+  }
+
   const today = todayIso();
   const upcoming = events.filter((e) => (e.endDate || e.date) >= today);
   const past = events.filter((e) => (e.endDate || e.date) < today).reverse();
@@ -216,7 +253,8 @@ export default function PublicHome() {
   const showFigures = !!figures && hasFigures(figures);
   const nothingYet = !loading && !problem
     && !notices.length && !events.length && !routines.length && !awaited.length
-    && !slides.length && !showFigures && !committee.length;
+    && !slides.length && !showFigures && !committee.length
+    && !courses.length;
 
   // Which column has anything in it. When only one does, the two-column grid
   // would leave half the page empty, so the page falls back to one column.
@@ -344,9 +382,19 @@ export default function PublicHome() {
               ) : null}
             </div>
 
-            {canLookUp ? (
+            {canLookUp || courses.length ? (
               <div className="pub-head-cta">
-                <Link className="pub-btn" to="/p/result">Find my result</Link>
+                {canLookUp ? (
+                  <Link className="pub-btn" to="/p/result">Find my result</Link>
+                ) : null}
+                {courses.some((c) => c.open) ? (
+                  <a
+                    className={canLookUp ? 'pub-btn ghost' : 'pub-btn'}
+                    href="#signup"
+                  >
+                    Sign up for a course
+                  </a>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -355,6 +403,8 @@ export default function PublicHome() {
 
       <div className="pub-in pub-body">
         <PublicCarousel slides={slides} />
+
+        <PublicCourses courses={courses} batches={batches} onSignUp={wantCourse} />
 
         {showFigures && figures ? (
           <section className="pub-stats-card" aria-labelledby="pub-figures">
@@ -395,6 +445,13 @@ export default function PublicHome() {
             </p>
           </section>
         ) : null}
+
+        <PublicSignupForm
+          courses={courses}
+          batches={batches}
+          courseId={wants}
+          onCourseChange={setWants}
+        />
 
         {nothingYet ? (
           <div className="pub-card">

@@ -50,15 +50,18 @@ describe('who sees which menus', () => {
   });
 
   it('gives the office the student records but no money', () => {
-    // Setup appears for ONE item: the office prints the staff cards, and the
-    // rules let it read the staff register and the staff photographs. It
-    // still cannot edit the register, change a class or touch a salary.
+    // Setup appears for TWO items. The office prints the staff cards, and
+    // the rules let it read the staff register and the staff photographs;
+    // it also works the course signup queue, which is ringing strangers
+    // about a place -- office work, and the same ADMIN-or-OFFICE pair the
+    // courseSignups rule allows. It still cannot edit the staff register,
+    // change a class, touch a salary, or alter the courses themselves.
     expect(labels(staffAs('OFFICE')))
       .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Setup']);
     expect(items(staffAs('OFFICE'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students',
         'Correct many students', 'ID cards', 'Certificates']);
-    expect(items(staffAs('OFFICE'), 'Setup')).toEqual(['Staff ID cards']);
+    expect(items(staffAs('OFFICE'), 'Setup')).toEqual(['Staff ID cards', 'Course signups']);
     expect(items(staffAs('OFFICE'), 'Finance')).toEqual([]);
   });
 
