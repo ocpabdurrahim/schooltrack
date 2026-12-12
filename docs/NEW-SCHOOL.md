@@ -66,10 +66,10 @@ the owning project's own console.
 |---|---|
 | Firebase project id | `.firebaserc` (via `firebase use`), `web/src/firebase.ts`, `tools/bootstrap.mjs` |
 | Web config, 6 fields | `web/src/firebase.ts` |
-| `SCHOOL_ID` | `web/src/firebase.ts`, `android/.../data/Access.kt` |
+| `SCHOOL_ID` | `web/src/firebase.ts` (the web only; Android reads `schools.json`) |
 | `SCHOOL_NAME` | `web/src/firebase.ts` — the name on an installed phone icon |
 | Android app + config | registered in the school's project, listed in `schools.json` |
-| `google-services.json` | `android/app/` |
+| ~~`google-services.json`~~ | nothing to change — it stays Matkhola's, see step 5 |
 | Hosting site name | the project id itself, or `firebase.json` |
 | First admin's email + password | Firebase console, then `tools/bootstrap.mjs` |
 
@@ -140,9 +140,14 @@ npx firebase use
 ## 4. Get the web config
 
 ```
-npx firebase apps:create web "SchoolTrack Web"
-npx firebase apps:sdkconfig web
+npx firebase apps:create WEB "SchoolTrack Web" --project <projectId> --account <...>
+npx firebase apps:sdkconfig WEB --project <projectId> --account <...>
 ```
+
+Name the project and the account even though `firebase use` is already set.
+Without them these act on whatever the CLI last pointed at, and the failure is
+silent in the worst way: a web app appears, a config prints, and it belongs to
+another school's project.
 
 Copy the six values into `web/src/firebase.ts`, replacing the existing
 `firebaseConfig`, and set the school id on the line below it:
@@ -163,22 +168,25 @@ install it.
 That config is not a secret — it identifies the project and grants nothing.
 The rules are what protect the data.
 
-## 5. Get `google-services.json` (only if you want the phone app)
+## 5. The phone app
 
-Project settings → **Your apps** → Add app → Android, with package name
-`io.github.ocpabdurrahim.schooltrack` → download `google-services.json` and
-replace `android/app/google-services.json`.
+Nothing here. The APK is not built per school and there is no file to swap:
+see "The Android app" at the end, which is two commands and a line in
+`schools.json`.
 
-Then set the school in `android/app/src/main/java/io/github/ocpabdurrahim/schooltrack/data/Access.kt`:
+**What this step used to say, in case you remember it:** replace
+`android/app/google-services.json`, set `SCHOOL_ID` in `Access.kt`, build that
+school its own APK, and accept that a phone could hold only one school at a
+time. That constant no longer exists. A phone now asks which school on first
+run and can switch between them afterwards without signing out, so one APK
+serves every school and a new school needs no release at all.
 
-```kotlin
-const val SCHOOL_ID = "uskill"
-```
-
-**Note the limit:** every school's APK shares one `applicationId`, so a phone
-can hold only ONE school's app at a time, and each school needs its own APK
-built after this edit. If you ever need two schools on one phone, change
-`applicationId` in `android/app/build.gradle.kts` per school too.
+`android/app/google-services.json` is still Matkhola's and still belongs in
+the repository: it is what the DEFAULT Firebase app is built from. Do not
+replace it for a new school — the new school is reached through
+`schools.json`, which creates a second Firebase app beside the default one.
+Overwriting it would move every existing phone's stored sign-in to the new
+school's project and sign everybody out.
 
 ## 6. Create the database and deploy the rules
 
@@ -192,14 +200,52 @@ from `firebase.json` (`asia-south1`). There is no console step.
 Do this **before** anything touches the database. A project with no rules
 deployed is wide open.
 
+**If the school is under a different Google account, this script cannot be
+used.** `rules:deploy` and `web:deploy` are fixed strings in `package.json`
+with nowhere to put `--project` or `--account`, so they act on whatever the
+CLI currently points at — which, for a school you do not own, is the wrong
+project under the wrong identity. Run the command yourself instead, naming
+both:
+
+```
+npx firebase deploy --only firestore --project <projectId> --account <...>
+```
+
 ## 7. Deploy the website
 
 ```
 npm run web:deploy
 ```
 
+Or, for a school under another account — build first, because the raw deploy
+does not:
+
+```
+npm run web:build
+npx firebase deploy --only hosting --project <projectId> --account <...>
+```
+
+**`firebase.json` needs editing too, and this is easy to miss.** The committed
+one has TWO hosting entries, each with a `site` key, because Matkhola serves
+two addresses. A new project has one site and no name to match those keys, so
+the deploy either fails or goes somewhere unintended. Replace the whole
+`hosting` value with a single entry and NO `site` key, keeping the `headers`
+block — those headers are what let the app notice its own updates.
+
 Visit `https://uskillenglishacademy.web.app` — you should get the sign-in
 page.
+
+**Then put the repository back before you do anything else**, and rebuild:
+
+```
+git checkout -- firebase.json web/src/firebase.ts
+npm run web:build
+```
+
+The rebuild matters as much as the revert. Reverting the source leaves
+`web/dist` holding the OTHER school's bundle, and the next Matkhola deploy
+would quietly publish the new school's configuration to Matkhola's address.
+`git status` clean, and a fresh build, is what makes that impossible.
 
 ## 8. Create the first admin's sign-in account — do not skip this
 
@@ -289,7 +335,8 @@ What a new school needs is an Android app inside its own Firebase project,
 and a line in `schools.json`:
 
 ```bash
-npx firebase apps:create android io.github.ocpabdurrahim.schooltrack \
+npx firebase apps:create ANDROID "SchoolTrack" \
+  --package-name io.github.ocpabdurrahim.schooltrack \
   --project <projectId> --account <the school's google account>
 npx firebase apps:sdkconfig ANDROID <appId> --project <projectId> --account <...>
 ```
@@ -304,9 +351,16 @@ Take `mobilesdk_app_id`, the `current_key`, `project_number` and
   "storageBucket": "uskillenglishacademy.firebasestorage.app" }
 ```
 
-Commit it. Phones read `schools.json` from the repository at startup, so the
-school appears in the picker **without a new release** — that is the whole
-point of the file. Nothing is secret in it: a Firebase config names a project
+Commit it, and PUSH it: phones read `schools.json` from the repository at
+startup, so the school appears in the picker **without a new release** — that
+is the whole point of the file. Unpushed, it reaches nobody.
+
+The one exception is a phone with no working connection on its very first run.
+That falls back to the copy of `schools.json` built into its APK, which knows
+only the schools that existed on the day that APK was built, so a brand-new
+school will not be there until the next release. The picker says so rather
+than showing a short list silently. Online, the entry arrives within seconds
+of the push. Nothing is secret in it: a Firebase config names a project
 and grants nothing, and `firebase/firestore.rules` is what keeps one school
 out of another's records.
 
