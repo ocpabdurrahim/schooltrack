@@ -155,3 +155,30 @@ node --test tools/reset-plan.test.mjs tools/reset-values.test.mjs
 
 The plan is the whole of the dangerous decision, so it is the part with tests:
 what survives, what the confirmation accepts, and how the flags are read.
+
+
+---
+
+# The handbook PDF is rendered from OUTSIDE this repo
+
+`docs/HOW-THIS-WAS-BUILT.txt` is the source; the `.pdf` beside it is
+gitignored output. There is no renderer in `tools/`, and there should not
+be one:
+
+```bash
+python "D:\For Claude Project\make_handbook_pdf.py" docs/HOW-THIS-WAS-BUILT.txt
+```
+
+That script is shared with the Oracle APEX build handbook
+(`D:\For Claude Project\sql\78_HOW_THIS_APP_WAS_BUILT.txt`), which is why it
+sits a level up rather than in either repo. Both documents are plain text
+with detected headings, so one renderer keeps them looking alike; a second
+copy in here would quietly drift and the two handbooks would stop matching.
+
+It prints `widest line 84 chars = 478.8pt of 510.2pt usable` when it runs,
+which is how you know you used the right one. Keep lines in the `.txt` at or
+under 84 characters.
+
+A duplicate renderer WAS added here once, on 13 December 2026, by somebody
+who could not find one in the repo and did not look outside it. This note is
+the thing that was missing.
