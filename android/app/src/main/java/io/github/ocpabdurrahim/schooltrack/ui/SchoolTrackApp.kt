@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 
 enum class Screen {
     Home, Register, Scan, Students, Student, Children,
-    Setup, ResetSchool, Classes, StaffAdmin, Users, StudentEdit, StudentsBatch,
+    Setup, ResetSchool, Backup, Classes, StaffAdmin, Users, StudentEdit, StudentsBatch,
     ExamSetup, MarkEntry, QuickMarks, ScanMarks, Results, ReportCard, Promote, ProgressReport,
     Routine, SeatPlan, AdmitCards,
     MonthlySheet, LowAttendance, HolidayCalendar, StudentAttendance, StudentResults, StudentFees,
@@ -332,6 +332,9 @@ fun SchoolTrackApp(
 
                 screen == Screen.ResetSchool && current.isAdmin ->
                     ResetSchoolScreen(onBack = { back() })
+
+                screen == Screen.Backup && current.isAdmin ->
+                    BackupScreen(onBack = { back() })
 
                 screen == Screen.Classes && current.isAdmin ->
                     ClassesScreen(onBack = { back() })

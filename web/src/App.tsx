@@ -37,6 +37,7 @@ import Receipt from './pages/Receipt';
 import Receipts from './pages/Receipts';
 import ReportCard from './pages/ReportCard';
 import ResetSchool from './pages/ResetSchool';
+import Backup from './pages/Backup';
 import Results from './pages/Results';
 import Routine from './pages/Routine';
 import SalaryRegister from './pages/SalaryRegister';
@@ -187,6 +188,7 @@ export default function App() {
         <Route path="/noticeboard" element={adminOnly(<Noticeboard />)} />
         <Route path="/setup" element={adminOnly(<Setup />)} />
         <Route path="/setup/reset" element={adminOnly(<ResetSchool />)} />
+        <Route path="/setup/backup" element={adminOnly(<Backup />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>

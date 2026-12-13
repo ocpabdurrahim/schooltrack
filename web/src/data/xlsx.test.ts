@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { columnName, crc32, safeFileName, sheetXml, xlsxOf, zip } from './xlsx';
+import {
+  columnName, crc32, safeFileName, sheetXml, workbookOf, xlsxOf, zip,
+} from './xlsx';
 
 /** The SAME cases exist in android/.../data/XlsxTest.kt. */
 
@@ -82,5 +84,77 @@ describe('the little pieces', () => {
     ]) {
       expect(book).toContain(part);
     }
+  });
+});
+
+describe('workbookOf', () => {
+  const read = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+  it('writes a worksheet part for every sheet', () => {
+    const book = read(workbookOf([
+      { name: 'Backup', rows: [['SchoolTrack backup']] },
+      { name: 'students', rows: [['id']] },
+      { name: 'classes', rows: [['id']] },
+    ]));
+    expect(book).toContain('xl/worksheets/sheet1.xml');
+    expect(book).toContain('xl/worksheets/sheet2.xml');
+    expect(book).toContain('xl/worksheets/sheet3.xml');
+    expect(book).not.toContain('xl/worksheets/sheet4.xml');
+  });
+
+  it('keeps the three index parts agreeing with each other', () => {
+    // A reader that finds them disagreeing says the FILE is corrupt, not
+    // which of the three is wrong, so this is the test worth having.
+    const book = read(workbookOf([
+      { name: 'one', rows: [] }, { name: 'two', rows: [] },
+    ]));
+    for (const n of [1, 2]) {
+      expect(book).toContain(`PartName="/xl/worksheets/sheet${n}.xml"`);
+      expect(book).toContain(`Id="rId${n}" Type="http://schemas.openxmlformats.org`
+        + `/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${n}.xml"`);
+      expect(book).toContain(`sheetId="${n}" r:id="rId${n}"`);
+    }
+  });
+
+  it('puts each sheet name on its tab', () => {
+    const book = read(workbookOf([{ name: 'students', rows: [] }]));
+    expect(book).toContain('name="students"');
+  });
+
+  it('escapes a sheet name rather than ending the attribute early', () => {
+    // Excel forbids []:*?/\ in a tab name but allows a quote, so the one
+    // character the CELL escaper never had to handle is the one that would
+    // silently produce an unopenable file.
+    const book = read(workbookOf([{ name: 'a"b&c<d', rows: [] }]));
+    expect(book).toContain('name="a&quot;b&amp;c&lt;d"');
+    expect(book).not.toContain('name="a"b');
+  });
+
+  it('writes each sheet its own rows', () => {
+    const book = read(workbookOf([
+      { name: 'one', rows: [['first']] },
+      { name: 'two', rows: [['second']] },
+    ]));
+    expect(book).toContain('<t>first</t>');
+    expect(book).toContain('<t>second</t>');
+  });
+
+  it('is byte for byte the same twice', () => {
+    const of = () => workbookOf([{ name: 'a', rows: [['x', 1]] }, { name: 'b', rows: [] }]);
+    expect(of()).toEqual(of());
+  });
+
+  it('still produces a usable book when given no sheets at all', () => {
+    // An empty workbook is not a thing Excel will open; one empty sheet is.
+    const book = read(workbookOf([]));
+    expect(book).toContain('xl/worksheets/sheet1.xml');
+    expect(book).toContain('name="Sheet1"');
+  });
+
+  it('leaves the one-sheet marks workbook exactly as it was', () => {
+    const book = read(xlsxOf([['Roll']]));
+    expect(book).toContain('name="Marks"');
+    expect(book).toContain('xl/worksheets/sheet1.xml');
+    expect(book).not.toContain('xl/worksheets/sheet2.xml');
   });
 });

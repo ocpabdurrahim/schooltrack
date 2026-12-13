@@ -402,11 +402,18 @@ class AdminRepository(
      * EVERY collection, not only the ones going: a backup that restores a
      * school to a state it was never in is not a backup.
      */
-    suspend fun backupEverything(names: List<String>, projectId: String): Map<String, Any?> {
+    suspend fun backupEverything(
+        names: List<String>,
+        projectId: String,
+        // Optional, and the same shape clearCollections already takes:
+        // thirty-six collections is long enough that a silent button looks
+        // like a hung one.
+        onProgress: ((String, Int) -> Unit)? = null,
+    ): Map<String, Any?> {
         val collections = names.associateWith { name ->
             school().collection(name).get().await().documents.map { d ->
                 mapOf("id" to d.id, "data" to toJson(d.data ?: emptyMap<String, Any?>()))
-            }
+            }.also { onProgress?.invoke(name, it.size) }
         }
         return mapOf(
             "school" to Schools.id,

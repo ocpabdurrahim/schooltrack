@@ -33,6 +33,20 @@ class MenuTest {
     }
 
     @Test
+    fun `only an administrator can back the school up`() {
+        // The backup reads EVERY collection in one go -- members, guardians,
+        // every payment -- so it is the one screen that sees all of it at
+        // once. The office role can reach Setup for course signups, which is
+        // exactly why this needs asserting rather than assuming.
+        assertTrue("Backup" in items(staff("ADMIN"), "Setup"))
+        assertTrue("Backup" !in items(staff("ACCOUNTS"), "Setup"))
+        assertTrue("Backup" !in items(staff("OFFICE"), "Setup"))
+        assertTrue("Backup" !in items(staff("TEACHER"), "Setup"))
+        assertTrue("Backup" !in items(guardian, "Setup"))
+        assertTrue("Backup" !in items(none, "Setup"))
+    }
+
+    @Test
     fun `a teacher gets no money and no setup at all`() {
         // Not an empty Fees section — no Fees section. A teacher cannot read a
         // payment, so every item in it would refuse.

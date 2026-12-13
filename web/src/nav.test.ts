@@ -83,6 +83,21 @@ describe('who sees which menus', () => {
   });
 });
 
+describe('who may back the school up', () => {
+  it('is an administrator and nobody else', () => {
+    // The backup reads EVERY collection in one go -- members, guardians,
+    // every payment -- so it is the one screen that sees all of it at once.
+    // The office role can reach Setup for course signups, which is exactly
+    // why this needs asserting rather than assuming.
+    expect(items(staffAs('ADMIN'), 'Setup')).toContain('Backup');
+    for (const role of ['ACCOUNTS', 'OFFICE', 'TEACHER'] as Role[]) {
+      expect(items(staffAs(role), 'Setup')).not.toContain('Backup');
+    }
+    expect(items(GUARDIAN, 'Setup')).not.toContain('Backup');
+    expect(items(NONE, 'Setup')).not.toContain('Backup');
+  });
+});
+
 describe('covers', () => {
   it('matches a path on a boundary, never halfway through a word', () => {
     expect(covers('/students', '/students')).toBe(true);

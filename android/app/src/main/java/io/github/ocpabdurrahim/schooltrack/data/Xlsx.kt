@@ -112,28 +112,10 @@ fun zip(entries: List<ZipEntry>): ByteArray {
 // ---------------------------------------------------------------------------
 // the workbook
 
-private val PARTS = linkedMapOf(
-    "[Content_Types].xml" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-<Default Extension="xml" ContentType="application/xml"/>
-<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>""",
-    "_rels/.rels" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+private val ROOT_RELS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>""",
-    "xl/workbook.xml" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
- xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="Marks" sheetId="1" r:id="rId1"/></sheets>
-</workbook>""",
-    "xl/_rels/workbook.xml.rels" to """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>""",
-)
+</Relationships>"""
 
 /** 0 -> A, 25 -> Z, 26 -> AA. Spreadsheets count in a strange base. */
 fun columnName(index: Int): String {
@@ -169,10 +151,87 @@ fun sheetXml(rows: List<List<Any?>>): String {
 }
 
 /** A one-sheet .xlsx, as bytes. */
-fun xlsxOf(rows: List<List<Any?>>): ByteArray = zip(
-    PARTS.map { (name, xml) -> ZipEntry(name, xml.toByteArray(Charsets.UTF_8)) } +
-        ZipEntry("xl/worksheets/sheet1.xml", sheetXml(rows).toByteArray(Charsets.UTF_8)),
-)
+/** One sheet of a workbook: what the tab says, and what is on it. */
+data class SheetInput(val name: String, val rows: List<List<Any?>>)
+
+// A sheet name lands in an XML ATTRIBUTE, where a quote ends it early. Excel
+// allows " in a tab name even though it forbids []:*?/\, so the one character
+// the cell escaper never had to think about is exactly the one that would
+// turn a workbook into "the file is corrupt".
+private fun escapeAttr(text: String) = escape(text).replace("\"", "&quot;")
+
+private const val SHEET_TYPE =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+private const val BOOK_TYPE =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+private const val REL_SHEET =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+
+/** The mime type to hand the phone's file picker, so it offers the right apps. */
+const val XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+/**
+ * A workbook of any number of sheets, as bytes.
+ *
+ * The four parts above stopped being fixed the moment there could be more
+ * than one sheet: the content types, the workbook and its relationships each
+ * name EVERY sheet, and a reader that finds them disagreeing reports a
+ * corrupt file rather than which of the three is wrong. They are generated
+ * together, from one list, so they cannot disagree.
+ *
+ * Sheet names are taken as given. BackupSheet.kt is where they are made safe,
+ * because that is where there is something sensible to do about a clash.
+ */
+fun workbookOf(sheets: List<SheetInput>): ByteArray {
+    val book = sheets.ifEmpty { listOf(SheetInput("Sheet1", emptyList())) }
+    val at = { i: Int -> "xl/worksheets/sheet${i + 1}.xml" }
+
+    val contentTypes = buildString {
+        append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        append("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\n")
+        append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\n")
+        append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>\n")
+        append("<Override PartName=\"/xl/workbook.xml\" ContentType=\"$BOOK_TYPE\"/>\n")
+        book.indices.forEach {
+            append("<Override PartName=\"/${at(it)}\" ContentType=\"$SHEET_TYPE\"/>\n")
+        }
+        append("</Types>")
+    }
+
+    val workbook = buildString {
+        append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        append("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"\n")
+        append(" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\n")
+        append("<sheets>")
+        book.forEachIndexed { i, s ->
+            append("<sheet name=\"${escapeAttr(s.name)}\" sheetId=\"${i + 1}\" r:id=\"rId${i + 1}\"/>")
+        }
+        append("</sheets>\n</workbook>")
+    }
+
+    val rels = buildString {
+        append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+        append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\n")
+        book.indices.forEach {
+            append("<Relationship Id=\"rId${it + 1}\" Type=\"$REL_SHEET\" Target=\"worksheets/sheet${it + 1}.xml\"/>\n")
+        }
+        append("</Relationships>")
+    }
+
+    val entries = mutableListOf(
+        ZipEntry("[Content_Types].xml", contentTypes.toByteArray(Charsets.UTF_8)),
+        ZipEntry("_rels/.rels", ROOT_RELS.toByteArray(Charsets.UTF_8)),
+        ZipEntry("xl/workbook.xml", workbook.toByteArray(Charsets.UTF_8)),
+        ZipEntry("xl/_rels/workbook.xml.rels", rels.toByteArray(Charsets.UTF_8)),
+    )
+    book.forEachIndexed { i, s ->
+        entries.add(ZipEntry(at(i), sheetXml(s.rows).toByteArray(Charsets.UTF_8)))
+    }
+    return zip(entries)
+}
+
+/** A one-sheet .xlsx, as bytes. The sheet is called Marks, as it always was. */
+fun xlsxOf(rows: List<List<Any?>>): ByteArray = workbookOf(listOf(SheetInput("Marks", rows)))
 
 /** A name a file system will take: no slashes, colons or the rest of it. */
 fun safeFileName(s: String) =

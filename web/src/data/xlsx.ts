@@ -107,28 +107,10 @@ export function zip(entries: Entry[]): Uint8Array {
 // ---------------------------------------------------------------------------
 // the workbook
 
-const PARTS: Record<string, string> = {
-  '[Content_Types].xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
-<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-<Default Extension="xml" ContentType="application/xml"/>
-<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-</Types>`,
-  '_rels/.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+const ROOT_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
-</Relationships>`,
-  'xl/workbook.xml': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
- xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheets><sheet name="Marks" sheetId="1" r:id="rId1"/></sheets>
-</workbook>`,
-  'xl/_rels/workbook.xml.rels': `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
-</Relationships>`,
-};
+</Relationships>`;
 
 /** 0 -> A, 25 -> Z, 26 -> AA. Spreadsheets count in a strange base. */
 export function columnName(index: number): string {
@@ -163,13 +145,64 @@ export function sheetXml(rows: readonly (readonly Cell[])[]): string {
     + `<sheetData>${body}</sheetData></worksheet>`;
 }
 
-/** A one-sheet .xlsx, as bytes. */
-export function xlsxOf(rows: readonly (readonly Cell[])[]): Uint8Array {
+/** One sheet of a workbook: what the tab says, and what is on it. */
+export type SheetInput = { name: string; rows: readonly (readonly Cell[])[] };
+
+// A sheet name lands in an XML ATTRIBUTE, where a quote ends it early. Excel
+// allows " and ' in a sheet name even though it forbids []:*?/\, so the one
+// character the cell escaper never had to think about is exactly the one that
+// turns a workbook into "the file is corrupt".
+const escapeAttr = (s: string) => escape(s).replace(/"/g, '&quot;');
+
+/**
+ * A workbook of any number of sheets, as bytes.
+ *
+ * The four fixed parts stopped being fixed the moment there could be more
+ * than one sheet: the content types, the workbook and its relationships each
+ * name every sheet, and a reader that finds them disagreeing reports a
+ * corrupt file rather than the one that is wrong. They are therefore
+ * generated together, from one list, so they cannot disagree.
+ *
+ * Sheet names are taken as given. backupsheet.ts is where they are made safe,
+ * because that is where there is something sensible to do about a clash.
+ */
+export function workbookOf(sheets: readonly SheetInput[]): Uint8Array {
   const text = new TextEncoder();
+  const book = sheets.length ? sheets : [{ name: 'Sheet1', rows: [] }];
+  const at = (i: number) => `xl/worksheets/sheet${i + 1}.xml`;
+
+  const contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\n'
+    + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>\n'
+    + '<Default Extension="xml" ContentType="application/xml"/>\n'
+    + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>\n'
+    + book.map((_, i) => `<Override PartName="/${at(i)}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('\n')
+    + '\n</Types>';
+
+  const workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"\n'
+    + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">\n'
+    + '<sheets>'
+    + book.map((s, i) => `<sheet name="${escapeAttr(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')
+    + '</sheets>\n</workbook>';
+
+  const rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n'
+    + book.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('\n')
+    + '\n</Relationships>';
+
   return zip([
-    ...Object.entries(PARTS).map(([name, xml]) => ({ name, data: text.encode(xml) })),
-    { name: 'xl/worksheets/sheet1.xml', data: text.encode(sheetXml(rows)) },
+    { name: '[Content_Types].xml', data: text.encode(contentTypes) },
+    { name: '_rels/.rels', data: text.encode(ROOT_RELS) },
+    { name: 'xl/workbook.xml', data: text.encode(workbook) },
+    { name: 'xl/_rels/workbook.xml.rels', data: text.encode(rels) },
+    ...book.map((s, i) => ({ name: at(i), data: text.encode(sheetXml(s.rows)) })),
   ]);
+}
+
+/** A one-sheet .xlsx, as bytes. The sheet is called Marks, as it always was. */
+export function xlsxOf(rows: readonly (readonly Cell[])[]): Uint8Array {
+  return workbookOf([{ name: 'Marks', rows }]);
 }
 
 /** A name a file system will take: no slashes, colons or the rest of it. */

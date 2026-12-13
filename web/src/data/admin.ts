@@ -250,11 +250,17 @@ function toJson(value: unknown): unknown {
  * EVERY collection, not only the ones going: a backup that restores a school
  * to a state it was never in is not a backup.
  */
-export async function backupEverything(names: readonly string[]) {
+export async function backupEverything(
+  names: readonly string[],
+  // Optional, and the same shape clearCollections already takes: thirty-six
+  // collections is long enough that a silent button looks like a hung one.
+  onProgress?: (name: string, read: number) => void,
+) {
   const collections: Record<string, { id: string; data: unknown }[]> = {};
   for (const name of names) {
     const snap = await getDocs(collection(school(), name));
     collections[name] = snap.docs.map((d) => ({ id: d.id, data: toJson(d.data()) }));
+    onProgress?.(name, collections[name].length);
   }
   return {
     school: SCHOOL_ID,

@@ -112,7 +112,13 @@ fun ResetSchoolScreen(
         busy = true; problem = ""
         scope.launch {
             try {
-                val projectId = com.google.firebase.FirebaseApp.getInstance().options.projectId ?: ""
+                // The CHOSEN school's project, not the default app's. Since one
+                // APK serves several schools, the default app is whichever school
+                // the APK was built around, so a uSkill backup used to carry
+                // Matkhola's project id -- and a backup that names the wrong
+                // school is worse than no backup at all, because it gets
+                // restored.
+                val projectId = Schools.chosen?.projectId ?: Schools.BUILT_IN.projectId
                 val backup = repo.backupEverything(ALL_COLLECTIONS, projectId)
                 val text = (asJson(backup) as JSONObject).toString(2)
                 withContext(Dispatchers.IO) {

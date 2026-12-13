@@ -120,6 +120,8 @@ const ALL: NavGroup[] = [
       { label: 'Course signups', to: '/signups', needs: 'records',
         hint: 'people who asked for a place' },
       { label: 'School setup', to: '/setup', needs: 'admin', hint: 'name, session, weekend' },
+      { label: 'Backup', to: '/setup/backup', needs: 'admin',
+        hint: 'the whole school as one Excel file' },
     ],
   },
 ];
