@@ -1194,11 +1194,12 @@ PART 18 - WHAT IS STILL OPEN (as of 13 December 2026)
 So that you do not mistake this project for finished.
 
 18.1  Android 1.9.0 (versionCode 79, released 13 December 2026) has not
-      been confirmed on a phone, and neither was 1.8.0 before it. 1.7.3
-      was, on a real handset, including signing in to both schools - so
-      the gap is two releases, not the six that stood here before.
-      Installing 1.9.0 settles both: it carries the picker-free sign-in
-      as well as the backup.
+      been confirmed on a phone. 1.8.0 HAS been - the user said on 13
+      December 2026 that their handset is running it - so the
+      picker-free sign-in is proven on real hardware, and the gap is one
+      release rather than the two that stood here before, or the six
+      before that. 1.9.0 adds only the backup, and the way to it on the
+      phone is School setup -> This version -> Check for an update.
 
 18.2  The security rules tests did not run in the latest check, because
       the emulator was not started (see 14.36). 1,120 web tests pass
