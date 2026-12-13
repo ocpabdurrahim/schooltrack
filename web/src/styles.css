@@ -1005,10 +1005,27 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   border-radius: var(--radius-sm);
   background: transparent;
 }
+/* A column with a closed set of answers is a list, not a box (see
+   SheetGrid's `options`). It has to sit at the same height and weight as the
+   boxes beside it, or the row reads as two different forms. The arrow is
+   left to the browser: it is the one part that says "this is a list" at a
+   glance, and the grid is dense enough without a drawn one. */
+.grid.sheet select {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 4px;
+  font-size: 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+}
+
 /* The box only shows itself when it is being used, so the grid reads as a
    table rather than as a wall of empty boxes. */
-.grid.sheet input:hover { border-color: var(--line-soft); }
-.grid.sheet input:focus {
+.grid.sheet input:hover,
+.grid.sheet select:hover { border-color: var(--line-soft); }
+.grid.sheet input:focus,
+.grid.sheet select:focus {
   border-color: var(--accent);
   background: var(--surface, #fff);
   outline: none;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   type Choices, type RowFilter,
-  COLUMNS, COLUMN_KEYS, NO_FILTER, cellsFor, changesIn, describe as describeEdit, isNarrowed,
-  mergePlans, mergeView, parseRolls, planFor, rowFor, rowsKept, shownColumns, valuesIn, viewOf,
-  wantedColumns, wantedRoll,
+  COLUMNS, COLUMN_KEYS, NO_CHOICES, NO_FILTER, cellsFor, changesIn, describe as describeEdit,
+  isNarrowed, mergePlans, mergeView, optionsFor, parseRolls, planFor, rowFor, rowsKept,
+  shownColumns, valuesIn, viewOf, wantedColumns, wantedRoll,
 } from './bulkedit';
 import type { StudentDetail } from './people';
 
@@ -583,5 +583,61 @@ describe('mergePlans', () => {
     ]);
     expect(got.edits).toEqual([]);
     expect(got.problems).toEqual([`B — ${clash}`]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// the columns that are a list rather than a box
+
+describe('optionsFor', () => {
+  const column = (key: string) => COLUMNS.find((c) => c.key === key)!;
+  const offered: Choices = {
+    optionals: [
+      {
+        subjectId: 'HMATH', subjectName: 'HIGHER MATHS (4th)', classNames: ['Class 9'],
+        fullMarks: 100, isOptional: true, sortOrder: 20, groupNames: ['Science'],
+      },
+      {
+        subjectId: 'AGRI', subjectName: 'AGRICULTURE (4th)', classNames: ['Class 9'],
+        fullMarks: 100, isOptional: true, sortOrder: 21,
+        groupNames: ['Humanities', 'Business Studies'],
+      },
+    ],
+  };
+
+  it('says a sex the way the student form says it, and stores M or F', () => {
+    expect(optionsFor(column('sex'), NO_CHOICES))
+      .toEqual([{ value: 'M', label: 'Male' }, { value: 'F', label: 'Female' }]);
+  });
+
+  it('offers the three groups, the three religions and the four arrangements', () => {
+    expect(optionsFor(column('group'), NO_CHOICES)?.map((o) => o.value))
+      .toEqual(['Science', 'Humanities', 'Business Studies']);
+    expect(optionsFor(column('religion'), NO_CHOICES)?.map((o) => o.value))
+      .toEqual(['Islam', 'Hindu', 'Other']);
+    expect(optionsFor(column('fee privilege'), NO_CHOICES)?.map((o) => o.value))
+      .toEqual(['Regular', 'Scholarship', 'Donor family', 'Half fee']);
+  });
+
+  it('shows a 4th subject by NAME and stores it by id', () => {
+    // The office reads "Agriculture" off a register; AGRI is the app's
+    // business. It is also the column where a wrong id is invisible -- it
+    // shuts a child out of every optional paper at once -- so it is the one
+    // that most deserves not to be typed.
+    expect(optionsFor(column('4th subject'), offered)).toEqual([
+      { value: 'HMATH', label: 'HIGHER MATHS (4th)' },
+      { value: 'AGRI', label: 'AGRICULTURE (4th)' },
+    ]);
+  });
+
+  it('offers no 4th subject to a class that sits none', () => {
+    expect(optionsFor(column('4th subject'), NO_CHOICES)).toEqual([]);
+  });
+
+  it('leaves every other column a box', () => {
+    for (const key of ['roll', 'name', "father's name", 'mother\'s name', 'mobile',
+      'date of birth', 'reg no', 'blood']) {
+      expect(optionsFor(column(key), offered)).toBeUndefined();
+    }
   });
 });

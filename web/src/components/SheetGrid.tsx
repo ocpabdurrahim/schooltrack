@@ -1,6 +1,8 @@
 import { useRef } from 'react';
 import {
+  type CellOption,
   type Cells,
+  optionsWith,
   pasteInto,
   removeRow,
   setCell,
@@ -22,6 +24,13 @@ import {
  *   * ENTER goes DOWN, not nowhere. Tab goes across, which the browser
  *     already does. Those two are how a column of names gets typed.
  *
+ * A column may be a LIST instead of a box (`options`). That is for the ones
+ * with a closed set of answers -- a group, a religion, a fee arrangement --
+ * where a typed spelling the app does not recognise only ever becomes a
+ * refusal somebody has to read and put right. It is still a plain cell: the
+ * value is a string like any other, a pasted block still lands in it, and a
+ * value the list has no room for is shown rather than swallowed.
+ *
  * It holds strings and knows nothing about students. What a column means is
  * the caller's business, and what the values mean is the list parser's.
  *
@@ -38,6 +47,19 @@ export type Column = {
   /** Roughly how wide, in characters, so a mobile number is not in a box for 3. */
   size?: number;
   hint?: string;
+  /**
+   * The few values this column takes, where it takes only a few.
+   *
+   * Given, the cell is a list instead of a box. A column with a closed set of
+   * answers -- a group, a religion, a fee arrangement, an optional paper --
+   * should not be a place to mistype one, and the refusals that a mistyped
+   * one earns are refusals nobody needed to see.
+   *
+   * It stays a plain cell underneath: the value is still a string in `cells`,
+   * a pasted block still lands in it, and a value that is in the record but
+   * not in this list is still shown (see optionsWith).
+   */
+  options?: CellOption[];
 };
 
 export default function SheetGrid({
@@ -66,14 +88,17 @@ export default function SheetGrid({
 }) {
   /** Grow the form, unless every row is somebody's record. */
   const grown = (next: Cells) => (fixedRows ? next : withSpareRows(next));
-  const boxes = useRef<(HTMLInputElement | null)[][]>([]);
+  const boxes = useRef<(HTMLInputElement | HTMLSelectElement | null)[][]>([]);
 
   const focus = (row: number, col: number) => {
     const el = boxes.current[row]?.[col];
-    if (el) { el.focus(); el.select(); }
+    if (!el) return;
+    el.focus();
+    // A list has nothing to select, and asking it to would throw.
+    if (el instanceof HTMLInputElement) el.select();
   };
 
-  function onKeyDown(e: React.KeyboardEvent, row: number, col: number) {
+  function onKeyDown(e: React.KeyboardEvent, row: number, col: number, isList = false) {
     // Enter goes down a row, the way it does in a spreadsheet, because a
     // column of names is typed down and not across.
     if (e.key === 'Enter') {
@@ -83,6 +108,10 @@ export default function SheetGrid({
       setTimeout(() => focus(row + 1, col), 0);
       return;
     }
+    // The arrows move between rows in a box -- but in a LIST they are how a
+    // value is picked without a mouse. Taking them there would leave the
+    // keyboard with no way to answer the column at all.
+    if (isList) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); focus(row + 1, col); }
     if (e.key === 'ArrowUp') { e.preventDefault(); focus(row - 1, col); }
   }
@@ -113,34 +142,58 @@ export default function SheetGrid({
               <td className="muted small" title={rowLabel ? rowLabel(r) : undefined}>
                 {rowLabel ? rowLabel(r) : r + 1}
               </td>
-              {columns.map((c, i) => (
-                <td key={c.key}>
-                  <input
-                    ref={(el) => {
-                      boxes.current[r] = boxes.current[r] ?? [];
-                      boxes.current[r][i] = el;
-                    }}
-                    value={row[i] ?? ''}
-                    disabled={disabled}
-                    size={c.size ?? 10}
-                    // `size` alone does nothing here: the stylesheet gives
-                    // every box width:100%, so the columns share the table
-                    // evenly and a name ends up in a box for ten characters
-                    // while "Sex" gets the same. A minimum width puts the
-                    // column back in charge and lets the table outgrow its
-                    // container, which is what the scroll wrapper is for.
-                    style={{ minWidth: `${(c.size ?? 10) * 0.62}em` }}
-                    aria-label={`${c.label}, row ${r + 1}`}
-                    onChange={(e) => {
-                      // Typing in the last row makes another, so the form
-                      // never runs out underneath somebody.
-                      onChange(grown(setCell(cells, r, i, e.target.value)));
-                    }}
-                    onKeyDown={(e) => onKeyDown(e, r, i)}
-                    onPaste={(e) => onPaste(e, r, i)}
-                  />
-                </td>
-              ))}
+              {columns.map((c, i) => {
+                const hold = (el: HTMLInputElement | HTMLSelectElement | null) => {
+                  boxes.current[r] = boxes.current[r] ?? [];
+                  boxes.current[r][i] = el;
+                };
+                // `size` alone does nothing here: the stylesheet gives every
+                // box width:100%, so the columns share the table evenly and a
+                // name ends up in a box for ten characters while "Sex" gets
+                // the same. A minimum width puts the column back in charge
+                // and lets the table outgrow its container, which is what the
+                // scroll wrapper is for.
+                const wide = { minWidth: `${(c.size ?? 10) * 0.62}em` };
+                const name = `${c.label}, row ${r + 1}`;
+                // Typing in the last row makes another, so the form never
+                // runs out underneath somebody.
+                const put = (value: string) => onChange(grown(setCell(cells, r, i, value)));
+
+                return (
+                  <td key={c.key}>
+                    {c.options ? (
+                      <select
+                        ref={hold}
+                        value={row[i] ?? ''}
+                        disabled={disabled}
+                        style={wide}
+                        aria-label={name}
+                        onChange={(e) => put(e.target.value)}
+                        onKeyDown={(e) => onKeyDown(e, r, i, true)}
+                      >
+                        {/* Blank is a real answer: it is how a detail typed
+                            against the wrong child is taken off again. */}
+                        <option value="">—</option>
+                        {optionsWith(c.options, row[i] ?? '').map((o) => (
+                          <option key={o.value} value={o.value}>{o.label}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        ref={hold}
+                        value={row[i] ?? ''}
+                        disabled={disabled}
+                        size={c.size ?? 10}
+                        style={wide}
+                        aria-label={name}
+                        onChange={(e) => put(e.target.value)}
+                        onKeyDown={(e) => onKeyDown(e, r, i)}
+                        onPaste={(e) => onPaste(e, r, i)}
+                      />
+                    )}
+                  </td>
+                );
+              })}
               {!fixedRows && (
                 <td>
                   <button

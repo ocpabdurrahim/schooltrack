@@ -4,6 +4,7 @@ import {
   clipboardCells,
   filledRows,
   gridToList,
+  optionsWith,
   pasteInto,
   removeRow,
   rowIsBlank,
@@ -202,5 +203,35 @@ describe('handing the grid to the list reader', () => {
 
   it('gives nothing at all for an untouched form', () => {
     expect(gridToList(['roll', 'name'], blankGrid(8, 2))).toBe('');
+  });
+});
+
+describe('optionsWith', () => {
+  const groups = [
+    { value: 'Science', label: 'Science' },
+    { value: 'Humanities', label: 'Humanities' },
+  ];
+
+  it('leaves the list alone when the cell holds one of them', () => {
+    expect(optionsWith(groups, 'Science')).toBe(groups);
+  });
+
+  it('leaves it alone for an empty cell, which the blank option answers', () => {
+    expect(optionsWith(groups, '')).toBe(groups);
+  });
+
+  it('keeps a value the list has no room for, on the end', () => {
+    // The failure this guards is silent. A list that cannot show its own
+    // value shows the FIRST one instead, so a record reading "science" or a
+    // retired group appears on screen as Science -- and saving the row then
+    // writes that over it without anybody choosing to.
+    expect(optionsWith(groups, 'science')).toEqual([
+      ...groups,
+      { value: 'science', label: 'science' },
+    ]);
+  });
+
+  it('does not add it twice', () => {
+    expect(optionsWith(optionsWith(groups, 'Commerce'), 'Commerce')).toHaveLength(3);
   });
 });

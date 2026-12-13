@@ -1202,7 +1202,7 @@ So that you do not mistake this project for finished.
       longer true. The way to an update on the phone itself is School
       setup -> This version -> Check for an update.
 
-18.2  Everything ran in the latest check, 13 December 2026: 1,143 web
+18.2  Everything ran in the latest check, 13 December 2026: 1,152 web
       tests and, with the emulator started, all 146 security rules
       tests. Earlier entries here warned that the rules suite had been
       skipped because the emulator was not up (see 14.36) - that is no
@@ -1213,6 +1213,20 @@ So that you do not mistake this project for finished.
       There is no Android screen for it. It was called "Correct many
       students" until 13 December 2026; the route is still
       /students/bulk, so old bookmarks and links still work.
+
+      Five of its columns are LISTS, not boxes - sex, group, religion,
+      fee privilege and the 4th subject (SheetGrid's `options`). Sex
+      says Male and Female and stores M and F, the same pair the student
+      form offers. The other eight are free text and have to stay that
+      way: a name, a roll, a mobile number and a date have no list to
+      put them in.
+
+      A list always shows what is really stored, even when the list has
+      no room for it: optionsWith() keeps the odd value on the end. Take
+      that out and a record reading "science", or a 4th subject the
+      class stopped offering, would appear as the first choice instead -
+      and saving the row would write that over it with nobody deciding
+      to.
 
 18.4  The navigation bar has NO breakpoint, deliberately (8 December
       2026). It measures its own contents and collapses when they do not

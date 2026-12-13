@@ -28,11 +28,11 @@
 
 import { normalDate, normalGender } from './batch';
 import { type Subject, excludedBy } from './exams';
-import { normalGroup } from './groups';
-import { normalPrivilege } from './privileges';
-import type { Cells } from './gridedit';
+import { GROUPS, normalGroup } from './groups';
+import { PRIVILEGES, normalPrivilege } from './privileges';
+import type { CellOption, Cells } from './gridedit';
 import type { StudentDetail } from './people';
-import { normalReligion } from './religions';
+import { RELIGIONS, normalReligion } from './religions';
 import { matchesStudent, searchNeedle } from './studentsearch';
 
 /** The fields this page may change. Deliberately not classId or status:
@@ -65,7 +65,7 @@ export const COLUMNS: EditColumn[] = [
   { key: 'reg no', field: 'regNo', size: 10 },
   { key: 'group', field: 'groupName', size: 10, hint: 'Science, Humanities, Business Studies' },
   { key: 'religion', field: 'religion', size: 8 },
-  { key: 'sex', field: 'gender', size: 5 },
+  { key: 'sex', field: 'gender', size: 7 },
   { key: 'blood', field: 'bloodGroup', size: 6 },
   {
     key: 'fee privilege',
@@ -592,4 +592,46 @@ export function mergePlans(parts: { label?: string; plan: Plan }[]): Plan {
   );
   const edits = parts.flatMap(({ plan }) => plan.edits);
   return { edits: problems.length ? [] : edits, problems };
+}
+
+// ---------------------------------------------------------------------------
+// the columns that are a list rather than a box
+
+/**
+ * The values a column will take, where it takes only a few.
+ *
+ * Five of the thirteen have a closed set of answers, and a box is the wrong
+ * shape for all five. Typing them out invites a spelling the rest of the app
+ * does not recognise, and every one of those spellings comes back as a
+ * refusal in the problem list -- "Science" typed as "Sciense", a fee
+ * arrangement as "half-fee", a sex as anything but M or F, a paper by a name
+ * the class does not offer. The normalisers in groups.ts, religions.ts,
+ * privileges.ts and batch.ts exist to forgive much of that, which is exactly
+ * the sign that nobody should have been typing it in the first place.
+ *
+ * The 4th subject is shown by NAME and stored by its id. The office reads
+ * "Agriculture" off a register; AGRI is the app's business, not theirs. It is
+ * also the column where a slip is invisible -- an id excludedBy() does not
+ * know shuts a child out of EVERY optional paper at once -- so it is the one
+ * that most deserves to be unmistakable.
+ *
+ * Anything else answers undefined and stays a box.
+ */
+export function optionsFor(column: EditColumn, choices: Choices): CellOption[] | undefined {
+  const plain = (list: string[]) => list.map((value) => ({ value, label: value }));
+
+  switch (column.field) {
+    case 'groupName': return plain(GROUPS);
+    case 'religion': return plain(RELIGIONS);
+    case 'privilege': return plain(PRIVILEGES);
+    case 'gender':
+      // Said as the student form says it, stored as M and F the way every
+      // other screen reads it. This is the column normalGender() works
+      // hardest on -- it forgives male, boy, girl, g, b -- and the forgiving
+      // is only needed because somebody was typing.
+      return [{ value: 'M', label: 'Male' }, { value: 'F', label: 'Female' }];
+    case 'optionalSubjectId':
+      return choices.optionals.map((o) => ({ value: o.subjectId, label: o.subjectName }));
+    default: return undefined;
+  }
 }

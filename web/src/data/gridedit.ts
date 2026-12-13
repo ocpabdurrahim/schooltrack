@@ -166,3 +166,27 @@ export function gridToList(headings: string[], grid: Cells): string {
   if (!rows.length) return '';
   return [headings.join('\t'), ...rows.map((r) => r.join('\t'))].join('\n');
 }
+
+// ---------------------------------------------------------------------------
+// cells that take only a few values
+
+/** One choice in a cell that is a list rather than a box. */
+export type CellOption = { value: string; label: string };
+
+/**
+ * The choices a cell offers, with whatever is IN it guaranteed to be among
+ * them.
+ *
+ * A list that cannot show its own value shows the first choice instead, and
+ * the record then reads on screen as something nobody picked -- a group the
+ * school has stopped streaming, a 4th subject this class no longer offers, a
+ * spelling that arrived in a pasted block years ago. Worse, saving the row
+ * would then write that first choice over it without anybody deciding to.
+ *
+ * So the odd one out is kept, on the end of the list. The box always says
+ * what is really stored, and changing it stays a deliberate act.
+ */
+export function optionsWith(options: CellOption[], value: string): CellOption[] {
+  if (value === '' || options.some((o) => o.value === value)) return options;
+  return [...options, { value, label: value }];
+}

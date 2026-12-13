@@ -6,7 +6,8 @@ import {
 import {
   type Choices, type Plan, type RowFilter,
   COLUMNS, COLUMN_KEYS, cellsFor, countOf, describe, isNarrowed, mergePlans, mergeView,
-  parseRolls, pickedColumns, planFor, rowsKept, shownColumns, storeColumns, valuesIn, viewOf,
+  optionsFor, parseRolls, pickedColumns, planFor, rowsKept, shownColumns, storeColumns,
+  valuesIn, viewOf,
 } from '../data/bulkedit';
 import { type Subject, listSubjects } from '../data/exams';
 import type { Cells } from '../data/gridedit';
@@ -220,13 +221,15 @@ export default function StudentsBulk() {
     }
   }
 
-  /** Only the columns somebody asked for, in the stored order. */
-  const columns: Column[] = onScreen.map(({ column }) => ({
+  /** Only the columns somebody asked for, in the stored order. The four with
+   *  a closed set of answers are lists rather than boxes -- see optionsFor. */
+  const columns: Column[] = useMemo(() => onScreen.map(({ column }) => ({
     key: column.key,
     label: column.key.replace(/^./, (ch) => ch.toUpperCase()),
     size: column.size,
     hint: column.hint,
-  }));
+    options: optionsFor(column, choices),
+  })), [onScreen, choices]);
 
   const showing = (key: string) => onScreen.some(({ column }) => column.key === key);
 
@@ -453,16 +456,17 @@ export default function StudentsBulk() {
           </p>
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
             <strong>Emptying a box clears that detail</strong>, which is how a
-            mobile number typed against the wrong child is taken off. A column
-            you have not ticked is not emptied — it is simply not drawn. The
-            name and the roll cannot be emptied, and a date or a sex that
-            cannot be read is refused rather than treated as empty.
+            mobile number typed against the wrong child is taken off; in a
+            list, the dash at the top is the empty one. A column you have not
+            ticked is not emptied — it is simply not drawn. The name and the
+            roll cannot be emptied, and a date or a sex that cannot be read is
+            refused rather than treated as empty.
           </p>
           {showing('fee privilege') && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-              <strong>Fee privilege</strong> is Regular, Scholarship, Donor
-              family or Half fee. An empty box is Regular — the card rate — and
-              only tuition is ever waived.
+              <strong>Fee privilege</strong> is a list: Regular, Scholarship,
+              Donor family or Half fee. An empty one is Regular — the card
+              rate — and only tuition is ever waived.
             </p>
           )}
           {showing('4th subject') && (
@@ -470,20 +474,18 @@ export default function StudentsBulk() {
               <strong>4th subject</strong>{' '}
               {choices.optionals.length > 0 ? (
                 <>
-                  takes a code or the paper's own name:{' '}
-                  {choices.optionals.map((o, i) => (
-                    <span key={o.subjectId}>
-                      {i > 0 ? ', ' : ''}
-                      <code>{o.subjectId}</code> for {o.subjectName}
-                    </span>
-                  ))}
-                  . Empty means nobody has recorded one, and the child is then
+                  is a list of the papers this class is offered
+                  {' ('}
+                  {choices.optionals.map((o) => o.subjectName).join(', ')}
+                  {'). '}
+                  Empty means nobody has recorded one, and the child is then
                   left in every optional paper rather than taken out of all of
-                  them.
+                  them. A paper their group does not sit is still refused, by
+                  name, when you try to save it.
                 </>
               ) : (
-                <>— this class is offered no optional paper, so the column has
-                  nothing to take.</>
+                <>— this class is offered no optional paper, so the list has
+                  nothing in it.</>
               )}
             </p>
           )}
