@@ -5,7 +5,7 @@ and an Android app, both on Firebase, for no monthly cost.
 ===============================================================================
 
 Written: 7 December 2026
-Last updated: 9 December 2026 (figures, Part 14, new Part 18)
+Last updated: 13 December 2026 (many schools: 11.8, 14.37-14.42, Part 18)
 For: Abdur Rahim (ocpabdurrahim)
 Project: SchoolTrack - Matkhola ML High School
 Live: https://matkholahighschool.web.app  (also schooltrack-1941.web.app)
@@ -713,6 +713,37 @@ in.
         ./gradlew test             run the unit tests
         ./gradlew assembleRelease  build the APK
 
+11.8  ONE APP, MANY SCHOOLS (added 13 December 2026)
+      If a second school arrives, do NOT build a second APK. One Firebase
+      project per school is still right - separate sign-ins, separate
+      records, no way for one school to read another by accident - but
+      the project is chosen at RUN time instead of being compiled in.
+
+        android/.../data/Schools.kt  holds the school in use; every
+                                     repository asks it for its database
+                                     rather than for "the" database
+        schools.json (repo root)     the registry: id, name, projectId,
+                                     apiKey, appId, senderId, bucket.
+                                     Gradle copies it into assets so the
+                                     app knows the schools before its
+                                     first network call, and it is also
+                                     fetched from raw.githubusercontent
+                                     .com so a fetched entry can correct
+                                     a stale one
+
+      Adding a school is then a COMMIT, not a release. Nobody waits for
+      an APK to reach their phone.
+
+      None of that registry is secret. A Firebase config names a project
+      and grants nothing; the rules are what keep one school out of
+      another's records, enforced at the server whoever is asking.
+
+      Two things that are not obvious, and both bit here:
+
+      - The original school must keep the DEFAULT FirebaseApp (14.38).
+      - Do not ask the user which school they are with. Sign-in tries
+        each project in turn instead (14.37).
+
 
 ===============================================================================
 PART 12 - SIGNING AND RELEASING THE ANDROID APP
@@ -957,6 +988,53 @@ TESTS
       SKIPPED - so a green "1,061 passing" can mean the security rules
       were never tested at all. Start the emulator, then run them.
 
+MANY SCHOOLS, ONE APP
+14.37 Auth is per Firebase project, so an address and password only mean
+      something INSIDE one project. There is no register mapping an
+      address to a school, and you should not build one: it would answer
+      "does this person work at that school?" to anybody who asked. So
+      sign-in TRIES EACH PROJECT in turn, nearest guess first, and stops
+      at the one that accepts. Two schools is at most two requests. Say
+      the cost out loud rather than hiding it: a password typed is
+      offered to each project until one accepts it, a failed attempt is
+      a failed attempt in that project's records, and the count grows
+      with the number of schools.
+14.38 The original school must keep the DEFAULT FirebaseApp. Firebase
+      files a signed-in session under the app NAME, so moving that
+      school onto a named app signs out every existing user, on an
+      update they did not ask for, with nothing on screen to explain it.
+      The asymmetry - the first school on the default app, the rest on
+      named ones - is deliberate and worth it.
+14.39 THE AUTH EMULATOR CANNOT TELL TWO SCHOOLS APART on the client
+      path. It namespaces users by project for ADMIN calls
+      (POST /v1/projects/<id>/accounts) but maps EVERY client API key to
+      its one configured project - so signInWithPassword with the second
+      school's key still lands in the first school's user list. The
+      second school's SUCCESS path therefore cannot be exercised with a
+      single emulator suite. What you CAN prove is the order of the
+      attempts, from logcat: one "FirebaseAuth: Logging in as ..." per
+      school tried, plus "FirebaseApp: ... for app <id>" when a named
+      app is built. Know which of the two you checked, and say so
+      (14.33).
+14.40 Public collections are nested under schools/{schoolId}. An
+      unauthenticated REST read of a TOP-LEVEL path returns 403 whatever
+      the rules say - which looks exactly like a rules deploy that
+      failed. Read .../documents/schools/<id>/publicCourses instead, or
+      you will spend a confused minute diagnosing a deploy that worked.
+14.41 Failure states must look like failure. A registry fetch that fell
+      back to the cache when it failed drew a tidy one-school list, and
+      so told the second school's staff that their academy did not
+      exist. It passed every emulator test, because the emulator always
+      had network. The entire diagnosis was a user saying "I don't see
+      the other school".
+14.42 One error message for every failure is a lie half the time. "That
+      email and password did not match" is right for a rejection, and
+      naming the reason would tell a stranger which addresses exist -
+      but it is a confident verdict on a password nobody ever checked
+      when the truth is that the phone never got an answer. Separate the
+      two. It matters more once signing in can fail part-way through a
+      loop over several schools.
+
 
 ===============================================================================
 PART 15 - WHAT IT COSTS
@@ -1055,15 +1133,15 @@ PART 17 - IF YOU BUILD THIS AGAIN, DO THESE DIFFERENTLY
 
 
 ===============================================================================
-PART 18 - WHAT IS STILL OPEN (as of 9 December 2026)
+PART 18 - WHAT IS STILL OPEN (as of 13 December 2026)
 ===============================================================================
 
 So that you do not mistake this project for finished.
 
-18.1  Android 1.5.21 (versionCode 72, released 8 December 2026) has never
-      been installed on a phone. Nor has anything since 1.5.16 - five
-      releases that were only ever compiled and unit-tested. The build is
-      sound; the app running on a real device is unconfirmed.
+18.1  Android 1.8.0 (versionCode 78, released 13 December 2026) has not
+      been confirmed on a phone. 1.7.3 was, on a real handset, including
+      signing in to both schools - so the gap is one release, not the
+      six that stood here before.
 
 18.2  The security rules tests did not run in the latest check, because
       the emulator was not started (see 14.36). 1,061 web tests pass
@@ -1080,6 +1158,18 @@ So that you do not mistake this project for finished.
 
 18.5  Noted and not done: the promoted-students report carries no heading
       saying which year it covers.
+
+18.6  The second school has exactly ONE administrator. If that account
+      is lost, nobody can get in and nobody can grant access, because
+      the password-reset email is the only way back in (there is no
+      Admin SDK on these projects). A backup administrator has been
+      offered and not yet created. Do not leave a school in this state.
+
+18.7  Parts 0 to 17 still describe a SINGLE-school build, because that
+      is how this was built. The many-schools design arrived later and
+      lives in 11.8 and in lessons 14.37 to 14.42; the earlier chapters
+      have not been rewritten around it. Read those two places before
+      assuming the recipe is complete.
 
 
 ===============================================================================
