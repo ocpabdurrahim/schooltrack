@@ -115,7 +115,6 @@ fun HomeScreen(
     onOpenResults: (String) -> Unit,
     onOpenFees: (String) -> Unit,
     onSignOut: () -> Unit,
-    onSwitchSchool: () -> Unit,
     people: PeopleRepository = remember { PeopleRepository() },
     admin: AdminRepository = remember { AdminRepository() },
     dash: DashboardRepository = remember { DashboardRepository() },
@@ -249,20 +248,18 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    // SIGNING OUT WAS THE ONLY WAY TO REACH ANOTHER SCHOOL,
-                    // and it is the one way that costs something: Firebase
-                    // keeps a session per school, so signing out of this one to
-                    // visit the other means typing this one's password again
-                    // on the way back. Switching keeps both.
+                    // "Switch school" used to sit above Sign out, because the
+                    // school was a choice made before the password and
+                    // switching it kept both sessions. The school is no longer
+                    // chosen at all -- it follows from who signs in -- so the
+                    // way to the other school is to sign out and sign in as
+                    // somebody who belongs there, which is what the menu now
+                    // offers and all it needs to.
                     var menuOpen by remember { mutableStateOf(false) }
                     TextButton(onClick = { menuOpen = true }) {
                         Text("\u22EE", color = Muted, style = MaterialTheme.typography.titleMedium)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Switch school") },
-                            onClick = { menuOpen = false; onSwitchSchool() },
-                        )
                         DropdownMenuItem(
                             text = { Text("Sign out") },
                             onClick = { menuOpen = false; onSignOut() },

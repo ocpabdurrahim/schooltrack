@@ -9,6 +9,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import io.github.ocpabdurrahim.schooltrack.data.NoSchoolForAccount
+import io.github.ocpabdurrahim.schooltrack.data.SchoolEntry
+import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AccessRepository
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
@@ -36,9 +40,12 @@ enum class Screen {
 @Composable
 fun SchoolTrackApp(
     repo: AccessRepository = remember { AccessRepository() },
-    // NO DEFAULT. `= {}` would hand any new caller a switch-school control
-    // that is visible, tappable, and does nothing -- the worst of the three.
-    onSwitchSchool: () -> Unit,
+    /**
+     * Which school just accepted a sign-in, so the root can rebuild
+     * everything against it. NO DEFAULT: silently dropping this would leave
+     * every repository pointed at the previous school.
+     */
+    onSignedInTo: (SchoolEntry) -> Unit,
 ) {
     var access by remember { mutableStateOf<Access>(Access.Loading) }
     // A REAL BACK STACK, so the handset's Back button goes back instead of
@@ -62,6 +69,8 @@ fun SchoolTrackApp(
     var openMonth by remember { mutableStateOf(java.time.YearMonth.now().toString()) }
     var openSlip by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    // Schools needs one to build a FirebaseApp and to remember the choice.
+    val context = LocalContext.current
 
     suspend fun refresh() {
         access = if (repo.isSignedIn()) repo.resolve() else Access.SignedOut
@@ -86,12 +95,18 @@ fun SchoolTrackApp(
     when (val current = access) {
         is Access.Loading -> LoadingScreen()
         is Access.SignedOut -> SignInScreen(
+            // Not repo.signIn: that one talks to the school already chosen,
+            // and at this point there may not be one. This asks the schools.
             onSignIn = { email, password ->
-                repo.signIn(email, password)
+                val school = Schools.signInAnywhere(context, email, password)
+                    ?: throw NoSchoolForAccount()
+                onSignedInTo(school)
+                // Still needed when the school did not change: the key above
+                // only rebuilds when it does, and this screen must go either
+                // way.
                 refresh()
             },
-            onForgot = { email -> repo.sendPasswordReset(email) },
-            onSwitchSchool = onSwitchSchool,
+            onForgot = { email -> Schools.resetPasswordAnywhere(context, email) },
         )
         else -> {
             // Back goes BACK. Without this the Activity closed instead, which is
@@ -360,9 +375,6 @@ fun SchoolTrackApp(
                         home()
                         scope.launch { refresh() }
                     },
-                    // No signOut() here ON PURPOSE. The session stays, so the
-                    // way back to this school is a tap rather than a password.
-                    onSwitchSchool = onSwitchSchool,
                 )
             }
         }

@@ -4,9 +4,14 @@ import android.content.Context
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.firestore.FirebaseFirestore
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -78,6 +83,15 @@ fun schoolsFromJson(body: String): List<SchoolEntry> {
     val arr = JSONObject(body).optJSONArray("schools") ?: return emptyList()
     return (0 until arr.length()).mapNotNull { schoolFromJson(arr.getJSONObject(it)) }
 }
+
+/**
+ * No school accepted that address and password.
+ *
+ * Its own type so the sign-in screen can tell it apart from a phone with no
+ * signal. Both used to read "That email and password did not match", which is
+ * a confident lie when the truth is that nothing was ever asked.
+ */
+class NoSchoolForAccount : Exception("no school accepted those credentials")
 
 object Schools {
     /**
@@ -155,24 +169,138 @@ object Schools {
      * return to the app.
      */
     fun use(context: Context, school: SchoolEntry) {
-        if (school.projectId != BUILT_IN.projectId) {
+        ensure(context, school)
+        current = school
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_CHOSEN, school.id).apply()
+    }
+
+    /**
+     * Make sure a school's FirebaseApp exists, WITHOUT choosing it.
+     *
+     * use() is the one that commits -- it records the choice on the phone and
+     * points every repository at it. Signing in has to talk to a school
+     * before it knows whether that is the right school, so it needs this
+     * half: build the connection, wire the emulators, change nothing else.
+     */
+    fun ensure(context: Context, school: SchoolEntry): FirebaseApp {
+        val app = if (school.projectId == BUILT_IN.projectId) {
+            FirebaseApp.getInstance()
+        } else {
             try {
                 FirebaseApp.getInstance(school.id)
             } catch (_: IllegalStateException) {
                 FirebaseApp.initializeApp(context.applicationContext, school.options(), school.id)
             }
         }
-        current = school
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_CHOSEN, school.id).apply()
-        Emulators.wire(app())
+        // Before any sign-in, never after: an app that was not pointed at the
+        // emulators talks to the school's REAL records instead.
+        Emulators.wire(app)
+        return app
     }
 
-    /** Forget the choice, so the picker comes back. Does not sign anybody out. */
-    fun forget(context: Context) {
-        current = null
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_CHOSEN).apply()
+    /**
+     * The schools to try, best guess first.
+     *
+     * Whoever signed in on this phone last is overwhelmingly likely to be
+     * signing in again, so that school goes first and the ordinary case costs
+     * one request. The ordering itself is pure and lives in order() below, so
+     * it can be tested without a phone.
+     */
+    fun tryOrder(context: Context): List<SchoolEntry> = order(
+        known(context),
+        current?.id ?: context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CHOSEN, null),
+    )
+
+    /**
+     * `first` to the front, everything else in the order it came, nothing
+     * dropped and nothing repeated.
+     *
+     * Every school must still be in the result. Signing in walks this list
+     * and gives up at the end of it, so a school quietly lost here is a
+     * member of staff told their own password is wrong.
+     */
+    fun order(all: List<SchoolEntry>, first: String?): List<SchoolEntry> {
+        val head = all.firstOrNull { it.id == first } ?: return all
+        return listOf(head) + all.filterNot { it.id == head.id }
+    }
+
+    /**
+     * Sign in without being told which school.
+     *
+     * THE PHONE NO LONGER ASKS which school you are with. It cannot simply be
+     * told from the address either: every school is its own Firebase project
+     * with its own sign-ins, so an address and password only mean anything
+     * INSIDE one project, and there is no register that maps one to the other
+     * -- deliberately, because such a register would answer "does this person
+     * work at that school?" to anybody who asked.
+     *
+     * So it tries them, nearest guess first, and stops at the one that says
+     * yes. Two schools means at most two requests. What this costs, said
+     * plainly: a password typed here is offered to each school's project
+     * until one accepts it. No school can read a password -- Firebase never
+     * exposes them -- but a failed attempt is a failed attempt in that
+     * project's records. It is the price of not asking the question, and it
+     * grows with the number of schools.
+     *
+     * Returns the school that accepted, or null if none did. Anything that is
+     * NOT a rejected credential -- no signal, a throttled phone -- is thrown,
+     * because "that password is wrong" is a lie when the truth is that the
+     * phone never got an answer.
+     */
+    suspend fun signInAnywhere(
+        context: Context,
+        email: String,
+        password: String,
+    ): SchoolEntry? {
+        val address = email.trim().lowercase()
+        val tried = mutableSetOf<String>()
+
+        suspend fun attempt(schools: List<SchoolEntry>): SchoolEntry? {
+            for (school in schools) {
+                if (!tried.add(school.id)) continue
+                val auth = FirebaseAuth.getInstance(ensure(context, school))
+                try {
+                    auth.signInWithEmailAndPassword(address, password).await()
+                    use(context, school)
+                    return school
+                } catch (_: FirebaseAuthInvalidUserException) {
+                    continue          // nobody of that name here
+                } catch (_: FirebaseAuthInvalidCredentialsException) {
+                    continue          // wrong password, or enumeration protection hiding which
+                }
+            }
+            return null
+        }
+
+        attempt(tryOrder(context))?.let { return it }
+
+        // Every school this phone knew said no. Before believing that, ask the
+        // registry: a school added since this phone last looked would be
+        // invisible, and its staff would be told their own password is wrong.
+        val fresh = withContext(Dispatchers.IO) { fetch(context) } ?: return null
+        return attempt(fresh)
+    }
+
+    /**
+     * Send a password-reset mail from whichever school knows the address.
+     *
+     * Same problem as signing in, same answer. Returns the school that sent
+     * it, or null if no school has that address.
+     */
+    suspend fun resetPasswordAnywhere(context: Context, email: String): SchoolEntry? {
+        val address = email.trim().lowercase()
+        for (school in tryOrder(context)) {
+            val auth = FirebaseAuth.getInstance(ensure(context, school))
+            try {
+                auth.sendPasswordResetEmail(address).await()
+                return school
+            } catch (_: FirebaseAuthInvalidUserException) {
+                continue
+            }
+        }
+        return null
     }
 
     /** The schools this phone knows about: whatever it last fetched, plus the built-in one. */
@@ -223,20 +351,16 @@ object Schools {
     }
 
     /**
-     * Fetch the registry and keep it for next time. Quiet on failure: a phone
-     * with no signal still has its cache and the built-in school.
-     */
-    fun refresh(context: Context): List<SchoolEntry> = fetch(context) ?: known(context)
-
-    /**
-     * The same fetch, but it ADMITS FAILURE: null means the registry could not
-     * be read, as opposed to "this phone knows one school".
+     * Fetch the registry and keep it for next time.
      *
-     * refresh() cannot tell those apart -- it returns the cache either way --
-     * and a screen built on it shows a one-school list identically whether the
-     * school list is short or the network is down. A user whose phone quietly
-     * failed to reach the registry is told, in effect, that the other school
-     * does not exist. That is the difference this function exists to carry.
+     * IT ADMITS FAILURE: null means the registry could not be read, as opposed
+     * to "this phone knows these schools". Signing in needs that difference.
+     * It walks the schools it knows and, if every one of them says no, comes
+     * here before believing it -- because a school added since this phone last
+     * looked would otherwise be invisible, and its staff told that their own
+     * password is wrong. A version that quietly returned the cache on failure
+     * could not tell "no such school" from "no signal", and would hand back
+     * the same short list either way.
      */
     fun fetch(context: Context): List<SchoolEntry>? {
         val body = runCatching { get(REGISTRY_URL) }.getOrNull() ?: return null

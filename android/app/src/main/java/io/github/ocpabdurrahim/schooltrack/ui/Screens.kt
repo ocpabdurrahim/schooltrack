@@ -28,7 +28,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import io.github.ocpabdurrahim.schooltrack.data.Schools
+import io.github.ocpabdurrahim.schooltrack.data.NoSchoolForAccount
 import io.github.ocpabdurrahim.schooltrack.data.lastEmail
 import io.github.ocpabdurrahim.schooltrack.data.rememberEmail
 import kotlinx.coroutines.launch
@@ -46,7 +46,6 @@ fun LoadingScreen() {
 fun SignInScreen(
     onSignIn: suspend (String, String) -> Unit,
     onForgot: suspend (String) -> Unit,
-    onSwitchSchool: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val commitAutofill = rememberCommitAutofill()
@@ -64,28 +63,12 @@ fun SignInScreen(
         verticalArrangement = Arrangement.Center,
     ) {
         Text("SchoolTrack", style = MaterialTheme.typography.headlineMedium)
-        // WHICH SCHOOL, before the password rather than after it. A password
-        // is checked against one school's sign-ins, so the wrong school here
-        // rejects a perfectly good password -- and the old app said only that
-        // nobody had granted access, which sounded like a permissions problem
-        // and was not one.
-        Schools.chosen?.let { school ->
-            Text(school.name, style = MaterialTheme.typography.titleMedium)
-        }
+        // NO SCHOOL NAME HERE ANY MORE, and nothing to choose. The name used
+        // to sit here because a password was checked against one school and
+        // the wrong school rejected a good one; the address and password now
+        // decide the school themselves, so there is nothing to get wrong and
+        // nothing to ask. Whose school it is appears once you are inside it.
         Text("Sign in to continue", style = MaterialTheme.typography.bodyMedium)
-        // A BUTTON, NOT A HINT. This was one line of bodySmall under "Sign in
-        // to continue", and it is the ONLY route to a second school: someone
-        // signing out to switch schools sees a sign-in screen for the school
-        // they just left and nothing that looks like a way onward. The text
-        // was there; being there is not the same as being found.
-        if (onSwitchSchool != null) {
-            TextButton(
-                onClick = { onSwitchSchool() },
-                modifier = Modifier.padding(top = 4.dp),
-            ) {
-                Text("Not your school? Choose another")
-            }
-        }
 
         OutlinedTextField(
             value = email,
@@ -132,10 +115,20 @@ fun SignInScreen(
                         rememberEmail(context, email)
                         commitAutofill()
                         // No busy = false: signing in replaces this screen.
-                    } catch (_: Exception) {
-                        // One message for every failure: naming the reason
-                        // would tell a stranger which addresses exist.
-                        error = "That email and password did not match."
+                    } catch (e: Exception) {
+                        // ONE message for every REJECTION -- naming the reason
+                        // would tell a stranger which addresses exist, and
+                        // which school they are at. But a phone that never got
+                        // an answer is not a rejection, and saying so leaks
+                        // nothing. That distinction matters more now that
+                        // signing in may ask several schools in turn: a blip
+                        // part-way through would otherwise come back as a
+                        // confident verdict on a password nobody checked.
+                        error = if (e is NoSchoolForAccount) {
+                            "That email and password did not match."
+                        } else {
+                            "Could not reach the school. Check the connection and try again."
+                        }
                         busy = false
                     }
                 }

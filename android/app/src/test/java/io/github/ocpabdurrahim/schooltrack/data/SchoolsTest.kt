@@ -186,4 +186,56 @@ class SchoolsTest {
         assertEquals(1, merged.count { it.id == "uskill" })
         assertEquals("current", merged.first { it.id == "uskill" }.projectId)
     }
+
+    /**
+     * Signing in walks this list and gives up at the end of it, so these are
+     * not about speed. A school dropped from the order is a member of staff
+     * told their own password is wrong, by an app that never asked their
+     * school.
+     */
+    @Test
+    fun `the school used last is tried first`() {
+        val all = Schools.merge(listOf(schoolFromJson(entry())!!))
+        assertEquals(listOf("matkhola", "uskill"), all.map { it.id })
+        assertEquals(
+            listOf("uskill", "matkhola"),
+            Schools.order(all, "uskill").map { it.id },
+        )
+    }
+
+    @Test
+    fun `with nobody signed in yet the order is left as it is`() {
+        val all = Schools.merge(listOf(schoolFromJson(entry())!!))
+        assertEquals(all.map { it.id }, Schools.order(all, null).map { it.id })
+    }
+
+    @Test
+    fun `a school that is no longer in the registry does not empty the order`() {
+        // The phone remembers signing in to a school the registry has since
+        // dropped. Everything else must still be tried.
+        val all = Schools.merge(listOf(schoolFromJson(entry())!!))
+        assertEquals(all.map { it.id }, Schools.order(all, "a-school-that-left").map { it.id })
+    }
+
+    @Test
+    fun `every school survives being reordered, exactly once`() {
+        val all = Schools.merge(
+            listOf(
+                schoolFromJson(entry())!!,
+                schoolFromJson(entry(id = "third", projectId = "third-project"))!!,
+            ),
+        )
+        for (first in listOf(null, "matkhola", "uskill", "third", "nonsense")) {
+            val got = Schools.order(all, first).map { it.id }
+            assertEquals("lost or repeated a school for $first", all.size, got.size)
+            assertEquals("not the same set for $first", all.map { it.id }.toSet(), got.toSet())
+        }
+    }
+
+    @Test
+    fun `the one-school phone is unaffected`() {
+        val only = Schools.merge(emptyList())
+        assertEquals(listOf("matkhola"), Schools.order(only, "matkhola").map { it.id })
+        assertEquals(listOf("matkhola"), Schools.order(only, null).map { it.id })
+    }
 }

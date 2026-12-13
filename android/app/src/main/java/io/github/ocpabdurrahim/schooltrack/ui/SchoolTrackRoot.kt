@@ -6,42 +6,37 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import io.github.ocpabdurrahim.schooltrack.data.SchoolEntry
 import io.github.ocpabdurrahim.schooltrack.data.Schools
 
 /**
- * The school comes first, then the app.
+ * Sign in, and the school follows.
  *
- * Everything below this knows exactly one school and never has to wonder, so
- * no screen, repository or query carries "which school" around with it. That
- * is the same shape the app has always had -- the school was simply compiled
- * in before, and is chosen here now.
+ * THE PHONE NO LONGER ASKS WHICH SCHOOL. It used to: a list, a tap, and only
+ * then a password. That list was the app admitting it could not work out
+ * something the person signing in should never have had to answer -- and it
+ * grows with every school, so everyone pays for a question that concerns one
+ * of them. The address and password now decide it; Schools.signInAnywhere
+ * tries the schools and the one that accepts is the one you are in.
  *
- * key(school.id) IS LOAD-BEARING. A repository captures its database when it
- * is constructed, so without it, switching school would leave every screen
- * holding the previous school's connection: the new school's name at the top
+ * The registry did not go away, only the screen that showed it. The app still
+ * needs the list in order to have something to try, and still refreshes it
+ * from the repository so a new school works without a release.
+ *
+ * key(school) IS LOAD-BEARING. A repository captures its database when it is
+ * constructed, so without it, signing in as a second school would leave every
+ * screen holding the first one's connection: the new school's name at the top
  * and the old school's children underneath. The key throws all of that away
  * and builds it again.
  */
 @Composable
 fun SchoolTrackRoot() {
-    val context = LocalContext.current
     var school by remember { mutableStateOf<SchoolEntry?>(Schools.chosen) }
 
-    when (val chosen = school) {
-        null -> SchoolPickerScreen(onChosen = { school = it })
-        else -> key(chosen.id) {
-            SchoolTrackApp(
-                onSwitchSchool = {
-                    // The choice goes, the sign-in stays. Firebase keeps a
-                    // session per school, so coming back lands signed in where
-                    // they left off rather than asking again for a password
-                    // they only wanted to use somewhere else.
-                    Schools.forget(context)
-                    school = null
-                },
-            )
-        }
+    // Before anybody has signed in there is no school, and that is a real
+    // state rather than a missing one -- the app shows a sign-in screen and
+    // asks nothing else.
+    key(school?.id ?: "signed-out") {
+        SchoolTrackApp(onSignedInTo = { school = it })
     }
 }
