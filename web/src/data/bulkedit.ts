@@ -33,6 +33,7 @@ import { normalPrivilege } from './privileges';
 import type { Cells } from './gridedit';
 import type { StudentDetail } from './people';
 import { normalReligion } from './religions';
+import { matchesStudent, searchNeedle } from './studentsearch';
 
 /** The fields this page may change. Deliberately not classId or status:
  *  moving a child between sections is promotion's job, and marking one as
@@ -396,4 +397,199 @@ export function describe(edit: Edit): string {
   return Object.entries(edit.changes)
     .map(([f, v]) => (v === '' ? `${label(f as EditField)} cleared` : `${label(f as EditField)} → ${v}`))
     .join(', ');
+}
+
+// ---------------------------------------------------------------------------
+// which columns are on screen
+
+/**
+ * Thirteen columns do not fit a screen, and nobody is correcting thirteen
+ * things at once. So which columns are drawn is a choice.
+ *
+ * THE CHOICE NEVER CHANGES WHAT A ROW HOLDS. `cells` is always the full
+ * thirteen, read from the record and written back to it; hiding a column only
+ * stops it being drawn. Without that, a hidden column would read as an
+ * emptied one -- and on this page an empty box clears the field, so narrowing
+ * the grid to "mobile" would quietly wipe the date of birth of everybody on
+ * screen and report it as a correction.
+ */
+export const COLUMN_KEYS: string[] = COLUMNS.map((c) => c.key);
+
+/** A column on screen, with WHERE its value sits in a stored row. */
+export type ShownColumn = { column: EditColumn; at: number };
+
+/**
+ * The columns to draw, in the stored order.
+ *
+ * An empty choice means all of them, not none. A grid with no columns is a
+ * blank rectangle with a Save button under it, and "I have unticked
+ * everything" is never what anybody meant by it.
+ */
+export function shownColumns(picked: ReadonlySet<string>): ShownColumn[] {
+  const all = COLUMNS.map((column, at) => ({ column, at }));
+  const chosen = all.filter(({ column }) => picked.has(column.key));
+  return chosen.length ? chosen : all;
+}
+
+/** The rows the grid is handed: the chosen columns of the chosen rows. */
+export const viewOf = (cells: Cells, shown: ShownColumn[], rows: number[]): Cells =>
+  rows.map((r) => shown.map(({ at }) => cells[r]?.[at] ?? ''));
+
+/**
+ * The grid's rows written back onto the rows they were taken from.
+ *
+ * `rows` is the same list viewOf was given, in the same order, which is what
+ * pairs grid row 0 with whichever student it was drawn from. Anything beyond
+ * the columns on screen is dropped on purpose: a block pasted wider than the
+ * visible columns would otherwise run on into fields nobody can see, putting a
+ * religion in the blood group with nothing on screen to notice it by.
+ */
+export function mergeView(
+  cells: Cells,
+  shown: ShownColumn[],
+  rows: number[],
+  view: Cells,
+): Cells {
+  const next = cells.map((row) => [...row]);
+  rows.forEach((r, j) => {
+    const typed = view[j];
+    if (!next[r] || !typed) return;
+    shown.forEach(({ at }, i) => {
+      if (typed[i] !== undefined) next[r][at] = typed[i];
+    });
+  });
+  return next;
+}
+
+const COLUMN_SETTING = 'schooltrack.bulk.columns';
+
+/**
+ * The remembered choice of columns.
+ *
+ * Unreadable, missing, or naming nothing this page has means all of them --
+ * so a setting written by an older version, or by a hand, cannot leave
+ * somebody staring at a grid with no columns in it.
+ *
+ * Pure, so the rule is tested where there is no browser to store it in.
+ */
+export function wantedColumns(stored: string | null): Set<string> {
+  const keys = (stored ?? '').split('|').filter((k) => COLUMN_KEYS.includes(k));
+  return new Set(keys.length ? keys : COLUMN_KEYS);
+}
+
+export function pickedColumns(): Set<string> {
+  try {
+    return wantedColumns(localStorage.getItem(COLUMN_SETTING));
+  } catch {
+    return new Set(COLUMN_KEYS);            // private window, blocked storage
+  }
+}
+
+export function storeColumns(picked: ReadonlySet<string>) {
+  try {
+    localStorage.setItem(COLUMN_SETTING, [...picked].join('|'));
+  } catch { /* the choice simply will not be remembered */ }
+}
+
+// ---------------------------------------------------------------------------
+// which rows are on screen
+
+const columnFor = (field: EditField): EditColumn =>
+  COLUMNS.find((c) => c.field === field) as EditColumn;
+
+/** One field of a record, spelt the way the grid and the filters both spell
+ *  it, so that "Science" from a filter and "science" in the database are the
+ *  same thing and a run of the filter does not come back empty. */
+const storedFor = (s: StudentDetail, field: EditField): string =>
+  storedValue(s, columnFor(field));
+
+/**
+ * What narrows the rows, once a class is up.
+ *
+ * EVERY ONE OF THESE IS MATCHED AGAINST THE STORED RECORD, never against what
+ * is typed in the grid. Match the typed value instead and a row leaves the
+ * screen the moment it is corrected: set the filter to Science, put one
+ * child's group right as Humanities, and the row being worked in vanishes
+ * mid-word -- carrying an edit that is still in `cells` and still about to be
+ * saved. Filtering on what is STORED keeps a row where it is until it has
+ * been saved and read back.
+ */
+export type RowFilter = {
+  group: string;
+  religion: string;
+  gender: string;
+  privilege: string;
+  /** A name, a roll or a registration number -- the student list's own rule. */
+  text: string;
+  /** The rolls asked for, as parseRolls answers it. null is every roll. */
+  rolls: Set<number> | null;
+};
+
+export const NO_FILTER: RowFilter = {
+  group: '', religion: '', gender: '', privilege: '', text: '', rolls: null,
+};
+
+/** Is this filter doing anything at all? For telling somebody that the rows
+ *  they cannot see are hidden rather than missing. */
+export const isNarrowed = (f: RowFilter): boolean =>
+  f.group !== '' || f.religion !== '' || f.gender !== ''
+  || f.privilege !== '' || f.text.trim() !== '' || f.rolls !== null;
+
+export function keeps(s: StudentDetail, f: RowFilter): boolean {
+  if (f.group && storedFor(s, 'groupName') !== f.group) return false;
+  if (f.religion && storedFor(s, 'religion') !== f.religion) return false;
+  if (f.gender && storedFor(s, 'gender') !== f.gender) return false;
+  if (f.privilege && storedFor(s, 'privilege') !== f.privilege) return false;
+  if (!wantedRoll(f.rolls, s.rollNo)) return false;
+  return matchesStudent(s, searchNeedle(f.text));
+}
+
+/**
+ * Which rows the filter keeps, as POSITIONS in the list handed in.
+ *
+ * Positions rather than students, because a position is what pairs a row with
+ * its cells, and the page holds one full-width row per student read.
+ */
+export const rowsKept = (students: StudentDetail[], f: RowFilter): number[] =>
+  students.map((_, i) => i).filter((i) => keeps(students[i], f));
+
+/**
+ * The values a field actually holds in the rows that are up.
+ *
+ * A filter should offer only what is in front of somebody: a religion the
+ * school does not record, or a group this class does not stream, is a dead
+ * option that answers "no students" and looks like a fault.
+ */
+export function valuesIn(students: StudentDetail[], field: EditField): string[] {
+  const seen = new Set<string>();
+  for (const s of students) {
+    const value = storedFor(s, field);
+    if (value) seen.add(value);
+  }
+  return [...seen].sort();
+}
+
+// ---------------------------------------------------------------------------
+// several sections at once
+
+/**
+ * Sections planned together.
+ *
+ * One call of planFor PER SECTION, because the roll check is a section's
+ * check: roll 1 exists in every section of a class, and a plan that pooled
+ * them would report a whole class as a pile of clashes. The label is the
+ * section's own name, put in front of its problems, so that with more than
+ * one section up "Roll 2 would belong to two people" says which roll 2.
+ *
+ * Nothing is saved while anything is wrong, across all of them. A save that
+ * applied one section and refused another would leave the office unable to
+ * see which half went in -- the same reason planFor itself returns no edits
+ * at all once it has a problem to report.
+ */
+export function mergePlans(parts: { label?: string; plan: Plan }[]): Plan {
+  const problems = parts.flatMap(
+    ({ label, plan }) => plan.problems.map((p) => (label ? `${label} — ${p}` : p)),
+  );
+  const edits = parts.flatMap(({ plan }) => plan.edits);
+  return { edits: problems.length ? [] : edits, problems };
 }

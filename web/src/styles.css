@@ -1791,3 +1791,49 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   background: var(--accent); color: #fff;
   font-size: 10.5px; font-weight: 700; letter-spacing: .03em;
 }
+
+/* ---------------------------------------------------------------------------
+   Tick boxes in a row: which columns a grid draws
+
+   The global rule gives every input width:100%, which turns a checkbox into a
+   full-width grey slab with its label stranded above it. These put the box
+   back to its own size and sit the word beside it, so thirteen of them wrap
+   into two lines rather than taking thirteen.
+
+   Ticked is shown by the whole pill, not only by the little box. The question
+   being answered here is "which columns am I editing", and that should be
+   readable at arm's length instead of by inspecting thirteen checkboxes.
+   --------------------------------------------------------------------------- */
+
+/* A caption over a group of tick boxes. Not a <label>: a label with no
+   control in it is not a label, and each tick carries its own. */
+.field-label { font-size: 13px; color: var(--muted); margin: 10px 0 6px; }
+
+.ticks { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+
+.ticks .tick {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 0; padding: 4px 11px 4px 8px;
+  border: 1px solid var(--line); border-radius: 999px;
+  background: #fff; color: var(--ink-soft);
+  font-size: 13px; cursor: pointer; user-select: none;
+}
+
+.ticks .tick:hover { border-color: var(--line-soft); color: var(--ink); }
+
+.ticks .tick input[type="checkbox"] {
+  width: auto; padding: 0; margin: 0;
+  accent-color: var(--accent);
+}
+
+.ticks .tick:has(input:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+@media print {
+  /* A control, not content: on paper it is a row of empty boxes. */
+  .ticks { display: none; }
+}

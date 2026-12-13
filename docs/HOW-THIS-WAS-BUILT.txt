@@ -1201,13 +1201,17 @@ So that you do not mistake this project for finished.
       before that. 1.9.0 adds only the backup, and the way to it on the
       phone is School setup -> This version -> Check for an update.
 
-18.2  The security rules tests did not run in the latest check, because
-      the emulator was not started (see 14.36). 1,120 web tests pass
-      without it. Start the emulator and run the rules suite before
-      trusting any claim about the rules.
+18.2  Everything ran in the latest check, 13 December 2026: 1,143 web
+      tests and, with the emulator started, all 146 security rules
+      tests. Earlier entries here warned that the rules suite had been
+      skipped because the emulator was not up (see 14.36) - that is no
+      longer the case, but it is the thing to check first if the count
+      ever drops back to the web tests alone.
 
-18.3  "Correct many students" (bulk editing) exists on the web only.
-      There is no Android screen for it.
+18.3  "Edit multiple students" (bulk editing) exists on the web only.
+      There is no Android screen for it. It was called "Correct many
+      students" until 13 December 2026; the route is still
+      /students/bulk, so old bookmarks and links still work.
 
 18.4  The navigation bar has NO breakpoint, deliberately (8 December
       2026). It measures its own contents and collapses when they do not

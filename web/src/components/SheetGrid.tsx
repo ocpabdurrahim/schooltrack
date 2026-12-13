@@ -26,7 +26,7 @@ import {
  * the caller's business, and what the values mean is the list parser's.
  *
  * `fixedRows` turns all three of those off. A caller that has PAIRED each row
- * with a record it already holds -- "Correct many students" does -- cannot
+ * with a record it already holds -- "Edit multiple students" does -- cannot
  * survive a row being added or removed: removing row 3 shifts row 4 up into
  * it, and the caller would then write one child's details onto another child
  * and report success. So in that mode there is no remove button, no growing,

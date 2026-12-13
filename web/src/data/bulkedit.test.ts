@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  type Choices,
-  COLUMNS, cellsFor, changesIn, describe as describeEdit, parseRolls, planFor, rowFor, wantedRoll,
+  type Choices, type RowFilter,
+  COLUMNS, COLUMN_KEYS, NO_FILTER, cellsFor, changesIn, describe as describeEdit, isNarrowed,
+  mergePlans, mergeView, parseRolls, planFor, rowFor, rowsKept, shownColumns, valuesIn, viewOf,
+  wantedColumns, wantedRoll,
 } from './bulkedit';
 import type { StudentDetail } from './people';
 
@@ -406,5 +408,180 @@ describe('a box nobody touched', () => {
     const s = student({ optionalSubjectId: 'RETIRED' });
     const got = changesIn(s, rowWith(s, '4th subject', 'RETIRE'), onlyAgri);
     expect(got.problems[0]).toContain('is not a 4th subject here');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// which columns are on screen
+
+describe('shownColumns', () => {
+  it('draws the picked columns in the STORED order, not the order they were picked', () => {
+    const got = shownColumns(new Set(['mobile', 'roll']));
+    expect(got.map(({ column }) => column.key)).toEqual(['roll', 'mobile']);
+    // `at` is where the value really sits, which is what pairs a drawn box
+    // with the field it writes to.
+    expect(got.map(({ at }) => at)).toEqual([0, 4]);
+  });
+
+  it('draws them all when nothing is picked, because an empty grid is nobody\'s wish', () => {
+    expect(shownColumns(new Set()).map(({ column }) => column.key)).toEqual(COLUMN_KEYS);
+  });
+
+  it('ignores a column this page does not have', () => {
+    expect(shownColumns(new Set(['roll', 'shoe size'])).map(({ column }) => column.key))
+      .toEqual(['roll']);
+  });
+});
+
+describe('viewOf and mergeView', () => {
+  const a = student({ studentId: 's1', rollNo: 1, mobileNo: '01711000000', fatherName: 'Karim' });
+  const b = student({ studentId: 's2', rollNo: 2, mobileNo: '01722000000', fatherName: 'Jalil' });
+  const shown = shownColumns(new Set(['roll', 'mobile']));
+  const mobile = COLUMNS.findIndex((c) => c.key === 'mobile');
+  const father = COLUMNS.findIndex((c) => c.key === "father's name");
+
+  it('hands the grid only the columns and the rows asked for', () => {
+    expect(viewOf(cellsFor([a, b]), shown, [1])).toEqual([['2', '01722000000']]);
+  });
+
+  it('writes a typed box back onto the row it was drawn from', () => {
+    const cells = cellsFor([a, b]);
+    const next = mergeView(cells, shown, [1], [['2', '01799999999']]);
+    expect(next[1][mobile]).toBe('01799999999');
+    expect(next[0]).toEqual(cells[0]);
+  });
+
+  it('leaves a hidden column exactly as it was read', () => {
+    // The failure this guards: a hidden column read as an EMPTIED one. An
+    // empty box clears the field on this page, so narrowing the grid to one
+    // column would wipe every other detail of everybody on screen and report
+    // it as a correction.
+    const cells = cellsFor([a, b]);
+    expect(mergeView(cells, shown, [0, 1], viewOf(cells, shown, [0, 1]))).toEqual(cells);
+  });
+
+  it('drops a paste wider than the columns on screen', () => {
+    const cells = cellsFor([a, b]);
+    const next = mergeView(cells, shown, [0], [['1', '01700000000', 'Dhaka', 'rubbish']]);
+    expect(next[0][father]).toBe('Karim');          // not "Dhaka"
+    expect(next[0]).toHaveLength(COLUMNS.length);
+  });
+});
+
+describe('wantedColumns', () => {
+  it('means all of them when nothing has been stored', () => {
+    expect([...wantedColumns(null)]).toEqual(COLUMN_KEYS);
+  });
+
+  it('reads back what was stored', () => {
+    expect([...wantedColumns('roll|mobile')]).toEqual(['roll', 'mobile']);
+  });
+
+  it('falls back to all of them rather than leaving a grid with no columns', () => {
+    expect([...wantedColumns('shoe size|house')]).toEqual(COLUMN_KEYS);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// which rows are on screen
+
+describe('keeps and rowsKept', () => {
+  const sci = student({
+    studentId: 's1', rollNo: 1, fullName: 'Hasan Ali',
+    groupName: 'science', religion: 'islam', gender: 'M',
+  });
+  const hum = student({
+    studentId: 's2', rollNo: 9, fullName: 'Ishrat Jahan',
+    groupName: 'Humanities', religion: 'Hindu', gender: 'F', privilege: 'Half fee',
+  });
+  const filter = (over: Partial<RowFilter> = {}): RowFilter => ({ ...NO_FILTER, ...over });
+
+  it('keeps everybody while nothing is asked for', () => {
+    expect(isNarrowed(NO_FILTER)).toBe(false);
+    expect(rowsKept([sci, hum], NO_FILTER)).toEqual([0, 1]);
+  });
+
+  it('matches a group however the record spells it', () => {
+    // "science" in the database and "Science" on the filter are one group.
+    // Compare them raw and the filter answers "no students" for a whole
+    // section, which reads as a fault rather than as a spelling.
+    expect(rowsKept([sci, hum], filter({ group: 'Science' }))).toEqual([0]);
+    expect(isNarrowed(filter({ group: 'Science' }))).toBe(true);
+  });
+
+  it('matches a religion however the record spells it', () => {
+    expect(rowsKept([sci, hum], filter({ religion: 'Islam' }))).toEqual([0]);
+  });
+
+  it('counts a blank fee privilege as Regular, the way the rest of the app does', () => {
+    expect(rowsKept([sci, hum], filter({ privilege: 'Regular' }))).toEqual([0]);
+    expect(rowsKept([sci, hum], filter({ privilege: 'Half fee' }))).toEqual([1]);
+  });
+
+  it('takes rolls, a name, and both at once', () => {
+    expect(rowsKept([sci, hum], filter({ rolls: new Set([9]) }))).toEqual([1]);
+    expect(rowsKept([sci, hum], filter({ text: 'ishrat' }))).toEqual([1]);
+    expect(rowsKept([sci, hum], filter({ text: 'ishrat', gender: 'M' }))).toEqual([]);
+  });
+
+  it('answers POSITIONS, which is what pairs a row with its cells', () => {
+    expect(rowsKept([sci, hum], filter({ gender: 'F' }))).toEqual([1]);
+  });
+});
+
+describe('valuesIn', () => {
+  const sci = student({ studentId: 's1', groupName: 'science' });
+  const hum = student({ studentId: 's2', groupName: 'Humanities', privilege: 'Half fee' });
+
+  it('offers only what the rows in hand actually hold', () => {
+    expect(valuesIn([sci, hum], 'groupName')).toEqual(['Humanities', 'Science']);
+  });
+
+  it('offers nothing for a field nobody has filled in', () => {
+    expect(valuesIn([sci, hum], 'bloodGroup')).toEqual([]);
+  });
+
+  it('shows Regular for the children with no arrangement recorded', () => {
+    expect(valuesIn([sci, hum], 'privilege')).toEqual(['Half fee', 'Regular']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// several sections at once
+
+describe('mergePlans', () => {
+  const edit = {
+    studentId: 's1', fullName: 'Hasan Ali', rollNo: 1, changes: { mobileNo: '01711000000' },
+  };
+  const clash = 'Roll 2 would belong to Hasan Ali and Ishrat Jahan.';
+
+  it('says which section a problem is in, when more than one is up', () => {
+    expect(mergePlans([{ label: 'Class 9 A', plan: { edits: [], problems: [clash] } }]).problems)
+      .toEqual([`Class 9 A — ${clash}`]);
+  });
+
+  it('leaves a lone section\'s problems in their own words', () => {
+    expect(mergePlans([{ plan: { edits: [], problems: [clash] } }]).problems).toEqual([clash]);
+  });
+
+  it('gathers the edits of every section when they are all sound', () => {
+    const got = mergePlans([
+      { label: 'A', plan: { edits: [edit], problems: [] } },
+      { label: 'B', plan: { edits: [{ ...edit, studentId: 's9' }], problems: [] } },
+    ]);
+    expect(got.edits.map((e) => e.studentId)).toEqual(['s1', 's9']);
+    expect(got.problems).toEqual([]);
+  });
+
+  it('saves nothing ANYWHERE while one section is wrong', () => {
+    // Half a renumbering applied across a class is worse than none: the
+    // office cannot see which half went in. Same reason planFor itself
+    // returns no edits once it has a problem.
+    const got = mergePlans([
+      { label: 'A', plan: { edits: [edit], problems: [] } },
+      { label: 'B', plan: { edits: [], problems: [clash] } },
+    ]);
+    expect(got.edits).toEqual([]);
+    expect(got.problems).toEqual([`B — ${clash}`]);
   });
 });

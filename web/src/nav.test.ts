@@ -45,8 +45,8 @@ describe('who sees which menus', () => {
     expect(items(staffAs('ACCOUNTS'), 'Students')).toEqual(['All students']);
     // Correcting a whole section is a records job, and /students is closed to
     // writing for ACCOUNTS: offering the page would only earn a refusal.
-    expect(items(staffAs('ACCOUNTS'), 'Students')).not.toContain('Correct many students');
-    expect(items(staffAs('TEACHER'), 'Students')).not.toContain('Correct many students');
+    expect(items(staffAs('ACCOUNTS'), 'Students')).not.toContain('Edit multiple students');
+    expect(items(staffAs('TEACHER'), 'Students')).not.toContain('Edit multiple students');
   });
 
   it('gives the office the student records but no money', () => {
@@ -60,7 +60,7 @@ describe('who sees which menus', () => {
       .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Setup']);
     expect(items(staffAs('OFFICE'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students',
-        'Correct many students', 'ID cards', 'Certificates']);
+        'Edit multiple students', 'ID cards', 'Certificates']);
     expect(items(staffAs('OFFICE'), 'Setup')).toEqual(['Staff ID cards', 'Course signups']);
     expect(items(staffAs('OFFICE'), 'Finance')).toEqual([]);
   });
