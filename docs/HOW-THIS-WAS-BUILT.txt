@@ -5,7 +5,8 @@ and an Android app, both on Firebase, for no monthly cost.
 ===============================================================================
 
 Written: 7 December 2026
-Last updated: 13 December 2026 (many schools: 11.8, 14.37-14.42, Part 18)
+Last updated: 13 December 2026 (backup to a spreadsheet: 9.5,
+              14.43-14.49, Part 18; many schools: 11.8, 14.37-14.42)
 For: Abdur Rahim (ocpabdurrahim)
 Project: SchoolTrack - Matkhola ML High School
 Live: https://matkholahighschool.web.app  (also schooltrack-1941.web.app)
@@ -595,6 +596,21 @@ PART 9 - BUILD THE FEATURES, ONE AT A TIME
      (@media print) is enough: admit cards, result sheets, ID cards,
      pay slips. No PDF library required.
 
+9.5  GETTING THE DATA BACK OUT
+     Two people want the same records in two different shapes, and only
+     one of those is a restore. "Start a new school" writes JSON,
+     because its own restore has to read it back. A head teacher who
+     wants last term's fees in a column, or the roll to hand to
+     somebody without an account, can do nothing with that file.
+     So the same read also comes out as one .xlsx, a sheet per table,
+     on a screen of its own - NOT behind the reset. A backup you can
+     only take on the way to deleting everything is one nobody takes
+     until the day they needed to have taken it.
+     Every table gets a sheet even when it is empty: a missing sheet
+     reads as an export that failed, rather than as a table with
+     nothing in it, and that difference matters most to the person
+     deciding whether it is safe to wipe the school.
+
 
 ===============================================================================
 PART 10 - DEPLOY THE WEBSITE
@@ -1034,6 +1050,45 @@ MANY SCHOOLS, ONE APP
       when the truth is that the phone never got an answer. Separate the
       two. It matters more once signing in can fail part-way through a
       loop over several schools.
+14.43 A .xlsx is a zip of small XML files, so you can write one without
+      a library - this app does, on both sides. But three of those
+      parts (the content types, the workbook, and the workbook's
+      relationships) must EACH name every sheet. A reader that finds
+      them disagreeing reports that the FILE is corrupt, not which of
+      the three is wrong. Generate all three from one list, in one
+      function, and they cannot drift apart.
+14.44 Excel's rules for a sheet name: at most 31 characters, none of
+      []:*?/\, never blank, and never the same name twice. Break any
+      one of them and Excel does not tell you which - it tells you the
+      file is corrupt. Clean and de-duplicate the names in one place.
+14.45 A zero is not a blank, and JavaScript will not help you here. An
+      empty cell is written as NOTHING in the XML, so the test for
+      "is this empty" runs over every value - and 0 == '' is TRUE in
+      JavaScript. A loose check silently blanks every zero in the file,
+      making a fee of 0 and a fee nobody has set into the same thing.
+      Use ===. Kotlin has no such trap, which is precisely why it is
+      worth writing down for whoever maintains the twin.
+14.46 Leaving blank cells OUT is only safe because each cell carries
+      its own r="B2" reference. A reader that walks the cells in order
+      instead of honouring r= slides every value after a gap one column
+      to the left. Mine did, while checking my own file: the row looked
+      wrong when the file was right.
+14.47 Two platforms writing the same data should produce byte-identical
+      files, and it is worth making them do it. It caught the things
+      nothing else would: the zip entries needed a fixed timestamp, and
+      Kotlin printed 500.0 where JavaScript printed 500. Once the bytes
+      match, "do the twins still agree?" stops being an opinion.
+14.48 A backup must say what it IS, on its own first sheet: which
+      school, which Firebase project, and when it was taken. Two
+      schools' rows are indistinguishable once out of context, and a
+      backup restored into the wrong school is the worst thing a backup
+      feature can cause.
+14.49 The default-FirebaseApp trap (14.38) returns wherever you ask the
+      app which project it is. The JSON backup read its project id from
+      FirebaseApp.getInstance() - the DEFAULT app, which is whichever
+      school the APK was built around - so the second school's backup
+      labelled itself with the FIRST school's project. Ask the chosen
+      school every time.
 
 
 ===============================================================================
@@ -1138,13 +1193,15 @@ PART 18 - WHAT IS STILL OPEN (as of 13 December 2026)
 
 So that you do not mistake this project for finished.
 
-18.1  Android 1.8.0 (versionCode 78, released 13 December 2026) has not
-      been confirmed on a phone. 1.7.3 was, on a real handset, including
-      signing in to both schools - so the gap is one release, not the
-      six that stood here before.
+18.1  Android 1.9.0 (versionCode 79, released 13 December 2026) has not
+      been confirmed on a phone, and neither was 1.8.0 before it. 1.7.3
+      was, on a real handset, including signing in to both schools - so
+      the gap is two releases, not the six that stood here before.
+      Installing 1.9.0 settles both: it carries the picker-free sign-in
+      as well as the backup.
 
 18.2  The security rules tests did not run in the latest check, because
-      the emulator was not started (see 14.36). 1,061 web tests pass
+      the emulator was not started (see 14.36). 1,120 web tests pass
       without it. Start the emulator and run the rules suite before
       trusting any claim about the rules.
 
