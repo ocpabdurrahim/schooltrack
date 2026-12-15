@@ -1,11 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { type SchoolClass, listClasses } from '../data/attendance';
+import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
 import { type AttendanceTotal, attendanceTotals, marksBetween } from '../data/attendanceReports';
+import { type Subject, listSubjects } from '../data/exams';
 import { type Dues, currentYear, duesFor, money } from '../data/fees';
+import { normalGroup } from '../data/groups';
 import { type StudentDetail, findStudents, startOfMonth, startOfYear } from '../data/people';
-import { todayInDhaka } from '../data/attendance';
+import { normalPrivilege } from '../data/privileges';
+import { normalReligion } from '../data/religions';
+import {
+  EMPTY_FILTERS,
+  type StudentFilters,
+  UNSET,
+  activeFilterCount,
+  filterOptionsFor,
+  filterStudents,
+  hasChoices,
+  normalSex,
+  sexLabel,
+} from '../data/studentsearch';
 
 /**
  * The student list, with the figures the office is usually about to look up
@@ -17,6 +31,10 @@ import { todayInDhaka } from '../data/attendance';
  * chosen rather than pulling a year of marks for the whole school; the money
  * is three queries for everybody at once, however many students there are.
  * A list that cost a read per student would be fine at 78 and unusable at 400.
+ *
+ * Filtering by text or by group, sex, religion, 4th subject, fee privilege and
+ * blood group happens in memory over the loaded list so typing or switching
+ * filters never triggers extra Firestore reads.
  */
 export default function Students() {
   const { access } = useAuth();
@@ -27,66 +45,99 @@ export default function Students() {
     && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classId, setClassId] = useState('');
-  const [text, setText] = useState('');
+  const [filters, setFilters] = useState<StudentFilters>(EMPTY_FILTERS);
   const [includeLeft, setIncludeLeft] = useState(false);
   const [since, setSince] = useState<'month' | 'year'>('month');
-  const [rows, setRows] = useState<StudentDetail[]>([]);
+  const [allRows, setAllRows] = useState<StudentDetail[]>([]);
   const [attendance, setAttendance] = useState<Map<string, AttendanceTotal>>(new Map());
   const [fees, setFees] = useState<Map<string, Dues>>(new Map());
   const [busy, setBusy] = useState(true);
   const [extras, setExtras] = useState(false);
   const [problem, setProblem] = useState('');
 
-  useEffect(() => { listClasses().then(setClasses).catch(() => {}); }, []);
+  useEffect(() => {
+    listClasses().then(setClasses).catch(() => {});
+    listSubjects().then(setSubjects).catch(() => {});
+  }, []);
 
   useEffect(() => {
     let live = true;
     setBusy(true);
-    findStudents(classId || null, text, includeLeft)
-      .then((r) => { if (live) { setRows(r); setProblem(''); } })
+    findStudents(classId || null, '', includeLeft)
+      .then((r) => { if (live) { setAllRows(r); setProblem(''); } })
       .catch(() => { if (live) setProblem('Could not read the student list.'); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [classId, text, includeLeft]);
+  }, [classId, includeLeft]);
+
+  const options = useMemo(() => filterOptionsFor(allRows), [allRows]);
+  const rows = useMemo(() => filterStudents(allRows, filters), [allRows, filters]);
+  const filterCount = activeFilterCount(filters);
+  const narrowed = filterCount > 0 || filters.text.trim() !== '';
+
+  const subjectName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of subjects) map.set(s.subjectId, s.subjectName);
+    return map;
+  }, [subjects]);
 
   // Attendance, once there is a section to fetch it for: it is one query per
   // section, and a year of marks for the whole school is not worth pulling to
-  // decorate a list. Separate from the list itself so typing a name never
-  // waits on it.
+  // decorate a list. Separate from the filters so typing a name or picking a
+  // group never waits on Firestore.
   useEffect(() => {
-    if (!classId || rows.length === 0) { setAttendance(new Map()); return; }
+    if (!classId || allRows.length === 0) { setAttendance(new Map()); return; }
     let live = true;
     setExtras(true);
     const from = since === 'year' ? startOfYear() : startOfMonth();
     marksBetween(classId, from, todayInDhaka())
-      .then((m) => { if (live) setAttendance(attendanceTotals(rows, m)); })
+      .then((m) => { if (live) setAttendance(attendanceTotals(allRows, m)); })
       .catch(() => { if (live) setProblem('The list is here, but attendance could not be read.'); })
       .finally(() => { if (live) setExtras(false); });
     return () => { live = false; };
-  }, [classId, rows, since]);
+  }, [classId, allRows, since]);
 
   // The money, for anybody allowed to see it. Three queries however many
   // students are listed, so this one does not need a section first.
   useEffect(() => {
-    if (!maySeeMoney || rows.length === 0) { setFees(new Map()); return; }
+    if (!maySeeMoney || allRows.length === 0) { setFees(new Map()); return; }
     let live = true;
-    duesFor(rows, currentYear())
+    duesFor(allRows, currentYear())
       .then((d) => { if (live) setFees(new Map(d.map((x) => [x.student.studentId, x]))); })
       .catch(() => { if (live) setProblem('The list is here, but the fees could not be read.'); });
     return () => { live = false; };
-  }, [rows, maySeeMoney]);
+  }, [allRows, maySeeMoney]);
+
+  const setFilter = <K extends keyof StudentFilters>(key: K, value: StudentFilters[K]) =>
+    setFilters((prev) => ({ ...prev, [key]: value }));
+
+  const showGroup = hasChoices(options.groups) || filters.group !== '';
+  const showGender = hasChoices(options.genders) || filters.gender !== '';
+  const showReligion = hasChoices(options.religions) || filters.religion !== '';
+  const showOptional = hasChoices(options.optionals) || filters.optionalSubjectId !== '';
+  const showPrivilege = hasChoices(options.privileges) || filters.privilege !== '';
+  const showBlood = hasChoices(options.bloodGroups) || filters.bloodGroup !== '';
+  const showAttrRow = showGroup || showGender || showReligion || showOptional || showPrivilege || showBlood;
+
+  const withSelected = (values: string[], selected: string) =>
+    selected && selected !== UNSET && !values.includes(selected) ? [...values, selected] : values;
+
+  const headingCount = narrowed && !busy
+    ? `${rows.length} of ${allRows.length} student${allRows.length === 1 ? '' : 's'}`
+    : `${rows.length} student${rows.length === 1 ? '' : 's'}`;
 
   return (
     <div className="wrap">
       <div className="card">
         <h1>Students</h1>
-        <h2>{busy ? 'Searching…' : `${rows.length} student${rows.length === 1 ? '' : 's'}`}</h2>
+        <h2>{busy ? 'Searching…' : headingCount}</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
             <label htmlFor="q">Name, roll or registration number</label>
-            <input id="q" value={text} onChange={(e) => setText(e.target.value)}
+            <input id="q" value={filters.text} onChange={(e) => setFilter('text', e.target.value)}
                    placeholder="Ayesha, or 3, or R-1001" autoComplete="off" />
           </div>
           <div style={{ flex: '1 1 180px' }}>
@@ -108,17 +159,121 @@ export default function Students() {
           </div>
         </div>
 
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
-          <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft}
-                 onChange={(e) => setIncludeLeft(e.target.checked)} />
-          Include students who have left
-        </label>
+        {showAttrRow && (
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 4 }}>
+            {showGroup && (
+              <div style={{ flex: '1 1 140px' }}>
+                <label htmlFor="f-grp">Group</label>
+                <select id="f-grp" value={filters.group}
+                        onChange={(e) => setFilter('group', e.target.value)}>
+                  <option value="">Any group</option>
+                  {withSelected(options.groups.values, filters.group).map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                  {(options.groups.hasUnset || filters.group === UNSET) && (
+                    <option value={UNSET}>Not set</option>
+                  )}
+                </select>
+              </div>
+            )}
+            {showGender && (
+              <div style={{ flex: '1 1 120px' }}>
+                <label htmlFor="f-sex">Sex</label>
+                <select id="f-sex" value={filters.gender}
+                        onChange={(e) => setFilter('gender', e.target.value)}>
+                  <option value="">Any</option>
+                  {withSelected(options.genders.values, filters.gender).map((g) => (
+                    <option key={g} value={g}>{sexLabel(g)}</option>
+                  ))}
+                  {(options.genders.hasUnset || filters.gender === UNSET) && (
+                    <option value={UNSET}>Not set</option>
+                  )}
+                </select>
+              </div>
+            )}
+            {showReligion && (
+              <div style={{ flex: '1 1 130px' }}>
+                <label htmlFor="f-rel">Religion</label>
+                <select id="f-rel" value={filters.religion}
+                        onChange={(e) => setFilter('religion', e.target.value)}>
+                  <option value="">Any religion</option>
+                  {withSelected(options.religions.values, filters.religion).map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                  {(options.religions.hasUnset || filters.religion === UNSET) && (
+                    <option value={UNSET}>Not set</option>
+                  )}
+                </select>
+              </div>
+            )}
+            {showOptional && (
+              <div style={{ flex: '1 1 170px' }}>
+                <label htmlFor="f-opt">4th subject</label>
+                <select id="f-opt" value={filters.optionalSubjectId}
+                        onChange={(e) => setFilter('optionalSubjectId', e.target.value)}>
+                  <option value="">Any 4th subject</option>
+                  {withSelected(options.optionals.values, filters.optionalSubjectId).map((id) => (
+                    <option key={id} value={id}>{subjectName.get(id) ?? id}</option>
+                  ))}
+                  {(options.optionals.hasUnset || filters.optionalSubjectId === UNSET) && (
+                    <option value={UNSET}>Not set</option>
+                  )}
+                </select>
+              </div>
+            )}
+            {showPrivilege && (
+              <div style={{ flex: '1 1 150px' }}>
+                <label htmlFor="f-priv">Fee privilege</label>
+                <select id="f-priv" value={filters.privilege}
+                        onChange={(e) => setFilter('privilege', e.target.value)}>
+                  <option value="">Any privilege</option>
+                  {withSelected(options.privileges.values, filters.privilege).map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {showBlood && (
+              <div style={{ flex: '1 1 110px' }}>
+                <label htmlFor="f-bg">Blood group</label>
+                <select id="f-bg" value={filters.bloodGroup}
+                        onChange={(e) => setFilter('bloodGroup', e.target.value)}>
+                  <option value="">Any blood</option>
+                  {withSelected(options.bloodGroups.values, filters.bloodGroup).map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                  {(options.bloodGroups.hasUnset || filters.bloodGroup === UNSET) && (
+                    <option value={UNSET}>Not set</option>
+                  )}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div style={{
+          display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', marginTop: 12,
+        }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
+            <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft}
+                   onChange={(e) => setIncludeLeft(e.target.checked)} />
+            Include students who have left
+          </label>
+          {narrowed && (
+            <button type="button" className="link"
+                    onClick={() => setFilters(EMPTY_FILTERS)}>
+              Clear search &amp; filters
+            </button>
+          )}
+        </div>
 
         {mayEdit && (
           <p style={{ marginTop: 14, marginBottom: 0 }}>
             <Link to="/students/new">Add a student</Link>
             {' · '}
             <Link to="/students/batch">Add many at once</Link>
+            {' · '}
+            <Link to="/students/bulk">Edit multiple students</Link>
           </p>
         )}
       </div>
@@ -127,7 +282,18 @@ export default function Students() {
 
       <div className="card">
         {!busy && rows.length === 0 && (
-          <p style={{ color: 'var(--muted)', margin: 0 }}>Nobody matches that.</p>
+          <p style={{ color: 'var(--muted)', margin: 0 }}>
+            Nobody matches that.
+            {narrowed && (
+              <>
+                {' '}
+                <button type="button" className="link"
+                        onClick={() => setFilters(EMPTY_FILTERS)}>
+                  Show all {allRows.length}
+                </button>
+              </>
+            )}
+          </p>
         )}
 
         {rows.length > 0 && (
@@ -153,17 +319,35 @@ export default function Students() {
                 // Below 70% is the figure the school chases, so it is the one
                 // worth seeing from across the room.
                 const thin = a?.percent !== null && a !== undefined && a.percent < 70;
+                const grp = normalGroup(s.groupName);
+                const sex = normalSex(s.gender);
+                const rel = normalReligion(s.religion);
+                const priv = normalPrivilege(s.privilege);
+                const opt = s.optionalSubjectId
+                  ? (subjectName.get(s.optionalSubjectId) ?? s.optionalSubjectId)
+                  : '';
+                const bg = (s.bloodGroup ?? '').trim().toUpperCase();
+                const details = [
+                  sex ? sexLabel(sex) : '',
+                  rel,
+                  opt ? `4th: ${opt}` : '',
+                  priv !== 'Regular' ? priv : '',
+                  bg,
+                ].filter(Boolean);
                 return (
                   <tr key={s.studentId}>
                     <td data-label="Roll" className="num stu-roll">{s.rollNo}</td>
                     <td data-label="Name" className="stu-head">
                       <Link to={`/students/${s.studentId}`}>{s.fullName}</Link>
                       {s.status === 'I' && <span className="pill none" style={{ marginLeft: 8 }}>left</span>}
+                      {details.length > 0 && (
+                        <span className="of">{details.join(' · ')}</span>
+                      )}
                     </td>
                     <td data-label="Class" className="muted">{s.className} - {s.section}</td>
                     <td data-label="Group">
-                      {s.groupName
-                        ? <span className="chip">{s.groupName}</span>
+                      {grp
+                        ? <span className="chip">{grp}</span>
                         : <span className="muted">—</span>}
                     </td>
                     <td data-label="Days present" className={`num${thin ? ' bad' : ''}`}>

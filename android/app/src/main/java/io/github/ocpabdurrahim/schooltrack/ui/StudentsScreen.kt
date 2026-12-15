@@ -3,6 +3,8 @@ package io.github.ocpabdurrahim.schooltrack.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,15 +43,27 @@ import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceTotal
 import io.github.ocpabdurrahim.schooltrack.data.Dues
+import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
+import io.github.ocpabdurrahim.schooltrack.data.FilterChoices
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
+import io.github.ocpabdurrahim.schooltrack.data.StudentFilters
+import io.github.ocpabdurrahim.schooltrack.data.Subject
+import io.github.ocpabdurrahim.schooltrack.data.UNSET_FILTER
+import io.github.ocpabdurrahim.schooltrack.data.activeFilterCount
 import io.github.ocpabdurrahim.schooltrack.data.attendanceTotals
+import io.github.ocpabdurrahim.schooltrack.data.filterOptionsFor
+import io.github.ocpabdurrahim.schooltrack.data.filterStudents
 import io.github.ocpabdurrahim.schooltrack.data.money
-import kotlinx.coroutines.delay
+import io.github.ocpabdurrahim.schooltrack.data.normalGroup
+import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
+import io.github.ocpabdurrahim.schooltrack.data.normalReligion
+import io.github.ocpabdurrahim.schooltrack.data.normalSex
+import io.github.ocpabdurrahim.schooltrack.data.sexLabel
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StudentsScreen(
     onOpen: (String) -> Unit,
@@ -60,12 +74,16 @@ fun StudentsScreen(
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
     fees: FeesRepository = remember { FeesRepository() },
+    exams: ExamsRepository = remember { ExamsRepository() },
 ) {
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
+    var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var selected by remember { mutableStateOf<SchoolClass?>(null) }
     var expanded by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
-    var rows by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var filters by remember { mutableStateOf(StudentFilters()) }
+    var showFilters by remember { mutableStateOf(false) }
+    var includeLeft by remember { mutableStateOf(false) }
+    var allRows by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
     var thisYear by remember { mutableStateOf(false) }
@@ -78,28 +96,36 @@ fun StudentsScreen(
         } catch (_: Exception) {
             problem = "Could not read the class list."
         }
+        subjects = try { exams.listSubjects() } catch (_: Exception) { emptyList() }
     }
 
-    // The query itself is not re-run per keystroke — only the local filter is.
-    // 250 ms of quiet is enough to stop a search of "Afroza" costing six reads.
-    LaunchedEffect(selected, text) {
-        delay(250)
+    // Fetch once per section / active-toggle; typing and attribute filters run
+    // in memory over the loaded list so narrowing costs zero extra reads.
+    LaunchedEffect(selected, includeLeft) {
         busy = true
         problem = ""
         try {
-            rows = people.findStudents(selected?.classId, text)
+            allRows = people.findStudents(selected?.classId, "", includeLeft)
         } catch (_: Exception) {
             problem = "Could not search the students."
         }
         busy = false
     }
 
+    val options = remember(allRows) { filterOptionsFor(allRows) }
+    val rows = remember(allRows, filters) { filterStudents(allRows, filters) }
+    val filterCount = activeFilterCount(filters)
+    val narrowed = filterCount > 0 || filters.text.isNotBlank()
+    val subjectNames = remember(subjects) {
+        subjects.associate { it.subjectId to it.subjectName }
+    }
+
     // Attendance, once there is a section to fetch it for: one query for the
     // whole section, so a figure per student costs nothing extra. A year of
     // marks for the whole school is not worth pulling to decorate a list.
-    LaunchedEffect(selected, rows, thisYear) {
+    LaunchedEffect(selected, allRows, thisYear) {
         val section = selected
-        if (section == null || rows.isEmpty()) {
+        if (section == null || allRows.isEmpty()) {
             totals = emptyMap()
             return@LaunchedEffect
         }
@@ -107,7 +133,7 @@ fun StudentsScreen(
             val from = if (thisYear) people.startOfYear() else people.startOfMonth()
             val marks = reports.marksBetween(section.classId, from, attendance.todayInDhaka())
             attendanceTotals(
-                rows.map { it.studentId },
+                allRows.map { it.studentId },
                 marks.map { Triple(it.studentId, it.date, it.status) },
             )
         } catch (_: Exception) {
@@ -118,17 +144,40 @@ fun StudentsScreen(
     // The money: three queries however many students are listed, so it does
     // not need a section first. ADMIN and ACCOUNTS only -- /payments is closed
     // to everybody else, so asking would only earn a refusal.
-    LaunchedEffect(rows, canSeeMoney) {
-        if (!canSeeMoney || rows.isEmpty()) {
+    LaunchedEffect(allRows, canSeeMoney) {
+        if (!canSeeMoney || allRows.isEmpty()) {
             owed = emptyMap()
             return@LaunchedEffect
         }
         owed = try {
-            fees.duesFor(rows, fees.currentYear()).associateBy { it.student.studentId }
+            fees.duesFor(allRows, fees.currentYear()).associateBy { it.student.studentId }
         } catch (_: Exception) {
             emptyMap()
         }
     }
+
+    fun choiceList(
+        choices: FilterChoices,
+        anyLabel: String,
+        selectedValue: String,
+        labelFor: (String) -> String = { it },
+    ): List<Pair<String, String>> = buildList {
+        add("" to anyLabel)
+        choices.values.forEach { add(it to labelFor(it)) }
+        if (selectedValue.isNotEmpty() && selectedValue != UNSET_FILTER &&
+            selectedValue !in choices.values
+        ) {
+            add(selectedValue to labelFor(selectedValue))
+        }
+        if (choices.hasUnset || selectedValue == UNSET_FILTER) add(UNSET_FILTER to "Not set")
+    }
+
+    val showGroup = options.groups.hasChoices() || filters.group.isNotEmpty()
+    val showGender = options.genders.hasChoices() || filters.gender.isNotEmpty()
+    val showReligion = options.religions.hasChoices() || filters.religion.isNotEmpty()
+    val showOptional = options.optionals.hasChoices() || filters.optionalSubjectId.isNotEmpty()
+    val showPrivilege = options.privileges.hasChoices() || filters.privilege.isNotEmpty()
+    val showBlood = options.bloodGroups.hasChoices() || filters.bloodGroup.isNotEmpty()
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -139,8 +188,8 @@ fun StudentsScreen(
         }
 
         OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
+            value = filters.text,
+            onValueChange = { filters = filters.copy(text = it) },
             label = { Text("Name, roll or registration no.") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
@@ -177,7 +226,7 @@ fun StudentsScreen(
             }
         }
 
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -191,6 +240,75 @@ fun StudentsScreen(
                 onClick = { thisYear = true },
                 label = { Text("This year") },
             )
+            FilterChip(
+                selected = showFilters || filterCount > 0,
+                onClick = { showFilters = !showFilters },
+                label = {
+                    Text(if (filterCount > 0) "Filters ($filterCount)" else "Filters")
+                },
+            )
+            if (narrowed) {
+                TextButton(onClick = { filters = StudentFilters() }) {
+                    Text("Clear")
+                }
+            }
+        }
+
+        if (showFilters) {
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                if (showGroup) {
+                    Picker(
+                        "Group",
+                        choiceList(options.groups, "Any group", filters.group),
+                        filters.group,
+                    ) { filters = filters.copy(group = it) }
+                }
+                if (showGender) {
+                    Picker(
+                        "Sex",
+                        choiceList(options.genders, "Any", filters.gender) { sexLabel(it) },
+                        filters.gender,
+                    ) { filters = filters.copy(gender = it) }
+                }
+                if (showReligion) {
+                    Picker(
+                        "Religion",
+                        choiceList(options.religions, "Any religion", filters.religion),
+                        filters.religion,
+                    ) { filters = filters.copy(religion = it) }
+                }
+                if (showOptional) {
+                    Picker(
+                        "4th subject",
+                        choiceList(
+                            options.optionals,
+                            "Any 4th subject",
+                            filters.optionalSubjectId,
+                        ) { subjectNames[it] ?: it },
+                        filters.optionalSubjectId,
+                    ) { filters = filters.copy(optionalSubjectId = it) }
+                }
+                if (showPrivilege) {
+                    Picker(
+                        "Fee privilege",
+                        choiceList(options.privileges, "Any privilege", filters.privilege),
+                        filters.privilege,
+                    ) { filters = filters.copy(privilege = it) }
+                }
+                if (showBlood) {
+                    Picker(
+                        "Blood group",
+                        choiceList(options.bloodGroups, "Any blood group", filters.bloodGroup),
+                        filters.bloodGroup,
+                    ) { filters = filters.copy(bloodGroup = it) }
+                }
+                FilterChip(
+                    selected = includeLeft,
+                    onClick = { includeLeft = !includeLeft },
+                    label = { Text("Include students who have left") },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
         }
 
         Text(
@@ -198,7 +316,8 @@ fun StudentsScreen(
                 busy -> "Searching…"
                 problem.isNotEmpty() -> problem
                 rows.isEmpty() -> "No student matched."
-                else -> rows.size.toString() + " student(s)"
+                narrowed -> "${rows.size} of ${allRows.size} student(s)"
+                else -> "${rows.size} student(s)"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = if (problem.isNotEmpty()) MaterialTheme.colorScheme.error
@@ -222,10 +341,28 @@ fun StudentsScreen(
                         modifier = Modifier.padding(end = 12.dp),
                     )
                     Column(Modifier.weight(1f)) {
-                        Text(s.fullName, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            s.className + " " + s.section +
-                                (s.groupName?.let { "  ·  " + it } ?: ""),
+                            s.fullName + if (s.status == "I") "  (left)" else "",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        val grp = normalGroup(s.groupName)
+                        val sex = normalSex(s.gender)
+                        val rel = normalReligion(s.religion)
+                        val priv = normalPrivilege(s.privilege)
+                        val opt = s.optionalSubjectId?.trim().orEmpty()
+                            .let { id -> if (id.isNotEmpty()) subjectNames[id] ?: id else "" }
+                        val bg = s.bloodGroup?.trim()?.uppercase().orEmpty()
+                        val meta = listOfNotNull(
+                            s.className + " " + s.section,
+                            grp.ifEmpty { null },
+                            sex.ifEmpty { null }?.let { sexLabel(it) },
+                            rel.ifEmpty { null },
+                            if (opt.isNotEmpty()) "4th: $opt" else null,
+                            if (priv != "Regular") priv else null,
+                            bg.ifEmpty { null },
+                        ).joinToString("  ·  ")
+                        Text(
+                            meta,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

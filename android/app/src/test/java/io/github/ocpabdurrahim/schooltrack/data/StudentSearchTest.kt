@@ -15,20 +15,49 @@ private data class Pupil(
     override val fullName: String,
     override val rollNo: Any?,
     override val regNo: String? = null,
+    override val groupName: String? = null,
+    override val gender: String? = null,
+    override val religion: String? = null,
+    override val optionalSubjectId: String? = null,
+    override val privilege: String? = null,
+    override val bloodGroup: String? = null,
 ) : SearchableStudent
 
 // A section shaped like the one that broke: dense, consecutive registration
 // numbers, all sharing most of their digits. Invented, like every name here.
 private val classNine = listOf(
-    Pupil("s1", "Mitu Akter", 1L, "900001"),
-    Pupil("s2", "Rony Das", 10L, "900010"),
-    Pupil("s3", "Sabbir Ahmed", 7L, "900002"),
-    Pupil("s4", "Tahmina Begum", 12L, "900003"),
-    Pupil("s5", "Kamal Uddin", 2L, null), // a child with no regNo yet
+    Pupil(
+        "s1", "Mitu Akter", 1L, "900001",
+        groupName = "Science", gender = "F", religion = "Islam",
+        optionalSubjectId = "HIGHER_MATHS", privilege = "Scholarship", bloodGroup = "A+",
+    ),
+    Pupil(
+        "s2", "Rony Das", 10L, "900010",
+        groupName = "Science", gender = "M", religion = "Hindu",
+        optionalSubjectId = "AGRI", privilege = "", bloodGroup = "b+",
+    ),
+    Pupil(
+        "s3", "Sabbir Ahmed", 7L, "900002",
+        groupName = "sci", gender = "male", religion = "muslim",
+        optionalSubjectId = "HIGHER_MATHS", privilege = "Half fee", bloodGroup = "O+",
+    ),
+    Pupil(
+        "s4", "Tahmina Begum", 12L, "900003",
+        groupName = "Humanities", gender = "female", religion = "Islam",
+        optionalSubjectId = null, privilege = "Donor family", bloodGroup = null,
+    ),
+    Pupil(
+        "s5", "Kamal Uddin", 2L, null,
+        groupName = "", gender = null, religion = "Other",
+        optionalSubjectId = "", privilege = null, bloodGroup = "",
+    ),
 )
 
 private fun found(needle: String) =
     classNine.filter { it.matches(searchNeedle(needle)) }.map { it.fullName }
+
+private fun filtered(filters: StudentFilters) =
+    filterStudents(classNine, filters).map { it.fullName }
 
 class StudentSearchTest {
 
@@ -122,5 +151,104 @@ class StudentSearchTest {
     @Test
     fun `a missing roll does not match the word null`() {
         assertFalse(matchesStudent("x", "Someone", null, null, "null"))
+    }
+
+    @Test
+    fun `normalises sex spellings and formats labels`() {
+        assertEquals("M", normalSex("male"))
+        assertEquals("F", normalSex("F"))
+        assertEquals("", normalSex("  "))
+        assertEquals("Male", sexLabel("M"))
+        assertEquals("Female", sexLabel("F"))
+    }
+
+    @Test
+    fun `filters by group using normalised names and supports unset`() {
+        assertEquals(
+            listOf("Mitu Akter", "Rony Das", "Sabbir Ahmed"),
+            filtered(StudentFilters(group = "Science")),
+        )
+        assertEquals(listOf("Tahmina Begum"), filtered(StudentFilters(group = "Humanities")))
+        assertEquals(listOf("Kamal Uddin"), filtered(StudentFilters(group = UNSET_FILTER)))
+    }
+
+    @Test
+    fun `filters by sex using normalised M and F and supports unset`() {
+        assertEquals(listOf("Mitu Akter", "Tahmina Begum"), filtered(StudentFilters(gender = "F")))
+        assertEquals(listOf("Rony Das", "Sabbir Ahmed"), filtered(StudentFilters(gender = "M")))
+        assertEquals(listOf("Kamal Uddin"), filtered(StudentFilters(gender = UNSET_FILTER)))
+    }
+
+    @Test
+    fun `filters by religion using normalised names`() {
+        assertEquals(
+            listOf("Mitu Akter", "Sabbir Ahmed", "Tahmina Begum"),
+            filtered(StudentFilters(religion = "Islam")),
+        )
+        assertEquals(listOf("Rony Das"), filtered(StudentFilters(religion = "Hindu")))
+        assertEquals(listOf("Kamal Uddin"), filtered(StudentFilters(religion = "Other")))
+    }
+
+    @Test
+    fun `filters by 4th subject and finds students with none set`() {
+        assertEquals(
+            listOf("Mitu Akter", "Sabbir Ahmed"),
+            filtered(StudentFilters(optionalSubjectId = "HIGHER_MATHS")),
+        )
+        assertEquals(listOf("Rony Das"), filtered(StudentFilters(optionalSubjectId = "AGRI")))
+        assertEquals(
+            listOf("Tahmina Begum", "Kamal Uddin"),
+            filtered(StudentFilters(optionalSubjectId = UNSET_FILTER)),
+        )
+    }
+
+    @Test
+    fun `filters by fee privilege treating blank as Regular`() {
+        assertEquals(
+            listOf("Rony Das", "Kamal Uddin"),
+            filtered(StudentFilters(privilege = "Regular")),
+        )
+        assertEquals(listOf("Sabbir Ahmed"), filtered(StudentFilters(privilege = "Half fee")))
+        assertEquals(listOf("Mitu Akter"), filtered(StudentFilters(privilege = "Scholarship")))
+    }
+
+    @Test
+    fun `filters by blood group ignoring case and supports unset`() {
+        assertEquals(listOf("Rony Das"), filtered(StudentFilters(bloodGroup = "B+")))
+        assertEquals(
+            listOf("Tahmina Begum", "Kamal Uddin"),
+            filtered(StudentFilters(bloodGroup = UNSET_FILTER)),
+        )
+    }
+
+    @Test
+    fun `combines text search with multiple attribute filters`() {
+        assertEquals(
+            listOf("Sabbir Ahmed"),
+            filtered(StudentFilters(group = "Science", gender = "M", religion = "Islam")),
+        )
+        assertEquals(
+            listOf("Mitu Akter"),
+            filtered(StudentFilters(group = "Science", text = "mitu")),
+        )
+        assertTrue(filtered(StudentFilters(group = "Science", text = "tahmina")).isEmpty())
+    }
+
+    @Test
+    fun `collects distinct choices present and counts active filters`() {
+        val opts = filterOptionsFor(classNine)
+        assertEquals(FilterChoices(listOf("Humanities", "Science"), true), opts.groups)
+        assertEquals(FilterChoices(listOf("F", "M"), true), opts.genders)
+        assertEquals(FilterChoices(listOf("Hindu", "Islam", "Other"), false), opts.religions)
+        assertEquals(FilterChoices(listOf("AGRI", "HIGHER_MATHS"), true), opts.optionals)
+        assertEquals(
+            FilterChoices(listOf("Donor family", "Half fee", "Regular", "Scholarship"), false),
+            opts.privileges,
+        )
+        assertEquals(FilterChoices(listOf("A+", "B+", "O+"), true), opts.bloodGroups)
+        assertFalse(FilterChoices(listOf("Islam"), false).hasChoices())
+        assertTrue(FilterChoices(listOf("Islam"), true).hasChoices())
+        assertEquals(0, activeFilterCount(StudentFilters()))
+        assertEquals(2, activeFilterCount(StudentFilters(group = "Science", gender = "F")))
     }
 }

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { matchesStudent, searchNeedle } from './studentsearch';
+import {
+  EMPTY_FILTERS,
+  UNSET,
+  activeFilterCount,
+  filterOptionsFor,
+  filterStudents,
+  hasChoices,
+  matchesStudent,
+  normalSex,
+  searchNeedle,
+  sexLabel,
+  type SearchableStudent,
+} from './studentsearch';
 
 /**
  * The SAME cases exist in android/.../data/StudentSearchTest.kt. If the two
@@ -11,20 +23,39 @@ const stu = (
   fullName: string,
   rollNo: number | string | null,
   regNo?: string | null,
-) => ({ studentId, fullName, rollNo, regNo });
+  extra: Partial<SearchableStudent> = {},
+): SearchableStudent => ({ studentId, fullName, rollNo, regNo, ...extra });
 
 // A section shaped like the one that broke: dense, consecutive registration
 // numbers, all sharing most of their digits. Invented, like every name here.
 const classNine = [
-  stu('s1', 'Mitu Akter', 1, '900001'),
-  stu('s2', 'Rony Das', 10, '900010'),
-  stu('s3', 'Sabbir Ahmed', 7, '900002'),
-  stu('s4', 'Tahmina Begum', 12, '900003'),
-  stu('s5', 'Kamal Uddin', 2, null),   // a child with no regNo yet
+  stu('s1', 'Mitu Akter', 1, '900001', {
+    groupName: 'Science', gender: 'F', religion: 'Islam',
+    optionalSubjectId: 'HIGHER_MATHS', privilege: 'Scholarship', bloodGroup: 'A+',
+  }),
+  stu('s2', 'Rony Das', 10, '900010', {
+    groupName: 'Science', gender: 'M', religion: 'Hindu',
+    optionalSubjectId: 'AGRI', privilege: '', bloodGroup: 'b+',
+  }),
+  stu('s3', 'Sabbir Ahmed', 7, '900002', {
+    groupName: 'sci', gender: 'male', religion: 'muslim',
+    optionalSubjectId: 'HIGHER_MATHS', privilege: 'Half fee', bloodGroup: 'O+',
+  }),
+  stu('s4', 'Tahmina Begum', 12, '900003', {
+    groupName: 'Humanities', gender: 'female', religion: 'Islam',
+    optionalSubjectId: null, privilege: 'Donor family', bloodGroup: null,
+  }),
+  stu('s5', 'Kamal Uddin', 2, null, {
+    groupName: '', gender: null, religion: 'Other',
+    optionalSubjectId: '', privilege: null, bloodGroup: '',
+  }),
 ];
 
 const found = (needle: string) =>
   classNine.filter((s) => matchesStudent(s, searchNeedle(needle))).map((s) => s.fullName);
+
+const filtered = (patch: Partial<typeof EMPTY_FILTERS>) =>
+  filterStudents(classNine, { ...EMPTY_FILTERS, ...patch }).map((s) => s.fullName);
 
 describe('searchNeedle', () => {
   it('trims and folds, so a stray space or a capital does not lose the student', () => {
@@ -119,5 +150,73 @@ describe('a record missing fields costs that record, not the search', () => {
 
   it('does not match the word "undefined" against a missing roll', () => {
     expect(matchesStudent({ studentId: 'x', fullName: 'Someone' }, 'undefined')).toBe(false);
+  });
+});
+
+describe('attribute filters for group, sex, religion, 4th subject, privilege and blood group', () => {
+  it('normalises sex spellings and formats labels', () => {
+    expect(normalSex('male')).toBe('M');
+    expect(normalSex('F')).toBe('F');
+    expect(normalSex('  ')).toBe('');
+    expect(sexLabel('M')).toBe('Male');
+    expect(sexLabel('F')).toBe('Female');
+  });
+
+  it('filters by group using normalised names and supports unset', () => {
+    expect(filtered({ group: 'Science' })).toEqual(['Mitu Akter', 'Rony Das', 'Sabbir Ahmed']);
+    expect(filtered({ group: 'Humanities' })).toEqual(['Tahmina Begum']);
+    expect(filtered({ group: UNSET })).toEqual(['Kamal Uddin']);
+  });
+
+  it('filters by sex using normalised M/F and supports unset', () => {
+    expect(filtered({ gender: 'F' })).toEqual(['Mitu Akter', 'Tahmina Begum']);
+    expect(filtered({ gender: 'M' })).toEqual(['Rony Das', 'Sabbir Ahmed']);
+    expect(filtered({ gender: UNSET })).toEqual(['Kamal Uddin']);
+  });
+
+  it('filters by religion using normalised names', () => {
+    expect(filtered({ religion: 'Islam' })).toEqual(['Mitu Akter', 'Sabbir Ahmed', 'Tahmina Begum']);
+    expect(filtered({ religion: 'Hindu' })).toEqual(['Rony Das']);
+    expect(filtered({ religion: 'Other' })).toEqual(['Kamal Uddin']);
+  });
+
+  it('filters by 4th subject and lets the office find students with none set', () => {
+    expect(filtered({ optionalSubjectId: 'HIGHER_MATHS' })).toEqual(['Mitu Akter', 'Sabbir Ahmed']);
+    expect(filtered({ optionalSubjectId: 'AGRI' })).toEqual(['Rony Das']);
+    expect(filtered({ optionalSubjectId: UNSET })).toEqual(['Tahmina Begum', 'Kamal Uddin']);
+  });
+
+  it('filters by fee privilege treating blank as Regular', () => {
+    expect(filtered({ privilege: 'Regular' })).toEqual(['Rony Das', 'Kamal Uddin']);
+    expect(filtered({ privilege: 'Half fee' })).toEqual(['Sabbir Ahmed']);
+    expect(filtered({ privilege: 'Scholarship' })).toEqual(['Mitu Akter']);
+  });
+
+  it('filters by blood group ignoring case and whitespace, and supports unset', () => {
+    expect(filtered({ bloodGroup: 'B+' })).toEqual(['Rony Das']);
+    expect(filtered({ bloodGroup: UNSET })).toEqual(['Tahmina Begum', 'Kamal Uddin']);
+  });
+
+  it('combines text search with multiple attribute filters', () => {
+    expect(filtered({ group: 'Science', gender: 'M', religion: 'Islam' })).toEqual(['Sabbir Ahmed']);
+    expect(filtered({ group: 'Science', text: 'mitu' })).toEqual(['Mitu Akter']);
+    expect(filtered({ group: 'Science', text: 'tahmina' })).toEqual([]);
+  });
+
+  it('collects distinct choices present and counts active filters', () => {
+    const opts = filterOptionsFor(classNine);
+    expect(opts.groups).toEqual({ values: ['Humanities', 'Science'], hasUnset: true });
+    expect(opts.genders).toEqual({ values: ['F', 'M'], hasUnset: true });
+    expect(opts.religions).toEqual({ values: ['Hindu', 'Islam', 'Other'], hasUnset: false });
+    expect(opts.optionals).toEqual({ values: ['AGRI', 'HIGHER_MATHS'], hasUnset: true });
+    expect(opts.privileges).toEqual({
+      values: ['Donor family', 'Half fee', 'Regular', 'Scholarship'],
+      hasUnset: false,
+    });
+    expect(opts.bloodGroups).toEqual({ values: ['A+', 'B+', 'O+'], hasUnset: true });
+    expect(hasChoices({ values: ['Islam'], hasUnset: false })).toBe(false);
+    expect(hasChoices({ values: ['Islam'], hasUnset: true })).toBe(true);
+    expect(activeFilterCount(EMPTY_FILTERS)).toBe(0);
+    expect(activeFilterCount({ ...EMPTY_FILTERS, group: 'Science', gender: 'F' })).toBe(2);
   });
 });

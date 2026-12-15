@@ -1,7 +1,9 @@
 package io.github.ocpabdurrahim.schooltrack.data
 
 /**
- * What counts as a match when somebody types in the student search box.
+ * What counts as a match when somebody types in the student search box or
+ * narrows the list by group, sex, religion, 4th subject, fee privilege or
+ * blood group.
  *
  * The box accepts three different things at once -- a name, a roll number, a
  * registration number -- so the rule for each has to be chosen deliberately,
@@ -30,13 +32,49 @@ package io.github.ocpabdurrahim.schooltrack.data
  * tested on both.
  */
 
-/** A student, as far as searching is concerned. */
+/** Sentinel filter value matching students whose field is empty / not recorded. */
+const val UNSET_FILTER = "__NONE__"
+
+/** A student, as far as searching and filtering are concerned. */
 interface SearchableStudent {
     val studentId: String
     val fullName: String
     val rollNo: Any?
     val regNo: String?
+    val groupName: String? get() = null
+    val gender: String? get() = null
+    val religion: String? get() = null
+    val optionalSubjectId: String? get() = null
+    val privilege: String? get() = null
+    val bloodGroup: String? get() = null
 }
+
+data class StudentFilters(
+    val text: String = "",
+    val group: String = "",
+    val gender: String = "",
+    val religion: String = "",
+    val optionalSubjectId: String = "",
+    val privilege: String = "",
+    val bloodGroup: String = "",
+)
+
+data class FilterChoices(
+    val values: List<String>,
+    val hasUnset: Boolean,
+) {
+    /** True when picking a value in this filter can narrow the list at all. */
+    fun hasChoices(): Boolean = values.size + (if (hasUnset) 1 else 0) > 1
+}
+
+data class StudentFilterOptions(
+    val groups: FilterChoices,
+    val genders: FilterChoices,
+    val religions: FilterChoices,
+    val optionals: FilterChoices,
+    val privileges: FilterChoices,
+    val bloodGroups: FilterChoices,
+)
 
 /** What was typed, ready to compare: trimmed and folded. */
 fun searchNeedle(text: String): String = text.trim().lowercase()
@@ -46,6 +84,28 @@ private fun sameId(value: Any?, needle: String): Boolean {
     val v = value?.toString()?.trim()?.lowercase() ?: return false
     return v.isNotEmpty() && v == needle
 }
+
+/** Sex folded to "M" or "F" when recognised, or trimmed otherwise. */
+fun normalSex(raw: String?): String {
+    val v = raw.orEmpty().trim()
+    if (v.isEmpty()) return ""
+    return when (v.lowercase().filter { it in 'a'..'z' }) {
+        "m", "male", "boy", "b" -> "M"
+        "f", "female", "girl", "g" -> "F"
+        else -> v
+    }
+}
+
+fun sexLabel(code: String): String = when (code) {
+    "M" -> "Male"
+    "F" -> "Female"
+    else -> code
+}
+
+private fun normOptional(raw: String?): String = raw.orEmpty().trim()
+
+private fun normBlood(raw: String?): String =
+    raw.orEmpty().trim().uppercase().replace(Regex("\\s+"), "")
 
 /**
  * Does this student match what was typed?
@@ -73,3 +133,66 @@ fun matchesStudent(
 /** The same question, for anything that knows how to describe itself. */
 fun SearchableStudent.matches(needle: String): Boolean =
     matchesStudent(studentId, fullName, rollNo, regNo, needle)
+
+private fun matchesChoice(actual: String, wanted: String): Boolean {
+    if (wanted.isEmpty()) return true
+    if (wanted == UNSET_FILTER) return actual.isEmpty()
+    return actual == wanted
+}
+
+/** Does this student satisfy every text and attribute filter? */
+fun SearchableStudent.matchesFilters(f: StudentFilters): Boolean {
+    if (!matchesChoice(normalGroup(groupName), f.group)) return false
+    if (!matchesChoice(normalSex(gender), f.gender)) return false
+    if (!matchesChoice(normalReligion(religion), f.religion)) return false
+    if (!matchesChoice(normOptional(optionalSubjectId), f.optionalSubjectId)) return false
+    if (f.privilege.isNotEmpty() && normalPrivilege(privilege) != f.privilege) return false
+    if (!matchesChoice(normBlood(bloodGroup), f.bloodGroup)) return false
+    return matches(searchNeedle(f.text))
+}
+
+fun <T : SearchableStudent> filterStudents(
+    students: List<T>,
+    filters: StudentFilters,
+): List<T> = students.filter { it.matchesFilters(filters) }
+
+/** Count of active attribute filters (excluding the free-text box). */
+fun activeFilterCount(f: StudentFilters): Int =
+    listOf(f.group, f.gender, f.religion, f.optionalSubjectId, f.privilege, f.bloodGroup)
+        .count { it.isNotEmpty() }
+
+private fun collectChoices(
+    students: List<SearchableStudent>,
+    allowUnset: Boolean = true,
+    read: (SearchableStudent) -> String,
+): FilterChoices {
+    val seen = linkedSetOf<String>()
+    var hasUnset = false
+    for (s in students) {
+        val v = read(s)
+        if (v.isEmpty()) {
+            if (allowUnset) hasUnset = true
+        } else {
+            seen.add(v)
+        }
+    }
+    return FilterChoices(seen.sorted(), hasUnset)
+}
+
+/**
+ * Distinct values present in the loaded list for each filter.
+ *
+ * Built from the students already fetched rather than hard-coded so a school
+ * or class sees only the options that actually exist there (including "Not set"
+ * whenever some students lack that field, so missing records are easy to spot).
+ */
+fun filterOptionsFor(students: List<SearchableStudent>): StudentFilterOptions =
+    StudentFilterOptions(
+        groups = collectChoices(students) { normalGroup(it.groupName) },
+        genders = collectChoices(students) { normalSex(it.gender) },
+        religions = collectChoices(students) { normalReligion(it.religion) },
+        optionals = collectChoices(students) { normOptional(it.optionalSubjectId) },
+        // Blank privilege means Regular everywhere in the app, so there is no separate unset bucket.
+        privileges = collectChoices(students, allowUnset = false) { normalPrivilege(it.privilege) },
+        bloodGroups = collectChoices(students) { normBlood(it.bloodGroup) },
+    )

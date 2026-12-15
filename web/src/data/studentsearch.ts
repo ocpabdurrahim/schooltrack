@@ -1,5 +1,7 @@
 /**
- * What counts as a match when somebody types in the student search box.
+ * What counts as a match when somebody types in the student search box or
+ * narrows the list by group, sex, religion, 4th subject, fee privilege or
+ * blood group.
  *
  * The box accepts three different things at once -- a name, a roll number, a
  * registration number -- so the rule for each has to be chosen deliberately,
@@ -28,12 +30,45 @@
  * tested on both.
  */
 
-/** A student, as far as searching is concerned. */
+import { normalGroup } from './groups';
+import { normalPrivilege } from './privileges';
+import { normalReligion } from './religions';
+
+/** A student, as far as searching and filtering are concerned. */
 export type SearchableStudent = {
   studentId: string;
   fullName?: string;
   rollNo?: number | string | null;
   regNo?: string | null;
+  groupName?: string | null;
+  gender?: string | null;
+  religion?: string | null;
+  optionalSubjectId?: string | null;
+  privilege?: string | null;
+  bloodGroup?: string | null;
+};
+
+/** Sentinel filter value matching students whose field is empty / not recorded. */
+export const UNSET = '__NONE__';
+
+export type StudentFilters = {
+  text: string;
+  group: string;
+  gender: string;
+  religion: string;
+  optionalSubjectId: string;
+  privilege: string;
+  bloodGroup: string;
+};
+
+export const EMPTY_FILTERS: StudentFilters = {
+  text: '',
+  group: '',
+  gender: '',
+  religion: '',
+  optionalSubjectId: '',
+  privilege: '',
+  bloodGroup: '',
 };
 
 /** What was typed, ready to compare: trimmed and folded. */
@@ -46,6 +81,30 @@ function sameId(value: unknown, needle: string): boolean {
   if (value === undefined || value === null) return false;
   const v = String(value).trim().toLowerCase();
   return v !== '' && v === needle;
+}
+
+/** Sex folded to 'M' or 'F' when recognised, or trimmed otherwise. */
+export function normalSex(raw: string | null | undefined): string {
+  const v = (raw ?? '').trim();
+  if (!v) return '';
+  const letters = v.toLowerCase().replace(/[^a-z]/g, '');
+  if (letters === 'm' || letters === 'male' || letters === 'boy' || letters === 'b') return 'M';
+  if (letters === 'f' || letters === 'female' || letters === 'girl' || letters === 'g') return 'F';
+  return v;
+}
+
+export function sexLabel(code: string): string {
+  if (code === 'M') return 'Male';
+  if (code === 'F') return 'Female';
+  return code;
+}
+
+function normOptional(raw: string | null | undefined): string {
+  return (raw ?? '').trim();
+}
+
+function normBlood(raw: string | null | undefined): string {
+  return (raw ?? '').trim().toUpperCase().replace(/\s+/g, '');
 }
 
 /**
@@ -68,4 +127,90 @@ export function matchesStudent(s: SearchableStudent, needle: string): boolean {
   return sameId(s.rollNo, needle)
     || sameId(s.studentId, needle)
     || sameId(s.regNo, needle);
+}
+
+function matchesChoice(actual: string, wanted: string): boolean {
+  if (!wanted) return true;
+  if (wanted === UNSET) return actual === '';
+  return actual === wanted;
+}
+
+/** Does this student satisfy every text and attribute filter? */
+export function matchesFilters(s: SearchableStudent, f: StudentFilters): boolean {
+  if (!matchesChoice(normalGroup(s.groupName), f.group)) return false;
+  if (!matchesChoice(normalSex(s.gender), f.gender)) return false;
+  if (!matchesChoice(normalReligion(s.religion), f.religion)) return false;
+  if (!matchesChoice(normOptional(s.optionalSubjectId), f.optionalSubjectId)) return false;
+  if (f.privilege && normalPrivilege(s.privilege) !== f.privilege) return false;
+  if (!matchesChoice(normBlood(s.bloodGroup), f.bloodGroup)) return false;
+  return matchesStudent(s, searchNeedle(f.text));
+}
+
+export function filterStudents<T extends SearchableStudent>(
+  students: readonly T[],
+  filters: StudentFilters,
+): T[] {
+  return students.filter((s) => matchesFilters(s, filters));
+}
+
+/** Count of active attribute filters (excluding the free-text box). */
+export function activeFilterCount(f: StudentFilters): number {
+  return [f.group, f.gender, f.religion, f.optionalSubjectId, f.privilege, f.bloodGroup]
+    .filter((v) => v !== '').length;
+}
+
+export type FilterChoices = {
+  values: string[];
+  hasUnset: boolean;
+};
+
+function collectChoices(
+  students: readonly SearchableStudent[],
+  read: (s: SearchableStudent) => string,
+  allowUnset = true,
+): FilterChoices {
+  const seen = new Set<string>();
+  let hasUnset = false;
+  for (const s of students) {
+    const v = read(s);
+    if (v === '') {
+      if (allowUnset) hasUnset = true;
+    } else {
+      seen.add(v);
+    }
+  }
+  return { values: [...seen].sort((a, b) => a.localeCompare(b)), hasUnset };
+}
+
+export type StudentFilterOptions = {
+  groups: FilterChoices;
+  genders: FilterChoices;
+  religions: FilterChoices;
+  optionals: FilterChoices;
+  privileges: FilterChoices;
+  bloodGroups: FilterChoices;
+};
+
+/**
+ * Distinct values present in the loaded list for each filter.
+ *
+ * Built from the students already fetched rather than hard-coded so a school
+ * or class sees only the options that actually exist there (including "Not set"
+ * whenever some students lack that field, so missing records are easy to spot).
+ */
+export function filterOptionsFor(students: readonly SearchableStudent[]): StudentFilterOptions {
+  return {
+    groups: collectChoices(students, (s) => normalGroup(s.groupName)),
+    genders: collectChoices(students, (s) => normalSex(s.gender)),
+    religions: collectChoices(students, (s) => normalReligion(s.religion)),
+    optionals: collectChoices(students, (s) => normOptional(s.optionalSubjectId)),
+    // Blank privilege means Regular everywhere in the app, so there is no separate unset bucket.
+    privileges: collectChoices(students, (s) => normalPrivilege(s.privilege), false),
+    bloodGroups: collectChoices(students, (s) => normBlood(s.bloodGroup)),
+  };
+}
+
+/** True when picking a value in this dropdown can narrow the list at all. */
+export function hasChoices(c: FilterChoices): boolean {
+  return c.values.length + (c.hasUnset ? 1 : 0) > 1;
 }

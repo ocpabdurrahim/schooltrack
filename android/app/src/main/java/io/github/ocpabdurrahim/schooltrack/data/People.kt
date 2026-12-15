@@ -12,18 +12,18 @@ data class StudentDetail(
     val classId: String,
     val className: String,
     val section: String,
-    val groupName: String?,
+    override val groupName: String?,
     /**
      * Islam, Hindu or Other, as the school's own table has it. It decides
      * which religion paper the student sits, so it is a marks field, not a
      * detail.
      */
-    val religion: String?,
-    val gender: String?,
+    override val religion: String?,
+    override val gender: String?,
     val dob: String?,
     val fatherName: String?,
     val motherName: String?,
-    val bloodGroup: String?,
+    override val bloodGroup: String?,
     val mobileNo: String?,
     val status: String,
     /**
@@ -33,13 +33,13 @@ data class StudentDetail(
      * Privileges.kt. Last, with a default, so the older positional
      * constructions in the tests still read.
      */
-    val privilege: String? = null,
+    override val privilege: String? = null,
     /**
      * The optional (4th) paper this student takes — Higher Maths or
      * Agriculture here. It decides which papers they sit, so it belongs
      * beside the group and the religion rather than among the details.
      */
-    val optionalSubjectId: String? = null,
+    override val optionalSubjectId: String? = null,
 ) : SearchableStudent
 
 data class DayMark(val date: String, val status: Status, val markedVia: String?)
