@@ -19,6 +19,20 @@ package io.github.ocpabdurrahim.schooltrack.data
  * The twin of web/src/data/progress.ts.
  */
 
+data class PaperProgress(
+    val paperName: String,
+    val fullMarks: Double,
+    val fullBefore: Double?,
+    val fullAfter: Double?,
+    val before: Double?,
+    val after: Double?,
+    val partsBefore: Map<String, Double> = emptyMap(),
+    val partsAfter: Map<String, Double> = emptyMap(),
+    val hasParts: Boolean = false,
+    val highestBefore: Double? = null,
+    val highestAfter: Double? = null,
+)
+
 /** One subject's line: what it was, what it is, and the move between them. */
 data class SubjectProgress(
     val subjectId: String,
@@ -57,6 +71,8 @@ data class SubjectProgress(
     /** Section highest mark in each exam for this subject. */
     val highestBefore: Double? = null,
     val highestAfter: Double? = null,
+    /** Individual papers when two or more papers were merged. */
+    val papers: List<PaperProgress> = emptyList(),
 )
 
 data class Progress(
@@ -119,6 +135,92 @@ private fun letterOf(c: GradedSubject?): String =
  * Matched on subjectId: a renamed subject is still the same subject, and two
  * subjects that happen to share a name are not.
  */
+private data class PaperSnap(
+    val paperName: String,
+    val full: Double,
+    val mark: Double?,
+    val parts: Map<String, Double>,
+    val hasParts: Boolean,
+)
+
+private fun splitPapers(c: GradedSubject?): List<PaperSnap> {
+    val mark = c?.mark ?: return emptyList()
+    if (mark.components.isEmpty()) return emptyList()
+    val groups = LinkedHashMap<String, MutableList<Component>>()
+    for (comp in mark.components) {
+        val paper = comp.paper?.trim().orEmpty()
+        if (paper.isEmpty()) return emptyList()
+        groups.getOrPut(paper) { mutableListOf() }.add(comp)
+    }
+    if (groups.size < 2) return emptyList()
+    val out = mutableListOf<PaperSnap>()
+    for ((paperName, comps) in groups) {
+        var full = 0.0
+        var sum = 0.0
+        var allEntered = !mark.absent
+        val parts = LinkedHashMap<String, Double>()
+        var hasParts = false
+        for (comp in comps) {
+            full += comp.max
+            val label = partLabel(comp.name, comp.paper).uppercase()
+            if (label != "WRITTEN") hasParts = true
+            val v = mark.parts[comp.name]
+            val ok = !mark.absent && real(v)
+            if (ok) {
+                sum += v!!
+                if (label != "WRITTEN") parts[label] = (parts[label] ?: 0.0) + v
+            } else {
+                allEntered = false
+            }
+        }
+        out.add(
+            PaperSnap(
+                paperName = paperName,
+                full = full,
+                mark = if (allEntered) sum else null,
+                parts = parts,
+                hasParts = hasParts,
+            ),
+        )
+    }
+    return out
+}
+
+private fun buildPapers(
+    subjectId: String,
+    a: GradedSubject?,
+    b: GradedSubject?,
+    highestPapersBefore: Map<String, Double>,
+    highestPapersAfter: Map<String, Double>,
+): List<PaperProgress> {
+    val wasList = splitPapers(a)
+    val nowList = splitPapers(b)
+    val wasMap = wasList.associateBy { it.paperName }
+    val nowMap = nowList.associateBy { it.paperName }
+    val names = LinkedHashSet<String>()
+    wasList.forEach { names.add(it.paperName) }
+    nowList.forEach { names.add(it.paperName) }
+    if (names.size < 2) return emptyList()
+    return names.map { paperName ->
+        val pa = wasMap[paperName]
+        val pb = nowMap[paperName]
+        val key = "$subjectId|$paperName"
+        PaperProgress(
+            paperName = paperName,
+            fullMarks = pb?.full ?: pa?.full ?: 0.0,
+            fullBefore = pa?.full,
+            fullAfter = pb?.full,
+            before = pa?.mark,
+            after = pb?.mark,
+            partsBefore = pa?.parts ?: emptyMap(),
+            partsAfter = pb?.parts ?: emptyMap(),
+            hasParts = (pb?.hasParts == true) || (pa?.hasParts == true),
+            highestBefore = if (pa != null) highestPapersBefore[key] else null,
+            highestAfter = if (pb != null) highestPapersAfter[key] else null,
+        )
+    }
+}
+
 fun progressFor(
     before: Tabulation?,
     after: Tabulation?,
@@ -126,6 +228,8 @@ fun progressFor(
     positionAfter: Int? = null,
     highestBefore: Map<String, Double> = emptyMap(),
     highestAfter: Map<String, Double> = emptyMap(),
+    highestPapersBefore: Map<String, Double> = emptyMap(),
+    highestPapersAfter: Map<String, Double> = emptyMap(),
 ): Progress {
     val was = before?.subjects.orEmpty().associateBy { it.mark.subjectId }
     val now = after?.subjects.orEmpty().associateBy { it.mark.subjectId }
@@ -157,6 +261,7 @@ fun progressFor(
             papersAfter = paperMarks(b),
             highestBefore = if (a != null) highestBefore[id] else null,
             highestAfter = if (b != null) highestAfter[id] else null,
+            papers = buildPapers(id, a, b, highestPapersBefore, highestPapersAfter),
         )
     }.sortedWith(
         compareBy(
@@ -471,6 +576,26 @@ fun highestBySubject(results: List<StudentResult>): Map<String, Double> {
             val total = s.grade.total!!
             val cur = out[s.mark.subjectId]
             if (cur == null || total > cur) out[s.mark.subjectId] = total
+        }
+    }
+    return out
+}
+
+/**
+ * Highest mark scored in each individual paper of a multi-paper subject,
+ * keyed by "$subjectId|$paperName".
+ */
+fun highestByPaper(results: List<StudentResult>): Map<String, Double> {
+    val out = LinkedHashMap<String, Double>()
+    for (r in results) {
+        for (s in r.tabulation.subjects) {
+            for (p in splitPapers(s)) {
+                val m = p.mark ?: continue
+                if (!real(m)) continue
+                val key = "${s.mark.subjectId}|${p.paperName}"
+                val cur = out[key]
+                if (cur == null || m > cur) out[key] = m
+            }
         }
     }
     return out

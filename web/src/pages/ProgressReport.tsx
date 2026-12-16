@@ -14,8 +14,8 @@ import {
 import { gpaText } from '../data/grading';
 import {
   type Progress, type ProgressSort, type Weights,
-  examSummary, filterProgressResults, highestBySubject, overallPercent, pctText,
-  progressFor, shortPart, signed, sortProgressResults, subjectPercent,
+  examSummary, filterProgressResults, highestByPaper, highestBySubject, overallPercent,
+  pctText, progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from '../data/progress';
 import { findStudents } from '../data/people';
 
@@ -130,6 +130,8 @@ export default function ProgressReport() {
   const beforeById = new Map(before.map((b) => [b.student.studentId, b]));
   const highestBefore = highestBySubject(before);
   const highestAfter = highestBySubject(after);
+  const highestPapersBefore = highestByPaper(before);
+  const highestPapersAfter = highestByPaper(after);
 
   return (
     <div className="wrap">
@@ -302,7 +304,14 @@ export default function ProgressReport() {
             progress={progressFor(
               was?.tabulation ?? null,
               r.tabulation,
-              { before: was?.position, after: r.position, highestBefore, highestAfter },
+              {
+                before: was?.position,
+                after: r.position,
+                highestBefore,
+                highestAfter,
+                highestPapersBefore,
+                highestPapersAfter,
+              },
             )}
             earlier={earlier}
             later={later}
@@ -470,43 +479,107 @@ function Report({
           </thead>
           <tbody>
             {p.subjects.map((s) => (
-              <tr key={s.subjectId}>
-                <td style={bd}>{s.subjectName}</td>
-                <td style={bdC}>{s.fullMarks}</td>
+              s.papers.length >= 2 ? (
+                s.papers.map((paper, idx) => {
+                  const rowSpan = s.papers.length;
+                  return (
+                    <tr key={`${s.subjectId}-${paper.paperName}`}>
+                      <td style={bd}>{paper.paperName}</td>
+                      <td style={bdC}>{paper.fullMarks}</td>
 
-                <td style={bdC}>{num(s.highestBefore)}</td>
-                {labels.map((l) => (
-                  <td key={'b-' + l} style={bdC}>{num(s.partsBefore[l])}</td>
-                ))}
-                <td style={bdC}>
-                  {s.papersBefore.length > 1 && (
-                    <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                      {s.papersBefore.map((m) => (m === null ? '—' : m)).join(' + ')}
-                    </div>
+                      <td style={bdC}>{num(paper.highestBefore)}</td>
+                      {labels.length > 0 && (
+                        paper.hasParts ? (
+                          labels.map((l) => (
+                            <td key={'b-' + l} style={bdC}>{num(paper.partsBefore[l])}</td>
+                          ))
+                        ) : (
+                          <td colSpan={labels.length} style={bdC}>{num(paper.before)}</td>
+                        )
+                      )}
+                      {idx === 0 && (
+                        <>
+                          <td rowSpan={rowSpan} style={bdC}>
+                            {labels.length === 0 && s.papersBefore.length > 1 && (
+                              <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
+                                {s.papersBefore.map((m) => (m === null ? '—' : m)).join(' + ')}
+                              </div>
+                            )}
+                            <div>{num(s.before)}</div>
+                          </td>
+                          <td rowSpan={rowSpan} style={bdExamR}>{s.beforeLetter || '—'}</td>
+                        </>
+                      )}
+
+                      <td style={bdExamL}>{num(paper.highestAfter)}</td>
+                      {labels.length > 0 && (
+                        paper.hasParts ? (
+                          labels.map((l) => (
+                            <td key={'a-' + l} style={bdC}>{num(paper.partsAfter[l])}</td>
+                          ))
+                        ) : (
+                          <td colSpan={labels.length} style={bdC}>{num(paper.after)}</td>
+                        )
+                      )}
+                      {idx === 0 && (
+                        <>
+                          <td rowSpan={rowSpan} style={bdC}>
+                            {labels.length === 0 && s.papersAfter.length > 1 && (
+                              <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
+                                {s.papersAfter.map((m) => (m === null ? '—' : m)).join(' + ')}
+                              </div>
+                            )}
+                            <div>{num(s.after)}</div>
+                          </td>
+                          <td rowSpan={rowSpan} style={bdC}>{s.afterLetter || '—'}</td>
+                          <td rowSpan={rowSpan} style={bdC}>{changeCell(s.change)}</td>
+                          {weights && (
+                            <td rowSpan={rowSpan} style={bdC}>{pctText(subjectPercent(s, weights))}</td>
+                          )}
+                        </>
+                      )}
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr key={s.subjectId}>
+                  <td style={bd}>{s.subjectName}</td>
+                  <td style={bdC}>{s.fullMarks}</td>
+
+                  <td style={bdC}>{num(s.highestBefore)}</td>
+                  {labels.map((l) => (
+                    <td key={'b-' + l} style={bdC}>{num(s.partsBefore[l])}</td>
+                  ))}
+                  <td style={bdC}>
+                    {s.papersBefore.length > 1 && (
+                      <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
+                        {s.papersBefore.map((m) => (m === null ? '—' : m)).join(' + ')}
+                      </div>
+                    )}
+                    <div>{num(s.before)}</div>
+                  </td>
+                  <td style={bdExamR}>{s.beforeLetter || '—'}</td>
+
+                  <td style={bdExamL}>{num(s.highestAfter)}</td>
+                  {labels.map((l) => (
+                    <td key={'a-' + l} style={bdC}>{num(s.partsAfter[l])}</td>
+                  ))}
+                  <td style={bdC}>
+                    {s.papersAfter.length > 1 && (
+                      <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
+                        {s.papersAfter.map((m) => (m === null ? '—' : m)).join(' + ')}
+                      </div>
+                    )}
+                    <div>{num(s.after)}</div>
+                  </td>
+                  <td style={bdC}>{s.afterLetter || '—'}</td>
+
+                  <td style={bdC}>{changeCell(s.change)}</td>
+                  {weights && (
+                    <td style={bdC}>{pctText(subjectPercent(s, weights))}</td>
                   )}
-                  <div>{num(s.before)}</div>
-                </td>
-                <td style={bdExamR}>{s.beforeLetter || '—'}</td>
-
-                <td style={bdExamL}>{num(s.highestAfter)}</td>
-                {labels.map((l) => (
-                  <td key={'a-' + l} style={bdC}>{num(s.partsAfter[l])}</td>
-                ))}
-                <td style={bdC}>
-                  {s.papersAfter.length > 1 && (
-                    <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                      {s.papersAfter.map((m) => (m === null ? '—' : m)).join(' + ')}
-                    </div>
-                  )}
-                  <div>{num(s.after)}</div>
-                </td>
-                <td style={bdC}>{s.afterLetter || '—'}</td>
-
-                <td style={bdC}>{changeCell(s.change)}</td>
-                {weights && (
-                  <td style={bdC}>{pctText(subjectPercent(s, weights))}</td>
-                )}
-              </tr>
+                </tr>
+              )
             ))}
             {p.subjects.length === 0 && (
               <tr>

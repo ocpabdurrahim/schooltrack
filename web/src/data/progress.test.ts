@@ -3,8 +3,8 @@ import type { Component, Parts, SubjectMark } from './grading';
 import type { StudentResult } from './exams';
 import { combineUnits, tabulate } from './grading';
 import {
-  EVEN, examSummary, filterProgressResults, highestBySubject, overallPercent, pctText,
-  progressFor, shortPart, signed, sortProgressResults, subjectPercent,
+  EVEN, examSummary, filterProgressResults, highestByPaper, highestBySubject, overallPercent,
+  pctText, progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from './progress';
 
 /** The SAME cases exist in android/.../data/ProgressTest.kt. */
@@ -484,6 +484,124 @@ describe('progress report filtering and merit sorting', () => {
       ['BANGLA', 70, 84],
       ['ENGLISH', 88, 91],
       ['MATHEMATICS', 92, 95],
+    ]);
+  });
+
+  it('splits Bangla and English into per-paper rows with per-paper highest and merged total/grade', () => {
+    const CQ_MCQ: Component[] = [
+      { name: 'CQ', max: 70, pass: 23 },
+      { name: 'MCQ', max: 30, pass: 10 },
+    ];
+    const WRITTEN: Component[] = [{ name: 'WRITTEN', max: 100, pass: 0 }];
+    const mkSub = (
+      id: string,
+      components: Component[],
+      parts: Parts,
+      combineGroup: string,
+    ): SubjectMark => ({
+      subjectId: id,
+      subjectName: id,
+      fullMarks: components.reduce((t, c) => t + c.max, 0),
+      marks: null,
+      components,
+      parts,
+      combineGroup,
+    });
+
+    const student1Before = tabulate(combineUnits([
+      mkSub('Bangla 1st Paper', CQ_MCQ, { CQ: 55, MCQ: 22 }, 'BAN'),
+      mkSub('Bangla 2nd Paper', CQ_MCQ, { CQ: 50, MCQ: 20 }, 'BAN'),
+      mkSub('English 1st Paper', WRITTEN, { WRITTEN: 65 }, 'ENG'),
+      mkSub('English 2nd Paper', WRITTEN, { WRITTEN: 72 }, 'ENG'),
+    ]));
+    const student2Before = tabulate(combineUnits([
+      mkSub('Bangla 1st Paper', CQ_MCQ, { CQ: 60, MCQ: 24 }, 'BAN'),
+      mkSub('Bangla 2nd Paper', CQ_MCQ, { CQ: 48, MCQ: 19 }, 'BAN'),
+      mkSub('English 1st Paper', WRITTEN, { WRITTEN: 70 }, 'ENG'),
+      mkSub('English 2nd Paper', WRITTEN, { WRITTEN: 68 }, 'ENG'),
+    ]));
+    const student1After = tabulate(combineUnits([
+      mkSub('Bangla 1st Paper', CQ_MCQ, { CQ: 62, MCQ: 25 }, 'BAN'),
+      mkSub('Bangla 2nd Paper', CQ_MCQ, { CQ: 58, MCQ: 23 }, 'BAN'),
+      mkSub('English 1st Paper', WRITTEN, { WRITTEN: 74 }, 'ENG'),
+      mkSub('English 2nd Paper', WRITTEN, { WRITTEN: 80 }, 'ENG'),
+    ]));
+
+    const beforeRows = [
+      mkRow(1, 'Roll One', student1Before, 2, 4, 284),
+      mkRow(2, 'Roll Two', student2Before, 1, 4, 289),
+    ];
+    const afterRows = [
+      mkRow(1, 'Roll One', student1After, 1, 5, 322),
+    ];
+
+    const p = progressFor(student1Before, student1After, {
+      highestPapersBefore: highestByPaper(beforeRows),
+      highestPapersAfter: highestByPaper(afterRows),
+    });
+    const ban = p.subjects.find((s) => s.subjectId === 'UNIT_BAN')!;
+    const eng = p.subjects.find((s) => s.subjectId === 'UNIT_ENG')!;
+
+    expect(ban.before).toBe(147);
+    expect(ban.after).toBe(168);
+    expect(ban.papers).toEqual([
+      {
+        paperName: 'Bangla 1st Paper',
+        fullMarks: 100,
+        fullBefore: 100,
+        fullAfter: 100,
+        before: 77,
+        after: 87,
+        partsBefore: { CQ: 55, MCQ: 22 },
+        partsAfter: { CQ: 62, MCQ: 25 },
+        hasParts: true,
+        highestBefore: 84,
+        highestAfter: 87,
+      },
+      {
+        paperName: 'Bangla 2nd Paper',
+        fullMarks: 100,
+        fullBefore: 100,
+        fullAfter: 100,
+        before: 70,
+        after: 81,
+        partsBefore: { CQ: 50, MCQ: 20 },
+        partsAfter: { CQ: 58, MCQ: 23 },
+        hasParts: true,
+        highestBefore: 70,
+        highestAfter: 81,
+      },
+    ]);
+
+    expect(eng.before).toBe(137);
+    expect(eng.after).toBe(154);
+    expect(eng.papers).toEqual([
+      {
+        paperName: 'English 1st Paper',
+        fullMarks: 100,
+        fullBefore: 100,
+        fullAfter: 100,
+        before: 65,
+        after: 74,
+        partsBefore: {},
+        partsAfter: {},
+        hasParts: false,
+        highestBefore: 70,
+        highestAfter: 74,
+      },
+      {
+        paperName: 'English 2nd Paper',
+        fullMarks: 100,
+        fullBefore: 100,
+        fullAfter: 100,
+        before: 72,
+        after: 80,
+        partsBefore: {},
+        partsAfter: {},
+        hasParts: false,
+        highestBefore: 72,
+        highestAfter: 80,
+      },
     ]);
   });
 });

@@ -604,4 +604,74 @@ class ProgressTest {
             p.subjects.map { Triple(it.subjectName, it.highestBefore, it.highestAfter) },
         )
     }
+
+    @Test
+    fun splitsBanglaAndEnglishIntoPerPaperRowsWithPerPaperHighest() {
+        val written = listOf(Component("WRITTEN", 100.0, 0.0))
+        val s1Before = tabulate(
+            combineUnits(
+                listOf(
+                    parted("Bangla 1st Paper", cqMcq, mapOf("CQ" to 55.0, "MCQ" to 22.0), combineGroup = "BAN"),
+                    parted("Bangla 2nd Paper", cqMcq, mapOf("CQ" to 50.0, "MCQ" to 20.0), combineGroup = "BAN"),
+                    parted("English 1st Paper", written, mapOf("WRITTEN" to 65.0), combineGroup = "ENG"),
+                    parted("English 2nd Paper", written, mapOf("WRITTEN" to 72.0), combineGroup = "ENG"),
+                ),
+            ),
+        )
+        val s2Before = tabulate(
+            combineUnits(
+                listOf(
+                    parted("Bangla 1st Paper", cqMcq, mapOf("CQ" to 60.0, "MCQ" to 24.0), combineGroup = "BAN"),
+                    parted("Bangla 2nd Paper", cqMcq, mapOf("CQ" to 48.0, "MCQ" to 19.0), combineGroup = "BAN"),
+                    parted("English 1st Paper", written, mapOf("WRITTEN" to 70.0), combineGroup = "ENG"),
+                    parted("English 2nd Paper", written, mapOf("WRITTEN" to 68.0), combineGroup = "ENG"),
+                ),
+            ),
+        )
+        val s1After = tabulate(
+            combineUnits(
+                listOf(
+                    parted("Bangla 1st Paper", cqMcq, mapOf("CQ" to 62.0, "MCQ" to 25.0), combineGroup = "BAN"),
+                    parted("Bangla 2nd Paper", cqMcq, mapOf("CQ" to 58.0, "MCQ" to 23.0), combineGroup = "BAN"),
+                    parted("English 1st Paper", written, mapOf("WRITTEN" to 74.0), combineGroup = "ENG"),
+                    parted("English 2nd Paper", written, mapOf("WRITTEN" to 80.0), combineGroup = "ENG"),
+                ),
+            ),
+        )
+
+        val beforeRows = listOf(
+            studentRow(1L, "Roll One", s1Before, 2, 4.0, 284.0),
+            studentRow(2L, "Roll Two", s2Before, 1, 4.0, 289.0),
+        )
+        val afterRows = listOf(studentRow(1L, "Roll One", s1After, 1, 5.0, 322.0))
+
+        val p = progressFor(
+            s1Before,
+            s1After,
+            highestPapersBefore = highestByPaper(beforeRows),
+            highestPapersAfter = highestByPaper(afterRows),
+        )
+        val ban = p.subjects.first { it.subjectId == "UNIT_BAN" }
+        val eng = p.subjects.first { it.subjectId == "UNIT_ENG" }
+
+        assertEquals(2, ban.papers.size)
+        assertEquals("Bangla 1st Paper", ban.papers[0].paperName)
+        assertEquals(mapOf("CQ" to 55.0, "MCQ" to 22.0), ban.papers[0].partsBefore)
+        assertEquals(84.0, ban.papers[0].highestBefore!!, 1e-9)
+        assertEquals(87.0, ban.papers[0].highestAfter!!, 1e-9)
+        assertEquals("Bangla 2nd Paper", ban.papers[1].paperName)
+        assertEquals(70.0, ban.papers[1].highestBefore!!, 1e-9)
+        assertEquals(81.0, ban.papers[1].highestAfter!!, 1e-9)
+
+        assertEquals(2, eng.papers.size)
+        assertEquals(65.0, eng.papers[0].before!!, 1e-9)
+        assertEquals(74.0, eng.papers[0].after!!, 1e-9)
+        assertEquals(70.0, eng.papers[0].highestBefore!!, 1e-9)
+        assertEquals(74.0, eng.papers[0].highestAfter!!, 1e-9)
+        assertEquals(false, eng.papers[0].hasParts)
+        assertEquals(72.0, eng.papers[1].before!!, 1e-9)
+        assertEquals(80.0, eng.papers[1].after!!, 1e-9)
+        assertEquals(72.0, eng.papers[1].highestBefore!!, 1e-9)
+        assertEquals(80.0, eng.papers[1].highestAfter!!, 1e-9)
+    }
 }

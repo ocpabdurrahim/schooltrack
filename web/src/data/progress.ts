@@ -25,6 +25,21 @@ import { subjectRank } from './subjectorder';
 
 type Cell = SubjectMark & SubjectGrade;
 
+export type PaperProgress = {
+  paperName: string;
+  fullMarks: number;
+  fullBefore: number | null;
+  fullAfter: number | null;
+  before: number | null;
+  after: number | null;
+  partsBefore: PartMarks;
+  partsAfter: PartMarks;
+  /** True when the paper has sub-parts (e.g. CQ/MCQ) rather than a single WRITTEN mark. */
+  hasParts: boolean;
+  highestBefore: number | null;
+  highestAfter: number | null;
+};
+
 /** One subject's line: what it was, what it is, and the move between them. */
 export type SubjectProgress = {
   subjectId: string;
@@ -64,6 +79,8 @@ export type SubjectProgress = {
   /** Section highest mark in each exam for this subject, null if unentered/absent for all. */
   highestBefore: number | null;
   highestAfter: number | null;
+  /** Individual papers when two or more papers (e.g. Bangla or English 1st & 2nd) were merged. */
+  papers: PaperProgress[];
 };
 
 /** Component marks keyed by label, already summed across merged papers. */
@@ -203,6 +220,92 @@ export function shortPart(label: string): string {
  * Matched on subjectId: a renamed subject is still the same subject, and two
  * subjects that happen to share a name are not.
  */
+type PaperSnap = {
+  paperName: string;
+  full: number;
+  mark: number | null;
+  parts: PartMarks;
+  hasParts: boolean;
+};
+
+function splitPapers(c: Cell | undefined): PaperSnap[] {
+  if (!c?.components?.length) return [];
+  const groups = new Map<string, typeof c.components>();
+  for (const comp of c.components) {
+    const paper = comp.paper?.trim();
+    if (!paper) return [];
+    const list = groups.get(paper);
+    if (list) list.push(comp);
+    else groups.set(paper, [comp]);
+  }
+  if (groups.size < 2) return [];
+  const out: PaperSnap[] = [];
+  for (const [paperName, comps] of groups) {
+    let full = 0;
+    let sum = 0;
+    let allEntered = !c.absent;
+    const parts: PartMarks = {};
+    let hasParts = false;
+    for (const comp of comps) {
+      full += comp.max;
+      const label = partLabel(comp.name, comp.paper).toUpperCase();
+      if (label !== 'WRITTEN') hasParts = true;
+      const v = c.parts?.[comp.name];
+      const ok = !c.absent && v !== null && v !== undefined && Number.isFinite(v);
+      if (ok) {
+        sum += v;
+        if (label !== 'WRITTEN') parts[label] = (parts[label] ?? 0) + v;
+      } else {
+        allEntered = false;
+      }
+    }
+    out.push({
+      paperName,
+      full,
+      mark: allEntered ? sum : null,
+      parts,
+      hasParts,
+    });
+  }
+  return out;
+}
+
+function buildPapers(
+  subjectId: string,
+  a: Cell | undefined,
+  b: Cell | undefined,
+  highestPapersBefore?: Record<string, number>,
+  highestPapersAfter?: Record<string, number>,
+): PaperProgress[] {
+  const wasList = splitPapers(a);
+  const nowList = splitPapers(b);
+  const wasMap = new Map(wasList.map((p) => [p.paperName, p]));
+  const nowMap = new Map(nowList.map((p) => [p.paperName, p]));
+  const names: string[] = [];
+  for (const p of [...wasList, ...nowList]) {
+    if (!names.includes(p.paperName)) names.push(p.paperName);
+  }
+  if (names.length < 2) return [];
+  return names.map((paperName) => {
+    const pa = wasMap.get(paperName);
+    const pb = nowMap.get(paperName);
+    const key = `${subjectId}|${paperName}`;
+    return {
+      paperName,
+      fullMarks: pb?.full ?? pa?.full ?? 0,
+      fullBefore: pa ? pa.full : null,
+      fullAfter: pb ? pb.full : null,
+      before: pa?.mark ?? null,
+      after: pb?.mark ?? null,
+      partsBefore: pa?.parts ?? {},
+      partsAfter: pb?.parts ?? {},
+      hasParts: Boolean(pb?.hasParts || pa?.hasParts),
+      highestBefore: pa ? (highestPapersBefore?.[key] ?? null) : null,
+      highestAfter: pb ? (highestPapersAfter?.[key] ?? null) : null,
+    };
+  });
+}
+
 export function progressFor(
   before: Tabulation | null,
   after: Tabulation | null,
@@ -211,6 +314,8 @@ export function progressFor(
     after?: number | null;
     highestBefore?: Record<string, number>;
     highestAfter?: Record<string, number>;
+    highestPapersBefore?: Record<string, number>;
+    highestPapersAfter?: Record<string, number>;
   } = {},
 ): Progress {
   const was = new Map((before?.subjects ?? []).map((c) => [c.subjectId, c as Cell]));
@@ -243,6 +348,13 @@ export function progressFor(
         papersAfter: paperMarks(b),
         highestBefore: a ? (options.highestBefore?.[id] ?? null) : null,
         highestAfter: b ? (options.highestAfter?.[id] ?? null) : null,
+        papers: buildPapers(
+          id,
+          a,
+          b,
+          options.highestPapersBefore,
+          options.highestPapersAfter,
+        ),
       };
     })
     .sort((x, y) => subjectRank(x) - subjectRank(y) || x.subjectName.localeCompare(y.subjectName));
@@ -490,6 +602,25 @@ export function highestBySubject(results: readonly StudentResult[]): Record<stri
       if (s.absent || !real(s.total)) continue;
       const cur = out[s.subjectId];
       if (cur === undefined || s.total > cur) out[s.subjectId] = s.total;
+    }
+  }
+  return out;
+}
+
+/**
+ * Highest mark scored in each individual paper of a multi-paper subject,
+ * keyed by `${subjectId}|${paperName}`.
+ */
+export function highestByPaper(results: readonly StudentResult[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of results) {
+    for (const s of r.tabulation.subjects) {
+      for (const p of splitPapers(s)) {
+        if (!real(p.mark)) continue;
+        const key = `${s.subjectId}|${p.paperName}`;
+        const cur = out[key];
+        if (cur === undefined || p.mark > cur) out[key] = p.mark;
+      }
     }
   }
   return out;
