@@ -6,6 +6,7 @@ import { type SchoolClass, listClasses } from '../data/attendance';
 import { shortGroup } from '../data/groups';
 import {
   type Exam,
+  GRADE_LETTERS,
   type StudentResult,
   type Subject,
   gradeDistribution,
@@ -888,6 +889,79 @@ export default function Results() {
             <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8, marginBottom: 0 }}>
               Only the students who sit a subject are counted in its row. A mark not
               entered is ignored; an absence counts as a fail.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Per-subject grading summary (A+ through F), printed on its own page */}
+      {!busy && rows.length > 0 && view === 'tabulation' && (
+        <div className="card tabulation-subject-page">
+          <div className="print-sheet">
+            <div className="print-only" style={{ textAlign: 'center', marginBottom: 12 }}>
+              <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? 'School'}</div>
+              <div style={{ fontWeight: 700 }}>
+                SUBJECT-WISE GRADING SUMMARY{exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{section?.displayName}</div>
+            </div>
+
+            <h2 style={{ marginTop: 0 }}>Subject grading summary</h2>
+            <table
+              className="ruled"
+              style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
+            >
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
+                  <th style={{ padding: '5px 4px' }}>Subject</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Sat</th>
+                  {GRADE_LETTERS.map((g) => (
+                    <th key={g} style={{ padding: '5px 4px', textAlign: 'right' }}>{g}</th>
+                  ))}
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Pass %</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.map((s) => {
+                  const sat = s.passed + s.failed;
+                  const passPct = sat > 0
+                    ? `${Math.round((s.passed / sat) * 1000) / 10}%`
+                    : '—';
+                  return (
+                    <tr key={s.subjectId} style={{ borderBottom: '1px solid var(--line-soft)' }}>
+                      <td style={{ padding: '4px' }}>{s.subjectName}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{sat}</td>
+                      {GRADE_LETTERS.map((g) => {
+                        const cnt = s.grades[g] ?? 0;
+                        return (
+                          <td
+                            key={g}
+                            style={{
+                              padding: '4px',
+                              textAlign: 'right',
+                              fontWeight: cnt > 0 ? 700 : undefined,
+                              color: cnt === 0
+                                ? 'var(--muted)'
+                                : g === 'F'
+                                  ? 'var(--bad)'
+                                  : undefined,
+                            }}
+                          >
+                            {cnt}
+                          </td>
+                        );
+                      })}
+                      <td style={{ padding: '4px', textAlign: 'right', fontWeight: 700 }}>
+                        {passPct}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8, marginBottom: 0 }}>
+              Counts show how many students earned each grade in every subject. Absences are
+              counted under F; unentered marks are excluded.
             </p>
           </div>
         </div>

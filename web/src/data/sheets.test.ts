@@ -104,6 +104,13 @@ describe('subjectStats', () => {
     expect(english.failed).toBe(2);       // one absent, one scored 30
     expect(english.passed).toBe(1);
     expect(english.average).toBe(50);     // (70 + 30) / 2, the absence excluded
+    expect(english.grades).toEqual({ 'A+': 0, A: 1, 'A-': 0, B: 0, C: 0, D: 0, F: 2 });
+  });
+
+  it('tracks per-subject grade counts from A+ down to F', () => {
+    const bangla = stats.find((s) => s.subjectId === 'Bangla')!;
+    // Marks 80 (A+), 60 (A-), 40 (C)
+    expect(bangla.grades).toEqual({ 'A+': 1, A: 0, 'A-': 1, B: 0, C: 1, D: 0, F: 0 });
   });
 });
 

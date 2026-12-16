@@ -665,6 +665,9 @@ export function sheetColumns(subjects: Subject[], className: string): SubjectMar
   return combineUnits(subjectsForClass(subjects, className).map((s) => subjectMarkFor(s, null)));
 }
 
+export const GRADE_LETTERS = ['A+', 'A', 'A-', 'B', 'C', 'D', 'F'] as const;
+export type GradeLetter = (typeof GRADE_LETTERS)[number];
+
 export type SubjectStat = {
   subjectId: string;
   subjectName: string;
@@ -674,6 +677,7 @@ export type SubjectStat = {
   passed: number;
   failed: number;
   absent: number;
+  grades: Record<GradeLetter, number>;
 };
 
 /** Per-subject statistics for the foot of the tabulation sheet. */
@@ -686,14 +690,18 @@ export function subjectStats(
     let passed = 0;
     let failed = 0;
     let absent = 0;
+    const grades: Record<GradeLetter, number> = {
+      'A+': 0, A: 0, 'A-': 0, B: 0, C: 0, D: 0, F: 0,
+    };
 
     for (const r of results) {
       const s = r.tabulation.subjects.find((x) => x.subjectId === subject.subjectId);
       if (!s) continue;
-      if (s.absent) { absent++; failed++; continue; }
+      if (s.absent) { absent++; failed++; grades.F++; continue; }
       if (s.marks === null) continue;
       marks.push(s.marks);
       if (s.letter === 'F') failed++; else passed++;
+      if (s.letter in grades) grades[s.letter as GradeLetter]++;
     }
 
     return {
@@ -707,19 +715,19 @@ export function subjectStats(
       passed,
       failed,
       absent,
+      grades,
     };
   });
 }
 
 /** How many of each grade, in scale order — the foot of the result sheet. */
 export function gradeDistribution(results: StudentResult[]): { letter: string; count: number }[] {
-  const order = ['A+', 'A', 'A-', 'B', 'C', 'D', 'F'];
   const counts = new Map<string, number>();
   for (const r of results) {
     if (r.tabulation.incomplete) continue;
     counts.set(r.tabulation.letter, (counts.get(r.tabulation.letter) ?? 0) + 1);
   }
-  return order
+  return GRADE_LETTERS
     .filter((letter) => counts.has(letter))
     .map((letter) => ({ letter, count: counts.get(letter) ?? 0 }));
 }
