@@ -1855,3 +1855,157 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   /* A control, not content: on paper it is a row of empty boxes. */
   .ticks { display: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Collect Fee — Multi-item invoice builder layout
+   --------------------------------------------------------------------------- */
+
+.collect-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 16px;
+}
+.collect-back {
+  display: inline-block; font-size: 13px; color: var(--muted);
+  text-decoration: none; margin-bottom: 4px;
+}
+.collect-back:hover { color: var(--ink); text-decoration: underline; }
+.collect-head-sub { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); }
+.collect-btn-outline {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 8px 13px; border-radius: var(--radius-sm);
+  border: 1px solid var(--accent); color: var(--accent); background: #fff;
+  font-size: 13.5px; font-weight: 600; text-decoration: none;
+}
+.collect-btn-outline:hover { background: var(--accent-soft); color: var(--accent-ink); }
+
+.collect-box {
+  background: #f8f9fc;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+.collect-box-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+}
+.collect-box-title {
+  font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--ink-soft);
+}
+.collect-btn-sm {
+  margin-top: 0; padding: 5px 11px; font-size: 12.5px; font-weight: 600;
+  border-radius: 7px; border: 1px solid var(--line);
+  background: #fff; color: var(--ink-soft); box-shadow: none;
+}
+.collect-btn-sm:hover { background: var(--line-soft); color: var(--ink); }
+.collect-btn-sm.primary { border-color: var(--accent); color: var(--accent); }
+.collect-btn-sm.primary:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.collect-btn-sm.danger { border-color: #f3c7c1; color: var(--bad); }
+.collect-btn-sm.danger:hover { background: var(--bad-soft); color: var(--bad); }
+
+.collect-grid-5 {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.collect-grid-2 {
+  display: grid; gap: 10px;
+  grid-template-columns: 2fr 1fr;
+  margin-top: 10px;
+}
+.collect-grid-pay {
+  display: grid; gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 820px) {
+  .collect-grid-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .collect-grid-2, .collect-grid-pay { grid-template-columns: 1fr; }
+}
+.collect-field label {
+  display: flex; justify-content: space-between; align-items: center;
+  margin: 0 0 4px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft);
+}
+.collect-field input, .collect-field select { padding: 8px 10px; font-size: 14px; }
+
+.collect-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600;
+  border: 1px solid var(--line); background: var(--line-soft); color: var(--ink-soft);
+}
+.collect-badge.accent { background: var(--accent-soft); border-color: #b7e2d1; color: var(--accent-ink); }
+.collect-badge.info { background: var(--info-soft); border-color: #bfd8f2; color: var(--info); }
+.collect-badge.warn { background: var(--warn-soft); border-color: #f3dcb4; color: var(--warn); }
+.collect-badge.bad { background: var(--bad-soft); border-color: #f3c7c1; color: var(--bad); }
+
+.collect-strip {
+  margin-top: 10px; padding: 10px 14px;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; flex-wrap: wrap; font-size: 13.5px;
+}
+
+.collect-builder {
+  border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px; background: #fafbfd; margin-bottom: 16px;
+}
+.collect-builder-top {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.collect-switch {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin: 0; font-size: 13px; font-weight: 600; color: var(--ink);
+  cursor: pointer; user-select: none;
+}
+.collect-switch input[type="checkbox"] {
+  width: auto; margin: 0; accent-color: var(--accent);
+}
+
+.collect-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.collect-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 680px; }
+.collect-table thead th {
+  background: #f1f4f9; color: var(--ink-soft); font-size: 12px; font-weight: 700;
+  text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line);
+}
+.collect-table tbody td {
+  padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle;
+}
+.collect-table tbody tr.is-paid { background: #fafbfc; opacity: .65; }
+.collect-table tbody tr.is-paid .collect-item-title { text-decoration: line-through; color: var(--muted); }
+.collect-table tfoot td {
+  background: #f1f4f9; padding: 10px 12px; font-weight: 700; font-size: 15px;
+  border-top: 1px solid var(--line);
+}
+.collect-table input[type="number"],
+.collect-table input[type="text"],
+.collect-table select {
+  padding: 5px 8px; font-size: 13.5px; border-radius: 6px;
+}
+.collect-table input[type="checkbox"] {
+  width: auto; margin: 0; accent-color: var(--accent); cursor: pointer;
+}
+.collect-item-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.collect-item-title { font-weight: 600; color: var(--ink); }
+.collect-item-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.collect-presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; justify-content: center; }
+.collect-preset {
+  margin-top: 0; padding: 2px 7px; font-size: 11.5px; font-weight: 600;
+  border-radius: 5px; border: 1px solid var(--line);
+  background: #fff; color: var(--ink-soft); box-shadow: none;
+}
+.collect-preset:hover { background: var(--line-soft); color: var(--ink); }
+.collect-preset.primary { border-color: var(--accent); color: var(--accent); }
+.collect-preset.primary:hover { background: var(--accent-soft); color: var(--accent-ink); }
+
+.collect-summary-bar {
+  padding: 11px 14px; border-radius: 9px;
+  background: var(--info-soft); border: 1px solid #bfd8f2;
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 14px; font-size: 13.5px;
+}
+.collect-foot {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
