@@ -170,12 +170,17 @@ export function layout(results: Tabulation[]): Layout {
 export type TabulationSort = 'roll' | 'merit';
 
 /**
- * True when every subject on the student's tabulation has a recorded mark or
- * an explicit absence — i.e., no subject (compulsory or 4th) is unmarked.
+ * True when at least one subject (or paper part) on the student's tabulation
+ * has a recorded mark or explicit absence. False only when none of their
+ * subjects have been marked at all.
  */
-export function allSubjectsMarked(t: Tabulation): boolean {
-  if (t.incomplete || t.subjects.length === 0) return false;
-  return t.subjects.every((s) => s.total !== null || s.absent);
+export function hasAnySubjectMarked(t: Tabulation): boolean {
+  return t.subjects.some(
+    (s) =>
+      s.total !== null ||
+      s.absent ||
+      (s.parts != null && Object.values(s.parts).some((v) => v !== null)),
+  );
 }
 
 /**
@@ -188,7 +193,7 @@ export function filterAndSortTabulation<
   options: { sortBy: TabulationSort; hideUnmarked: boolean },
 ): T[] {
   const filtered = options.hideUnmarked
-    ? rows.filter((r) => allSubjectsMarked(r.tabulation))
+    ? rows.filter((r) => hasAnySubjectMarked(r.tabulation))
     : [...rows];
   if (options.sortBy === 'merit') {
     filtered.sort((a, b) => compareMerit(a.merit, b.merit));

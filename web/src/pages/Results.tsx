@@ -391,7 +391,7 @@ export default function Results() {
                 style={{ width: 'auto', margin: 0 }}
                 onChange={(e) => setHideUnmarked(e.target.checked)}
               />
-              <span>Hide students without all subjects marked</span>
+              <span>Hide students with no marks in any subject</span>
             </label>
           </div>
         )}
@@ -520,7 +520,7 @@ export default function Results() {
                         }
                         style={{ padding: '14px 8px', textAlign: 'center', color: 'var(--muted)' }}
                       >
-                        No students have all subjects marked yet. Uncheck &ldquo;Hide students without all subjects marked&rdquo; to see partial rows.
+                        No students have any subject marked yet. Uncheck &ldquo;Hide students with no marks in any subject&rdquo; to see all students.
                       </td>
                     </tr>
                   )}

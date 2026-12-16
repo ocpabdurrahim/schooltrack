@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Subject } from './exams';
 import { subjectMarkFor } from './exams';
 import { tabulate } from './grading';
-import { allSubjectsMarked, filterAndSortTabulation, layout, slot, streamOf } from './tabsheet';
+import { filterAndSortTabulation, hasAnySubjectMarked, layout, slot, streamOf } from './tabsheet';
 
 /**
  * The SAME cases exist in android/.../data/TabSheetTest.kt, and the subjects
@@ -212,37 +212,46 @@ describe('streamOf', () => {
   });
 });
 
-describe('allSubjectsMarked and filterAndSortTabulation', () => {
-  it('returns true only when every compulsory and 4th subject is marked', () => {
+describe('hasAnySubjectMarked and filterAndSortTabulation', () => {
+  it('keeps a student as long as at least one subject has marks, and rejects only when all are unmarked', () => {
     const complete = tabulationFor('Science', 'Islam');
-    expect(allSubjectsMarked(complete)).toBe(true);
+    expect(hasAnySubjectMarked(complete)).toBe(true);
 
-    // Leave 4th subject (HIGHER_MATHS) unmarked
-    const missingOptional = tabulate(
+    // Only one compulsory subject marked -> STILL kept
+    const onlyOneMarked = tabulate(
       ALL.filter((s) =>
         (!(s.groupNames ?? []).length || (s.groupNames ?? []).includes('Science'))
         && (!(s.religions ?? []).length || (s.religions ?? []).includes('Islam')))
-        .map((s) => subjectMarkFor(s, s.subjectId === 'HIGHER_MATHS' ? null : {
+        .map((s) => subjectMarkFor(s, s.subjectId === 'BANGLA' ? {
           examId: 'e', studentId: 's', subjectId: s.subjectId, subjectName: s.subjectName,
           marks: 70, absent: false, classId: 'c', rollNo: 1, fullMarks: 100, isOptional: s.isOptional,
-        })),
+        } : null)),
     );
-    expect(allSubjectsMarked(missingOptional)).toBe(false);
+    expect(hasAnySubjectMarked(onlyOneMarked)).toBe(true);
 
-    // Leave a compulsory subject unmarked
-    const missingCompulsory = tabulate(
+    // Only 4th subject marked -> STILL kept
+    const onlyOptionalMarked = tabulate(
       ALL.filter((s) =>
         (!(s.groupNames ?? []).length || (s.groupNames ?? []).includes('Science'))
         && (!(s.religions ?? []).length || (s.religions ?? []).includes('Islam')))
-        .map((s) => subjectMarkFor(s, s.subjectId === 'PHYSICS' ? null : {
+        .map((s) => subjectMarkFor(s, s.subjectId === 'HIGHER_MATHS' ? {
           examId: 'e', studentId: 's', subjectId: s.subjectId, subjectName: s.subjectName,
-          marks: 70, absent: false, classId: 'c', rollNo: 1, fullMarks: 100, isOptional: s.isOptional,
-        })),
+          marks: 65, absent: false, classId: 'c', rollNo: 1, fullMarks: 100, isOptional: s.isOptional,
+        } : null)),
     );
-    expect(allSubjectsMarked(missingCompulsory)).toBe(false);
+    expect(hasAnySubjectMarked(onlyOptionalMarked)).toBe(true);
+
+    // No subject marked at all -> excluded
+    const noneMarked = tabulate(
+      ALL.filter((s) =>
+        (!(s.groupNames ?? []).length || (s.groupNames ?? []).includes('Science'))
+        && (!(s.religions ?? []).length || (s.religions ?? []).includes('Islam')))
+        .map((s) => subjectMarkFor(s, null)),
+    );
+    expect(hasAnySubjectMarked(noneMarked)).toBe(false);
   });
 
-  it('sorts by roll or merit list and hides rows without all subjects marked', () => {
+  it('sorts by roll or merit list and hides only rows where all subjects are unmarked', () => {
     const completeA = {
       student: { rollNo: 1 },
       tabulation: tabulationFor('Science', 'Islam'),
@@ -253,28 +262,39 @@ describe('allSubjectsMarked and filterAndSortTabulation', () => {
       tabulation: tabulationFor('Science', 'Islam'),
       merit: { gpa: 5.0, failed: 0, total: 750, firstPaper: 85, rollNo: 2 },
     };
-    const partial = {
+    const oneMarked = {
       student: { rollNo: 3 },
+      tabulation: tabulate(
+        [subject({ subjectId: 'BANGLA' }), subject({ subjectId: 'ENGLISH' })]
+          .map((s) => subjectMarkFor(s, s.subjectId === 'BANGLA' ? {
+            examId: 'e', studentId: '3', subjectId: 'BANGLA', subjectName: 'BANGLA',
+            marks: 75, absent: false, classId: 'c', rollNo: 3, fullMarks: 100, isOptional: false,
+          } : null)),
+      ),
+      merit: { gpa: 0, failed: 1, total: 75, firstPaper: 75, rollNo: 3 },
+    };
+    const noneMarked = {
+      student: { rollNo: 4 },
       tabulation: tabulate([subject({ subjectId: 'BANGLA' })].map((s) => subjectMarkFor(s, null))),
-      merit: { gpa: 0, failed: 1, total: 0, firstPaper: 0, rollNo: 3 },
+      merit: { gpa: 0, failed: 1, total: 0, firstPaper: 0, rollNo: 4 },
     };
 
-    const byMerit = filterAndSortTabulation([completeA, partial, completeB], {
+    const byMerit = filterAndSortTabulation([completeA, oneMarked, noneMarked, completeB], {
       sortBy: 'merit',
       hideUnmarked: false,
     });
-    expect(byMerit.map((r) => r.student.rollNo)).toEqual([2, 1, 3]);
+    expect(byMerit.map((r) => r.student.rollNo)).toEqual([2, 1, 3, 4]);
 
-    const onlyCompleteMerit = filterAndSortTabulation([completeA, partial, completeB], {
+    const filteredMerit = filterAndSortTabulation([completeA, oneMarked, noneMarked, completeB], {
       sortBy: 'merit',
       hideUnmarked: true,
     });
-    expect(onlyCompleteMerit.map((r) => r.student.rollNo)).toEqual([2, 1]);
+    expect(filteredMerit.map((r) => r.student.rollNo)).toEqual([2, 1, 3]);
 
-    const byRoll = filterAndSortTabulation([completeB, completeA], {
+    const byRoll = filterAndSortTabulation([completeB, oneMarked, completeA, noneMarked], {
       sortBy: 'roll',
       hideUnmarked: true,
     });
-    expect(byRoll.map((r) => r.student.rollNo)).toEqual([1, 2]);
+    expect(byRoll.map((r) => r.student.rollNo)).toEqual([1, 2, 3]);
   });
 });
