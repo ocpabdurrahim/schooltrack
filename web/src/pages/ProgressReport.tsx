@@ -375,6 +375,8 @@ function Report({
 
   const bd = { border: '1px solid #000', padding: '3px 4px' } as const;
   const bdC = { ...bd, textAlign: 'center' } as const;
+  const bdExamL = { ...bdC, borderLeft: '2.5px solid #000' } as const;
+  const bdExamR = { ...bdC, borderRight: '2.5px solid #000' } as const;
 
   /** A figure as the sheet prints it. A dash is "not sat", never a nought. */
   const num = (n: number | null | undefined) =>
@@ -448,20 +450,20 @@ function Report({
             <tr style={{ background: '#eee' }}>
               <th rowSpan={2} style={bd}>Subject</th>
               <th rowSpan={2} style={bdC}>Full</th>
-              <th colSpan={span} style={bdC}>{examLabel(earlier)}</th>
-              <th colSpan={span} style={bdC}>{examLabel(later)}</th>
+              <th colSpan={span} style={bdExamR}>{examLabel(earlier)}</th>
+              <th colSpan={span} style={bdExamL}>{examLabel(later)}</th>
               <th rowSpan={2} style={bdC}>Change</th>
               {weights && <th rowSpan={2} style={bdC}>Combined</th>}
             </tr>
             <tr style={{ background: '#eee' }}>
               {[0, 1].map((side) => (
                 <Fragment key={side}>
+                  <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">High</th>
                   {labels.map((l) => (
                     <th key={side + '-' + l} style={bdC}>{shortPart(l)}</th>
                   ))}
                   <th style={bdC}>Total</th>
-                  <th style={bdC}>Grade</th>
-                  <th style={bdC} title="Highest marks in section">High</th>
+                  <th style={side === 0 ? bdExamR : bdC}>Grade</th>
                 </Fragment>
               ))}
             </tr>
@@ -472,6 +474,7 @@ function Report({
                 <td style={bd}>{s.subjectName}</td>
                 <td style={bdC}>{s.fullMarks}</td>
 
+                <td style={bdC}>{num(s.highestBefore)}</td>
                 {labels.map((l) => (
                   <td key={'b-' + l} style={bdC}>{num(s.partsBefore[l])}</td>
                 ))}
@@ -483,9 +486,9 @@ function Report({
                   )}
                   <div>{num(s.before)}</div>
                 </td>
-                <td style={bdC}>{s.beforeLetter || '—'}</td>
-                <td style={bdC}>{num(s.highestBefore)}</td>
+                <td style={bdExamR}>{s.beforeLetter || '—'}</td>
 
+                <td style={bdExamL}>{num(s.highestAfter)}</td>
                 {labels.map((l) => (
                   <td key={'a-' + l} style={bdC}>{num(s.partsAfter[l])}</td>
                 ))}
@@ -498,7 +501,6 @@ function Report({
                   <div>{num(s.after)}</div>
                 </td>
                 <td style={bdC}>{s.afterLetter || '—'}</td>
-                <td style={bdC}>{num(s.highestAfter)}</td>
 
                 <td style={bdC}>{changeCell(s.change)}</td>
                 {weights && (
