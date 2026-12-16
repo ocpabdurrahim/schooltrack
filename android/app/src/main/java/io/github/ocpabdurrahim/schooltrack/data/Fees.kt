@@ -65,6 +65,7 @@ data class Payment(
     val remarks: String?,
     val lines: List<PaymentLine>,
     val createdBy: String,
+    val status: String = "PAID",
 )
 
 data class Collectable(
@@ -161,6 +162,7 @@ fun feeStatement(
 
     val paidByHead = linkedMapOf<String, Money>()
     for (p in receipts) {
+        if (p.status == "UNPAID") continue
         for (l in p.lines) {
             if (l.sessionYear != sessionYear) continue
             val at = paidByHead.getOrPut(l.feeHeadId) { Money(l.headName, 0.0, 0.0) }
@@ -336,6 +338,7 @@ class FeesRepository(
 
         val sums = mutableMapOf<String, Pair<Double, Double>>()
         for (d in docs) {
+            if (d.getString("status") == "UNPAID") continue
             for (line in readLines(d.get("lines"))) {
                 val key = line.feeHeadId + "|" + line.periodLabel
                 val cur = sums[key] ?: (0.0 to 0.0)
@@ -492,6 +495,7 @@ class FeesRepository(
         remarks = d.getString("remarks"),
         lines = readLines(d.get("lines")),
         createdBy = d.getString("createdBy").orEmpty(),
+        status = d.getString("status") ?: "PAID",
     )
 
     suspend fun getPayment(receiptNo: String): Payment? {
@@ -551,6 +555,7 @@ class FeesRepository(
 
         val perStudent = mutableMapOf<String, Pair<Double, Double>>()
         for (p in payments) {
+            if (p.status == "UNPAID") continue
             for (l in p.lines) {
                 if (l.sessionYear != sessionYear) continue
                 val cur = perStudent[p.studentId] ?: (0.0 to 0.0)
@@ -601,6 +606,7 @@ fun breakdown(payments: List<Payment>): Triple<Double, List<Pair<String, Double>
     var total = 0.0
 
     for (p in payments) {
+        if (p.status == "UNPAID") continue
         total += p.totalAmount
         byMethod[p.method] = (byMethod[p.method] ?: 0.0) + p.totalAmount
         for (l in p.lines) {

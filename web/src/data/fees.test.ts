@@ -4,7 +4,9 @@ import {
   type Payment,
   type PaymentLine,
   type StructureRow,
+  breakdown,
   feeStatement,
+  receiptBilledTotal,
 } from './fees';
 
 /** The same cases exist in android/.../FeesTest.kt. */
@@ -206,5 +208,44 @@ describe('feeStatement', () => {
     expect(tuition.charged).toBe(150);
     expect(tuition.paid).toBe(150);
     expect(tuition.balance).toBe(0);
+  });
+
+  it('ignores UNPAID challans in feeStatement and breakdown while preserving billedTotal', () => {
+    const unpaid: Payment = {
+      receiptNo: 'RCPT-2',
+      studentId: '76',
+      studentName: 'Ayesha',
+      classLabel: 'Class 6 - A',
+      rollNo: 1,
+      paymentDate: '2026-08-08',
+      totalAmount: 0,
+      billedTotal: 1000,
+      status: 'UNPAID',
+      method: 'Bank',
+      createdBy: 'accounts@test.local',
+      lines: [
+        {
+          feeHeadId: 'ADMISSION',
+          headName: 'Admission fee',
+          sessionYear: '2026',
+          periodLabel: '2026',
+          grossAmount: 1000,
+          discountAmount: 0,
+          amountPaid: 0,
+          billedAmount: 1000,
+          pendingDiscount: 0,
+        },
+      ],
+    };
+    const paid = receipt('RCPT-1', [line('TUITION', 300)]);
+    const s = statement([paid, unpaid], 8, 'Regular');
+    expect(s.paid).toBe(300);
+    expect(s.lines.find((l) => l.feeHeadId === 'ADMISSION')!.balance).toBe(1000);
+    expect(receiptBilledTotal(unpaid)).toBe(1000);
+
+    const bd = breakdown([paid, unpaid]);
+    expect(bd.total).toBe(300);
+    expect(bd.receipts).toBe(1);
+    expect(bd.unpaidCount).toBe(1);
   });
 });

@@ -7,7 +7,9 @@ import {
   type Payment,
   currentYear,
   feeReport,
+  isPaymentUnpaid,
   money,
+  receiptBilledTotal,
 } from '../data/fees';
 import { type StudentDetail, getStudent } from '../data/people';
 import { explainPrivilege, normalPrivilege } from '../data/privileges';
@@ -213,30 +215,44 @@ export default function StudentFees() {
         {receipts.length === 0 && (
           <p className="panel-note">No fees have been paid for this session yet.</p>
         )}
-        {receipts.map((r) => (
-          <div key={r.receiptNo} style={{ marginBottom: 12 }}>
-            <div className="row">
-              <span style={{ color: 'var(--ink)' }}>
-                <strong>{r.receiptNo}</strong>
-                <span style={{ color: 'var(--muted)' }}> · {r.paymentDate} · {r.method}</span>
-              </span>
-              <span className="amount">{money(r.totalAmount)}</span>
-            </div>
-            {(r.lines ?? []).filter((l) => l.sessionYear === session).map((l, i) => (
-              <div className="row" key={`${r.receiptNo}-${i}`} style={{ paddingLeft: 14 }}>
-                <span>
-                  {l.headName} <span style={{ color: 'var(--muted)' }}>· {l.periodLabel}</span>
-                </span>
-                <span>
-                  {money(l.amountPaid)}
-                  {l.discountAmount > 0 && (
-                    <span style={{ color: 'var(--muted)' }}> (discount {money(l.discountAmount)})</span>
+        {receipts.map((r) => {
+          const unpaid = isPaymentUnpaid(r);
+          return (
+            <div key={r.receiptNo} style={{ marginBottom: 12 }}>
+              <div className="row">
+                <span style={{ color: 'var(--ink)' }}>
+                  <strong>{r.receiptNo}</strong>
+                  {unpaid && (
+                    <span className="collect-badge bad" style={{ marginLeft: 8 }}>UNPAID</span>
                   )}
+                  <span style={{ color: 'var(--muted)' }}> · {r.paymentDate} · {r.method}</span>
+                </span>
+                <span className="amount" style={{ color: unpaid ? 'var(--bad)' : undefined }}>
+                  {unpaid ? `${money(receiptBilledTotal(r))} due` : money(r.totalAmount)}
                 </span>
               </div>
-            ))}
-          </div>
-        ))}
+              {(r.lines ?? []).filter((l) => l.sessionYear === session).map((l, i) => {
+                const disc = unpaid ? (Number(l.pendingDiscount) || 0) : (Number(l.discountAmount) || 0);
+                const amt = unpaid
+                  ? (l.billedAmount !== undefined ? Number(l.billedAmount) || 0 : Number(l.amountPaid) || 0)
+                  : Number(l.amountPaid) || 0;
+                return (
+                  <div className="row" key={`${r.receiptNo}-${i}`} style={{ paddingLeft: 14 }}>
+                    <span>
+                      {l.headName} <span style={{ color: 'var(--muted)' }}>· {l.periodLabel}</span>
+                    </span>
+                    <span>
+                      {money(amt)}
+                      {disc > 0 && (
+                        <span style={{ color: 'var(--muted)' }}> (discount {money(disc)})</span>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
 
         <p className="panel-note" style={{ marginTop: 18, lineHeight: 1.55 }}>
           Monthly fees are counted up to this month only, so nothing is shown as

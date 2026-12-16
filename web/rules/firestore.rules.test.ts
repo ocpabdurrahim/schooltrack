@@ -654,8 +654,98 @@ describe('receipts and counters (§5)', () => {
     );
   });
 
-  it('a receipt cannot be deleted, even by ADMIN', async () => {
-    await assertFails(deleteDoc(doc(admin(), p('payments', 'RCPT-000001'))));
+  it('TEACHER and OFFICE cannot delete a receipt, while ADMIN and ACCOUNTS can', async () => {
+    await assertFails(deleteDoc(doc(teacher(), p('payments', 'RCPT-000001'))));
+    await assertFails(deleteDoc(doc(office(), p('payments', 'RCPT-000001'))));
+
+    const sampleLine = {
+      feeHeadId: 'TUITION',
+      headName: 'Tuition Fee',
+      sessionYear: '2026',
+      periodLabel: 'JAN-2026',
+      grossAmount: 300,
+      discountAmount: 0,
+      amountPaid: 300,
+    };
+    await assertSucceeds(
+      setDoc(doc(accounts(), p('payments', 'RCPT-000098')), {
+        receiptNo: 'RCPT-000098',
+        studentId: '76',
+        studentName: 'Student 76',
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-16',
+        status: 'PAID',
+        lines: [sampleLine],
+        createdBy: 'accounts@school.test',
+      }),
+    );
+    await assertSucceeds(deleteDoc(doc(accounts(), p('payments', 'RCPT-000098'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('payments', 'RCPT-000001'))));
+  });
+
+  it('an UNPAID challan can be settled to PAID once by ACCOUNTS, then locked against edits', async () => {
+    await assertSucceeds(
+      setDoc(doc(accounts(), p('payments', 'RCPT-000097')), {
+        receiptNo: 'RCPT-000097',
+        studentId: '76',
+        studentName: 'Student 76',
+        totalAmount: 0,
+        billedTotal: 500,
+        method: 'Bank',
+        paymentDate: '2026-12-15',
+        status: 'UNPAID',
+        lines: [
+          {
+            feeHeadId: 'EXAM',
+            headName: 'Exam Fee',
+            sessionYear: '2026',
+            periodLabel: 'HALF-2026',
+            grossAmount: 500,
+            discountAmount: 0,
+            amountPaid: 0,
+            billedAmount: 500,
+            pendingDiscount: 0,
+          },
+        ],
+        createdBy: 'accounts@school.test',
+      }),
+    );
+
+    await assertFails(
+      updateDoc(doc(teacher(), p('payments', 'RCPT-000097')), {
+        status: 'PAID',
+        totalAmount: 500,
+      }),
+    );
+
+    await assertSucceeds(
+      updateDoc(doc(accounts(), p('payments', 'RCPT-000097')), {
+        status: 'PAID',
+        totalAmount: 500,
+        method: 'Cash',
+        paymentDate: '2026-12-16',
+        remarks: 'Paid at counter',
+        paidBy: 'accounts@school.test',
+        paidAt: serverTimestamp(),
+        lines: [
+          {
+            feeHeadId: 'EXAM',
+            headName: 'Exam Fee',
+            sessionYear: '2026',
+            periodLabel: 'HALF-2026',
+            grossAmount: 500,
+            discountAmount: 0,
+            amountPaid: 500,
+          },
+        ],
+      }),
+    );
+
+    // Once PAID, no further edits are allowed even by ADMIN.
+    await assertFails(
+      updateDoc(doc(admin(), p('payments', 'RCPT-000097')), { totalAmount: 1 }),
+    );
   });
 
   it('the counter moves forward by exactly one', async () => {
@@ -738,14 +828,14 @@ describe('the calendar and exam operations', () => {
     });
   };
 
-  it('a receipt CANNOT be deleted when no reset is armed', async () => {
+  it('a student record CANNOT be deleted when no reset is armed', async () => {
     await disarm();
-    await assertFails(deleteDoc(doc(admin(), p('payments', 'RCPT-000001'))));
+    await assertFails(deleteDoc(doc(admin(), p('students', '77'))));
   });
 
-  it('a receipt CAN be deleted while a reset is armed — and only then', async () => {
+  it('a student record CAN be deleted while a reset is armed — and only then', async () => {
     await arm();
-    await assertSucceeds(deleteDoc(doc(admin(), p('payments', 'RCPT-000001'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('students', '77'))));
     await disarm();
   });
 

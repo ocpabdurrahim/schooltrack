@@ -56,6 +56,7 @@ export default function Collect() {
   const [hidePaid, setHidePaid] = useState(true);
 
   // Payment details
+  const [immediatePayment, setImmediatePayment] = useState(true);
   const [method, setMethod] = useState('Cash');
   const [date, setDate] = useState(todayInDhaka());
   const [remarks, setRemarks] = useState('');
@@ -340,6 +341,7 @@ export default function Collect() {
         paymentDate: date,
         remarks,
         createdBy: access.kind === 'staff' ? access.email : '',
+        status: immediatePayment ? 'PAID' : 'UNPAID',
       });
       navigate(`/fees/receipts/${receiptNo}`);
     } catch {
@@ -846,8 +848,12 @@ export default function Collect() {
                 <span style={{ color: 'var(--muted)' }}>Session Remaining:</span>{' '}
                 <strong>৳{money(summary.remainingDue)}</strong>
                 <span style={{ margin: '0 8px', color: 'var(--muted)' }}>•</span>
-                <span style={{ color: 'var(--muted)' }}>Collecting Now:</span>{' '}
-                <strong style={{ color: 'var(--accent)' }}>৳{money(collectingTotal)}</strong>
+                <span style={{ color: 'var(--muted)' }}>
+                  {immediatePayment ? 'Collecting Now:' : 'Challan Billed:'}
+                </span>{' '}
+                <strong style={{ color: immediatePayment ? 'var(--accent)' : 'var(--bad)' }}>
+                  ৳{money(collectingTotal)}
+                </strong>
                 {collectingDiscount > 0 && (
                   <>
                     <span style={{ margin: '0 8px', color: 'var(--muted)' }}>•</span>
@@ -856,7 +862,9 @@ export default function Collect() {
                   </>
                 )}
                 <span style={{ margin: '0 8px', color: 'var(--muted)' }}>•</span>
-                <span style={{ color: 'var(--muted)' }}>Balance After:</span>{' '}
+                <span style={{ color: 'var(--muted)' }}>
+                  {immediatePayment ? 'Balance After:' : 'Balance If Paid:'}
+                </span>{' '}
                 <strong style={{ color: balanceAfter > 0 ? 'var(--bad)' : 'var(--accent)' }}>
                   ৳{money(balanceAfter)}
                 </strong>
@@ -864,15 +872,35 @@ export default function Collect() {
               <span className={`collect-badge ${
                 lines.length === 0
                   ? ''
-                  : balanceAfter === 0
-                    ? 'accent'
-                    : 'warn'
+                  : !immediatePayment
+                    ? 'bad'
+                    : balanceAfter === 0
+                      ? 'accent'
+                      : 'warn'
               }`}>
                 {lines.length === 0
                   ? 'NONE SELECTED'
-                  : balanceAfter === 0
-                    ? 'SETTLED IN FULL'
-                    : 'PARTIAL COLLECTION'}
+                  : !immediatePayment
+                    ? 'UNPAID CHALLAN'
+                    : balanceAfter === 0
+                      ? 'SETTLED IN FULL'
+                      : 'PARTIAL COLLECTION'}
+              </span>
+            </div>
+
+            <div className={`collect-pay-mode ${!immediatePayment ? 'is-unpaid' : ''}`}>
+              <label className="collect-pay-toggle">
+                <input
+                  type="checkbox"
+                  checked={immediatePayment}
+                  onChange={(e) => setImmediatePayment(e.target.checked)}
+                />
+                <span>Immediate payment (mark as Paid)</span>
+              </label>
+              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                {immediatePayment
+                  ? 'Paid now — updates student balance and collection totals immediately.'
+                  : 'Unpaid mode — issues a 3-Part Challan marked Unpaid until collected later.'}
               </span>
             </div>
 
@@ -887,7 +915,7 @@ export default function Collect() {
               </div>
 
               <div className="collect-field">
-                <label htmlFor="pd">Receipt Date</label>
+                <label htmlFor="pd">{immediatePayment ? 'Receipt Date' : 'Issue Date'}</label>
                 <input
                   id="pd"
                   type="date"
@@ -909,7 +937,10 @@ export default function Collect() {
 
             <div className="collect-foot">
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                {lines.length} receipt line{lines.length === 1 ? '' : 's'} ready · Sequential receipt number assigned on save.
+                {lines.length} line{lines.length === 1 ? '' : 's'} ready ·{' '}
+                {immediatePayment
+                  ? 'Sequential receipt number assigned as Paid.'
+                  : 'Sequential challan number assigned as Unpaid.'}
               </span>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <button
@@ -927,7 +958,11 @@ export default function Collect() {
                   disabled={submitting || busy || !lines.length || (collectingTotal <= 0 && collectingDiscount <= 0)}
                   onClick={submit}
                 >
-                  {submitting ? 'Issuing Receipt…' : `Collect ৳${money(collectingTotal)} & Issue Receipt`}
+                  {submitting
+                    ? (immediatePayment ? 'Issuing Receipt…' : 'Issuing Challan…')
+                    : immediatePayment
+                      ? `Collect ৳${money(collectingTotal)} & Issue Receipt`
+                      : `Issue Unpaid Challan (৳${money(collectingTotal)})`}
                 </button>
               </div>
             </div>

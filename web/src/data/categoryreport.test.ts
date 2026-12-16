@@ -108,4 +108,44 @@ describe('buildCategoryReport', () => {
     expect(csv).toContain('Examination Fee');
     expect(csv).toContain('Grand Total');
   });
+
+  it('excludes UNPAID challans from collected totals and due reductions', () => {
+    const unpaidChallan: Payment = {
+      receiptNo: 'RCPT-000099',
+      studentId: 's1',
+      studentName: 'Amina',
+      classLabel: 'Class 6 - A',
+      rollNo: 1,
+      paymentDate: `${YR}-05-01`,
+      totalAmount: 0,
+      billedTotal: 500,
+      status: 'UNPAID',
+      method: 'Bank',
+      createdBy: 'accounts@test.local',
+      lines: [
+        {
+          feeHeadId: 'EXAM',
+          headName: 'Examination Fee',
+          sessionYear: YR,
+          periodLabel: `HALF-${YR}`,
+          grossAmount: 500,
+          discountAmount: 0,
+          amountPaid: 0,
+          billedAmount: 500,
+          pendingDiscount: 0,
+        },
+      ],
+    };
+    const rep = buildCategoryReport({
+      heads,
+      structure,
+      exams,
+      students,
+      payments: [...payments, unpaidChallan],
+      filters: { sessionYear: YR, className: '', classId: '', method: '', fromDate: '', toDate: '' },
+    });
+    expect(rep.totalReceipts).toBe(2);
+    expect(rep.totalCollected).toBe(1900);
+    expect(rep.totalDue).toBe(rep.totalExpected - 1900);
+  });
 });

@@ -1877,6 +1877,24 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   font-size: 13.5px; font-weight: 600; text-decoration: none;
 }
 .collect-btn-outline:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.collect-btn-outline.danger {
+  border-color: #f3c7c1; color: var(--bad); background: #fff; cursor: pointer;
+}
+.collect-btn-outline.danger:hover { background: var(--bad-soft); color: var(--bad); }
+
+.collect-pay-mode {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px;
+  border-radius: 9px; border: 1px solid var(--line); background: #fff;
+}
+.collect-pay-mode.is-unpaid {
+  border-color: #f3c7c1; background: #fff8f7;
+}
+.collect-pay-toggle {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  font-size: 13.5px; font-weight: 700; color: var(--ink);
+}
+.collect-pay-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 
 .collect-box {
   background: #f8f9fc;
@@ -2088,6 +2106,20 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   display: inline-block; padding: 1px 6px; border-radius: 4px;
   background: var(--accent); color: #fff; font-size: 9.5px; font-weight: 700;
 }
+.challan-unpaid-pill {
+  display: inline-block; padding: 1px 6px; border-radius: 4px;
+  background: var(--bad); color: #fff; font-size: 9.5px; font-weight: 700;
+}
+.challan-action-panel {
+  border-radius: 10px; padding: 14px 16px; margin-bottom: 14px;
+  border: 1px solid var(--line); background: #f8fafc;
+}
+.challan-action-panel.danger {
+  border-color: #f3c7c1; background: var(--bad-soft);
+}
+.challan-action-panel.pay {
+  border-color: #b7e2d1; background: var(--accent-soft);
+}
 .challan-reg-pill {
   display: inline-block; padding: 1px 5px; border-radius: 4px;
   background: #fff; border: 1px solid #cbd5e1; color: #0f172a; font-size: 10px; font-weight: 600;
@@ -2180,7 +2212,7 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   }
   .challan-badge-sub { font-size: 5.5pt !important; }
   .challan-badge-bank, .challan-badge-student, .challan-badge-school,
-  .challan-items-table th, .challan-paid-pill, .challan-meta-card, .challan-summary {
+  .challan-items-table th, .challan-paid-pill, .challan-unpaid-pill, .challan-meta-card, .challan-summary {
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
   .challan-meta-card {

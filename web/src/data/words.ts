@@ -57,6 +57,8 @@ export type ChallanItem = {
   grossAmount: number;
   discountAmount: number;
   amountPaid: number;
+  billedAmount: number;
+  pendingDiscount: number;
 };
 
 /**
@@ -93,6 +95,13 @@ export function summarizeChallanLines(lines: readonly PaymentLine[]): ChallanIte
       grossAmount: Math.round(group.reduce((t, g) => t + (Number(g.grossAmount) || 0), 0) * 100) / 100,
       discountAmount: Math.round(group.reduce((t, g) => t + (Number(g.discountAmount) || 0), 0) * 100) / 100,
       amountPaid: Math.round(group.reduce((t, g) => t + (Number(g.amountPaid) || 0), 0) * 100) / 100,
+      billedAmount: Math.round(
+        group.reduce(
+          (t, g) => t + (g.billedAmount !== undefined ? Number(g.billedAmount) || 0 : Number(g.amountPaid) || 0),
+          0,
+        ) * 100,
+      ) / 100,
+      pendingDiscount: Math.round(group.reduce((t, g) => t + (Number(g.pendingDiscount) || 0), 0) * 100) / 100,
     });
   }
   return out;

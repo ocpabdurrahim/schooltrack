@@ -37,6 +37,8 @@ describe('summarizeChallanLines', () => {
         grossAmount: 600,
         discountAmount: 0,
         amountPaid: 600,
+        billedAmount: 600,
+        pendingDiscount: 0,
       },
       {
         feeHeadId: 'EXAM',
@@ -45,7 +47,31 @@ describe('summarizeChallanLines', () => {
         grossAmount: 600,
         discountAmount: 0,
         amountPaid: 600,
+        billedAmount: 600,
+        pendingDiscount: 0,
       },
     ]);
+  });
+
+  it('preserves billedAmount and pendingDiscount on UNPAID challan lines', () => {
+    const items = summarizeChallanLines([
+      {
+        feeHeadId: 'TUITION',
+        headName: 'Monthly Tuition Fee',
+        sessionYear: '2026',
+        periodLabel: 'JAN-2026',
+        grossAmount: 500,
+        discountAmount: 0,
+        amountPaid: 0,
+        billedAmount: 400,
+        pendingDiscount: 100,
+      },
+    ]);
+    expect(items[0]).toMatchObject({
+      grossAmount: 500,
+      amountPaid: 0,
+      billedAmount: 400,
+      pendingDiscount: 100,
+    });
   });
 });

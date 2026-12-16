@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { todayInDhaka } from '../data/attendance';
-import { type Payment, breakdown, money, paymentsBetween } from '../data/fees';
+import { type Payment, breakdown, isPaymentUnpaid, money, paymentsBetween, receiptBilledTotal } from '../data/fees';
 
 /**
  * Receipts and the day's collection on one page: the same question asked two
@@ -49,7 +49,13 @@ export default function Receipts() {
       </div>
 
       <div className="card">
-        <h2>{busy ? 'Working…' : `${sum.receipts} receipt${sum.receipts === 1 ? '' : 's'}`}</h2>
+        <h2>
+          {busy
+            ? 'Working…'
+            : `${sum.receipts} paid receipt${sum.receipts === 1 ? '' : 's'}${
+                sum.unpaidCount > 0 ? ` · ${sum.unpaidCount} unpaid challan${sum.unpaidCount === 1 ? '' : 's'}` : ''
+              }`}
+        </h2>
         <div className="tiles">
           <div className="tile">
             <div className="tile-value">{money(sum.total)}</div>
@@ -81,22 +87,29 @@ export default function Receipts() {
         {!busy && rows.length === 0 && (
           <p style={{ color: 'var(--muted)', margin: 0 }}>Nothing was collected in this period.</p>
         )}
-        {rows.map((p) => (
-          <div className="row" key={p.receiptNo}>
-            <span style={{ color: 'var(--ink)' }}>
-              <Link to={`/fees/receipts/${p.receiptNo}`}>{p.receiptNo}</Link>
-              <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {p.studentName} · {p.classLabel}
+        {rows.map((p) => {
+          const unpaid = isPaymentUnpaid(p);
+          const displayAmount = unpaid ? receiptBilledTotal(p) : p.totalAmount;
+          return (
+            <div className="row" key={p.receiptNo}>
+              <span style={{ color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Link to={`/fees/receipts/${p.receiptNo}`}>{p.receiptNo}</Link>
+                {unpaid && <span className="collect-badge bad">UNPAID</span>}
+                <span style={{ color: 'var(--muted)' }}>
+                  {p.studentName} · {p.classLabel}
+                </span>
               </span>
-            </span>
-            <span>
-              <span style={{ color: 'var(--muted)', marginRight: 12 }}>
-                {p.paymentDate} · {p.method}
+              <span>
+                <span style={{ color: 'var(--muted)', marginRight: 12 }}>
+                  {p.paymentDate} · {p.method}
+                </span>
+                <strong style={{ color: unpaid ? 'var(--bad)' : undefined }}>
+                  {unpaid ? `৳${money(displayAmount)} due` : money(displayAmount)}
+                </strong>
               </span>
-              <strong>{money(p.totalAmount)}</strong>
-            </span>
-          </div>
-        ))}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

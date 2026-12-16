@@ -1,7 +1,17 @@
 import { Fragment, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useAuth } from '../auth';
 import { type SchoolSettings, getSettings } from '../data/admin';
-import { type Payment, getPayment, money } from '../data/fees';
+import { todayInDhaka } from '../data/attendance';
+import {
+  type Payment,
+  deletePayment,
+  getPayment,
+  isPaymentUnpaid,
+  markReceiptPaid,
+  money,
+  receiptBilledTotal,
+} from '../data/fees';
 import { type StudentDetail, getStudent } from '../data/people';
 import { normalPrivilege } from '../data/privileges';
 import { summarizeChallanLines, takaInWords } from '../data/words';
@@ -40,11 +50,22 @@ function formatDate(iso: string): string {
 /** One receipt, rendered as an A4 Landscape 3-part challan and detailed ledger view. */
 export default function Receipt() {
   const { receiptNo = '' } = useParams();
+  const navigate = useNavigate();
+  const { access } = useAuth();
   const [p, setP] = useState<Payment | null>(null);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [tab, setTab] = useState<ViewTab>('challan');
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
+
+  // Mark-as-paid and delete controls
+  const [showPayBox, setShowPayBox] = useState(false);
+  const [payMethod, setPayMethod] = useState('Cash');
+  const [payDate, setPayDate] = useState(todayInDhaka());
+  const [payRemarks, setPayRemarks] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
+  const [actionErr, setActionErr] = useState('');
 
   useEffect(() => {
     let live = true;
@@ -58,6 +79,8 @@ export default function Receipt() {
           return;
         }
         setP(got);
+        setPayMethod(got.method || 'Cash');
+        setPayRemarks(got.remarks ?? '');
         setState('ready');
         getStudent(got.studentId)
           .then((st) => { if (live && st) setStudent(st); })
@@ -94,13 +117,20 @@ export default function Receipt() {
     );
   }
 
+  const unpaid = isPaymentUnpaid(p);
+  const billedTotal = receiptBilledTotal(p);
   const totalGross = Math.round(p.lines.reduce((t, l) => t + (Number(l.grossAmount) || 0), 0) * 100) / 100;
-  const discount = Math.round(p.lines.reduce((t, l) => t + (Number(l.discountAmount) || 0), 0) * 100) / 100;
+  const discount = Math.round(
+    p.lines.reduce(
+      (t, l) => t + (unpaid ? (Number(l.pendingDiscount) || 0) : (Number(l.discountAmount) || 0)),
+      0,
+    ) * 100,
+  ) / 100;
   const challanItems = summarizeChallanLines(p.lines);
   const sessions = [...new Set(p.lines.map((l) => l.sessionYear).filter(Boolean))];
   const sessionText = sessions.length ? sessions.join(', ') : (school?.sessionLabel ?? p.paymentDate.slice(0, 4));
   const subParts = [school?.address, school?.eiin ? `EIIN: ${school.eiin}` : ''].filter(Boolean);
-  const words = takaInWords(p.totalAmount);
+  const words = takaInWords(unpaid ? billedTotal : p.totalAmount);
 
   function printChallan() {
     if (tab !== 'challan') {
@@ -108,6 +138,40 @@ export default function Receipt() {
       setTimeout(() => window.print(), 60);
     } else {
       window.print();
+    }
+  }
+
+  async function handleMarkPaid() {
+    if (!p || !unpaid) return;
+    setBusyAction(true);
+    setActionErr('');
+    try {
+      const updated = await markReceiptPaid({
+        receiptNo: p.receiptNo,
+        method: payMethod,
+        paymentDate: payDate,
+        remarks: payRemarks,
+        paidBy: access.kind === 'staff' ? access.email : '',
+      });
+      setP(updated);
+      setShowPayBox(false);
+    } catch {
+      setActionErr('Could not mark receipt as paid. Ensure you have Accounts or Admin access and rules are deployed.');
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!p) return;
+    setBusyAction(true);
+    setActionErr('');
+    try {
+      await deletePayment(p.receiptNo);
+      navigate('/fees/receipts', { replace: true });
+    } catch {
+      setActionErr('Could not delete receipt. Ensure you have Accounts or Admin access and rules are deployed.');
+      setBusyAction(false);
     }
   }
 
@@ -119,11 +183,25 @@ export default function Receipt() {
           <Link to="/fees/receipts" className="collect-back">← All receipts</Link>
           <h1>Fee Receipt &amp; 3-Part Challan</h1>
           <p className="collect-head-sub">
-            Receipt <strong>{p.receiptNo}</strong> · <Link to={`/students/${p.studentId}`}>{p.studentName}</Link> ({p.classLabel} · Roll {p.rollNo})
+            Receipt <strong>{p.receiptNo}</strong> ·{' '}
+            <Link to={`/students/${p.studentId}`}>{p.studentName}</Link> ({p.classLabel} · Roll {p.rollNo}) ·{' '}
+            <span className={`collect-badge ${unpaid ? 'bad' : 'accent'}`}>
+              {unpaid ? 'UNPAID CHALLAN' : 'PAID'}
+            </span>
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" style={{ marginTop: 0 }} onClick={printChallan}>
+          {unpaid && (
+            <button
+              type="button"
+              style={{ marginTop: 0 }}
+              onClick={() => { setConfirmDelete(false); setShowPayBox((v) => !v); }}
+              disabled={busyAction}
+            >
+              Collect / Mark Paid
+            </button>
+          )}
+          <button type="button" style={{ marginTop: 0 }} className={unpaid ? 'ghost' : undefined} onClick={printChallan}>
             Print 3-Part Challan
           </button>
           {tab === 'detail' && (
@@ -132,8 +210,102 @@ export default function Receipt() {
             </button>
           )}
           <Link to="/fees/collect" className="collect-btn-outline">Collect Another</Link>
+          <button
+            type="button"
+            className="collect-btn-outline danger"
+            style={{ marginTop: 0 }}
+            onClick={() => { setShowPayBox(false); setConfirmDelete((v) => !v); }}
+            disabled={busyAction}
+          >
+            Delete
+          </button>
         </div>
       </div>
+
+      {actionErr && <div className="err no-print" style={{ marginBottom: 12 }}>{actionErr}</div>}
+
+      {showPayBox && unpaid && (
+        <div className="challan-action-panel pay no-print">
+          <div style={{ fontWeight: 700, marginBottom: 10, color: 'var(--accent-ink)' }}>
+            Collect Payment for Unpaid Challan {p.receiptNo} (Net Payable: ৳{money(billedTotal)})
+          </div>
+          <div className="collect-grid-pay">
+            <div className="collect-field">
+              <label htmlFor="rcpt-pm">Payment Method</label>
+              <select id="rcpt-pm" value={payMethod} onChange={(e) => setPayMethod(e.target.value)}>
+                {['Cash', 'bKash', 'Nagad', 'Bank', 'Card'].map((x) => (
+                  <option key={x} value={x}>{x}</option>
+                ))}
+              </select>
+            </div>
+            <div className="collect-field">
+              <label htmlFor="rcpt-pd">Payment Date</label>
+              <input id="rcpt-pd" type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+            </div>
+            <div className="collect-field">
+              <label htmlFor="rcpt-pr">Remarks / Transaction Ref (Optional)</label>
+              <input
+                id="rcpt-pr"
+                placeholder="e.g. Bank slip or TrxID"
+                value={payRemarks}
+                onChange={(e) => setPayRemarks(e.target.value)}
+              />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 12 }}>
+            <button
+              type="button"
+              className="ghost"
+              style={{ marginTop: 0 }}
+              onClick={() => setShowPayBox(false)}
+              disabled={busyAction}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              style={{ marginTop: 0 }}
+              onClick={handleMarkPaid}
+              disabled={busyAction}
+            >
+              {busyAction ? 'Saving Payment…' : `Confirm Paid (৳${money(billedTotal)})`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="challan-action-panel danger no-print">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <strong style={{ color: 'var(--bad)' }}>Delete {p.receiptNo}?</strong>
+              <div style={{ fontSize: 13, color: 'var(--ink-soft)', marginTop: 2 }}>
+                This permanently removes the {unpaid ? 'unpaid challan' : 'paid receipt'} for {p.studentName} from Firestore.
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                type="button"
+                className="ghost"
+                style={{ marginTop: 0 }}
+                onClick={() => setConfirmDelete(false)}
+                disabled={busyAction}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="collect-btn-sm danger"
+                style={{ padding: '8px 14px', fontSize: 13.5, background: '#fff' }}
+                onClick={handleDelete}
+                disabled={busyAction}
+              >
+                {busyAction ? 'Deleting…' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="challan-tabs no-print">
         <button
@@ -206,7 +378,9 @@ export default function Receipt() {
                             </span>
                             <span>
                               <strong className="challan-meta-label">Status:</strong>{' '}
-                              <span className="challan-paid-pill">Paid</span>
+                              <span className={unpaid ? 'challan-unpaid-pill' : 'challan-paid-pill'}>
+                                {unpaid ? 'Unpaid' : 'Paid'}
+                              </span>
                             </span>
                           </div>
                           <div className="challan-meta-divider" />
@@ -246,7 +420,7 @@ export default function Receipt() {
                                   )}
                                 </td>
                                 <td style={{ textAlign: 'right', fontWeight: 700, verticalAlign: 'middle' }}>
-                                  ৳{money(item.amountPaid)}
+                                  ৳{money(unpaid ? item.billedAmount : item.amountPaid)}
                                 </td>
                               </tr>
                             ))}
@@ -265,13 +439,31 @@ export default function Receipt() {
                               <strong>-৳{money(discount)}</strong>
                             </div>
                           )}
-                          <div className="challan-sum-row challan-sum-highlight">
-                            <span>Total Paid:</span>
-                            <span>৳{money(p.totalAmount)}</span>
-                          </div>
-                          <div className="challan-words">
-                            <strong>In Words:</strong> {words}
-                          </div>
+                          {unpaid ? (
+                            <>
+                              <div className="challan-sum-row">
+                                <span style={{ color: '#64748b' }}>Paid to Date:</span>
+                                <strong>৳{money(0)}</strong>
+                              </div>
+                              <div className="challan-sum-row challan-sum-highlight" style={{ color: 'var(--bad)' }}>
+                                <span>Net Payable / Due:</span>
+                                <span>৳{money(billedTotal)}</span>
+                              </div>
+                              <div className="challan-words">
+                                <strong>In Words (Payable):</strong> {words}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div className="challan-sum-row challan-sum-highlight">
+                                <span>Total Paid:</span>
+                                <span>৳{money(p.totalAmount)}</span>
+                              </div>
+                              <div className="challan-words">
+                                <strong>In Words:</strong> {words}
+                              </div>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -330,7 +522,9 @@ export default function Receipt() {
                 <div style={{ fontSize: 13, color: 'var(--muted)' }}>
                   Date: <strong>{formatDate(p.paymentDate)}</strong>
                 </div>
-                <span className="collect-badge accent" style={{ marginTop: 6 }}>Paid</span>
+                <span className={`collect-badge ${unpaid ? 'bad' : 'accent'}`} style={{ marginTop: 6 }}>
+                  {unpaid ? 'Unpaid' : 'Paid'}
+                </span>
               </div>
             </div>
 
@@ -359,9 +553,11 @@ export default function Receipt() {
                 )}
               </div>
               <div>
-                <div style={{ fontSize: 12, color: 'var(--muted)' }}>Amount Paid</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--accent)' }}>
-                  ৳{money(p.totalAmount)}
+                <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                  {unpaid ? 'Net Payable (Unpaid)' : 'Amount Paid'}
+                </div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: unpaid ? 'var(--bad)' : 'var(--accent)' }}>
+                  ৳{money(unpaid ? billedTotal : p.totalAmount)}
                 </div>
               </div>
             </div>
@@ -373,24 +569,32 @@ export default function Receipt() {
                   <th style={{ padding: '7px 4px' }}>Period</th>
                   <th style={{ padding: '7px 4px', textAlign: 'right' }}>Gross (৳)</th>
                   <th style={{ padding: '7px 4px', textAlign: 'right' }}>Discount (৳)</th>
-                  <th style={{ padding: '7px 4px', textAlign: 'right' }}>Paid (৳)</th>
+                  <th style={{ padding: '7px 4px', textAlign: 'right' }}>
+                    {unpaid ? 'Payable (৳)' : 'Paid (৳)'}
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {p.lines.map((l, i) => (
-                  <tr key={`${l.feeHeadId}-${l.periodLabel}-${i}`}
-                      style={{ borderBottom: '1px solid var(--line-soft)' }}>
-                    <td style={{ padding: '7px 4px', fontWeight: 600 }}>{l.headName}</td>
-                    <td style={{ padding: '7px 4px', color: 'var(--muted)' }}>{l.periodLabel}</td>
-                    <td style={{ padding: '7px 4px', textAlign: 'right' }}>৳{money(l.grossAmount)}</td>
-                    <td style={{ padding: '7px 4px', textAlign: 'right' }}>
-                      {l.discountAmount ? `৳${money(l.discountAmount)}` : '—'}
-                    </td>
-                    <td style={{ padding: '7px 4px', textAlign: 'right', fontWeight: 700 }}>
-                      ৳{money(l.amountPaid)}
-                    </td>
-                  </tr>
-                ))}
+                {p.lines.map((l, i) => {
+                  const lineDisc = unpaid ? (Number(l.pendingDiscount) || 0) : (Number(l.discountAmount) || 0);
+                  const lineVal = unpaid
+                    ? (l.billedAmount !== undefined ? Number(l.billedAmount) || 0 : Number(l.amountPaid) || 0)
+                    : Number(l.amountPaid) || 0;
+                  return (
+                    <tr key={`${l.feeHeadId}-${l.periodLabel}-${i}`}
+                        style={{ borderBottom: '1px solid var(--line-soft)' }}>
+                      <td style={{ padding: '7px 4px', fontWeight: 600 }}>{l.headName}</td>
+                      <td style={{ padding: '7px 4px', color: 'var(--muted)' }}>{l.periodLabel}</td>
+                      <td style={{ padding: '7px 4px', textAlign: 'right' }}>৳{money(l.grossAmount)}</td>
+                      <td style={{ padding: '7px 4px', textAlign: 'right' }}>
+                        {lineDisc ? `৳${money(lineDisc)}` : '—'}
+                      </td>
+                      <td style={{ padding: '7px 4px', textAlign: 'right', fontWeight: 700 }}>
+                        ৳{money(lineVal)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr>
@@ -413,17 +617,20 @@ export default function Receipt() {
                 )}
                 <tr>
                   <td colSpan={4} style={{ padding: '8px 4px', textAlign: 'right', fontWeight: 800, fontSize: 15 }}>
-                    Total Paid
+                    {unpaid ? 'Net Payable / Due (Paid: ৳0)' : 'Total Paid'}
                   </td>
-                  <td style={{ padding: '8px 4px', textAlign: 'right', fontWeight: 800, fontSize: 16 }}>
-                    ৳{money(p.totalAmount)}
+                  <td style={{
+                    padding: '8px 4px', textAlign: 'right', fontWeight: 800, fontSize: 16,
+                    color: unpaid ? 'var(--bad)' : undefined,
+                  }}>
+                    ৳{money(unpaid ? billedTotal : p.totalAmount)}
                   </td>
                 </tr>
               </tfoot>
             </table>
 
             <div style={{ fontSize: 13, color: 'var(--muted)', fontStyle: 'italic', marginTop: 6 }}>
-              <strong>In Words:</strong> {words}
+              <strong>{unpaid ? 'In Words (Payable):' : 'In Words:'}</strong> {words}
             </div>
 
             <div className="row" style={{ marginTop: 14 }}>
@@ -444,7 +651,9 @@ export default function Receipt() {
       )}
 
       <p className="no-print" style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 12 }}>
-        A receipt cannot be edited or deleted. If this one is wrong, collect a correcting entry instead — the ledger keeps both, as a paper book would.
+        {unpaid
+          ? 'This challan is currently UNPAID and does not reduce dues or appear in collected totals until marked Paid. Admin/Accounts staff can mark it Paid or delete it.'
+          : 'Paid receipts remain locked against edits to preserve audit integrity. Authorized Admin/Accounts staff may delete a receipt if issued in error.'}
       </p>
     </div>
   );

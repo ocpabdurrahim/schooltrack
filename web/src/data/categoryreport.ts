@@ -131,6 +131,7 @@ export function buildCategoryReport(input: {
   // Track ALL settled amounts (for true remaining due when date/method filters apply)
   const allSettledByHead = new Map<string, number>();
   for (const p of payments) {
+    if (p.status === 'UNPAID') continue;
     if ((filters.className || filters.classId) && !scopedAllIds.has(p.studentId)) {
       continue;
     }
@@ -143,6 +144,7 @@ export function buildCategoryReport(input: {
 
   // Filter payments for collected metrics
   const filteredPayments = payments.filter((p) => {
+    if (p.status === 'UNPAID') return false;
     if ((filters.className || filters.classId) && !scopedAllIds.has(p.studentId)) {
       return false;
     }

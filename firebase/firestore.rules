@@ -451,27 +451,68 @@ service cloud.firestore {
       }
 
       match /payments/{paymentId} {
+        function isValidPaymentWrite(data) {
+          return data.receiptNo is string
+            && data.receiptNo.size() > 0
+            && data.receiptNo.size() <= 64
+            && data.studentId is string
+            && data.studentId.size() > 0
+            && data.studentId.size() <= 64
+            && data.lines is list
+            && data.lines.size() > 0
+            && data.lines.size() <= 100
+            && data.createdBy is string
+            && data.createdBy.size() > 0
+            && data.createdBy.size() <= 120
+            && (!('status' in data) || data.status in ['PAID', 'UNPAID'])
+            && (!('totalAmount' in data) || (data.totalAmount is number && data.totalAmount >= 0))
+            && (!('method' in data) || data.method == null || (data.method is string && data.method.size() <= 64))
+            && (!('paymentDate' in data) || data.paymentDate == null || (data.paymentDate is string && data.paymentDate.size() <= 32))
+            && (!('remarks' in data) || data.remarks == null || (data.remarks is string && data.remarks.size() <= 500))
+            && (!('studentName' in data) || (data.studentName is string && data.studentName.size() <= 120))
+            && (!('classLabel' in data) || (data.classLabel is string && data.classLabel.size() <= 80))
+            && (!('rollNo' in data) || data.rollNo == null || data.rollNo is number)
+            && (!('sessionYears' in data) || (data.sessionYears is list && data.sessionYears.size() <= 20))
+            && (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp)
+            && (!('paidAt' in data) || data.paidAt == null || data.paidAt is timestamp)
+            && (!('paidBy' in data) || data.paidBy == null || (data.paidBy is string && data.paidBy.size() <= 120));
+        }
+
         allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS']) ||
                        guardianSees(s, resource.data.studentId);
 
         // "§5 Sequential receipt and voucher numbers" -- the receipt number
         // comes from counters/receipts inside the same transaction. Lines carry
         // the gross and discount AS COLLECTED (§4), so a later rate change
-        // cannot rewrite an old receipt.
+        // cannot rewrite an old receipt. `status` is optional (defaults to
+        // PAID for legacy receipts); new documents may be PAID or UNPAID.
         allow create: if hasRole(s, ['ADMIN', 'ACCOUNTS'])
-          && request.resource.data.receiptNo is string
-          && request.resource.data.studentId is string
-          && request.resource.data.lines.size() > 0
+          && isValidPaymentWrite(request.resource.data)
           && request.resource.data.createdBy == myEmail();
 
-        // A receipt is never edited, and never deleted except when the whole
-        // school is being emptied to start another one. Money that was taken
-        // wrongly is corrected with another document, the way the paper ledger
-        // does it — and clearing(s) is not a way around that: it needs an
-        // ADMIN to have armed a reset in the last fifteen minutes, which is a
-        // deliberate, recorded act, not a stray click on a receipt.
-        allow update: if false;
-        allow delete: if clearing(s);
+        // Only an UNPAID challan may be settled to PAID, and only once
+        // (`resource.data.get('status', 'PAID') == 'UNPAID'`). Already-PAID
+        // and legacy receipts without `status` remain strictly non-editable.
+        // Core identity and snapshot fields stay immutable; only settlement
+        // fields may change.
+        allow update: if hasRole(s, ['ADMIN', 'ACCOUNTS'])
+          && isValidPaymentWrite(request.resource.data)
+          && resource.data.get('status', 'PAID') == 'UNPAID'
+          && request.resource.data.status == 'PAID'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'status', 'totalAmount', 'method', 'paymentDate',
+               'remarks', 'lines', 'paidAt', 'paidBy'
+             ])
+          && request.resource.data.lines.size() == resource.data.lines.size()
+          && request.resource.data.totalAmount is number
+          && request.resource.data.totalAmount >= 0
+          && request.resource.data.method is string
+          && request.resource.data.paymentDate is string;
+
+        // Admin and Accounts staff can delete receipts/challans from the
+        // Receipt screen, or Admin during an armed school reset; teachers,
+        // office staff, and guardians cannot.
+        allow delete: if hasRole(s, ['ADMIN', 'ACCOUNTS']) || clearing(s);
       }
 
       match /counters/{counterId} {

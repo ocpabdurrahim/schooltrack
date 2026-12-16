@@ -6,14 +6,16 @@
  *   1. A RECEIPT NUMBER IS HANDED OUT BY A COUNTER, IN A TRANSACTION.
  *      Never by counting documents — two cashiers collecting at the same
  *      moment would read the same count and issue the same receipt number.
- *   2. A RECEIPT IS NEVER EDITED OR DELETED. Money taken wrongly is corrected
- *      with another document, the way the paper ledger does it.
+ *   2. UNPAID CHALLANS MAY BE MARKED PAID, AND AUTHORIZED STAFF MAY DELETE A
+ *      RECEIPT WHEN NEEDED. Collected (PAID) receipts remain immutable except
+ *      for deletion by Admin/Accounts.
  *   3. EVERY LINE IS A SNAPSHOT. grossAmount and discountAmount are what the
  *      fee was when it was collected, so raising a rate next year cannot
  *      rewrite last year's receipt.
  */
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -52,6 +54,8 @@ export type StructureRow = {
   amount: number;
 };
 
+export type PaymentStatus = 'PAID' | 'UNPAID';
+
 export type PaymentLine = {
   feeHeadId: string;
   headName: string;
@@ -60,6 +64,10 @@ export type PaymentLine = {
   grossAmount: number;
   discountAmount: number;
   amountPaid: number;
+  /** Stored on UNPAID challans while amountPaid & discountAmount are 0 so
+   *  unsettled challans never mark fees paid until collected. */
+  billedAmount?: number;
+  pendingDiscount?: number;
 };
 
 export type Payment = {
@@ -74,7 +82,25 @@ export type Payment = {
   remarks?: string;
   lines: PaymentLine[];
   createdBy: string;
+  status?: PaymentStatus;
+  billedTotal?: number;
 };
+
+export const isPaymentUnpaid = (p: Pick<Payment, 'status'> | null | undefined): boolean =>
+  p?.status === 'UNPAID';
+
+/** Billed total on a receipt: for PAID receipts it equals totalAmount; for
+ *  UNPAID challans it is the pending payable sum across all lines. */
+export function receiptBilledTotal(p: Pick<Payment, 'status' | 'totalAmount' | 'billedTotal' | 'lines'>): number {
+  if (p.status !== 'UNPAID') return Number(p.totalAmount) || 0;
+  if (p.billedTotal !== undefined) return Number(p.billedTotal) || 0;
+  return Math.round(
+    (p.lines ?? []).reduce(
+      (t, l) => t + (l.billedAmount !== undefined ? Number(l.billedAmount) || 0 : Number(l.amountPaid) || 0),
+      0,
+    ) * 100,
+  ) / 100;
+}
 
 export const MONTHS = [
   'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
@@ -266,6 +292,7 @@ export async function settledByPeriod(
 
   const sums = new Map<string, { paid: number; discount: number }>();
   for (const d of snap.docs) {
+    if (d.data().status === 'UNPAID') continue;
     for (const line of (d.data().lines ?? []) as PaymentLine[]) {
       const key = `${line.feeHeadId}|${line.periodLabel}`;
       const cur = sums.get(key) ?? { paid: 0, discount: 0 };
@@ -292,9 +319,28 @@ export async function collectPayment(input: {
   paymentDate: string;
   remarks?: string;
   createdBy: string;
+  status?: PaymentStatus;
 }): Promise<string> {
-  const total = input.lines.reduce((t, l) => t + (Number(l.amountPaid) || 0), 0);
+  const billed = Math.round(
+    input.lines.reduce((t, l) => t + (Number(l.amountPaid) || 0), 0) * 100,
+  ) / 100;
   if (!input.lines.length) throw new Error('nothing to collect');
+
+  const status: PaymentStatus = input.status === 'UNPAID' ? 'UNPAID' : 'PAID';
+  const storedLines: PaymentLine[] =
+    status === 'UNPAID'
+      ? input.lines.map((l) => ({
+          feeHeadId: l.feeHeadId,
+          headName: l.headName,
+          sessionYear: l.sessionYear,
+          periodLabel: l.periodLabel,
+          grossAmount: Number(l.grossAmount) || 0,
+          discountAmount: 0,
+          amountPaid: 0,
+          billedAmount: Number(l.amountPaid) || 0,
+          pendingDiscount: Number(l.discountAmount) || 0,
+        }))
+      : input.lines;
 
   const counterRef = doc(school(), 'counters', 'receipts');
 
@@ -310,11 +356,13 @@ export async function collectPayment(input: {
       classLabel: `${input.student.className} - ${input.student.section}`,
       rollNo: input.student.rollNo,
       paymentDate: input.paymentDate,
-      totalAmount: total,
+      totalAmount: status === 'UNPAID' ? 0 : billed,
       method: input.method,
       remarks: input.remarks?.trim() || undefined,
-      lines: input.lines,
+      lines: storedLines,
       createdBy: input.createdBy,
+      status,
+      ...(status === 'UNPAID' ? { billedTotal: billed } : {}),
     };
 
     tx.set(doc(school(), 'payments', receiptNo), {
@@ -331,6 +379,72 @@ export async function collectPayment(input: {
 
     return receiptNo;
   });
+}
+
+/** Collects / marks an UNPAID challan as PAID in a single transaction. */
+export async function markReceiptPaid(input: {
+  receiptNo: string;
+  method: string;
+  paymentDate: string;
+  remarks?: string;
+  paidBy: string;
+}): Promise<Payment> {
+  const ref = doc(school(), 'payments', input.receiptNo);
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Receipt not found');
+    const cur = snap.data() as Payment;
+    if (cur.status !== 'UNPAID') throw new Error('Receipt is already paid');
+
+    const settledLines: PaymentLine[] = (cur.lines ?? []).map((l) => {
+      const disc = l.pendingDiscount !== undefined
+        ? Number(l.pendingDiscount) || 0
+        : Number(l.discountAmount) || 0;
+      const paid = l.billedAmount !== undefined
+        ? Number(l.billedAmount) || 0
+        : (Number(l.amountPaid) || Math.max(0, (Number(l.grossAmount) || 0) - disc));
+      return {
+        feeHeadId: l.feeHeadId,
+        headName: l.headName,
+        sessionYear: l.sessionYear,
+        periodLabel: l.periodLabel,
+        grossAmount: Number(l.grossAmount) || 0,
+        discountAmount: disc,
+        amountPaid: paid,
+      };
+    });
+
+    const totalAmount = Math.round(
+      settledLines.reduce((t, l) => t + l.amountPaid, 0) * 100,
+    ) / 100;
+    const remarks = input.remarks?.trim() || cur.remarks || null;
+
+    tx.update(ref, {
+      status: 'PAID',
+      totalAmount,
+      method: input.method,
+      paymentDate: input.paymentDate,
+      remarks,
+      lines: settledLines,
+      paidAt: serverTimestamp(),
+      paidBy: input.paidBy,
+    });
+
+    return {
+      ...cur,
+      status: 'PAID',
+      totalAmount,
+      method: input.method,
+      paymentDate: input.paymentDate,
+      remarks: remarks ?? undefined,
+      lines: settledLines,
+    };
+  });
+}
+
+/** Deletes a fee receipt/challan document. */
+export async function deletePayment(receiptNo: string): Promise<void> {
+  await deleteDoc(doc(school(), 'payments', receiptNo));
 }
 
 // ---------------------------------------------------------------------------
@@ -405,6 +519,7 @@ export async function duesFor(
 
   const perStudent = new Map<string, { paid: number; discount: number }>();
   for (const p of payments) {
+    if (p.status === 'UNPAID') continue;
     for (const l of p.lines ?? []) {
       if (l.sessionYear !== sessionYear) continue;
       const cur = perStudent.get(p.studentId) ?? { paid: 0, discount: 0 };
@@ -447,8 +562,15 @@ export function breakdown(payments: Payment[]) {
   const byHead = new Map<string, { headName: string; amount: number }>();
   const byMethod = new Map<string, number>();
   let total = 0;
+  let paidReceipts = 0;
+  let unpaidCount = 0;
 
   for (const p of payments) {
+    if (p.status === 'UNPAID') {
+      unpaidCount += 1;
+      continue;
+    }
+    paidReceipts += 1;
     byMethod.set(p.method, (byMethod.get(p.method) ?? 0) + p.totalAmount);
     total += p.totalAmount;
     for (const l of p.lines ?? []) {
@@ -460,7 +582,8 @@ export function breakdown(payments: Payment[]) {
 
   return {
     total,
-    receipts: payments.length,
+    receipts: paidReceipts,
+    unpaidCount,
     byHead: [...byHead.entries()].map(([feeHeadId, v]) => ({ feeHeadId, ...v }))
       .sort((a, b) => b.amount - a.amount),
     byMethod: [...byMethod.entries()].map(([method, amount]) => ({ method, amount })),
@@ -551,6 +674,7 @@ export function feeStatement(
 ): FeeStatement {
   const paidByHead = new Map<string, { headName: string; paid: number; discount: number }>();
   for (const p of receipts) {
+    if (p.status === 'UNPAID') continue;
     for (const l of p.lines ?? []) {
       if (l.sessionYear !== sessionYear) continue;
       const at = paidByHead.get(l.feeHeadId) ?? { headName: l.headName, paid: 0, discount: 0 };
@@ -678,6 +802,7 @@ export async function studentFees(
   let paid = 0;
   let discount = 0;
   for (const p of receipts ?? []) {
+    if (p.status === 'UNPAID') continue;
     for (const l of p.lines ?? []) {
       if (l.sessionYear !== sessionYear) continue;
       paid += Number(l.amountPaid) || 0;
