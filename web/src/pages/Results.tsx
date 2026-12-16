@@ -854,27 +854,35 @@ export default function Results() {
                   <th style={{ padding: '5px 4px', textAlign: 'right' }}>Average</th>
                   <th style={{ padding: '5px 4px', textAlign: 'right' }}>Passed</th>
                   <th style={{ padding: '5px 4px', textAlign: 'right' }}>Failed</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Pass %</th>
                 </tr>
               </thead>
               <tbody>
-                {stats.map((s) => (
-                  <tr key={s.subjectId} style={{ borderBottom: '1px solid var(--line-soft)' }}>
-                    <td style={{ padding: '4px' }}>{s.subjectName}</td>
-                    <td style={{ padding: '4px', textAlign: 'right' }}>
-                      {s.passed + s.failed}
-                    </td>
-                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.highest ?? '—'}</td>
-                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.lowest ?? '—'}</td>
-                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.average ?? '—'}</td>
-                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.passed}</td>
-                    <td style={{
-                      padding: '4px', textAlign: 'right',
-                      color: s.failed ? 'var(--bad)' : undefined,
-                    }}>
-                      {s.failed}
-                    </td>
-                  </tr>
-                ))}
+                {stats.map((s) => {
+                  const sat = s.passed + s.failed;
+                  const passPct = sat > 0
+                    ? `${Math.round((s.passed / sat) * 1000) / 10}%`
+                    : '—';
+                  return (
+                    <tr key={s.subjectId} style={{ borderBottom: '1px solid var(--line-soft)' }}>
+                      <td style={{ padding: '4px' }}>{s.subjectName}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{sat}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.highest ?? '—'}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.lowest ?? '—'}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.average ?? '—'}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.passed}</td>
+                      <td style={{
+                        padding: '4px', textAlign: 'right',
+                        color: s.failed ? 'var(--bad)' : undefined,
+                      }}>
+                        {s.failed}
+                      </td>
+                      <td style={{ padding: '4px', textAlign: 'right', fontWeight: 700 }}>
+                        {passPct}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8, marginBottom: 0 }}>
