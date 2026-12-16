@@ -24,7 +24,7 @@ import { mirrorExamPublished } from '../data/publicsite';
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
-import { layout, slot } from '../data/tabsheet';
+import { type TabulationSort, filterAndSortTabulation, layout, slot } from '../data/tabsheet';
 import { subjectRank } from '../data/subjectorder';
 import { findStudents } from '../data/people';
 
@@ -144,6 +144,8 @@ export default function Results() {
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [examId, setExamId] = useState('');
   const [classId, setClassId] = useState('');
+  const [sortBy, setSortBy] = useState<TabulationSort>('roll');
+  const [hideUnmarked, setHideUnmarked] = useState(false);
   const [rows, setRows] = useState<StudentResult[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
@@ -260,6 +262,7 @@ export default function Results() {
     : [];
   const complete = rows.filter((r) => !r.tabulation.incomplete).length;
   const passed = rows.filter((r) => (r.tabulation.gpa ?? 0) > 0).length;
+  const tabulationRows = filterAndSortTabulation(rows, { sortBy, hideUnmarked });
   const stats = subjectStats(rows, columns);
   const distribution = gradeDistribution(rows);
   const merit = meritOrder(rows);
@@ -362,7 +365,36 @@ export default function Results() {
               <option value="merit">Merit list (ranked, with the tie-breaks)</option>
             </select>
           </div>
+          {view === 'tabulation' && (
+            <div style={{ flex: '1 1 160px' }}>
+              <label htmlFor="tsort">Sort by</label>
+              <select
+                id="tsort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as TabulationSort)}
+              >
+                <option value="roll">Roll number</option>
+                <option value="merit">Merit list</option>
+              </select>
+            </div>
+          )}
         </div>
+
+        {view === 'tabulation' && (
+          <div style={{ marginTop: 10 }}>
+            <label style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+            }}>
+              <input
+                type="checkbox"
+                checked={hideUnmarked}
+                style={{ width: 'auto', margin: 0 }}
+                onChange={(e) => setHideUnmarked(e.target.checked)}
+              />
+              <span>Hide students without all subjects marked</span>
+            </label>
+          </div>
+        )}
 
         <button onClick={() => print(view === 'tabulation')}>
           Print {view === 'tabulation' ? 'landscape' : 'portrait'}
@@ -402,7 +434,9 @@ export default function Results() {
           <div className="no-print" style={{ marginBottom: 10 }}>
             <h2 style={{ margin: 0 }}>
               {busy ? 'Working…'
-                : `${rows.length} student${rows.length === 1 ? '' : 's'} · ${complete} complete · ${passed} passed`}
+                : view === 'tabulation' && hideUnmarked
+                  ? `${tabulationRows.length} of ${rows.length} student${rows.length === 1 ? '' : 's'} shown · ${complete} complete · ${passed} passed`
+                  : `${rows.length} student${rows.length === 1 ? '' : 's'} · ${complete} complete · ${passed} passed`}
             </h2>
             {!busy && noGroup.length > 0 && (
               <p style={{ color: 'var(--warn)', fontSize: 14, margin: '8px 0 0' }}>
@@ -478,7 +512,19 @@ export default function Results() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => {
+                  {tabulationRows.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={
+                          (streamed ? 3 : 2) + markCols + 4
+                        }
+                        style={{ padding: '14px 8px', textAlign: 'center', color: 'var(--muted)' }}
+                      >
+                        No students have all subjects marked yet. Uncheck &ldquo;Hide students without all subjects marked&rdquo; to see partial rows.
+                      </td>
+                    </tr>
+                  )}
+                  {tabulationRows.map((r) => {
                     const mine = slot(r.tabulation);
                     return (
                       <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>

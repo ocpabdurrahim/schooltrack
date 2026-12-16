@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Subject } from './exams';
 import { subjectMarkFor } from './exams';
 import { tabulate } from './grading';
-import { layout, slot, streamOf } from './tabsheet';
+import { allSubjectsMarked, filterAndSortTabulation, layout, slot, streamOf } from './tabsheet';
 
 /**
  * The SAME cases exist in android/.../data/TabSheetTest.kt, and the subjects
@@ -209,5 +209,72 @@ describe('streamOf', () => {
 
   it('says none for a student with no group papers at all', () => {
     expect(streamOf([])).toBeNull();
+  });
+});
+
+describe('allSubjectsMarked and filterAndSortTabulation', () => {
+  it('returns true only when every compulsory and 4th subject is marked', () => {
+    const complete = tabulationFor('Science', 'Islam');
+    expect(allSubjectsMarked(complete)).toBe(true);
+
+    // Leave 4th subject (HIGHER_MATHS) unmarked
+    const missingOptional = tabulate(
+      ALL.filter((s) =>
+        (!(s.groupNames ?? []).length || (s.groupNames ?? []).includes('Science'))
+        && (!(s.religions ?? []).length || (s.religions ?? []).includes('Islam')))
+        .map((s) => subjectMarkFor(s, s.subjectId === 'HIGHER_MATHS' ? null : {
+          examId: 'e', studentId: 's', subjectId: s.subjectId, subjectName: s.subjectName,
+          marks: 70, absent: false, classId: 'c', rollNo: 1, fullMarks: 100, isOptional: s.isOptional,
+        })),
+    );
+    expect(allSubjectsMarked(missingOptional)).toBe(false);
+
+    // Leave a compulsory subject unmarked
+    const missingCompulsory = tabulate(
+      ALL.filter((s) =>
+        (!(s.groupNames ?? []).length || (s.groupNames ?? []).includes('Science'))
+        && (!(s.religions ?? []).length || (s.religions ?? []).includes('Islam')))
+        .map((s) => subjectMarkFor(s, s.subjectId === 'PHYSICS' ? null : {
+          examId: 'e', studentId: 's', subjectId: s.subjectId, subjectName: s.subjectName,
+          marks: 70, absent: false, classId: 'c', rollNo: 1, fullMarks: 100, isOptional: s.isOptional,
+        })),
+    );
+    expect(allSubjectsMarked(missingCompulsory)).toBe(false);
+  });
+
+  it('sorts by roll or merit list and hides rows without all subjects marked', () => {
+    const completeA = {
+      student: { rollNo: 1 },
+      tabulation: tabulationFor('Science', 'Islam'),
+      merit: { gpa: 4.0, failed: 0, total: 600, firstPaper: 70, rollNo: 1 },
+    };
+    const completeB = {
+      student: { rollNo: 2 },
+      tabulation: tabulationFor('Science', 'Islam'),
+      merit: { gpa: 5.0, failed: 0, total: 750, firstPaper: 85, rollNo: 2 },
+    };
+    const partial = {
+      student: { rollNo: 3 },
+      tabulation: tabulate([subject({ subjectId: 'BANGLA' })].map((s) => subjectMarkFor(s, null))),
+      merit: { gpa: 0, failed: 1, total: 0, firstPaper: 0, rollNo: 3 },
+    };
+
+    const byMerit = filterAndSortTabulation([completeA, partial, completeB], {
+      sortBy: 'merit',
+      hideUnmarked: false,
+    });
+    expect(byMerit.map((r) => r.student.rollNo)).toEqual([2, 1, 3]);
+
+    const onlyCompleteMerit = filterAndSortTabulation([completeA, partial, completeB], {
+      sortBy: 'merit',
+      hideUnmarked: true,
+    });
+    expect(onlyCompleteMerit.map((r) => r.student.rollNo)).toEqual([2, 1]);
+
+    const byRoll = filterAndSortTabulation([completeB, completeA], {
+      sortBy: 'roll',
+      hideUnmarked: true,
+    });
+    expect(byRoll.map((r) => r.student.rollNo)).toEqual([1, 2]);
   });
 });

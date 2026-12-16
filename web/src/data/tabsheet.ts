@@ -17,6 +17,7 @@
  */
 
 import type { SubjectGrade, SubjectMark, Tabulation } from './grading';
+import { type MeritKey, compareMerit } from './merit';
 import { UNRANKED, subjectRank } from './subjectorder';
 
 /** A graded unit as the tabulation holds it. */
@@ -164,4 +165,35 @@ export function layout(results: Tabulation[]): Layout {
   const religionAt = common.filter((c) => subjectRank(c) < relRank).length;
 
   return { common, groupSlots, religion, optional, religionAt };
+}
+
+export type TabulationSort = 'roll' | 'merit';
+
+/**
+ * True when every subject on the student's tabulation has a recorded mark or
+ * an explicit absence — i.e., no subject (compulsory or 4th) is unmarked.
+ */
+export function allSubjectsMarked(t: Tabulation): boolean {
+  if (t.incomplete || t.subjects.length === 0) return false;
+  return t.subjects.every((s) => s.total !== null || s.absent);
+}
+
+/**
+ * Filters and orders rows for display on the Tabulation sheet.
+ */
+export function filterAndSortTabulation<
+  T extends { student: { rollNo: number }; tabulation: Tabulation; merit: MeritKey },
+>(
+  rows: readonly T[],
+  options: { sortBy: TabulationSort; hideUnmarked: boolean },
+): T[] {
+  const filtered = options.hideUnmarked
+    ? rows.filter((r) => allSubjectsMarked(r.tabulation))
+    : [...rows];
+  if (options.sortBy === 'merit') {
+    filtered.sort((a, b) => compareMerit(a.merit, b.merit));
+  } else {
+    filtered.sort((a, b) => a.student.rollNo - b.student.rollNo);
+  }
+  return filtered;
 }
