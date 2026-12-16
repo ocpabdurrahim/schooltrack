@@ -669,9 +669,18 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 @media print {
   .nav, .no-print { display: none !important; }
   .print-only { display: block !important; }
-  body { background: #fff; }
+  body { background: #fff !important; }
   .wrap { max-width: none; padding: 0; }
+  .card, .panel, .print-sheet, .print-page, .tile, .pill, .collect-badge,
+  .receipt-detail-grid, .cal-day, .cal-legend i {
+    background: transparent !important;
+  }
   .card, .panel { border: 0; margin: 0; padding: 0; box-shadow: none; }
+  .pill, .collect-badge { border: 1px solid #000 !important; color: #000 !important; }
+  .print-sheet tr, .print-sheet th, .print-sheet td,
+  .card tr, .card th, .card td {
+    background: transparent !important;
+  }
   /* the dashboard is not a print target, but a stray Ctrl+P should not spend
      an inkwell on a green gradient */
   .hero { background: none !important; color: #000 !important; padding: 0 !important; box-shadow: none; }
@@ -2208,6 +2217,7 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
     padding: 0 2px !important;
   }
   .challan-col-box {
+    background: transparent !important;
     border: 1px solid #1e293b !important; box-shadow: none !important;
     padding: 6px 8px !important; font-size: 7.2pt !important; line-height: 1.2 !important;
     break-inside: avoid !important; page-break-inside: avoid !important;
@@ -2217,24 +2227,31 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   .challan-title-bar { font-size: 6.2pt !important; }
   .challan-badge-banner {
     font-size: 6.8pt !important; padding: 2px 4px !important; margin: 3px 0 !important;
-    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    background: transparent !important; color: #000 !important; border: 1px solid #0f172a !important;
   }
-  .challan-badge-sub { font-size: 5.5pt !important; }
-  .challan-badge-bank, .challan-badge-student, .challan-badge-school,
-  .challan-items-table th, .challan-paid-pill, .challan-unpaid-pill, .challan-meta-card, .challan-summary {
-    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  .challan-badge-sub { font-size: 5.5pt !important; color: #333 !important; }
+  .challan-badge-bank, .challan-badge-student, .challan-badge-school {
+    background: transparent !important; color: #000 !important;
+  }
+  .challan-paid-pill, .challan-unpaid-pill, .challan-reg-pill {
+    background: transparent !important; color: #000 !important; border: 1px solid #000 !important;
   }
   .challan-meta-card {
-    background: #f8fafc !important; border: .8px solid #cbd5e1 !important;
+    background: transparent !important; border: .8px solid #64748b !important;
     padding: 3px 5px !important; margin-bottom: 4px !important; font-size: 6.5pt !important;
   }
-  .challan-items-table th { font-size: 6.5pt !important; padding: 2px 4px !important; }
+  .challan-items-table th {
+    font-size: 6.5pt !important; padding: 2px 4px !important;
+    background: transparent !important; color: #000 !important;
+    border-top: 1px solid #000 !important; border-bottom: 1.2px solid #000 !important;
+  }
   .challan-items-table td {
     font-size: 6.6pt !important; padding: 2px 4px !important; border-bottom: .5px solid #cbd5e1 !important;
+    background: transparent !important;
   }
   .challan-item-period { font-size: 5.6pt !important; }
   .challan-summary {
-    background: #f8fafc !important; border: .8px solid #cbd5e1 !important;
+    background: transparent !important; border: .8px solid #64748b !important;
     padding: 3px 5px !important; margin-bottom: 4px !important; font-size: 6.5pt !important;
   }
   .challan-sum-highlight {
@@ -2331,22 +2348,23 @@ table.a4-category-table tfoot td {
   }
   .a4-metrics-row { gap: 6px !important; margin-bottom: 10px !important; }
   .catrep-metric {
-    padding: 6px 8px !important; border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important; box-shadow: none !important; background: #f8fafc !important;
-    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    padding: 6px 8px !important; border: 1px solid #64748b !important;
+    border-radius: 6px !important; box-shadow: none !important; background: transparent !important;
   }
   .catrep-metric-lbl { font-size: 7pt !important; }
   .catrep-metric-val { font-size: 11.5pt !important; margin: 2px 0 !important; }
   .catrep-metric-sub, .catrep-method-row { font-size: 7pt !important; }
   .catrep-card-head {
-    padding: 6px 10px !important; border-bottom: 1px solid #cbd5e1 !important;
-    background: #f8fafc !important;
-    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+    padding: 6px 10px !important; border-bottom: 1px solid #64748b !important;
+    background: transparent !important;
   }
   table.a4-category-table { font-size: 8.5pt !important; min-width: 0 !important; }
+  table.a4-category-table thead th,
+  table.a4-category-table tfoot td {
+    background: transparent !important; color: #000 !important;
+  }
   table.a4-category-table th, table.a4-category-table td {
     padding: 4px 6px !important; border-color: #cbd5e1 !important;
-    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
   table.a4-category-table th:first-child,
   table.a4-category-table td:first-child { padding-left: 8px !important; }
@@ -2354,7 +2372,7 @@ table.a4-category-table tfoot td {
   table.a4-category-table td:last-child { padding-right: 8px !important; }
   table.a4-category-table tr { break-inside: avoid; page-break-inside: avoid; }
   .col-share-cell { width: 105px !important; }
-  .catrep-bar-track { height: 5px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .catrep-bar-track { height: 5px !important; background: transparent !important; border: .8px solid #64748b !important; }
   .catrep-bar-fill { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
   .a4-signature-row {
     display: flex !important; justify-content: space-between;
