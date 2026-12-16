@@ -282,7 +282,7 @@ export default function Results() {
   useEffect(() => {
     if (view !== 'tabulation') return undefined;
     const style = document.createElement('style');
-    style.textContent = '@page { size: A4 landscape; margin: 10mm; }';
+    style.textContent = '@page { size: A4 landscape; margin: 7mm; }';
     document.head.appendChild(style);
     return () => { document.head.removeChild(style); };
   }, [view]);
@@ -308,13 +308,13 @@ export default function Results() {
 
   const heading = (
     <div style={{ textAlign: 'center', marginBottom: 12 }}>
-      <div style={{ fontSize: 18, fontWeight: 700 }}>{school?.instituteName ?? 'School'}</div>
-      <div style={{ fontWeight: 600 }}>
+      <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? 'School'}</div>
+      <div style={{ fontWeight: 700 }}>
         {view === 'tabulation' ? 'TABULATION SHEET'
           : view === 'merit' ? 'MERIT LIST' : 'RESULT SHEET'}
         {exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
       </div>
-      <div style={{ fontSize: 13 }}>{section?.displayName}</div>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>{section?.displayName}</div>
     </div>
   );
 
@@ -487,7 +487,7 @@ export default function Results() {
                           <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
                         </td>
                         {streamed && (
-                          <td style={{ padding: '5px 4px', color: 'var(--muted)' }}>
+                          <td style={{ padding: '5px 4px', color: 'var(--ink-soft)' }}>
                             {shortGroup(r.student.groupName)}
                           </td>
                         )}

@@ -769,17 +769,18 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
    sheet squeezed into 380px is unreadable rather than merely wide.
    --------------------------------------------------------------------------- */
 
-.ruled.fit { width: 100%; font-size: 13px; }
+.ruled.fit { width: 100%; font-size: 14px; font-weight: 600; }
 /* break-word, NOT anywhere: "anywhere" lets the browser count a heading's
    minimum width as one letter, so the column shrinks under the word and
    H.MATH comes out as H.MAT / H. The shortened names must survive whole --
    they are the whole point of shortening them. The slash is where a slot
    heading is MEANT to break, and the markup puts the opportunity there. */
-.ruled.fit th { white-space: normal; overflow-wrap: break-word; line-height: 1.15; }
+.ruled.fit th { white-space: normal; overflow-wrap: break-word; line-height: 1.15; font-weight: 700; color: var(--ink); }
+.ruled.fit td a { font-weight: 700; }
 
 @media print {
-  .ruled.fit { table-layout: fixed; font-size: 9.5px; }
-  .ruled.fit th, .ruled.fit td { padding: 2px 3px !important; }
+  .ruled.fit { table-layout: fixed; font-size: 11px; font-weight: 700; color: #000; }
+  .ruled.fit th, .ruled.fit td { padding: 2.5px 2px !important; font-weight: 700; color: #000; }
 
   /*
     A row is two tiers now, so a break through the middle of one would put a
@@ -818,7 +819,7 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 /* The figure and its letter stay on one line whatever the column does. */
 .tier-main { white-space: nowrap; }
 .tier-parts {
-  font-size: 10px; line-height: 12px; color: var(--muted); letter-spacing: .01em;
+  font-size: 11px; line-height: 13px; color: var(--ink-soft); font-weight: 600; letter-spacing: .01em;
 }
 /* A space already sits between the numbers (see Results.tsx), so this is
    the rest of the gap and not all of it. */
@@ -841,11 +842,11 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   margin-left: 3px; padding-left: 4px;
   border-left: 1px solid var(--line);
 }
-.tier-parts .bad { color: var(--bad); font-weight: 600; }
-.tier-main { line-height: 16px; }
+.tier-parts .bad { color: var(--bad); font-weight: 800; }
+.tier-main { line-height: 17px; font-weight: 700; }
 .tier-main.split { border-top: 1px solid var(--line); }
-.tier-main.bad { color: var(--bad); }
-.tier-main .letter { color: var(--muted); }
+.tier-main.bad { color: var(--bad); font-weight: 800; }
+.tier-main .letter { color: var(--ink-soft); font-weight: 700; }
 
 @media print {
   /*
@@ -868,20 +869,21 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
     over the column beside it. An ugly row beats an unreadable one.
   */
   .ruled.fit .tier-parts {
-    font-size: 8px; line-height: 9.5px;
+    font-size: 8.5px; line-height: 10px; font-weight: 600; color: #111;
     letter-spacing: normal; word-spacing: -.5px;
     white-space: normal;
   }
   .ruled.fit .tier-parts span + span { margin-left: 1px; }
   .ruled.fit .tier-parts span + span.gap { margin-left: 1px; padding-left: 3px; }
 
-  .tier-parts { font-size: 8px; line-height: 9.5px; color: #333; }
-  .tier-main { line-height: 14px; }
+  .tier-parts { font-size: 8.5px; line-height: 10px; color: #111; font-weight: 600; }
+  .tier-main { line-height: 15px; font-weight: 700; }
+  .tier-main .letter { color: #111; font-weight: 700; }
   .tier-main.split { border-top: 1px solid #b8bcc4; }
   /* The paper divider has to survive a mono laser as surely as the grid. */
   .tier-parts span + span.gap { border-left-color: #8b9099; }
   /* No colour to rely on: the failing part is the bold one. */
-  .tier-parts .bad, .tier-main.bad { color: #000; font-weight: 700; }
+  .tier-parts .bad, .tier-main.bad { color: #000; font-weight: 800; }
 }
 
 /* ---------------------------------------------------------------------------
