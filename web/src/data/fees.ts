@@ -369,6 +369,11 @@ export async function paymentsForSession(sessionYear: string): Promise<Payment[]
   return snap.docs.map((d) => d.data() as Payment);
 }
 
+export async function listAllPayments(): Promise<Payment[]> {
+  const snap = await getDocs(collection(school(), 'payments'));
+  return snap.docs.map((d) => d.data() as Payment);
+}
+
 export type Dues = {
   student: StudentDetail;
   expected: number;

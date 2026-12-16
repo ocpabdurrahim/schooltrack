@@ -92,6 +92,8 @@ const ALL: NavGroup[] = [
       { label: 'Collect a fee', to: '/fees/collect', needs: 'money' },
       { label: 'Receipts', to: '/fees/receipts', needs: 'money', hint: "a day's collection" },
       { label: 'Dues', to: '/fees/dues', needs: 'money' },
+      { label: 'Category report', to: '/fees/category-report', needs: 'money',
+        hint: 'collection breakdown by fee head' },
       { label: 'Fee setup', to: '/fees/setup', needs: 'admin', hint: 'heads and what each class pays' },
     ],
   },

@@ -2210,3 +2210,119 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   .challan-cut-line { border-left: 1px dashed #64748b !important; }
   .challan-scissor { background: #fff !important; font-size: 6.5pt !important; }
 }
+
+/* ---------------------------------------------------------------------------
+   Category-Wise Fee Collection Report (A4 Portrait Print Ready)
+   --------------------------------------------------------------------------- */
+
+.wrap.a4-report-sheet { max-width: 980px; }
+.a4-print-letterhead, .a4-signature-row { display: none; }
+
+.catrep-filters {
+  display: grid; gap: 10px; grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+@media (max-width: 860px) {
+  .catrep-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.a4-metrics-row {
+  display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+@media (max-width: 780px) {
+  .a4-metrics-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.catrep-metric {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px 16px; box-shadow: var(--shadow-sm);
+}
+.catrep-metric-lbl { font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+.catrep-metric-val { font-size: 22px; font-weight: 800; color: var(--ink); margin: 4px 0 2px; }
+.catrep-metric-val.good { color: var(--accent-ink); }
+.catrep-metric-val.bad { color: var(--bad); }
+.catrep-metric-sub { font-size: 12px; color: var(--muted); }
+.catrep-method-row {
+  display: flex; justify-content: space-between; gap: 8px;
+  font-size: 12.5px; line-height: 1.45;
+}
+
+.catrep-card-head {
+  padding: 14px 18px; border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+table.a4-category-table {
+  width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 680px;
+}
+table.a4-category-table thead th {
+  background: #f1f4f9; color: var(--ink-soft); font-size: 12px; font-weight: 700;
+  padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left;
+}
+table.a4-category-table tbody td {
+  padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle;
+}
+table.a4-category-table th:first-child,
+table.a4-category-table td:first-child { padding-left: 18px; }
+table.a4-category-table th:last-child,
+table.a4-category-table td:last-child { padding-right: 18px; }
+table.a4-category-table tfoot td {
+  background: #f1f4f9; padding: 10px; font-weight: 800;
+  border-top: 1.5px solid var(--line);
+}
+.col-share-cell { width: 135px; }
+.catrep-share { display: flex; align-items: center; gap: 8px; }
+.catrep-bar-track {
+  flex: 1; height: 7px; border-radius: 999px;
+  background: #e2e8f0; overflow: hidden;
+}
+.catrep-bar-fill {
+  height: 100%; background: var(--accent); border-radius: 999px;
+}
+.catrep-share-pct {
+  min-width: 42px; text-align: right; font-size: 12px; font-weight: 700; color: var(--ink);
+}
+
+@media print {
+  .a4-report-sheet { max-width: 100% !important; width: 100% !important; padding: 0 !important; }
+  .a4-print-letterhead {
+    display: block !important; border-bottom: 2px solid #0f172a;
+    padding-bottom: 6px; margin-bottom: 10px;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  .a4-metrics-row { gap: 6px !important; margin-bottom: 10px !important; }
+  .catrep-metric {
+    padding: 6px 8px !important; border: 1px solid #cbd5e1 !important;
+    border-radius: 6px !important; box-shadow: none !important; background: #f8fafc !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  .catrep-metric-lbl { font-size: 7pt !important; }
+  .catrep-metric-val { font-size: 11.5pt !important; margin: 2px 0 !important; }
+  .catrep-metric-sub, .catrep-method-row { font-size: 7pt !important; }
+  .catrep-card-head {
+    padding: 6px 10px !important; border-bottom: 1px solid #cbd5e1 !important;
+    background: #f8fafc !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  table.a4-category-table { font-size: 8.5pt !important; min-width: 0 !important; }
+  table.a4-category-table th, table.a4-category-table td {
+    padding: 4px 6px !important; border-color: #cbd5e1 !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  table.a4-category-table th:first-child,
+  table.a4-category-table td:first-child { padding-left: 8px !important; }
+  table.a4-category-table th:last-child,
+  table.a4-category-table td:last-child { padding-right: 8px !important; }
+  table.a4-category-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .col-share-cell { width: 105px !important; }
+  .catrep-bar-track { height: 5px !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .catrep-bar-fill { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  .a4-signature-row {
+    display: flex !important; justify-content: space-between;
+    margin-top: 22px; padding-top: 8px;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .a4-sig-box {
+    width: 30%; text-align: center;
+    border-top: 1px solid #475569; padding-top: 4px;
+    font-size: 8pt; color: #334155;
+  }
+}

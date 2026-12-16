@@ -1,0 +1,282 @@
+import type { Exam } from './exams';
+import {
+  type FeeHead,
+  type Payment,
+  type StructureRow,
+  currentMonthIndex,
+  currentYear,
+} from './fees';
+import type { StudentDetail } from './people';
+import { netRate } from './privileges';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export type CategoryReportFilters = {
+  sessionYear: string;
+  className: string;
+  classId: string;
+  method: string;
+  fromDate: string;
+  toDate: string;
+};
+
+export type CategoryRow = {
+  feeHeadId: string;
+  headName: string;
+  frequencyLabel: string;
+  isTuition: boolean;
+  sortOrder: number;
+  receiptCount: number;
+  expected: number;
+  collected: number;
+  discount: number;
+  due: number;
+  sharePercent: number;
+};
+
+export type MethodSummary = { method: string; amount: number };
+
+export type CategoryReport = {
+  rows: CategoryRow[];
+  totalReceipts: number;
+  totalExpected: number;
+  totalCollected: number;
+  totalDiscount: number;
+  totalDue: number;
+  byMethod: MethodSummary[];
+};
+
+const METHODS_ORDER = ['Cash', 'bKash', 'Nagad', 'Bank', 'Card'];
+
+function freqText(head: FeeHead | undefined): string {
+  if (!head) return 'Custom / Other';
+  if (head.frequency === 'MONTHLY') return 'Monthly (12x/year)';
+  if (head.frequency === 'EXAM') return 'Per Term / Exam';
+  return 'Annual / One-Time';
+}
+
+function examCountForSession(exams: readonly Exam[], sessionYear: string): number {
+  return exams.filter((e) => e.examYear === sessionYear).length;
+}
+
+function monthsCountedForSession(sessionYear: string): number {
+  return (sessionYear === currentYear() ? currentMonthIndex() : 11) + 1;
+}
+
+/**
+ * Computes the Category-Wise Fee Collection breakdown from fee heads, rate cards,
+ * exams, scoped active students, and recorded payments.
+ */
+export function buildCategoryReport(input: {
+  heads: readonly FeeHead[];
+  structure: readonly StructureRow[];
+  exams: readonly Exam[];
+  students: readonly StudentDetail[];
+  payments: readonly Payment[];
+  filters: CategoryReportFilters;
+}): CategoryReport {
+  const { heads, structure, exams, students, payments, filters } = input;
+  const activeStudents = students.filter((s) => s.status === 'A');
+  const scopedStudents = activeStudents.filter(
+    (s) =>
+      (!filters.className || s.className === filters.className) &&
+      (!filters.classId || s.classId === filters.classId),
+  );
+  const scopedAllIds = new Set(
+    students
+      .filter(
+        (s) =>
+          (!filters.className || s.className === filters.className) &&
+          (!filters.classId || s.classId === filters.classId),
+      )
+      .map((s) => s.studentId),
+  );
+
+  // Target session(s) for expected charges
+  const sessionsForExpected = filters.sessionYear
+    ? [filters.sessionYear]
+    : [...new Set([
+        ...structure.map((r) => r.sessionYear),
+        currentYear(),
+      ])].filter(Boolean);
+
+  const expectedByHead = new Map<string, number>();
+  for (const sess of sessionsForExpected) {
+    const months = monthsCountedForSession(sess);
+    const examCount = examCountForSession(exams, sess);
+    for (const st of scopedStudents) {
+      for (const h of heads.filter((x) => x.active !== false)) {
+        const row = structure.find(
+          (r) =>
+            r.feeHeadId === h.feeHeadId &&
+            r.className === st.className &&
+            r.sessionYear === sess,
+        );
+        if (!row || !row.amount) continue;
+        const rate = netRate(h.feeHeadId, row.amount, st.privilege);
+        const add =
+          h.frequency === 'MONTHLY'
+            ? rate * months
+            : h.frequency === 'EXAM'
+              ? rate * examCount
+              : rate;
+        expectedByHead.set(
+          h.feeHeadId,
+          (expectedByHead.get(h.feeHeadId) ?? 0) + add,
+        );
+      }
+    }
+  }
+
+  // Track ALL settled amounts (for true remaining due when date/method filters apply)
+  const allSettledByHead = new Map<string, number>();
+  for (const p of payments) {
+    if ((filters.className || filters.classId) && !scopedAllIds.has(p.studentId)) {
+      continue;
+    }
+    for (const l of p.lines ?? []) {
+      if (filters.sessionYear && l.sessionYear !== filters.sessionYear) continue;
+      const settled = (Number(l.amountPaid) || 0) + (Number(l.discountAmount) || 0);
+      allSettledByHead.set(l.feeHeadId, (allSettledByHead.get(l.feeHeadId) ?? 0) + settled);
+    }
+  }
+
+  // Filter payments for collected metrics
+  const filteredPayments = payments.filter((p) => {
+    if ((filters.className || filters.classId) && !scopedAllIds.has(p.studentId)) {
+      return false;
+    }
+    if (filters.method && p.method !== filters.method) return false;
+    if (filters.fromDate && p.paymentDate < filters.fromDate) return false;
+    if (filters.toDate && p.paymentDate > filters.toDate) return false;
+    return true;
+  });
+
+  const collectedByHead = new Map<string, number>();
+  const discountByHead = new Map<string, number>();
+  const receiptsByHead = new Map<string, Set<string>>();
+  const headNamesFromLines = new Map<string, string>();
+  const byMethodMap = new Map<string, number>();
+  const matchedReceiptIds = new Set<string>();
+
+  for (const p of filteredPayments) {
+    let receiptMatched = false;
+    for (const l of p.lines ?? []) {
+      if (filters.sessionYear && l.sessionYear !== filters.sessionYear) continue;
+      receiptMatched = true;
+      const paid = Number(l.amountPaid) || 0;
+      const disc = Number(l.discountAmount) || 0;
+      collectedByHead.set(l.feeHeadId, (collectedByHead.get(l.feeHeadId) ?? 0) + paid);
+      discountByHead.set(l.feeHeadId, (discountByHead.get(l.feeHeadId) ?? 0) + disc);
+      headNamesFromLines.set(l.feeHeadId, l.headName);
+
+      const rSet = receiptsByHead.get(l.feeHeadId) ?? new Set<string>();
+      rSet.add(p.receiptNo);
+      receiptsByHead.set(l.feeHeadId, rSet);
+
+      byMethodMap.set(p.method, (byMethodMap.get(p.method) ?? 0) + paid);
+    }
+    if (receiptMatched) matchedReceiptIds.add(p.receiptNo);
+  }
+
+  const headMap = new Map(heads.map((h) => [h.feeHeadId, h]));
+  const allHeadIds = new Set<string>([
+    ...heads.filter((h) => h.active !== false).map((h) => h.feeHeadId),
+    ...collectedByHead.keys(),
+    ...expectedByHead.keys(),
+  ]);
+
+  const rawRows: Omit<CategoryRow, 'sharePercent'>[] = [];
+  for (const id of allHeadIds) {
+    const head = headMap.get(id);
+    const expected = round2(expectedByHead.get(id) ?? 0);
+    const collected = round2(collectedByHead.get(id) ?? 0);
+    const discount = round2(discountByHead.get(id) ?? 0);
+    const settled = round2(allSettledByHead.get(id) ?? 0);
+    const due = round2(Math.max(0, expected - settled));
+    const receiptCount = receiptsByHead.get(id)?.size ?? 0;
+
+    rawRows.push({
+      feeHeadId: id,
+      headName: head?.headName ?? headNamesFromLines.get(id) ?? id,
+      frequencyLabel: freqText(head),
+      isTuition: id === 'TUITION' || (head?.headCode ?? '').toUpperCase() === 'TUITION',
+      sortOrder: head?.sortOrder ?? 999,
+      receiptCount,
+      expected,
+      collected,
+      discount,
+      due,
+    });
+  }
+
+  const totalCollected = round2(rawRows.reduce((t, r) => t + r.collected, 0));
+  const totalExpected = round2(rawRows.reduce((t, r) => t + r.expected, 0));
+  const totalDiscount = round2(rawRows.reduce((t, r) => t + r.discount, 0));
+  const totalDue = round2(rawRows.reduce((t, r) => t + r.due, 0));
+
+  const rows: CategoryRow[] = rawRows
+    .map((r) => ({
+      ...r,
+      sharePercent: totalCollected > 0
+        ? Math.round((r.collected / totalCollected) * 1000) / 10
+        : 0,
+    }))
+    .sort((a, b) =>
+      b.collected - a.collected ||
+      a.sortOrder - b.sortOrder ||
+      a.headName.localeCompare(b.headName));
+
+  const seenMethods = new Set<string>([...METHODS_ORDER, ...byMethodMap.keys()]);
+  const byMethod: MethodSummary[] = [...seenMethods]
+    .filter((m) => METHODS_ORDER.includes(m) || (byMethodMap.get(m) ?? 0) > 0)
+    .map((method) => ({
+      method,
+      amount: round2(byMethodMap.get(method) ?? 0),
+    }));
+
+  return {
+    rows,
+    totalReceipts: matchedReceiptIds.size,
+    totalExpected,
+    totalCollected,
+    totalDiscount,
+    totalDue,
+    byMethod,
+  };
+}
+
+function csvCell(v: string | number): string {
+  const s = String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function categoryReportCsv(report: CategoryReport): string {
+  const header = ['Fee Category', 'Frequency', 'Receipts', 'Expected (BDT)', 'Collected (BDT)', 'Discount (BDT)', 'Due (BDT)', 'Share (%)'];
+  const lines = [
+    header.map(csvCell).join(','),
+    ...report.rows.map((r) =>
+      [
+        r.headName,
+        r.frequencyLabel,
+        r.receiptCount,
+        r.expected.toFixed(2),
+        r.collected.toFixed(2),
+        r.discount.toFixed(2),
+        r.due.toFixed(2),
+        `${r.sharePercent.toFixed(1)}%`,
+      ].map(csvCell).join(','),
+    ),
+    [
+      'Grand Total',
+      '',
+      report.totalReceipts,
+      report.totalExpected.toFixed(2),
+      report.totalCollected.toFixed(2),
+      report.totalDiscount.toFixed(2),
+      report.totalDue.toFixed(2),
+      report.totalCollected > 0 ? '100.0%' : '0.0%',
+    ].map(csvCell).join(','),
+  ];
+  return lines.join('\r\n');
+}

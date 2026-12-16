@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { buildCategoryReport, categoryReportCsv } from './categoryreport';
+import type { Exam } from './exams';
+import type { FeeHead, Payment, StructureRow } from './fees';
+import { currentMonthIndex, currentYear } from './fees';
+import type { StudentDetail } from './people';
+
+const YR = currentYear();
+const MONTHS = currentMonthIndex() + 1;
+
+const heads: FeeHead[] = [
+  { feeHeadId: 'TUITION', headCode: 'TUITION', headName: 'Monthly Tuition Fee', frequency: 'MONTHLY', active: true, sortOrder: 1 },
+  { feeHeadId: 'EXAM', headCode: 'EXAM', headName: 'Examination Fee', frequency: 'EXAM', active: true, sortOrder: 2 },
+  { feeHeadId: 'SESSION', headCode: 'SESSION', headName: 'Annual Session Fee', frequency: 'ONE_TIME', active: true, sortOrder: 3 },
+];
+
+const structure: StructureRow[] = [
+  { id: `TUITION_Class 6_${YR}`, feeHeadId: 'TUITION', className: 'Class 6', sessionYear: YR, amount: 200 },
+  { id: `EXAM_Class 6_${YR}`, feeHeadId: 'EXAM', className: 'Class 6', sessionYear: YR, amount: 500 },
+  { id: `SESSION_Class 6_${YR}`, feeHeadId: 'SESSION', className: 'Class 6', sessionYear: YR, amount: 1000 },
+];
+
+const exams: Exam[] = [
+  { examId: `half-${YR}`, examName: 'Half Yearly', examYear: YR, periodLabel: `HALF-${YR}`, published: true, sortOrder: 1 },
+];
+
+const students: StudentDetail[] = [
+  { studentId: 's1', fullName: 'Amina', rollNo: 1, classId: 'c6a', className: 'Class 6', section: 'A', status: 'A' },
+  { studentId: 's2', fullName: 'Bilal', rollNo: 2, classId: 'c6a', className: 'Class 6', section: 'A', status: 'A', privilege: 'Half fee' },
+];
+
+const payments: Payment[] = [
+  {
+    receiptNo: 'RCPT-000001',
+    studentId: 's1',
+    studentName: 'Amina',
+    classLabel: 'Class 6 - A',
+    rollNo: 1,
+    paymentDate: `${YR}-03-10`,
+    totalAmount: 1400,
+    method: 'Cash',
+    createdBy: 'accounts@test.local',
+    lines: [
+      { feeHeadId: 'TUITION', headName: 'Monthly Tuition Fee', sessionYear: YR, periodLabel: `JAN-${YR}`, grossAmount: 200, discountAmount: 0, amountPaid: 200 },
+      { feeHeadId: 'TUITION', headName: 'Monthly Tuition Fee', sessionYear: YR, periodLabel: `FEB-${YR}`, grossAmount: 200, discountAmount: 0, amountPaid: 200 },
+      { feeHeadId: 'SESSION', headName: 'Annual Session Fee', sessionYear: YR, periodLabel: `SESSION-${YR}`, grossAmount: 1000, discountAmount: 0, amountPaid: 1000 },
+    ],
+  },
+  {
+    receiptNo: 'RCPT-000002',
+    studentId: 's2',
+    studentName: 'Bilal',
+    classLabel: 'Class 6 - A',
+    rollNo: 2,
+    paymentDate: `${YR}-04-12`,
+    totalAmount: 500,
+    method: 'bKash',
+    createdBy: 'accounts@test.local',
+    lines: [
+      { feeHeadId: 'EXAM', headName: 'Examination Fee', sessionYear: YR, periodLabel: `HALF-${YR}`, grossAmount: 500, discountAmount: 0, amountPaid: 500 },
+    ],
+  },
+];
+
+describe('buildCategoryReport', () => {
+  it('aggregates expected, collected, due, method totals, and share percentages', () => {
+    const rep = buildCategoryReport({
+      heads,
+      structure,
+      exams,
+      students,
+      payments,
+      filters: { sessionYear: YR, className: '', classId: '', method: '', fromDate: '', toDate: '' },
+    });
+
+    expect(rep.totalReceipts).toBe(2);
+    expect(rep.totalCollected).toBe(1900);
+    // Expected: Amina tuition (200*MONTHS) + Bilal half tuition (100*MONTHS) + Exam (500*2) + Session (1000*2)
+    expect(rep.totalExpected).toBe(300 * MONTHS + 1000 + 2000);
+    expect(rep.totalDue).toBe(rep.totalExpected - 1900);
+
+    // Sorted by collected descending: SESSION (1000), EXAM (500), TUITION (400)
+    expect(rep.rows.map((r) => [r.feeHeadId, r.collected, r.receiptCount])).toEqual([
+      ['SESSION', 1000, 1],
+      ['EXAM', 500, 1],
+      ['TUITION', 400, 1],
+    ]);
+
+    expect(rep.byMethod.find((m) => m.method === 'Cash')?.amount).toBe(1400);
+    expect(rep.byMethod.find((m) => m.method === 'bKash')?.amount).toBe(500);
+  });
+
+  it('filters collections by method and date range while preserving CSV output', () => {
+    const rep = buildCategoryReport({
+      heads,
+      structure,
+      exams,
+      students,
+      payments,
+      filters: { sessionYear: YR, className: '', classId: '', method: 'bKash', fromDate: `${YR}-04-01`, toDate: '' },
+    });
+    expect(rep.totalReceipts).toBe(1);
+    expect(rep.totalCollected).toBe(500);
+    expect(rep.rows[0]).toMatchObject({ feeHeadId: 'EXAM', collected: 500, sharePercent: 100 });
+
+    const csv = categoryReportCsv(rep);
+    expect(csv).toContain('Fee Category,Frequency,Receipts');
+    expect(csv).toContain('Examination Fee');
+    expect(csv).toContain('Grand Total');
+  });
+});
