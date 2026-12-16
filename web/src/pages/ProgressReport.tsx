@@ -456,7 +456,7 @@ function Report({
           width: '100%', marginTop: 10, borderCollapse: 'collapse', fontSize: 12.5, fontWeight: 700,
         }}>
           <thead>
-            <tr style={{ background: '#eee' }}>
+            <tr>
               <th rowSpan={2} style={bd}>Subject</th>
               <th rowSpan={2} style={bdC}>Full</th>
               <th colSpan={span} style={bdExamR}>{examLabel(earlier)}</th>
@@ -464,7 +464,7 @@ function Report({
               <th rowSpan={2} style={bdC}>Change</th>
               {weights && <th rowSpan={2} style={bdC}>Combined</th>}
             </tr>
-            <tr style={{ background: '#eee' }}>
+            <tr>
               {[0, 1].map((side) => (
                 <Fragment key={side}>
                   <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">High</th>
@@ -598,7 +598,7 @@ function Report({
           width: '100%', marginTop: 12, borderCollapse: 'collapse', fontSize: 13, fontWeight: 700,
         }}>
           <thead>
-            <tr style={{ background: '#eee' }}>
+            <tr>
               <th style={bd}>Exam</th>
               <th style={bdC}>Total Marks</th>
               <th style={bdC}>GPA</th>

@@ -1075,6 +1075,10 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
    The same fix, for the same reason, as the APEX app's page 43.
    --------------------------------------------------------------------------- */
 
+.prog-box table tr,
+.prog-box table th,
+.prog-box table td { background: transparent !important; }
+
 @media print {
   .prog-box { page-break-inside: avoid; break-inside: avoid; }
 
