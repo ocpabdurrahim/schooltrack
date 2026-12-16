@@ -364,6 +364,30 @@ class ProgressTest {
     }
 
     @Test
+    fun omitsWritColumnForEnglishAndKeepsBothPaperMarksInCell() {
+        val written = listOf(Component("WRITTEN", 100.0, 0.0))
+        val before = combineUnits(
+            listOf(
+                parted("English 1st Paper", written, mapOf("WRITTEN" to 65.0), combineGroup = "ENG"),
+                parted("English 2nd Paper", written, mapOf("WRITTEN" to 72.0), combineGroup = "ENG"),
+            ),
+        )
+        val after = combineUnits(
+            listOf(
+                parted("English 1st Paper", written, mapOf("WRITTEN" to 70.0), combineGroup = "ENG"),
+                parted("English 2nd Paper", written, mapOf("WRITTEN" to 78.0), combineGroup = "ENG"),
+            ),
+        )
+        val got = progressFor(tabulate(before), tabulate(after))
+        assertTrue(got.partLabels.isEmpty())
+        assertTrue(got.subjects[0].partsBefore.isEmpty())
+        assertEquals(listOf<Double?>(65.0, 72.0), got.subjects[0].papersBefore)
+        assertEquals(137.0, got.subjects[0].before!!, 1e-9)
+        assertEquals(listOf<Double?>(70.0, 78.0), got.subjects[0].papersAfter)
+        assertEquals(148.0, got.subjects[0].after!!, 1e-9)
+    }
+
+    @Test
     fun shortensTheHeadingsTheWayTheSheetPrintsThem() {
         assertEquals("MCQ", shortPart("MCQ"))
         assertEquals("CQ", shortPart("CQ"))
@@ -402,5 +426,143 @@ class ProgressTest {
         assertNull(got.gpa)
         assertNull(got.position)
         assertEquals("—", got.result)
+    }
+
+    // ---- filtering & merit sorting ----------------------------------------
+
+    private fun studentRow(
+        rollNo: Long,
+        name: String,
+        tabulation: Tabulation,
+        position: Int,
+        gpa: Double?,
+        total: Double?,
+    ) = StudentResult(
+        student = StudentDetail(
+            studentId = "S$rollNo",
+            fullName = name,
+            rollNo = rollNo,
+            regNo = null,
+            classId = "c6a",
+            className = "Class 6",
+            section = "A",
+            groupName = null,
+            religion = null,
+            gender = null,
+            dob = null,
+            fatherName = null,
+            motherName = null,
+            bloodGroup = null,
+            mobileNo = null,
+            status = "A",
+        ),
+        tabulation = tabulation,
+        position = position,
+        merit = MeritKey(
+            gpa = gpa,
+            failed = if (gpa == 0.0) 1 else 0,
+            total = total,
+            firstPaper = total,
+            rollNo = rollNo,
+        ),
+    )
+
+    @Test
+    fun filtersOutAbsentAndUnenteredStudentsAndSortsByMeritList() {
+        val beforeRows = listOf(
+            studentRow(1L, "Roll One", exam(70.0, 70.0, 70.0), 2, 4.0, 210.0),
+            studentRow(2L, "Roll Two", exam(60.0, 60.0, 60.0), 3, 3.5, 180.0),
+            studentRow(3L, "Roll Three", exam(50.0, 50.0, 50.0), 4, 3.0, 150.0),
+            studentRow(4L, "Roll Four", exam(80.0, 80.0, 80.0), 1, 5.0, 240.0),
+        )
+        val afterRows = listOf(
+            studentRow(1L, "Roll One", exam(65.0, 65.0, 65.0), 2, 3.5, 195.0),
+            studentRow(
+                2L,
+                "Roll Two",
+                tabulate(listOf(sub("BANGLA", null, absent = true), sub("ENGLISH", 60.0), sub("MATHEMATICS", 60.0))),
+                3,
+                0.0,
+                120.0,
+            ),
+            studentRow(3L, "Roll Three", exam(null, 75.0, 75.0), 4, 0.0, 150.0),
+            studentRow(4L, "Roll Four", exam(90.0, 90.0, 90.0), 1, 5.0, 270.0),
+        )
+
+        assertEquals(
+            listOf(1L, 3L, 4L),
+            filterProgressResults(afterRows, beforeRows, ProgressFilter(hideAbsent = true)).map { it.student.rollNo },
+        )
+        assertEquals(
+            listOf(1L, 2L, 4L),
+            filterProgressResults(afterRows, beforeRows, ProgressFilter(hideUnentered = true)).map { it.student.rollNo },
+        )
+        val both = filterProgressResults(
+            afterRows,
+            beforeRows,
+            ProgressFilter(hideAbsent = true, hideUnentered = true),
+        )
+        assertEquals(listOf(1L, 4L), both.map { it.student.rollNo })
+        assertEquals(listOf(1L, 4L), sortProgressResults(both, beforeRows, ProgressSort.ROLL).map { it.student.rollNo })
+        assertEquals(listOf(4L, 1L), sortProgressResults(both, beforeRows, ProgressSort.MERIT_AFTER).map { it.student.rollNo })
+        assertEquals(listOf(4L, 1L), sortProgressResults(both, beforeRows, ProgressSort.MERIT_BEFORE).map { it.student.rollNo })
+    }
+
+    @Test
+    fun distinguishesEarlierVsLaterMeritOrderingWhenRanksSwap() {
+        val beforeRows = listOf(
+            studentRow(1L, "Roll One", exam(90.0, 90.0, 90.0), 1, 5.0, 270.0),
+            studentRow(2L, "Roll Two", exam(60.0, 60.0, 60.0), 2, 3.5, 180.0),
+        )
+        val afterRows = listOf(
+            studentRow(1L, "Roll One", exam(60.0, 60.0, 60.0), 2, 3.5, 180.0),
+            studentRow(2L, "Roll Two", exam(90.0, 90.0, 90.0), 1, 5.0, 270.0),
+        )
+        assertEquals(
+            listOf(2L, 1L),
+            sortProgressResults(afterRows, beforeRows, ProgressSort.MERIT_AFTER).map { it.student.rollNo },
+        )
+        assertEquals(
+            listOf(1L, 2L),
+            sortProgressResults(afterRows, beforeRows, ProgressSort.MERIT_BEFORE).map { it.student.rollNo },
+        )
+    }
+
+    @Test
+    fun filtersAbsentAndUnenteredMarksIndependentlyForEarlierVsLaterExam() {
+        val beforeRows = listOf(
+            studentRow(1L, "Roll One", exam(70.0, 70.0, 70.0), 1, 4.0, 210.0),
+            studentRow(
+                2L,
+                "Roll Two",
+                tabulate(listOf(sub("BANGLA", null, absent = true), sub("ENGLISH", 60.0), sub("MATHEMATICS", 60.0))),
+                3,
+                0.0,
+                120.0,
+            ),
+            studentRow(3L, "Roll Three", exam(null, 75.0, 75.0), 4, 0.0, 150.0),
+        )
+        val afterRows = listOf(
+            studentRow(1L, "Roll One", exam(80.0, 80.0, 80.0), 1, 5.0, 240.0),
+            studentRow(2L, "Roll Two", exam(65.0, 65.0, 65.0), 2, 3.5, 195.0),
+            studentRow(3L, "Roll Three", exam(70.0, 70.0, 70.0), 3, 4.0, 210.0),
+        )
+
+        assertEquals(
+            listOf(1L),
+            filterProgressResults(
+                afterRows,
+                beforeRows,
+                ProgressFilter(hideBeforeAbsent = true, hideBeforeUnentered = true),
+            ).map { it.student.rollNo },
+        )
+        assertEquals(
+            listOf(1L, 2L, 3L),
+            filterProgressResults(
+                afterRows,
+                beforeRows,
+                ProgressFilter(hideAfterAbsent = true, hideAfterUnentered = true),
+            ).map { it.student.rollNo },
+        )
     }
 }

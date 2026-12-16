@@ -13,9 +13,9 @@ import {
 } from '../data/exams';
 import { gpaText } from '../data/grading';
 import {
-  type Progress, type Weights,
-  examSummary, overallPercent, pctText, progressFor, shortPart, signed,
-  subjectPercent,
+  type Progress, type ProgressSort, type Weights,
+  examSummary, filterProgressResults, overallPercent, pctText, progressFor,
+  shortPart, signed, sortProgressResults, subjectPercent,
 } from '../data/progress';
 import { findStudents } from '../data/people';
 
@@ -40,6 +40,11 @@ export default function ProgressReport() {
   const [afterId, setAfterId] = useState('');
   const [classId, setClassId] = useState('');
   const [only, setOnly] = useState('');            // a roll, to print one sheet
+  const [sortBy, setSortBy] = useState<ProgressSort>('roll');
+  const [hideBeforeAbsent, setHideBeforeAbsent] = useState(false);
+  const [hideBeforeUnentered, setHideBeforeUnentered] = useState(false);
+  const [hideAfterAbsent, setHideAfterAbsent] = useState(false);
+  const [hideAfterUnentered, setHideAfterUnentered] = useState(false);
 
   // The combined percentage is an OPTION, off until it is asked for, so a
   // school that only wants the comparison prints exactly what it printed
@@ -110,9 +115,19 @@ export default function ProgressReport() {
   const section = classes.find((c) => c.classId === classId);
   const same = beforeId === afterId;
 
-  const wanted = (only.trim()
+  const filtered = hideBeforeAbsent || hideBeforeUnentered || hideAfterAbsent || hideAfterUnentered;
+  const base = only.trim()
     ? after.filter((r) => String(r.student.rollNo) === only.trim())
-    : after);
+    : after;
+  const visible = filterProgressResults(base, before, {
+    hideBeforeAbsent,
+    hideBeforeUnentered,
+    hideAfterAbsent,
+    hideAfterUnentered,
+  });
+  const wanted = sortProgressResults(visible, before, sortBy);
+  const hiddenCount = base.length - wanted.length;
+  const beforeById = new Map(before.map((b) => [b.student.studentId, b]));
 
   return (
     <div className="wrap">
@@ -157,19 +172,64 @@ export default function ProgressReport() {
             <input id="pgr" inputMode="numeric" placeholder="all" value={only}
                    onChange={(e) => setOnly(e.target.value.replace(/[^\d]/g, ''))} />
           </div>
+          <div style={{ flex: '1 1 190px' }}>
+            <label htmlFor="pgs">Sort by</label>
+            <select id="pgs" value={sortBy} onChange={(e) => setSortBy(e.target.value as ProgressSort)}>
+              <option value="roll">Roll number</option>
+              <option value="merit-after">Merit list (later exam)</option>
+              <option value="merit-before">Merit list (earlier exam)</option>
+            </select>
+          </div>
         </div>
 
         <div style={{
           marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line-soft)',
+          display: 'flex', flexDirection: 'column', gap: 8,
         }}>
-          <label style={{
-            display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer',
-            marginBottom: combined ? 10 : 0,
-          }}>
-            <input type="checkbox" checked={combined} style={{ width: 'auto', margin: 0 }}
-                   onChange={(e) => setCombined(e.target.checked)} />
-            <span>Count a percentage from both exams</span>
-          </label>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+            <strong style={{ fontSize: 13.5, minWidth: 150 }}>{examLabel(earlier)}:</strong>
+            <label style={{
+              display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+            }}>
+              <input type="checkbox" checked={hideBeforeAbsent} style={{ width: 'auto', margin: 0 }}
+                     onChange={(e) => setHideBeforeAbsent(e.target.checked)} />
+              <span>Hide absent</span>
+            </label>
+            <label style={{
+              display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+            }}>
+              <input type="checkbox" checked={hideBeforeUnentered} style={{ width: 'auto', margin: 0 }}
+                     onChange={(e) => setHideBeforeUnentered(e.target.checked)} />
+              <span>Hide marks not entered</span>
+            </label>
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+            <strong style={{ fontSize: 13.5, minWidth: 150 }}>{examLabel(later)}:</strong>
+            <label style={{
+              display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+            }}>
+              <input type="checkbox" checked={hideAfterAbsent} style={{ width: 'auto', margin: 0 }}
+                     onChange={(e) => setHideAfterAbsent(e.target.checked)} />
+              <span>Hide absent</span>
+            </label>
+            <label style={{
+              display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+            }}>
+              <input type="checkbox" checked={hideAfterUnentered} style={{ width: 'auto', margin: 0 }}
+                     onChange={(e) => setHideAfterUnentered(e.target.checked)} />
+              <span>Hide marks not entered</span>
+            </label>
+          </div>
+          <div>
+            <label style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer',
+              marginBottom: combined ? 6 : 0,
+            }}>
+              <input type="checkbox" checked={combined} style={{ width: 'auto', margin: 0 }}
+                     onChange={(e) => setCombined(e.target.checked)} />
+              <span>Count a percentage from both exams</span>
+            </label>
+          </div>
 
           {combined && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -198,11 +258,19 @@ export default function ProgressReport() {
           )}
         </div>
 
-        <button onClick={() => window.print()}
-                disabled={busy || same || !wanted.length}
-                style={{ marginTop: 12 }}>
-          Print {wanted.length} report{wanted.length === 1 ? '' : 's'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginTop: 12 }}>
+          <button onClick={() => window.print()}
+                  disabled={busy || same || !wanted.length}
+                  style={{ marginTop: 0 }}>
+            Print {wanted.length} report{wanted.length === 1 ? '' : 's'}
+          </button>
+          {!busy && !same && filtered && base.length > 0 && (
+            <span style={{ color: 'var(--muted)', fontSize: 13 }}>
+              Showing {wanted.length} of {base.length}
+              {hiddenCount > 0 ? ` (${hiddenCount} filtered out)` : ''}
+            </span>
+          )}
+        </div>
 
         {same && (
           <p style={{ color: 'var(--warn)', fontSize: 14, marginBottom: 0 }}>
@@ -213,30 +281,34 @@ export default function ProgressReport() {
         {problem && <p className="err">{problem}</p>}
         {!busy && !same && wanted.length === 0 && (
           <p style={{ color: 'var(--muted)', marginBottom: 0 }}>
-            {only.trim() ? `No roll ${only.trim()} in this section.` : 'No students here yet.'}
+            {only.trim()
+              ? `No roll ${only.trim()} in this section${filtered ? ' matching the active filters' : ''}.`
+              : after.length === 0
+                ? 'No students here yet.'
+                : 'No students match the active filters.'}
           </p>
         )}
       </div>
 
-      {!same && wanted.map((r) => (
-        <Report
-          key={r.student.studentId}
-          result={r}
-          was={before.find((b) => b.student.studentId === r.student.studentId) ?? null}
-          progress={progressFor(
-            before.find((b) => b.student.studentId === r.student.studentId)?.tabulation ?? null,
-            r.tabulation,
-            {
-              before: before.find((b) => b.student.studentId === r.student.studentId)?.position,
-              after: r.position,
-            },
-          )}
-          earlier={earlier}
-          later={later}
-          school={school}
-          weights={combined ? weights : null}
-        />
-      ))}
+      {!same && wanted.map((r) => {
+        const was = beforeById.get(r.student.studentId) ?? null;
+        return (
+          <Report
+            key={r.student.studentId}
+            result={r}
+            was={was}
+            progress={progressFor(
+              was?.tabulation ?? null,
+              r.tabulation,
+              { before: was?.position, after: r.position },
+            )}
+            earlier={earlier}
+            later={later}
+            school={school}
+            weights={combined ? weights : null}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -356,7 +428,7 @@ function Report({
           )}
         </div>
 
-        <table className="pr-bio" style={{ width: '100%', marginTop: 8, fontSize: 13 }}>
+        <table className="pr-bio" style={{ width: '100%', marginTop: 10, fontSize: 13.5, fontWeight: 700 }}>
           <tbody>
             <tr>{bio('Name', student.fullName)}{bio('Roll', student.rollNo)}</tr>
             <tr>
@@ -368,7 +440,7 @@ function Report({
         </table>
 
         <table className="pr-subj" style={{
-          width: '100%', marginTop: 10, borderCollapse: 'collapse', fontSize: 11.5,
+          width: '100%', marginTop: 10, borderCollapse: 'collapse', fontSize: 12.5, fontWeight: 700,
         }}>
           <thead>
             <tr style={{ background: '#eee' }}>
@@ -400,13 +472,27 @@ function Report({
                 {labels.map((l) => (
                   <td key={'b-' + l} style={bdC}>{num(s.partsBefore[l])}</td>
                 ))}
-                <td style={bdC}>{num(s.before)}</td>
+                <td style={bdC}>
+                  {s.papersBefore.length > 1 && (
+                    <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
+                      {s.papersBefore.map((m) => (m === null ? '—' : m)).join(' + ')}
+                    </div>
+                  )}
+                  <div>{num(s.before)}</div>
+                </td>
                 <td style={bdC}>{s.beforeLetter || '—'}</td>
 
                 {labels.map((l) => (
                   <td key={'a-' + l} style={bdC}>{num(s.partsAfter[l])}</td>
                 ))}
-                <td style={bdC}>{num(s.after)}</td>
+                <td style={bdC}>
+                  {s.papersAfter.length > 1 && (
+                    <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
+                      {s.papersAfter.map((m) => (m === null ? '—' : m)).join(' + ')}
+                    </div>
+                  )}
+                  <div>{num(s.after)}</div>
+                </td>
                 <td style={bdC}>{s.afterLetter || '—'}</td>
 
                 <td style={bdC}>{changeCell(s.change)}</td>
@@ -429,7 +515,7 @@ function Report({
         </table>
 
         <table className="pr-sum" style={{
-          width: '100%', marginTop: 12, borderCollapse: 'collapse', fontSize: 12.5,
+          width: '100%', marginTop: 12, borderCollapse: 'collapse', fontSize: 13, fontWeight: 700,
         }}>
           <thead>
             <tr style={{ background: '#eee' }}>
@@ -455,9 +541,9 @@ function Report({
           </tbody>
         </table>
 
-        <div style={{
+        <div className="pr-foot" style={{
           display: 'flex', justifyContent: 'space-between', gap: 12,
-          marginTop: 8, fontSize: 12.5, flexWrap: 'wrap',
+          marginTop: 10, fontSize: 13, fontWeight: 700, flexWrap: 'wrap',
         }}>
           <span>
             GPA {gpaText(p.gpaBefore)} &rarr; {gpaText(p.gpaAfter)}
@@ -476,14 +562,14 @@ function Report({
               </strong>
             )}
           </span>
-          <span style={{ color: 'var(--muted)' }}>
+          <span style={{ color: 'var(--muted)', fontWeight: 600 }}>
             A dash means the subject was not sat in both exams, so there is
             nothing to compare.
           </span>
         </div>
 
         <div className="pr-sign" style={{
-          display: 'flex', justifyContent: 'space-between', marginTop: 30, fontSize: 12.5,
+          display: 'flex', justifyContent: 'space-between', marginTop: 32, fontSize: 13, fontWeight: 700,
         }}>
           {['Guardian', 'Class Teacher', school?.headTeacher ?? 'Head Teacher'].map((who) => (
             <div key={who} style={{

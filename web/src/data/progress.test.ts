@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Component, Parts, SubjectMark } from './grading';
+import type { StudentResult } from './exams';
 import { combineUnits, tabulate } from './grading';
 import {
-  EVEN, examSummary, overallPercent, pctText, progressFor, shortPart, signed,
-  subjectPercent,
+  EVEN, examSummary, filterProgressResults, overallPercent, pctText, progressFor,
+  shortPart, signed, sortProgressResults, subjectPercent,
 } from './progress';
 
 /** The SAME cases exist in android/.../data/ProgressTest.kt. */
@@ -290,6 +291,25 @@ describe('the component columns, as page 43 prints them', () => {
     expect(progressFor(e1, e2).partLabels).toEqual(['MCQ', 'CQ']);
   });
 
+  it('omits Writ column for English and keeps 1st and 2nd paper marks for Total cell', () => {
+    const WRITTEN: Component[] = [{ name: 'WRITTEN', max: 100, pass: 0 }];
+    const before = combineUnits([
+      parted('English 1st Paper', WRITTEN, { WRITTEN: 65 }, { combineGroup: 'ENG' }),
+      parted('English 2nd Paper', WRITTEN, { WRITTEN: 72 }, { combineGroup: 'ENG' }),
+    ]);
+    const after = combineUnits([
+      parted('English 1st Paper', WRITTEN, { WRITTEN: 70 }, { combineGroup: 'ENG' }),
+      parted('English 2nd Paper', WRITTEN, { WRITTEN: 78 }, { combineGroup: 'ENG' }),
+    ]);
+    const got = progressFor(tabulate(before), tabulate(after));
+    expect(got.partLabels).toEqual([]);
+    expect(got.subjects[0].partsBefore).toEqual({});
+    expect(got.subjects[0].papersBefore).toEqual([65, 72]);
+    expect(got.subjects[0].before).toBe(137);
+    expect(got.subjects[0].papersAfter).toEqual([70, 78]);
+    expect(got.subjects[0].after).toBe(148);
+  });
+
   it('shortens the headings the way the sheet prints them', () => {
     expect(shortPart('MCQ')).toBe('MCQ');
     expect(shortPart('CQ')).toBe('CQ');
@@ -323,5 +343,122 @@ describe('each exam’s own bottom line', () => {
     const got = examSummary(null, null, null);
     expect([got.total, got.gpa, got.position]).toEqual([null, null, null]);
     expect(got.result).toBe('—');
+  });
+});
+
+describe('progress report filtering and merit sorting', () => {
+  const mkStudent = (rollNo: number, fullName: string) => ({
+    studentId: `S${rollNo}`,
+    fullName,
+    rollNo,
+    classId: 'c6a',
+    className: 'Class 6',
+    section: 'A',
+    status: 'A' as const,
+  });
+
+  const mkRow = (
+    rollNo: number,
+    fullName: string,
+    tabulation: ReturnType<typeof tabulate>,
+    position: number,
+    gpa: number | null,
+    total: number | null,
+  ): StudentResult => ({
+    student: mkStudent(rollNo, fullName),
+    tabulation,
+    position,
+    merit: { gpa, failed: gpa === 0 ? 1 : 0, total, firstPaper: total, rollNo },
+  });
+
+  // 4 students:
+  // Roll 1: present & complete in both, lower marks later
+  // Roll 2: absent in later exam
+  // Roll 3: unentered mark in later exam
+  // Roll 4: present & complete in both, highest marks later (merit #1 later)
+  const beforeRows: StudentResult[] = [
+    mkRow(1, 'Roll One', exam(70, 70, 70), 2, 4, 210),
+    mkRow(2, 'Roll Two', exam(60, 60, 60), 3, 3.5, 180),
+    mkRow(3, 'Roll Three', exam(50, 50, 50), 4, 3, 150),
+    mkRow(4, 'Roll Four', exam(80, 80, 80), 1, 5, 240),
+  ];
+  const afterRows: StudentResult[] = [
+    mkRow(1, 'Roll One', exam(65, 65, 65), 2, 3.5, 195),
+    mkRow(2, 'Roll Two', tabulate([sub('BANGLA', null, { absent: true }), sub('ENGLISH', 60), sub('MATHEMATICS', 60)]), 3, 0, 120),
+    mkRow(3, 'Roll Three', exam(null, 75, 75), 4, 0, 150),
+    mkRow(4, 'Roll Four', exam(90, 90, 90), 1, 5, 270),
+  ];
+
+  it('filters out absent students when hideAbsent is on', () => {
+    const got = filterProgressResults(afterRows, beforeRows, { hideAbsent: true });
+    expect(got.map((r) => r.student.rollNo)).toEqual([1, 3, 4]);
+  });
+
+  it('filters out students whose marks are not entered when hideUnentered is on', () => {
+    const got = filterProgressResults(afterRows, beforeRows, { hideUnentered: true });
+    expect(got.map((r) => r.student.rollNo)).toEqual([1, 2, 4]);
+  });
+
+  it('filters out both when both toggles are enabled', () => {
+    const got = filterProgressResults(afterRows, beforeRows, {
+      hideAbsent: true,
+      hideUnentered: true,
+    });
+    expect(got.map((r) => r.student.rollNo)).toEqual([1, 4]);
+  });
+
+  it('sorts by roll number, later merit list, or earlier merit list', () => {
+    const filtered = filterProgressResults(afterRows, beforeRows, {
+      hideAbsent: true,
+      hideUnentered: true,
+    });
+    expect(sortProgressResults(filtered, beforeRows, 'roll').map((r) => r.student.rollNo))
+      .toEqual([1, 4]);
+    expect(sortProgressResults(filtered, beforeRows, 'merit-after').map((r) => r.student.rollNo))
+      .toEqual([4, 1]);
+    expect(sortProgressResults(filtered, beforeRows, 'merit-before').map((r) => r.student.rollNo))
+      .toEqual([4, 1]);
+  });
+
+  it('distinguishes earlier vs later merit ordering when ranks swap', () => {
+    const eBefore = [
+      mkRow(1, 'Roll One', exam(90, 90, 90), 1, 5, 270),
+      mkRow(2, 'Roll Two', exam(60, 60, 60), 2, 3.5, 180),
+    ];
+    const eAfter = [
+      mkRow(1, 'Roll One', exam(60, 60, 60), 2, 3.5, 180),
+      mkRow(2, 'Roll Two', exam(90, 90, 90), 1, 5, 270),
+    ];
+    expect(sortProgressResults(eAfter, eBefore, 'merit-after').map((r) => r.student.rollNo))
+      .toEqual([2, 1]);
+    expect(sortProgressResults(eAfter, eBefore, 'merit-before').map((r) => r.student.rollNo))
+      .toEqual([1, 2]);
+  });
+
+  it('filters absent and unentered marks independently for earlier vs later exam', () => {
+    const eBefore = [
+      mkRow(1, 'Roll One', exam(70, 70, 70), 1, 4, 210),
+      mkRow(2, 'Roll Two', tabulate([sub('BANGLA', null, { absent: true }), sub('ENGLISH', 60), sub('MATHEMATICS', 60)]), 3, 0, 120),
+      mkRow(3, 'Roll Three', exam(null, 75, 75), 4, 0, 150),
+    ];
+    const eAfter = [
+      mkRow(1, 'Roll One', exam(80, 80, 80), 1, 5, 240),
+      mkRow(2, 'Roll Two', exam(65, 65, 65), 2, 3.5, 195),
+      mkRow(3, 'Roll Three', exam(70, 70, 70), 3, 4, 210),
+    ];
+
+    expect(
+      filterProgressResults(eAfter, eBefore, {
+        hideBeforeAbsent: true,
+        hideBeforeUnentered: true,
+      }).map((r) => r.student.rollNo),
+    ).toEqual([1]);
+
+    expect(
+      filterProgressResults(eAfter, eBefore, {
+        hideAfterAbsent: true,
+        hideAfterUnentered: true,
+      }).map((r) => r.student.rollNo),
+    ).toEqual([1, 2, 3]);
   });
 });

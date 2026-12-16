@@ -18,6 +18,8 @@
  */
 
 import type { SubjectGrade, SubjectMark, Tabulation } from './grading';
+import type { StudentResult } from './exams';
+import { compareMerit } from './merit';
 import { partLabel } from './cellparts';
 import { subjectRank } from './subjectorder';
 
@@ -52,6 +54,13 @@ export type SubjectProgress = {
    */
   partsBefore: PartMarks;
   partsAfter: PartMarks;
+  /**
+   * Individual paper marks when a multi-paper written unit (e.g. English
+   * 1st + 2nd Paper) is merged into one row without separate part columns,
+   * so both paper marks can still be shown inside the Total cell.
+   */
+  papersBefore: (number | null)[];
+  papersAfter: (number | null)[];
 };
 
 /** Component marks keyed by label, already summed across merged papers. */
@@ -140,9 +149,39 @@ function partsByLabel(c: Cell | undefined): PartMarks {
     const v = c.parts?.[comp.name];
     if (v === null || v === undefined || !Number.isFinite(v)) continue;
     const label = partLabel(comp.name, comp.paper).toUpperCase();
+    // WRITTEN duplicates the subject Total (e.g. English), so keep it out
+    // of the sub-part columns and show combined papers inside Total instead.
+    if (label === 'WRITTEN') continue;
     out[label] = (out[label] ?? 0) + v;
   }
   return out;
+}
+
+/**
+ * Per-paper marks for a multi-paper written subject (e.g. English 1st & 2nd
+ * paper) whose sub-parts are all WRITTEN, ordered as the papers appear.
+ */
+function paperMarks(c: Cell | undefined): (number | null)[] {
+  if (!c || c.absent || !c.components?.length) return [];
+  if (!c.components.every((comp) => partLabel(comp.name, comp.paper).toUpperCase() === 'WRITTEN')) {
+    return [];
+  }
+  const byPaper = new Map<string, number | null>();
+  for (const comp of c.components) {
+    const paper = comp.paper?.trim();
+    if (!paper) return [];
+    const v = c.parts?.[comp.name];
+    const has = v !== null && v !== undefined && Number.isFinite(v);
+    const prev = byPaper.get(paper);
+    if (has) {
+      byPaper.set(paper, (prev ?? 0) + v);
+    } else if (!byPaper.has(paper)) {
+      byPaper.set(paper, null);
+    }
+  }
+  if (byPaper.size < 2) return [];
+  const list = [...byPaper.values()];
+  return list.some((v) => v !== null) ? list : [];
 }
 
 /** "Pract", "Writ" — the headings p43 prints, short enough for a column. */
@@ -192,6 +231,8 @@ export function progressFor(
         change: diff(beforeMark, afterMark),
         partsBefore: partsByLabel(a),
         partsAfter: partsByLabel(b),
+        papersBefore: paperMarks(a),
+        papersAfter: paperMarks(b),
       };
     })
     .sort((x, y) => subjectRank(x) - subjectRank(y) || x.subjectName.localeCompare(y.subjectName));
@@ -364,4 +405,92 @@ export function examSummary(
     // either would be a claim about a mark nobody has entered.
     result: t.incomplete ? '—' : t.failed.length ? 'Failed' : 'Passed',
   };
+}
+
+export type ProgressFilter = {
+  hideBeforeAbsent?: boolean;
+  hideBeforeUnentered?: boolean;
+  hideAfterAbsent?: boolean;
+  hideAfterUnentered?: boolean;
+  hideAbsent?: boolean;
+  hideUnentered?: boolean;
+};
+
+export type ProgressSort = 'roll' | 'merit-after' | 'merit-before';
+
+/** True if any subject in this exam was marked absent. */
+export function hasAbsentSubject(t: Tabulation | null | undefined): boolean {
+  return Boolean(t && t.subjects.some((s) => s.absent));
+}
+
+/**
+ * True when compulsory marks are not all entered yet (or nothing was entered
+ * at all for this exam).
+ */
+export function hasUnenteredMarks(t: Tabulation | null | undefined): boolean {
+  if (!t) return true;
+  if (t.incomplete) return true;
+  return t.subjects.every((s) => s.total === null && !s.absent);
+}
+
+/** Whether a student row passes the Progress Report visibility filters. */
+export function matchesProgressFilter(
+  was: Tabulation | null,
+  now: Tabulation | null,
+  filter: ProgressFilter,
+): boolean {
+  const beforeAbsent = filter.hideBeforeAbsent || filter.hideAbsent;
+  const afterAbsent = filter.hideAfterAbsent || filter.hideAbsent;
+  const beforeUnentered = filter.hideBeforeUnentered || filter.hideUnentered;
+  const afterUnentered = filter.hideAfterUnentered || filter.hideUnentered;
+  if (beforeAbsent && hasAbsentSubject(was)) return false;
+  if (afterAbsent && hasAbsentSubject(now)) return false;
+  if (beforeUnentered && hasUnenteredMarks(was)) return false;
+  if (afterUnentered && hasUnenteredMarks(now)) return false;
+  return true;
+}
+
+/** Filters later-exam student results against both exams' tabulations. */
+export function filterProgressResults(
+  after: readonly StudentResult[],
+  before: readonly StudentResult[],
+  filter: ProgressFilter,
+): StudentResult[] {
+  if (
+    !filter.hideAbsent &&
+    !filter.hideUnentered &&
+    !filter.hideBeforeAbsent &&
+    !filter.hideBeforeUnentered &&
+    !filter.hideAfterAbsent &&
+    !filter.hideAfterUnentered
+  ) {
+    return [...after];
+  }
+  const byId = new Map(before.map((b) => [b.student.studentId, b]));
+  return after.filter((r) =>
+    matchesProgressFilter(byId.get(r.student.studentId)?.tabulation ?? null, r.tabulation, filter),
+  );
+}
+
+/** Orders progress results by roll number or by either exam's merit list. */
+export function sortProgressResults(
+  after: readonly StudentResult[],
+  before: readonly StudentResult[],
+  sortBy: ProgressSort,
+): StudentResult[] {
+  if (sortBy === 'roll') {
+    return [...after].sort((a, b) => a.student.rollNo - b.student.rollNo);
+  }
+  if (sortBy === 'merit-after') {
+    return [...after].sort((a, b) => compareMerit(a.merit, b.merit));
+  }
+  const byId = new Map(before.map((b) => [b.student.studentId, b]));
+  return [...after].sort((a, b) => {
+    const wa = byId.get(a.student.studentId);
+    const wb = byId.get(b.student.studentId);
+    if (wa && wb) return compareMerit(wa.merit, wb.merit);
+    if (wa) return -1;
+    if (wb) return 1;
+    return a.student.rollNo - b.student.rollNo;
+  });
 }

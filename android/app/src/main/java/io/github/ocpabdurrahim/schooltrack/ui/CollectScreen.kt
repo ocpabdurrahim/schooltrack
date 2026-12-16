@@ -12,6 +12,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -200,6 +201,20 @@ fun CollectScreen(
 
     val total = lines.sumOf { it.amountPaid }
 
+    val selectable = rows.filter { !it.settled }
+    val allSelected = selectable.isNotEmpty() && selectable.all { picked[key(it)]?.on == true }
+
+    fun toggleAll() {
+        val nextOn = !allSelected
+        picked = picked.toMutableMap().apply {
+            for (c in selectable) {
+                val k = key(c)
+                val p = this[k] ?: Picked(false, "0", money(c.outstanding).replace(",", ""))
+                this[k] = p.copy(on = nextOn)
+            }
+        }
+    }
+
     AdminScaffold(
         "Collect fee",
         student?.let { it.fullName + " · " + it.className + " " + it.section + " · Roll " + it.rollNo }
@@ -265,7 +280,18 @@ fun CollectScreen(
         if (student != null) {
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Due this session ($year)", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Due this session ($year)", style = MaterialTheme.typography.titleMedium)
+                        if (!busy && selectable.isNotEmpty()) {
+                            TextButton(onClick = ::toggleAll) {
+                                Text(if (allSelected) "Select none" else "Select all")
+                            }
+                        }
+                    }
                     val privilege = normalPrivilege(student!!.privilege)
                     if (privilege != "Regular") {
                         Text(
@@ -334,7 +360,8 @@ fun CollectScreen(
                                 "Every month of " + year + " is listed, because that session " +
                                     "is over. "
                             }
-                            ) + "An exam fee is not predicted — add it below, naming the exam.",
+                            ) + "Exam fees follow the exams set up for " + year +
+                            "; add any extra item below.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 10.dp),

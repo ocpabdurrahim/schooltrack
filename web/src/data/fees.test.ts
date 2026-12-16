@@ -46,8 +46,8 @@ const receipt = (receiptNo: string, lines: PaymentLine[]): Payment => ({
   method: 'Cash', lines, createdBy: 'accounts@test.local',
 });
 
-const statement = (receipts: Payment[], months = 8, privilege = 'Regular') =>
-  feeStatement(HEADS, STRUCTURE, receipts, 'Class 6', '2026', months, privilege);
+const statement = (receipts: Payment[], months = 8, privilege = 'Regular', examCount = 0) =>
+  feeStatement(HEADS, STRUCTURE, receipts, 'Class 6', '2026', months, privilege, examCount);
 
 describe('feeStatement', () => {
   it('counts a monthly fee up to the month reached, never to the year end', () => {
@@ -82,6 +82,37 @@ describe('feeStatement', () => {
     expect(exam.paid).toBe(200);
     expect(exam.charged).toBe(0);
     expect(exam.balance).toBe(0);
+  });
+
+  it('charges an exam fee once per exam in the session and tracks payment', () => {
+    const unpaid = statement([], 8, 'Regular', 2);
+    expect(unpaid.lines.find((l) => l.feeHeadId === 'EXAM')).toMatchObject({
+      rate: 200,
+      periods: 2,
+      charged: 400,
+      paid: 0,
+      balance: 400,
+    });
+    expect(unpaid.outstanding).toBe(2400 + 1000 + 400);
+
+    const onePaid = statement([receipt('RCPT-1', [line('EXAM', 200)])], 8, 'Regular', 2);
+    expect(onePaid.lines.find((l) => l.feeHeadId === 'EXAM')).toMatchObject({
+      charged: 400,
+      paid: 200,
+      balance: 200,
+    });
+
+    const settled = statement(
+      [receipt('RCPT-1', [line('EXAM', 200)]), receipt('RCPT-2', [line('EXAM', 200)])],
+      8,
+      'Regular',
+      2,
+    );
+    expect(settled.lines.find((l) => l.feeHeadId === 'EXAM')).toMatchObject({
+      charged: 400,
+      paid: 400,
+      balance: 0,
+    });
   });
 
   it('nets payments and discounts off the head they were paid against', () => {

@@ -27,16 +27,20 @@ import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.Progress
+import io.github.ocpabdurrahim.schooltrack.data.ProgressFilter
+import io.github.ocpabdurrahim.schooltrack.data.ProgressSort
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.StudentResult
 import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.Weights
+import io.github.ocpabdurrahim.schooltrack.data.filterProgressResults
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.overallPercent
 import io.github.ocpabdurrahim.schooltrack.data.pctText
 import io.github.ocpabdurrahim.schooltrack.data.progressFor
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.signed
+import io.github.ocpabdurrahim.schooltrack.data.sortProgressResults
 
 /**
  * One student, two exams, side by side.
@@ -103,11 +107,29 @@ fun ProgressScreen(
 
     var combined by remember { mutableStateOf(false) }
     var earlierShare by remember { mutableStateOf(30) }
+    var sortBy by remember { mutableStateOf(ProgressSort.ROLL) }
+    var hideBeforeAbsent by remember { mutableStateOf(false) }
+    var hideBeforeUnentered by remember { mutableStateOf(false) }
+    var hideAfterAbsent by remember { mutableStateOf(false) }
+    var hideAfterUnentered by remember { mutableStateOf(false) }
+    val filtered = hideBeforeAbsent || hideBeforeUnentered || hideAfterAbsent || hideAfterUnentered
     val weights = if (combined) {
         Weights(earlierShare.toDouble(), (100 - earlierShare).toDouble())
     } else {
         null
     }
+    val visible = filterProgressResults(
+        after,
+        before,
+        ProgressFilter(
+            hideBeforeAbsent = hideBeforeAbsent,
+            hideBeforeUnentered = hideBeforeUnentered,
+            hideAfterAbsent = hideAfterAbsent,
+            hideAfterUnentered = hideAfterUnentered,
+        ),
+    )
+    val wanted = sortProgressResults(visible, before, sortBy)
+    val beforeById = before.associateBy { it.student.studentId }
 
     AdminScaffold(
         "Progress report",
@@ -134,13 +156,65 @@ fun ProgressScreen(
                     classes.map { it.classId to it.displayName },
                     classId,
                 ) { classId = it }
+                Picker(
+                    "Sort by",
+                    listOf(
+                        ProgressSort.ROLL.name to "Roll number",
+                        ProgressSort.MERIT_AFTER.name to "Merit list (later exam)",
+                        ProgressSort.MERIT_BEFORE.name to "Merit list (earlier exam)",
+                    ),
+                    sortBy.name,
+                ) { sortBy = ProgressSort.valueOf(it) }
+
+                val earlierLabel = earlier?.let { it.examName + " " + it.examYear } ?: "Earlier exam"
+                val laterLabel = later?.let { it.examName + " " + it.examYear } ?: "Later exam"
+
+                Text(
+                    earlierLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = hideBeforeAbsent, onCheckedChange = { hideBeforeAbsent = it })
+                    Text("Hide absent")
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = hideBeforeUnentered, onCheckedChange = { hideBeforeUnentered = it })
+                    Text("Hide marks not entered")
+                }
+
+                Text(
+                    laterLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = hideAfterAbsent, onCheckedChange = { hideAfterAbsent = it })
+                    Text("Hide absent")
+                }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = hideAfterUnentered, onCheckedChange = { hideAfterUnentered = it })
+                    Text("Hide marks not entered")
+                }
 
                 // An OPTION, off until it is asked for, so a school that only
                 // wants the comparison sees exactly what it saw before. The
                 // split is the school's own: many count the half-yearly for 30
                 // and the annual for 70, which is not a decision to guess at.
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = combined, onCheckedChange = { combined = it })
@@ -184,24 +258,36 @@ fun ProgressScreen(
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        if (busy) "Working…" else after.size.toString() + " student(s)",
+                        when {
+                            busy -> "Working…"
+                            filtered && after.isNotEmpty() ->
+                                "${wanted.size} of ${after.size} student(s)"
+                            else -> "${wanted.size} student(s)"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    after.forEach { r ->
+                    wanted.forEach { r ->
+                        val was = beforeById[r.student.studentId]
                         val p = progressFor(
-                            before.firstOrNull {
-                                it.student.studentId == r.student.studentId
-                            }?.tabulation,
+                            was?.tabulation,
                             r.tabulation,
-                            positionBefore = before.firstOrNull {
-                                it.student.studentId == r.student.studentId
-                            }?.position,
+                            positionBefore = was?.position,
                             positionAfter = r.position,
                         )
-                        ProgressRow(r, p, weights) { onOpenStudent(r.student.studentId) }
+                        val rank = when (sortBy) {
+                            ProgressSort.MERIT_AFTER -> r.position
+                            ProgressSort.MERIT_BEFORE -> was?.position
+                            ProgressSort.ROLL -> null
+                        }
+                        ProgressRow(r, p, weights, rank) { onOpenStudent(r.student.studentId) }
                         HorizontalDivider()
                     }
-                    if (!busy && after.isEmpty()) Text("No students in this section.")
+                    if (!busy && wanted.isEmpty()) {
+                        Text(
+                            if (after.isEmpty()) "No students in this section."
+                            else "No students match the active filters.",
+                        )
+                    }
                 }
             }
         }
@@ -213,6 +299,7 @@ private fun ProgressRow(
     r: StudentResult,
     p: Progress,
     weights: Weights?,
+    rank: Int?,
     onOpen: () -> Unit,
 ) {
     val better = (p.gpaChange ?: 0.0) > 0
@@ -237,7 +324,8 @@ private fun ProgressRow(
         Column(Modifier.weight(1f)) {
             Text(r.student.fullName, style = MaterialTheme.typography.bodyMedium)
             Text(
-                "GPA " + gpaText(p.gpaBefore) + " → " + gpaText(p.gpaAfter) +
+                (rank?.let { "#$it  ·  " } ?: "") +
+                    "GPA " + gpaText(p.gpaBefore) + " → " + gpaText(p.gpaAfter) +
                     "  ·  total " + (p.totalBefore?.toInt()?.toString() ?: "—") +
                     " → " + (p.totalAfter?.toInt()?.toString() ?: "—") +
                     (p.positionChange?.let {

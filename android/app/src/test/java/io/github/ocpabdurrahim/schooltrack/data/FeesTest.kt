@@ -57,7 +57,8 @@ class FeesTest {
         receipts: List<Payment>,
         months: Int = 8,
         privilege: String = "Regular",
-    ) = feeStatement(heads, structure, receipts, "Class 6", "2026", months, privilege)
+        examCount: Int = 0,
+    ) = feeStatement(heads, structure, receipts, "Class 6", "2026", months, privilege, examCount)
 
     @Test
     fun `a monthly fee is counted up to the month reached, never to the year end`() {
@@ -82,6 +83,34 @@ class FeesTest {
         assertEquals(0.0, exam.charged, 0.001)
         assertEquals(0.0, exam.balance, 0.001)
         assertEquals(3400.0, statement(emptyList()).outstanding, 0.001)
+    }
+
+    @Test
+    fun `exam fee is charged once per exam in the session and tracks payment`() {
+        val unpaid = statement(emptyList(), examCount = 2)
+        val unpaidExam = unpaid.lines.first { it.feeHeadId == "EXAM" }
+        assertEquals(2, unpaidExam.periods)
+        assertEquals(400.0, unpaidExam.charged, 0.001)
+        assertEquals(0.0, unpaidExam.paid, 0.001)
+        assertEquals(400.0, unpaidExam.balance, 0.001)
+        assertEquals(3800.0, unpaid.outstanding, 0.001)
+
+        val onePaid = statement(listOf(receipt("RCPT-1", listOf(line("EXAM", 200.0)))), examCount = 2)
+        val oneExam = onePaid.lines.first { it.feeHeadId == "EXAM" }
+        assertEquals(400.0, oneExam.charged, 0.001)
+        assertEquals(200.0, oneExam.paid, 0.001)
+        assertEquals(200.0, oneExam.balance, 0.001)
+
+        val settled = statement(
+            listOf(
+                receipt("RCPT-1", listOf(line("EXAM", 200.0))),
+                receipt("RCPT-2", listOf(line("EXAM", 200.0))),
+            ),
+            examCount = 2,
+        )
+        val settledExam = settled.lines.first { it.feeHeadId == "EXAM" }
+        assertEquals(400.0, settledExam.paid, 0.001)
+        assertEquals(0.0, settledExam.balance, 0.001)
     }
 
     @Test

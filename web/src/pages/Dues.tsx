@@ -119,8 +119,8 @@ export default function Dues() {
 
         <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 14, marginBottom: 0 }}>
           Monthly fees are counted up to this month only, so nobody is shown owing
-          for months that have not happened. Exam fees are not predicted — they
-          appear here once collected, never as a forecast.
+          for months that have not happened. Exam fees follow the exams set up for
+          this session.
         </p>
       </div>
     </div>

@@ -176,7 +176,11 @@ export default function StudentFees() {
                     <span style={{ color: 'var(--muted)' }}> · {l.periods} month{l.periods === 1 ? '' : 's'}</span>
                   )}
                   {l.frequency === 'EXAM' && (
-                    <span style={{ color: 'var(--muted)' }}> · per exam</span>
+                    <span style={{ color: 'var(--muted)' }}>
+                      {l.periods > 0
+                        ? ` × ${l.periods} ${l.periods === 1 ? 'exam' : 'exams'}`
+                        : ' · per exam'}
+                    </span>
                   )}
                 </td>
                 <td>{l.rate === null ? '—' : money(l.rate)}</td>
@@ -236,8 +240,8 @@ export default function StudentFees() {
 
         <p className="panel-note" style={{ marginTop: 18, lineHeight: 1.55 }}>
           Monthly fees are counted up to this month only, so nothing is shown as
-          owing for months that have not happened. An exam fee is charged when
-          the exam happens rather than predicted. A balance is worked out fee by
+          owing for months that have not happened. An exam fee is charged once per
+          exam set up for the session. A balance is worked out fee by
           fee: paying one fee in advance does not settle another. If any of this
           disagrees with the school's own ledger, the office's figure is the one
           to go by.

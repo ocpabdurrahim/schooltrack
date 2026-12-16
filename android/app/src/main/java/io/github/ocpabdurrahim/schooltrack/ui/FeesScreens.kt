@@ -532,7 +532,8 @@ fun DuesScreen(
 
                 Text(
                     "Monthly fees are counted up to this month only, so nobody is shown owing " +
-                        "for months that have not happened. Exam fees are not predicted.",
+                        "for months that have not happened. Exam fees follow the exams set up " +
+                        "for this session.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 10.dp),

@@ -155,6 +155,7 @@ fun feeStatement(
     /** The student's standing arrangement. Required, not defaulted: a caller
      *  that forgets it would bill a free place the full rate. */
     privilege: String?,
+    examCount: Int = 0,
 ): FeeStatement {
     data class Money(var headName: String, var paid: Double, var discount: Double)
 
@@ -185,7 +186,7 @@ fun feeStatement(
             rate == null -> 0
             head.frequency == Frequency.MONTHLY -> monthsCounted
             head.frequency == Frequency.ONE_TIME -> 1
-            else -> 0                                  // EXAM: never predicted
+            else -> examCount
         }
         val charged = (rate ?: 0.0) * periods
         val waived = if (cardRate == null) 0.0 else (cardRate - (rate ?: 0.0)) * periods
@@ -344,19 +345,24 @@ class FeesRepository(
         return sums
     }
 
+    private fun sessionExams(exams: List<Exam>, sessionYear: String): List<Exam> =
+        exams
+            .filter { it.examYear == sessionYear }
+            .sortedWith(compareBy<Exam> { it.sortOrder }.thenBy { it.examId })
+
     /**
      * What this student could be asked to pay this session, minus what has
      * already been collected.
      *
      * MONTHLY heads only up to the current month — billing a parent in March
-     * for December is how a dues list loses its credibility. EXAM heads are
-     * never predicted: nothing here knows how many exams there will be, so
-     * they are added as a named line at collection time.
+     * for December is how a dues list loses its credibility. EXAM heads list
+     * one row per exam set up for this session.
      */
     suspend fun collectablesFor(student: StudentDetail, sessionYear: String): List<Collectable> {
         val heads = listFeeHeads().filter { it.active }
         val structure = listStructure()
         val settled = settledByPeriod(student.studentId)
+        val exams = sessionExams(ExamsRepository(db).listExams(), sessionYear)
 
         val lastMonth = if (sessionYear == currentYear()) currentMonthIndex() else 11
         val out = mutableListOf<Collectable>()
@@ -390,7 +396,11 @@ class FeesRepository(
                     for (m in 0..lastMonth) add(head, monthPeriod(m, sessionYear), rate.amount)
                 Frequency.ONE_TIME ->
                     add(head, sessionPeriod(sessionYear), rate.amount)
-                Frequency.EXAM -> Unit
+                Frequency.EXAM ->
+                    for (ex in exams) {
+                        val period = ex.periodLabel.ifBlank { periodLabelFor(ex.examName, ex.examYear) }
+                        add(head, period, rate.amount)
+                    }
             }
         }
         return out
@@ -510,9 +520,10 @@ class FeesRepository(
         val heads = listFeeHeads()
         val structure = listStructure()
         val receipts = paymentsForStudent(student.studentId)
+        val examCount = sessionExams(ExamsRepository(db).listExams(), sessionYear).size
         feeStatement(
             heads, structure, receipts, student.className, sessionYear,
-            monthsCountedFor(sessionYear), student.privilege,
+            monthsCountedFor(sessionYear), student.privilege, examCount,
         ) to receipts
     } catch (_: Exception) {
         null
@@ -533,6 +544,7 @@ class FeesRepository(
     suspend fun duesFor(students: List<StudentDetail>, sessionYear: String): List<Dues> {
         val heads = listFeeHeads().filter { it.active }
         val structure = listStructure()
+        val exams = sessionExams(ExamsRepository(db).listExams(), sessionYear)
         val payments = school().collection("payments")
             .whereArrayContains("sessionYears", sessionYear)
             .get().await().documents.map(::toPayment)
@@ -547,6 +559,7 @@ class FeesRepository(
         }
 
         val months = (if (sessionYear == currentYear()) currentMonthIndex() else 11) + 1
+        val examCount = exams.size
 
         return students.map { student ->
             var expected = 0.0
@@ -562,7 +575,7 @@ class FeesRepository(
                 when (head.frequency) {
                     Frequency.MONTHLY -> expected += rate * months
                     Frequency.ONE_TIME -> expected += rate
-                    Frequency.EXAM -> Unit
+                    Frequency.EXAM -> expected += rate * examCount
                 }
             }
             // A discount is not a debt: it reduces what is owed, exactly as on

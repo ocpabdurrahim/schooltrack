@@ -177,6 +177,8 @@ fun StudentFeesScreen(
                                 when {
                                     l.frequency == Frequency.MONTHLY && l.periods > 0 ->
                                         append(" × ${l.periods} month" + if (l.periods == 1) "" else "s")
+                                    l.frequency == Frequency.EXAM && l.periods > 0 ->
+                                        append(" × ${l.periods} exam" + if (l.periods == 1) "" else "s")
                                     l.frequency == Frequency.EXAM -> append(" per exam")
                                     else -> Unit
                                 }
@@ -282,8 +284,8 @@ fun StudentFeesScreen(
 
         Text(
             "Monthly fees are counted up to this month only, so nothing is shown as owing for " +
-                "months that have not happened. An exam fee is charged when the exam happens " +
-                "rather than predicted. A balance is worked out fee by fee: paying one fee in " +
+                "months that have not happened. An exam fee is charged once per exam set up " +
+                "for the session. A balance is worked out fee by fee: paying one fee in " +
                 "advance does not settle another. If any of this disagrees with the school's own " +
                 "ledger, the office's figure is the one to go by.",
             style = MaterialTheme.typography.bodySmall,

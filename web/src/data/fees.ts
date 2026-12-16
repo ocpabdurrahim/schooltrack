@@ -26,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
 import { todayInDhaka } from './attendance';
+import { type Exam, listExams, periodLabelFor } from './exams';
 import type { StudentDetail } from './people';
 import { netRate, waiverOn } from './privileges';
 
@@ -176,28 +177,39 @@ export type Collectable = {
 export const outstanding = (c: Collectable) =>
   Math.max(0, c.grossAmount - c.paid - c.discount);
 
+/** Exams for one session, oldest/earliest first so fee rows read in year order. */
+function sessionExams(exams: Exam[], sessionYear: string): Exam[] {
+  return exams
+    .filter((e) => e.examYear === sessionYear)
+    .sort((a, b) =>
+      (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
+      a.examId.localeCompare(b.examId));
+}
+
 /**
  * What this student could be asked to pay this session, with anything already
  * collected subtracted.
  *
  * MONTHLY heads are expected up to the current month only — billing a parent
  * in March for December is how a dues list loses its credibility. EXAM heads
- * are not predicted at all: until the exams module exists nothing here knows
- * how many exams there will be, so they are offered as an extra line the
- * collector names, never as an automatic due.
+ * follow the exams set up for the session (using each exam's periodLabel so
+ * receipts and dues match); when no exams exist yet for the session, none are
+ * predicted, and any extra exam fee can still be collected as an extra line.
  */
 export async function collectablesFor(
   student: StudentDetail,
   sessionYear: string,
 ): Promise<Collectable[]> {
-  const [heads, structure, settled] = await Promise.all([
+  const [heads, structure, settled, exams] = await Promise.all([
     listFeeHeads(),
     listStructure(),
     settledByPeriod(student.studentId),
+    listExams(),
   ]);
 
   const thisYear = sessionYear === currentYear();
   const lastMonth = thisYear ? currentMonthIndex() : 11;
+  const inSession = sessionExams(exams, sessionYear);
   const out: Collectable[] = [];
   const already = (feeHeadId: string, periodLabel: string) =>
     settled.get(`${feeHeadId}|${periodLabel}`) ?? { paid: 0, discount: 0 };
@@ -230,6 +242,10 @@ export async function collectablesFor(
       for (let m = 0; m <= lastMonth; m++) add(head, monthPeriod(m, sessionYear), row.amount);
     } else if (head.frequency === 'ONE_TIME') {
       add(head, sessionPeriod(sessionYear), row.amount);
+    } else if (head.frequency === 'EXAM') {
+      for (const ex of inSession) {
+        add(head, ex.periodLabel || periodLabelFor(ex.examName, ex.examYear), row.amount);
+      }
     }
   }
 
@@ -375,10 +391,11 @@ export async function duesFor(
   students: StudentDetail[],
   sessionYear: string,
 ): Promise<Dues[]> {
-  const [heads, structure, payments] = await Promise.all([
+  const [heads, structure, payments, exams] = await Promise.all([
     listFeeHeads(),
     listStructure(),
     paymentsForSession(sessionYear),
+    listExams(),
   ]);
 
   const perStudent = new Map<string, { paid: number; discount: number }>();
@@ -394,6 +411,7 @@ export async function duesFor(
 
   const thisYear = sessionYear === currentYear();
   const months = (thisYear ? currentMonthIndex() : 11) + 1;
+  const examCount = sessionExams(exams, sessionYear).length;
 
   return students.map((student) => {
     let expected = 0;
@@ -409,6 +427,7 @@ export async function duesFor(
       const rate = netRate(head.feeHeadId, row.amount, student.privilege);
       if (head.frequency === 'MONTHLY') expected += rate * months;
       else if (head.frequency === 'ONE_TIME') expected += rate;
+      else if (head.frequency === 'EXAM') expected += rate * examCount;
     }
 
     // A discount is not a debt: it reduces what is owed, exactly as it does
@@ -500,8 +519,8 @@ export type FeeStatement = {
  *   1. A MONTHLY fee is counted up to the month the school has reached, never
  *      to the end of the year. Nobody owes December in August.
  *   2. A ONE-TIME fee is counted once.
- *   3. AN EXAM FEE IS NEVER PREDICTED. It is charged when the exam happens, so
- *      it appears here only once something has actually been paid against it.
+ *   3. An EXAM fee is counted once per exam set up for the session (0 when no
+ *      exams are set up yet for that session).
  *
  * A head that has payments but no rate for this class still gets a line — an
  * exam fee, or a head since removed from the card — so every taka a parent has
@@ -522,6 +541,8 @@ export function feeStatement(
   /** The student's standing arrangement. Required, not defaulted: a caller
    *  that forgets it would bill a free place the full rate. */
   privilege: string | null | undefined,
+  /** Number of exams set up in `sessionYear`. */
+  examCount = 0,
 ): FeeStatement {
   const paidByHead = new Map<string, { headName: string; paid: number; discount: number }>();
   for (const p of receipts) {
@@ -551,7 +572,7 @@ export function feeStatement(
     const periods = rate === null ? 0
       : head.frequency === 'MONTHLY' ? monthsCounted
       : head.frequency === 'ONE_TIME' ? 1
-      : 0;                                   // EXAM: never predicted
+      : examCount;
     const charged = rate === null ? 0 : rate * periods;
     const waived = cardRate === null ? 0 : (cardRate - (rate ?? 0)) * periods;
     const paid = money?.paid ?? 0;
@@ -608,15 +629,17 @@ export async function feeReport(
   sessionYear: string,
 ): Promise<{ statement: FeeStatement; receipts: Payment[] } | null> {
   try {
-    const [heads, structure, receipts] = await Promise.all([
+    const [heads, structure, receipts, exams] = await Promise.all([
       listFeeHeads(),
       listStructure(),
       paymentsFor(student.studentId),
+      listExams(),
     ]);
     return {
       statement: feeStatement(
         heads, structure, receipts, student.className, sessionYear,
         monthsCountedFor(sessionYear), student.privilege,
+        sessionExams(exams, sessionYear).length,
       ),
       receipts,
     };
@@ -635,10 +658,13 @@ export async function studentFees(
   // student page and a parent's statement must never disagree.
   let expected: number | null = null;
   try {
-    const [heads, structure] = await Promise.all([listFeeHeads(), listStructure()]);
+    const [heads, structure, exams] = await Promise.all([
+      listFeeHeads(), listStructure(), listExams(),
+    ]);
     expected = feeStatement(
       heads, structure, receipts ?? [], student.className, sessionYear,
       monthsCountedFor(sessionYear), student.privilege,
+      sessionExams(exams, sessionYear).length,
     ).charged;
   } catch {
     expected = null;

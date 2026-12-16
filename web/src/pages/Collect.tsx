@@ -165,6 +165,22 @@ export default function Collect() {
 
   const total = lines.reduce((t, l) => t + l.amountPaid, 0);
 
+  const selectable = rows.filter((c) => outstanding(c) > 0);
+  const allSelected = selectable.length > 0 && selectable.every((c) => picked[keyOf(c)]?.on);
+
+  function toggleAll() {
+    const nextOn = !allSelected;
+    setPicked((prev) => {
+      const next: Record<string, Picked> = { ...prev };
+      for (const c of selectable) {
+        const k = keyOf(c);
+        const p = next[k] ?? { on: false, discount: '0', amount: String(outstanding(c)) };
+        next[k] = { ...p, on: nextOn };
+      }
+      return next;
+    });
+  }
+
   async function collect() {
     if (!student || !lines.length) {
       setProblem('Tick what is being paid first.');
@@ -270,7 +286,19 @@ export default function Collect() {
       {student && (
         <>
           <div className="card">
-            <h2>Due this session ({year})</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
+              <h2 style={{ margin: 0 }}>Due this session ({year})</h2>
+              {!busy && selectable.length > 0 && (
+                <button
+                  type="button"
+                  className="ghost"
+                  style={{ marginTop: 0, padding: '6px 12px', fontSize: 13 }}
+                  onClick={toggleAll}
+                >
+                  {allSelected ? 'Select none' : 'Select all'}
+                </button>
+              )}
+            </div>
             {normalPrivilege(student.privilege) !== 'Regular' && (
               <p className="pill" style={{ display: 'inline-block', marginTop: 0 }}>
                 {normalPrivilege(student.privilege)} —{' '}
@@ -326,7 +354,7 @@ export default function Collect() {
               {year === currentYear()
                 ? 'Monthly heads are listed up to this month only.'
                 : `Every month of ${year} is listed, because that session is over.`}{' '}
-              An exam fee is not predicted here — add it as a line below, naming the exam.
+              {`Exam fees follow the exams set up for ${year}; add any extra item as a line below.`}
             </p>
           </div>
 

@@ -48,6 +48,12 @@ data class SubjectProgress(
      */
     val partsBefore: Map<String, Double> = emptyMap(),
     val partsAfter: Map<String, Double> = emptyMap(),
+    /**
+     * Individual paper marks when a multi-paper written unit (e.g. English
+     * 1st + 2nd Paper) is merged into one row without separate part columns.
+     */
+    val papersBefore: List<Double?> = emptyList(),
+    val papersAfter: List<Double?> = emptyList(),
 )
 
 data class Progress(
@@ -142,6 +148,8 @@ fun progressFor(
             change = diff(beforeMark, afterMark),
             partsBefore = partsByLabel(a),
             partsAfter = partsByLabel(b),
+            papersBefore = paperMarks(a),
+            papersAfter = paperMarks(b),
         )
     }.sortedWith(
         compareBy(
@@ -311,9 +319,38 @@ private fun partsByLabel(c: GradedSubject?): Map<String, Double> {
         val v = mark.parts?.get(comp.name) ?: continue
         if (!real(v)) continue
         val label = partLabel(comp.name, comp.paper).uppercase()
+        if (label == "WRITTEN") continue
         out[label] = (out[label] ?: 0.0) + v
     }
     return out
+}
+
+/**
+ * Per-paper marks for a multi-paper written subject (e.g. English 1st & 2nd
+ * paper) whose sub-parts are all WRITTEN, ordered as the papers appear.
+ */
+private fun paperMarks(c: GradedSubject?): List<Double?> {
+    val mark = c?.mark ?: return emptyList()
+    if (mark.absent || mark.components.isEmpty()) return emptyList()
+    if (!mark.components.all { partLabel(it.name, it.paper).uppercase() == "WRITTEN" }) {
+        return emptyList()
+    }
+    val byPaper = LinkedHashMap<String, Double?>()
+    for (comp in mark.components) {
+        val paper = comp.paper?.trim().orEmpty()
+        if (paper.isEmpty()) return emptyList()
+        val v = mark.parts[comp.name]
+        val has = real(v)
+        val prev = byPaper[paper]
+        if (has) {
+            byPaper[paper] = (prev ?: 0.0) + v!!
+        } else if (!byPaper.containsKey(paper)) {
+            byPaper[paper] = null
+        }
+    }
+    if (byPaper.size < 2) return emptyList()
+    val list = byPaper.values.toList()
+    return if (list.any { it != null }) list else emptyList()
 }
 
 /** "Pract", "Writ" -- the headings p43 prints, short enough for a column. */
@@ -353,4 +390,90 @@ fun examSummary(t: Tabulation?, total: Double?, position: Int?): ExamSummary {
         // either would be a claim about a mark nobody has entered.
         result = if (t.incomplete) "—" else if (t.failed.isNotEmpty()) "Failed" else "Passed",
     )
+}
+
+data class ProgressFilter(
+    val hideBeforeAbsent: Boolean = false,
+    val hideBeforeUnentered: Boolean = false,
+    val hideAfterAbsent: Boolean = false,
+    val hideAfterUnentered: Boolean = false,
+    val hideAbsent: Boolean = false,
+    val hideUnentered: Boolean = false,
+)
+
+enum class ProgressSort { ROLL, MERIT_AFTER, MERIT_BEFORE }
+
+/** True if any subject in this exam was marked absent. */
+fun hasAbsentSubject(t: Tabulation?): Boolean =
+    t != null && t.subjects.any { it.mark.absent }
+
+/**
+ * True when compulsory marks are not all entered yet (or nothing was entered
+ * at all for this exam).
+ */
+fun hasUnenteredMarks(t: Tabulation?): Boolean {
+    if (t == null || t.incomplete) return true
+    return t.subjects.all { it.grade.total == null && !it.mark.absent }
+}
+
+/** Whether a student row passes the Progress Report visibility filters. */
+fun matchesProgressFilter(
+    was: Tabulation?,
+    now: Tabulation?,
+    filter: ProgressFilter,
+): Boolean {
+    val beforeAbsent = filter.hideBeforeAbsent || filter.hideAbsent
+    val afterAbsent = filter.hideAfterAbsent || filter.hideAbsent
+    val beforeUnentered = filter.hideBeforeUnentered || filter.hideUnentered
+    val afterUnentered = filter.hideAfterUnentered || filter.hideUnentered
+    if (beforeAbsent && hasAbsentSubject(was)) return false
+    if (afterAbsent && hasAbsentSubject(now)) return false
+    if (beforeUnentered && hasUnenteredMarks(was)) return false
+    if (afterUnentered && hasUnenteredMarks(now)) return false
+    return true
+}
+
+/** Filters later-exam student results against both exams' tabulations. */
+fun filterProgressResults(
+    after: List<StudentResult>,
+    before: List<StudentResult>,
+    filter: ProgressFilter,
+): List<StudentResult> {
+    if (
+        !filter.hideAbsent &&
+        !filter.hideUnentered &&
+        !filter.hideBeforeAbsent &&
+        !filter.hideBeforeUnentered &&
+        !filter.hideAfterAbsent &&
+        !filter.hideAfterUnentered
+    ) {
+        return after
+    }
+    val byId = before.associateBy { it.student.studentId }
+    return after.filter { r ->
+        matchesProgressFilter(byId[r.student.studentId]?.tabulation, r.tabulation, filter)
+    }
+}
+
+/** Orders progress results by roll number or by either exam's merit list. */
+fun sortProgressResults(
+    after: List<StudentResult>,
+    before: List<StudentResult>,
+    sortBy: ProgressSort,
+): List<StudentResult> = when (sortBy) {
+    ProgressSort.ROLL -> after.sortedBy { it.student.rollNo }
+    ProgressSort.MERIT_AFTER -> after.sortedWith { a, b -> compareMerit(a.merit, b.merit) }
+    ProgressSort.MERIT_BEFORE -> {
+        val byId = before.associateBy { it.student.studentId }
+        after.sortedWith { a, b ->
+            val wa = byId[a.student.studentId]
+            val wb = byId[b.student.studentId]
+            when {
+                wa != null && wb != null -> compareMerit(wa.merit, wb.merit)
+                wa != null -> -1
+                wb != null -> 1
+                else -> a.student.rollNo.compareTo(b.student.rollNo)
+            }
+        }
+    }
 }
