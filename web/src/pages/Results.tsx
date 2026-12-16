@@ -610,51 +610,6 @@ export default function Results() {
                 roll — so no two students share a position. Pick{' '}
                 <strong>Merit list</strong> above for the figures behind it.
               </p>
-
-              {/* Per-subject statistics, which cannot live in the columns any
-                  more: Grp 1 is Physics on one row and History on the next, and
-                  a highest mark across the two would mean nothing. */}
-              <h2 style={{ marginTop: 18 }}>By subject</h2>
-              <table
-                className="ruled"
-                style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
-              >
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
-                    <th style={{ padding: '5px 4px' }}>Subject</th>
-                    <th style={{ padding: '5px 4px', textAlign: 'right' }}>Sat</th>
-                    <th style={{ padding: '5px 4px', textAlign: 'right' }}>Highest</th>
-                    <th style={{ padding: '5px 4px', textAlign: 'right' }}>Lowest</th>
-                    <th style={{ padding: '5px 4px', textAlign: 'right' }}>Average</th>
-                    <th style={{ padding: '5px 4px', textAlign: 'right' }}>Passed</th>
-                    <th style={{ padding: '5px 4px', textAlign: 'right' }}>Failed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.map((s) => (
-                    <tr key={s.subjectId} style={{ borderBottom: '1px solid var(--line-soft)' }}>
-                      <td style={{ padding: '4px' }}>{s.subjectName}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>
-                        {s.passed + s.failed}
-                      </td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.highest ?? '—'}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.lowest ?? '—'}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.average ?? '—'}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.passed}</td>
-                      <td style={{
-                        padding: '4px', textAlign: 'right',
-                        color: s.failed ? 'var(--bad)' : undefined,
-                      }}>
-                        {s.failed}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8 }}>
-                Only the students who sit a subject are counted in its row. A mark not
-                entered is ignored; an absence counts as a fail.
-              </p>
             </div>
           )}
 
@@ -872,6 +827,63 @@ export default function Results() {
           )}
         </div>
       </div>
+
+      {/* Per-subject statistics, printed on its own page after the tabulation */}
+      {!busy && rows.length > 0 && view === 'tabulation' && (
+        <div className="card tabulation-subject-page">
+          <div className="print-sheet">
+            <div className="print-only" style={{ textAlign: 'center', marginBottom: 12 }}>
+              <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? 'School'}</div>
+              <div style={{ fontWeight: 700 }}>
+                SUBJECT-WISE SUMMARY{exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{section?.displayName}</div>
+            </div>
+
+            <h2 style={{ marginTop: 0 }}>By subject</h2>
+            <table
+              className="ruled"
+              style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
+            >
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
+                  <th style={{ padding: '5px 4px' }}>Subject</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Sat</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Highest</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Lowest</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Average</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Passed</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Failed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.map((s) => (
+                  <tr key={s.subjectId} style={{ borderBottom: '1px solid var(--line-soft)' }}>
+                    <td style={{ padding: '4px' }}>{s.subjectName}</td>
+                    <td style={{ padding: '4px', textAlign: 'right' }}>
+                      {s.passed + s.failed}
+                    </td>
+                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.highest ?? '—'}</td>
+                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.lowest ?? '—'}</td>
+                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.average ?? '—'}</td>
+                    <td style={{ padding: '4px', textAlign: 'right' }}>{s.passed}</td>
+                    <td style={{
+                      padding: '4px', textAlign: 'right',
+                      color: s.failed ? 'var(--bad)' : undefined,
+                    }}>
+                      {s.failed}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8, marginBottom: 0 }}>
+              Only the students who sit a subject are counted in its row. A mark not
+              entered is ignored; an absence counts as a fail.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

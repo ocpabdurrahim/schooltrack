@@ -668,6 +668,7 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 
 @media print {
   .nav, .no-print { display: none !important; }
+  .print-only { display: block !important; }
   body { background: #fff; }
   .wrap { max-width: none; padding: 0; }
   .card, .panel { border: 0; margin: 0; padding: 0; box-shadow: none; }
@@ -680,7 +681,9 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   .print-page { break-after: page; page-break-after: always; }
   .print-page:last-child { break-after: auto; page-break-after: auto; }
   .print-page, .print-sheet { break-inside: avoid; page-break-inside: avoid; }
+  .tabulation-subject-page { break-before: page !important; page-break-before: always !important; }
 }
+.print-only { display: none; }
 /* On screen the sheets are stacked cards, so they need the gap back. */
 .print-page + .print-page { margin-top: 16px; }
 
