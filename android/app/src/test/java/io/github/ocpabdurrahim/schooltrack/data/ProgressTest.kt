@@ -565,4 +565,43 @@ class ProgressTest {
             ).map { it.student.rollNo },
         )
     }
+
+    @Test
+    fun computesHighestMarksPerSubjectForBothExamsIgnoringAbsentRows() {
+        val beforeRows = listOf(
+            studentRow(1L, "Roll One", exam(70.0, 88.0, 60.0), 2, 4.0, 218.0),
+            studentRow(
+                2L,
+                "Roll Two",
+                tabulate(listOf(sub("BANGLA", null, absent = true), sub("ENGLISH", 75.0), sub("MATHEMATICS", 92.0))),
+                1,
+                0.0,
+                167.0,
+            ),
+        )
+        val afterRows = listOf(
+            studentRow(1L, "Roll One", exam(84.0, 80.0, 95.0), 1, 5.0, 259.0),
+            studentRow(2L, "Roll Two", exam(78.0, 91.0, 88.0), 2, 4.5, 257.0),
+        )
+
+        val hb = highestBySubject(beforeRows)
+        val ha = highestBySubject(afterRows)
+        assertEquals(mapOf("BANGLA" to 70.0, "ENGLISH" to 88.0, "MATHEMATICS" to 92.0), hb)
+        assertEquals(mapOf("BANGLA" to 84.0, "ENGLISH" to 91.0, "MATHEMATICS" to 95.0), ha)
+
+        val p = progressFor(
+            beforeRows[0].tabulation,
+            afterRows[0].tabulation,
+            highestBefore = hb,
+            highestAfter = ha,
+        )
+        assertEquals(
+            listOf(
+                Triple("BANGLA", 70.0, 84.0),
+                Triple("ENGLISH", 88.0, 91.0),
+                Triple("MATHEMATICS", 92.0, 95.0),
+            ),
+            p.subjects.map { Triple(it.subjectName, it.highestBefore, it.highestAfter) },
+        )
+    }
 }

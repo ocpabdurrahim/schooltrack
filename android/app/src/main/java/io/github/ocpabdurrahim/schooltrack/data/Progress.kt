@@ -54,6 +54,9 @@ data class SubjectProgress(
      */
     val papersBefore: List<Double?> = emptyList(),
     val papersAfter: List<Double?> = emptyList(),
+    /** Section highest mark in each exam for this subject. */
+    val highestBefore: Double? = null,
+    val highestAfter: Double? = null,
 )
 
 data class Progress(
@@ -121,6 +124,8 @@ fun progressFor(
     after: Tabulation?,
     positionBefore: Int? = null,
     positionAfter: Int? = null,
+    highestBefore: Map<String, Double> = emptyMap(),
+    highestAfter: Map<String, Double> = emptyMap(),
 ): Progress {
     val was = before?.subjects.orEmpty().associateBy { it.mark.subjectId }
     val now = after?.subjects.orEmpty().associateBy { it.mark.subjectId }
@@ -150,6 +155,8 @@ fun progressFor(
             partsAfter = partsByLabel(b),
             papersBefore = paperMarks(a),
             papersAfter = paperMarks(b),
+            highestBefore = if (a != null) highestBefore[id] else null,
+            highestAfter = if (b != null) highestAfter[id] else null,
         )
     }.sortedWith(
         compareBy(
@@ -453,6 +460,20 @@ fun filterProgressResults(
     return after.filter { r ->
         matchesProgressFilter(byId[r.student.studentId]?.tabulation, r.tabulation, filter)
     }
+}
+
+/** Highest mark scored in the section for each subjectId, skipping absent/blank rows. */
+fun highestBySubject(results: List<StudentResult>): Map<String, Double> {
+    val out = LinkedHashMap<String, Double>()
+    for (r in results) {
+        for (s in r.tabulation.subjects) {
+            if (s.mark.absent || !real(s.grade.total)) continue
+            val total = s.grade.total!!
+            val cur = out[s.mark.subjectId]
+            if (cur == null || total > cur) out[s.mark.subjectId] = total
+        }
+    }
+    return out
 }
 
 /** Orders progress results by roll number or by either exam's merit list. */

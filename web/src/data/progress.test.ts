@@ -3,8 +3,8 @@ import type { Component, Parts, SubjectMark } from './grading';
 import type { StudentResult } from './exams';
 import { combineUnits, tabulate } from './grading';
 import {
-  EVEN, examSummary, filterProgressResults, overallPercent, pctText, progressFor,
-  shortPart, signed, sortProgressResults, subjectPercent,
+  EVEN, examSummary, filterProgressResults, highestBySubject, overallPercent, pctText,
+  progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from './progress';
 
 /** The SAME cases exist in android/.../data/ProgressTest.kt. */
@@ -460,5 +460,30 @@ describe('progress report filtering and merit sorting', () => {
         hideAfterUnentered: true,
       }).map((r) => r.student.rollNo),
     ).toEqual([1, 2, 3]);
+  });
+
+  it('computes highest marks per subject for both exams while ignoring absent rows', () => {
+    const eBefore = [
+      mkRow(1, 'Roll One', exam(70, 88, 60), 2, 4, 218),
+      mkRow(2, 'Roll Two', tabulate([sub('BANGLA', null, { absent: true }), sub('ENGLISH', 75), sub('MATHEMATICS', 92)]), 1, 0, 167),
+    ];
+    const eAfter = [
+      mkRow(1, 'Roll One', exam(84, 80, 95), 1, 5, 259),
+      mkRow(2, 'Roll Two', exam(78, 91, 88), 2, 4.5, 257),
+    ];
+    const hb = highestBySubject(eBefore);
+    const ha = highestBySubject(eAfter);
+    expect(hb).toEqual({ BANGLA: 70, ENGLISH: 88, MATHEMATICS: 92 });
+    expect(ha).toEqual({ BANGLA: 84, ENGLISH: 91, MATHEMATICS: 95 });
+
+    const p = progressFor(eBefore[0].tabulation, eAfter[0].tabulation, {
+      highestBefore: hb,
+      highestAfter: ha,
+    });
+    expect(p.subjects.map((s) => [s.subjectName, s.highestBefore, s.highestAfter])).toEqual([
+      ['BANGLA', 70, 84],
+      ['ENGLISH', 88, 91],
+      ['MATHEMATICS', 92, 95],
+    ]);
   });
 });

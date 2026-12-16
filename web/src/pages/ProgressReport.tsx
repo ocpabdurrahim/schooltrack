@@ -14,8 +14,8 @@ import {
 import { gpaText } from '../data/grading';
 import {
   type Progress, type ProgressSort, type Weights,
-  examSummary, filterProgressResults, overallPercent, pctText, progressFor,
-  shortPart, signed, sortProgressResults, subjectPercent,
+  examSummary, filterProgressResults, highestBySubject, overallPercent, pctText,
+  progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from '../data/progress';
 import { findStudents } from '../data/people';
 
@@ -128,6 +128,8 @@ export default function ProgressReport() {
   const wanted = sortProgressResults(visible, before, sortBy);
   const hiddenCount = base.length - wanted.length;
   const beforeById = new Map(before.map((b) => [b.student.studentId, b]));
+  const highestBefore = highestBySubject(before);
+  const highestAfter = highestBySubject(after);
 
   return (
     <div className="wrap">
@@ -300,7 +302,7 @@ export default function ProgressReport() {
             progress={progressFor(
               was?.tabulation ?? null,
               r.tabulation,
-              { before: was?.position, after: r.position },
+              { before: was?.position, after: r.position, highestBefore, highestAfter },
             )}
             earlier={earlier}
             later={later}
@@ -354,8 +356,8 @@ function Report({
   const p = progress;
   const labels = p.partLabels;
 
-  // the components, plus Total and Grade, under each exam's heading
-  const span = labels.length + 2;
+  // the components, plus Total, Grade, and Highest under each exam's heading
+  const span = labels.length + 3;
 
   // The total comes from the TABULATION, not from the merit key. The key's
   // total reads a missing mark as a zero so the student can be placed on the
@@ -459,6 +461,7 @@ function Report({
                   ))}
                   <th style={bdC}>Total</th>
                   <th style={bdC}>Grade</th>
+                  <th style={bdC} title="Highest marks in section">High</th>
                 </Fragment>
               ))}
             </tr>
@@ -481,6 +484,7 @@ function Report({
                   <div>{num(s.before)}</div>
                 </td>
                 <td style={bdC}>{s.beforeLetter || '—'}</td>
+                <td style={bdC}>{num(s.highestBefore)}</td>
 
                 {labels.map((l) => (
                   <td key={'a-' + l} style={bdC}>{num(s.partsAfter[l])}</td>
@@ -494,6 +498,7 @@ function Report({
                   <div>{num(s.after)}</div>
                 </td>
                 <td style={bdC}>{s.afterLetter || '—'}</td>
+                <td style={bdC}>{num(s.highestAfter)}</td>
 
                 <td style={bdC}>{changeCell(s.change)}</td>
                 {weights && (

@@ -61,6 +61,9 @@ export type SubjectProgress = {
    */
   papersBefore: (number | null)[];
   papersAfter: (number | null)[];
+  /** Section highest mark in each exam for this subject, null if unentered/absent for all. */
+  highestBefore: number | null;
+  highestAfter: number | null;
 };
 
 /** Component marks keyed by label, already summed across merged papers. */
@@ -203,7 +206,12 @@ export function shortPart(label: string): string {
 export function progressFor(
   before: Tabulation | null,
   after: Tabulation | null,
-  positions: { before?: number | null; after?: number | null } = {},
+  options: {
+    before?: number | null;
+    after?: number | null;
+    highestBefore?: Record<string, number>;
+    highestAfter?: Record<string, number>;
+  } = {},
 ): Progress {
   const was = new Map((before?.subjects ?? []).map((c) => [c.subjectId, c as Cell]));
   const now = new Map((after?.subjects ?? []).map((c) => [c.subjectId, c as Cell]));
@@ -233,6 +241,8 @@ export function progressFor(
         partsAfter: partsByLabel(b),
         papersBefore: paperMarks(a),
         papersAfter: paperMarks(b),
+        highestBefore: a ? (options.highestBefore?.[id] ?? null) : null,
+        highestAfter: b ? (options.highestAfter?.[id] ?? null) : null,
       };
     })
     .sort((x, y) => subjectRank(x) - subjectRank(y) || x.subjectName.localeCompare(y.subjectName));
@@ -265,8 +275,8 @@ export function progressFor(
   const gpaAfter = after && !after.incomplete ? after.gpa : null;
   const gpaChange = diff(gpaBefore, gpaAfter);
 
-  const positionBefore = real(positions.before) ? positions.before : null;
-  const positionAfter = real(positions.after) ? positions.after : null;
+  const positionBefore = real(options.before) ? options.before : null;
+  const positionAfter = real(options.after) ? options.after : null;
 
   return {
     subjects,
@@ -470,6 +480,19 @@ export function filterProgressResults(
   return after.filter((r) =>
     matchesProgressFilter(byId.get(r.student.studentId)?.tabulation ?? null, r.tabulation, filter),
   );
+}
+
+/** Highest mark scored in the section for each subjectId, skipping absent/blank rows. */
+export function highestBySubject(results: readonly StudentResult[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of results) {
+    for (const s of r.tabulation.subjects) {
+      if (s.absent || !real(s.total)) continue;
+      const cur = out[s.subjectId];
+      if (cur === undefined || s.total > cur) out[s.subjectId] = s.total;
+    }
+  }
+  return out;
 }
 
 /** Orders progress results by roll number or by either exam's merit list. */
