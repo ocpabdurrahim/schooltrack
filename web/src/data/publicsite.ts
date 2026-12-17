@@ -205,6 +205,12 @@ const examOrderScore = (e: { examName: string; sortOrder?: number }): number => 
   return 25;
 };
 
+export const comparePublicExamsAsc = (
+  a: Pick<PublicExam, 'examName' | 'sortOrder'>,
+  b: Pick<PublicExam, 'examName' | 'sortOrder'>,
+): number =>
+  examOrderScore(a) - examOrderScore(b) || a.examName.localeCompare(b.examName);
+
 /**
  * Finds an earlier shared+published exam in the same session year so the
  * public result slip can show e.g. Half Yearly Exam alongside Annual Exam.
@@ -224,6 +230,27 @@ export function earlierSharedExamFor(
   if (candidates.length === 0) return null;
   candidates.sort((a, b) => examOrderScore(b) - examOrderScore(a));
   return candidates[0];
+}
+
+/**
+ * Orders two public result slips chronologically (earlier exam first, later
+ * exam second) so e.g. Half Yearly Exam always renders before Annual Exam and
+ * Change always compares Annual against Half Yearly regardless of which dropdown
+ * item was chosen first.
+ */
+export function orderPublicResultPair(
+  primary: PublicResult,
+  secondary: PublicResult | null,
+  sharedExams: readonly Pick<PublicExam, 'examId' | 'sortOrder'>[] = [],
+): { current: PublicResult; earlier: PublicResult | null } {
+  if (!secondary) return { current: primary, earlier: null };
+  const sortMap = new Map(sharedExams.map((e) => [e.examId, e.sortOrder]));
+  const cmpYear = (primary.examYear ?? '').localeCompare(secondary.examYear ?? '');
+  const scorePrimary = examOrderScore({ examName: primary.examName, sortOrder: sortMap.get(primary.examId) });
+  const scoreSecondary = examOrderScore({ examName: secondary.examName, sortOrder: sortMap.get(secondary.examId) });
+  const cmp = cmpYear || (scorePrimary - scoreSecondary);
+  if (cmp < 0) return { earlier: primary, current: secondary };
+  return { earlier: secondary, current: primary };
 }
 
 /** Is this exam's result still being waited for? True once a date is set and
@@ -285,7 +312,9 @@ export async function listPublicExams(): Promise<PublicExam[]> {
   const snap = await getDocsFromServer(col).catch(() => getDocs(col));
   return snap.docs
     .map((d) => ({ examId: d.id, ...(d.data() as Omit<PublicExam, 'examId'>) }))
-    .sort((a, b) => (b.examYear ?? '').localeCompare(a.examYear ?? ''));
+    .sort((a, b) =>
+      (b.examYear ?? '').localeCompare(a.examYear ?? '') ||
+      comparePublicExamsAsc(a, b));
 }
 
 export async function savePublicExam(e: PublicExam) {

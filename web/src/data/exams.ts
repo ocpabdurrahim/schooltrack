@@ -150,6 +150,17 @@ export const periodLabelFor = (examName: string, examYear: string) =>
 export const examIdFor = (examName: string, examYear: string) =>
   periodLabelFor(examName, examYear).toLowerCase().replace(/_/g, '-');
 
+const examOrderScore = (e: { examName: string; sortOrder?: number; isFinal?: boolean }): number => {
+  if (typeof e.sortOrder === 'number' && Number.isFinite(e.sortOrder) && e.sortOrder !== 0) {
+    return e.sortOrder;
+  }
+  const n = (e.examName ?? '').toLowerCase();
+  if (/half|mid|1st|first|pre/.test(n)) return 10;
+  if (/2nd|second/.test(n)) return 20;
+  if (e.isFinal || /annual|final|year|test/.test(n)) return 30;
+  return 25;
+};
+
 export async function listExams(): Promise<Exam[]> {
   const snap = await getDocs(query(collection(school(), 'exams'), orderBy('examYear', 'desc')));
   // NOT ordered by sortOrder in the query: Firestore drops documents that lack
@@ -164,7 +175,7 @@ export async function listExams(): Promise<Exam[]> {
     }))
     .sort((a, b) =>
       b.examYear.localeCompare(a.examYear) ||
-      b.sortOrder - a.sortOrder ||
+      examOrderScore(b) - examOrderScore(a) ||
       b.examId.localeCompare(a.examId));
 }
 

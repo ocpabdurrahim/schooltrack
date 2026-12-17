@@ -4,7 +4,17 @@
  * all. These are the rules for it.
  */
 import { describe, expect, it } from 'vitest';
-import { buildPublicResult, classesOnShow, earlierSharedExamFor, publishDueText, resultAwaited, type PublicExam } from './publicsite';
+import {
+  buildPublicResult,
+  classesOnShow,
+  comparePublicExamsAsc,
+  earlierSharedExamFor,
+  orderPublicResultPair,
+  publishDueText,
+  resultAwaited,
+  type PublicExam,
+  type PublicResult,
+} from './publicsite';
 import { sheetFor, subjectMarkFor } from './exams';
 import { tabulate } from './grading';
 
@@ -240,5 +250,49 @@ describe('earlierSharedExamFor', () => {
 
     expect(earlierSharedExamFor(annual, [annual, half])?.examId).toBe('hy');
     expect(earlierSharedExamFor(half, [annual, half])).toBeNull();
+  });
+
+  it('orders Half Yearly Exam before Annual Exam and compares Annual against Half Yearly regardless of selection order', () => {
+    const half = makeExam({ examId: 'half-yearly-exam-2026', examName: 'Half Yearly Exam' });
+    const annual = makeExam({ examId: 'annual-exam-2026', examName: 'Annual Exam' });
+
+    expect([annual, half].sort(comparePublicExamsAsc).map((e) => e.examId)).toEqual([
+      'half-yearly-exam-2026',
+      'annual-exam-2026',
+    ]);
+
+    const baseSlip = (examId: string, examName: string): PublicResult => ({
+      examId,
+      examName,
+      examYear: '2026',
+      className: 'Class 6',
+      section: 'A',
+      rollNo: 1,
+      fullName: 'Student',
+      subjects: [],
+      partLabels: [],
+      total: 100,
+      fullMarks: 100,
+      gpa: 5,
+      letter: 'A+',
+      position: 1,
+      outOf: 10,
+      incomplete: false,
+      failed: [],
+    });
+
+    const halfSlip = baseSlip('half-yearly-exam-2026', 'Half Yearly Exam');
+    const annualSlip = baseSlip('annual-exam-2026', 'Annual Exam');
+
+    // Selecting Annual primary + Half secondary
+    expect(orderPublicResultPair(annualSlip, halfSlip, [half, annual])).toEqual({
+      earlier: halfSlip,
+      current: annualSlip,
+    });
+    // Selecting Half primary + Annual secondary still renders Half first and Annual second
+    expect(orderPublicResultPair(halfSlip, annualSlip, [half, annual])).toEqual({
+      earlier: halfSlip,
+      current: annualSlip,
+    });
   });
 });

@@ -6,6 +6,7 @@ import {
   findPublicResult,
   getPublicSchool,
   listPublicExams,
+  orderPublicResultPair,
   publishDueText,
   resultAwaited,
   type PublicExam,
@@ -101,8 +102,9 @@ export default function PublicResultPage() {
           : Promise.resolve(null),
       ]);
       if (found) {
-        setSlip(found);
-        setEarlierSlip(earlierFound);
+        const ordered = orderPublicResultPair(found, earlierFound, exams);
+        setSlip(ordered.current);
+        setEarlierSlip(ordered.earlier);
       } else setProblem(NOT_FOUND);
     } catch {
       setProblem('That could not be looked up just now. Try again in a moment.');
@@ -155,7 +157,7 @@ export default function PublicResultPage() {
 
             {otherExamsInYear.length > 0 ? (
               <label>
-                Also show earlier exam
+                Compare with (same year)
                 <select style={field} value={compareExamId}
                         onChange={(ev) => setCompareExamId(ev.target.value)}>
                   <option value="">This exam only</option>
