@@ -435,13 +435,13 @@ service cloud.firestore {
       match /feeHeads/{id} {
         allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();
-        allow delete: if clearing(s);
+        allow delete: if isAdmin(s);
       }
 
       match /feeStructure/{id} {
         allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();
-        allow delete: if clearing(s);
+        allow delete: if isAdmin(s);
       }
 
       match /discounts/{id} {

@@ -5,6 +5,7 @@ import {
   type Frequency,
   type StructureRow,
   currentYear,
+  deleteFeeHead,
   listFeeHeads,
   listStructure,
   saveFeeHead,
@@ -85,6 +86,23 @@ export default function FeeSetup() {
     }
   }
 
+  async function removeHead(h: FeeHead) {
+    if (!window.confirm(
+      `Delete "${h.headName}" (${h.headCode}) and all its class rates?\n\n` +
+      'Existing payment receipts will not be deleted.',
+    )) return;
+    setBusy(true); setProblem(''); setNote('');
+    try {
+      const removedRates = await deleteFeeHead(h.feeHeadId);
+      if (form.feeHeadId === h.feeHeadId) setForm({ ...blank });
+      await load();
+      setNote(`Deleted "${h.headName}"${removedRates ? ` and ${removedRates} rate(s)` : ''}.`);
+    } catch {
+      setProblem('Could not delete that fee head. Only an administrator may remove fee heads.');
+      setBusy(false);
+    }
+  }
+
   async function saveRates() {
     setBusy(true); setProblem(''); setNote('');
     try {
@@ -110,6 +128,7 @@ export default function FeeSetup() {
       <div className="card">
         <h1>Fee setup</h1>
         <h2>What each class is charged, and how often</h2>
+        {note && <p style={{ color: 'var(--accent)', fontWeight: 600, marginBottom: 0 }}>{note}</p>}
         {problem && <div className="err">{problem}</div>}
       </div>
 
@@ -131,6 +150,14 @@ export default function FeeSetup() {
                 setForm({ ...h, terms: h.terms ?? 2 });
                 setProblem('');
               }}>edit</button>
+              <button
+                className="link"
+                style={{ marginLeft: 10, color: 'var(--bad)' }}
+                disabled={busy}
+                onClick={() => removeHead(h)}
+              >
+                delete
+              </button>
             </span>
           </div>
         ))}

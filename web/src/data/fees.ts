@@ -25,6 +25,7 @@ import {
   serverTimestamp,
   setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
 import { todayInDhaka } from './attendance';
@@ -153,6 +154,22 @@ export async function saveFeeHead(h: Omit<FeeHead, 'feeHeadId'> & { feeHeadId?: 
     { merge: true },
   );
   return feeHeadId;
+}
+
+/** Deletes a fee head and all its class/session rate-card rows in one batch.
+ *  Historical payment lines keep their own headName/amount snapshots intact. */
+export async function deleteFeeHead(feeHeadId: string): Promise<number> {
+  const rates = await getDocs(query(
+    collection(school(), 'feeStructure'),
+    where('feeHeadId', '==', feeHeadId),
+  ));
+  const docs = [doc(school(), 'feeHeads', feeHeadId), ...rates.docs.map((d) => d.ref)];
+  for (let i = 0; i < docs.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const ref of docs.slice(i, i + 400)) batch.delete(ref);
+    await batch.commit();
+  }
+  return rates.size;
 }
 
 export async function listStructure(): Promise<StructureRow[]> {
