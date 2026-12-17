@@ -33,6 +33,7 @@
 import { normalGroup } from './groups';
 import { normalPrivilege } from './privileges';
 import { normalReligion } from './religions';
+import type { Cell } from './xlsx';
 
 /** A student, as far as searching and filtering are concerned. */
 export type SearchableStudent = {
@@ -213,4 +214,98 @@ export function filterOptionsFor(students: readonly SearchableStudent[]): Studen
 /** True when picking a value in this dropdown can narrow the list at all. */
 export function hasChoices(c: FilterChoices): boolean {
   return c.values.length + (c.hasUnset ? 1 : 0) > 1;
+}
+
+export type ExportableStudent = SearchableStudent & {
+  className: string;
+  section: string;
+  rollNo: number;
+  dob?: string;
+  fatherName?: string;
+  motherName?: string;
+  mobileNo?: string;
+  status?: 'A' | 'I';
+};
+
+/**
+ * Formats a filtered student list as spreadsheet rows (header + one row per
+ * student) ready for workbookOf() in xlsx.ts.
+ */
+export function studentExportRows(
+  students: readonly ExportableStudent[],
+  opts: {
+    subjectName: ReadonlyMap<string, string>;
+    attendance?: ReadonlyMap<string, { present: number; marked: number; percent: number | null }>;
+    includeAttendance?: boolean;
+    fees?: ReadonlyMap<string, { paid: number; due: number }>;
+    includeMoney?: boolean;
+  },
+): Cell[][] {
+  const header: Cell[] = [
+    'Roll',
+    'Name',
+    'Student ID',
+    'Reg No',
+    'Class',
+    'Section',
+    'Group',
+    'Sex',
+    'Religion',
+    '4th Subject',
+    'Fee Privilege',
+    'Blood Group',
+    'Date of Birth',
+    "Father's Name",
+    "Mother's Name",
+    'Mobile No',
+    'Status',
+  ];
+  if (opts.includeAttendance) {
+    header.push('Present Days', 'Marked Days', 'Attendance %');
+  }
+  if (opts.includeMoney) {
+    header.push('Paid', 'Due');
+  }
+
+  const out: Cell[][] = [header];
+  for (const s of students) {
+    const sex = normalSex(s.gender);
+    const opt = s.optionalSubjectId
+      ? (opts.subjectName.get(s.optionalSubjectId) ?? s.optionalSubjectId)
+      : '';
+    const row: Cell[] = [
+      s.rollNo,
+      s.fullName ?? '',
+      s.studentId,
+      s.regNo ?? '',
+      s.className,
+      s.section,
+      normalGroup(s.groupName),
+      sex ? sexLabel(sex) : '',
+      normalReligion(s.religion),
+      opt,
+      normalPrivilege(s.privilege),
+      (s.bloodGroup ?? '').trim().toUpperCase(),
+      s.dob ?? '',
+      s.fatherName ?? '',
+      s.motherName ?? '',
+      s.mobileNo ?? '',
+      s.status === 'I' ? 'Left' : 'Active',
+    ];
+    if (opts.includeAttendance) {
+      const a = opts.attendance?.get(s.studentId);
+      const hasAtt = a !== undefined && a.percent !== null;
+      row.push(
+        hasAtt ? a.present : '',
+        hasAtt ? a.marked : '',
+        hasAtt ? a.percent : '',
+      );
+    }
+    if (opts.includeMoney) {
+      const m = opts.fees?.get(s.studentId);
+      row.push(m ? m.paid : '', m ? m.due : '');
+    }
+    out.push(row);
+  }
+  return out;
 }

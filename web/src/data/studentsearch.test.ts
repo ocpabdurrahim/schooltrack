@@ -10,6 +10,7 @@ import {
   normalSex,
   searchNeedle,
   sexLabel,
+  studentExportRows,
   type SearchableStudent,
 } from './studentsearch';
 
@@ -218,5 +219,46 @@ describe('attribute filters for group, sex, religion, 4th subject, privilege and
     expect(hasChoices({ values: ['Islam'], hasUnset: true })).toBe(true);
     expect(activeFilterCount(EMPTY_FILTERS)).toBe(0);
     expect(activeFilterCount({ ...EMPTY_FILTERS, group: 'Science', gender: 'F' })).toBe(2);
+  });
+});
+
+describe('studentExportRows', () => {
+  it('exports only the given filtered students with normalised labels and optional attendance/fees', () => {
+    const filteredList = filterStudents(classNine, {
+      ...EMPTY_FILTERS,
+      group: 'Science',
+      gender: 'F',
+    }).map((s) => ({
+      ...s,
+      className: 'Class 9',
+      section: 'A',
+      rollNo: 1,
+      fatherName: 'Rafiqul Islam',
+      mobileNo: '01700000000',
+      status: 'A' as const,
+    }));
+
+    const rows = studentExportRows(filteredList, {
+      subjectName: new Map([['HIGHER_MATHS', 'Higher Mathematics']]),
+      attendance: new Map([['s1', { present: 18, marked: 20, percent: 90 }]]),
+      includeAttendance: true,
+      fees: new Map([['s1', { paid: 1200, due: 400 }]]),
+      includeMoney: true,
+    });
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toEqual([
+      'Roll', 'Name', 'Student ID', 'Reg No', 'Class', 'Section',
+      'Group', 'Sex', 'Religion', '4th Subject', 'Fee Privilege',
+      'Blood Group', 'Date of Birth', "Father's Name", "Mother's Name",
+      'Mobile No', 'Status', 'Present Days', 'Marked Days', 'Attendance %',
+      'Paid', 'Due',
+    ]);
+    expect(rows[1]).toEqual([
+      1, 'Mitu Akter', 's1', '900001', 'Class 9', 'A',
+      'Science', 'Female', 'Islam', 'Higher Mathematics', 'Scholarship',
+      'A+', '', 'Rafiqul Islam', '', '01700000000', 'Active',
+      18, 20, 90, 1200, 400,
+    ]);
   });
 });

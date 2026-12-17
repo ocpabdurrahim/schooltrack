@@ -19,7 +19,9 @@ import {
   hasChoices,
   normalSex,
   sexLabel,
+  studentExportRows,
 } from '../data/studentsearch';
+import { safeFileName, save as saveFile, workbookOf } from '../data/xlsx';
 
 /**
  * The student list, with the figures the office is usually about to look up
@@ -127,6 +129,28 @@ export default function Students() {
   const headingCount = narrowed && !busy
     ? `${rows.length} of ${allRows.length} student${allRows.length === 1 ? '' : 's'}`
     : `${rows.length} student${rows.length === 1 ? '' : 's'}`;
+
+  function exportExcel() {
+    if (rows.length === 0) return;
+    const sheetRows = studentExportRows(rows, {
+      subjectName,
+      attendance,
+      includeAttendance: Boolean(classId),
+      fees,
+      includeMoney: maySeeMoney,
+    });
+    const sectionLabel = classId
+      ? (classes.find((c) => c.classId === classId)?.displayName ?? classId)
+      : 'All sections';
+    const fileName = `${safeFileName(
+      `students ${sectionLabel}${narrowed ? ' filtered' : ''} ${todayInDhaka()}`,
+    )}.xlsx`;
+    saveFile(
+      fileName,
+      workbookOf([{ name: 'Students', rows: sheetRows }]),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  }
 
   return (
     <div className="wrap">
@@ -265,6 +289,15 @@ export default function Students() {
               Clear search &amp; filters
             </button>
           )}
+          <button
+            type="button"
+            className="ghost"
+            style={{ marginTop: 0, marginLeft: 'auto' }}
+            disabled={busy || rows.length === 0}
+            onClick={exportExcel}
+          >
+            Export Excel ({rows.length})
+          </button>
         </div>
 
         {mayEdit && (
