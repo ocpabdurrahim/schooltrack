@@ -14,9 +14,8 @@ import {
   type Figures,
   type PublicStaffMember,
 } from '../data/publicfigures';
-import { type Exam, listExams, listSubjects, marksForExam, sheetFor } from '../data/exams';
+import { type Exam, listExams } from '../data/exams';
 import { getRoutine } from '../data/examops';
-import { findStudents } from '../data/people';
 import {
   type Notice,
   type PublicExam,
@@ -48,7 +47,7 @@ import {
   type Slide,
   saveEvent,
   saveNotice,
-  shareExamResults,
+  syncExamResultsToPublic,
   withdrawExamResults,
 } from '../data/publicsite';
 
@@ -324,6 +323,19 @@ export default function Noticeboard() {
     });
   }
 
+  function formatShareReport(report: Awaited<ReturnType<typeof syncExamResultsToPublic>>) {
+    if (report.skipped.length) {
+      const names = report.skipped
+        .slice(0, 5)
+        .map((s) => `${s.fullName} (${s.className}, roll ${s.rollNo})`)
+        .join('; ');
+      return `${report.shared} results shared. ${report.skipped.length} could NOT be ` +
+        `shared, having neither a date of birth nor a registration number: ${names}` +
+        `${report.skipped.length > 5 ? ', and others' : ''}. Fill one in and share again.`;
+    }
+    return `${report.shared} results are on the public page.`;
+  }
+
   async function toggleResults(exam: Exam) {
     const now = sharedFor(exam.examId);
     const on = !(now?.resultsShared ?? false);
@@ -351,40 +363,16 @@ export default function Noticeboard() {
         return `Taken down. ${gone} result${gone === 1 ? '' : 's'} removed from the public page.`;
       }
 
-      // Built the same way the Results screen builds it, section by section,
-      // so the public slip and the printed sheet can never disagree.
-      const subjects = await listSubjects();
-      const sections = [];
-      for (const c of classes) {
-        const [students, marks] = await Promise.all([
-          findStudents(c.classId, ''),
-          marksForExam(exam.examId, c.classId),
-        ]);
-        if (!students.length) continue;
-        sections.push({ classId: c.classId, rows: sheetFor(students, subjects, marks, exam.examId) });
-      }
-      const report = await shareExamResults(exam, sections);
-      const next = {
-        examId: exam.examId,
-        examName: exam.examName,
-        examYear: exam.examYear,
-        routine: now?.routine ?? [],
-        resultClassIds: report.classIds,
-        published: exam.published,
-        routineShared: now?.routineShared ?? false,
-        resultsShared: true,
-      };
-      await savePublicExam({ ...next, classNames: namesFor(classesOnShow(next)) });
-      if (report.skipped.length) {
-        const names = report.skipped
-          .slice(0, 5)
-          .map((s) => `${s.fullName} (${s.className}, roll ${s.rollNo})`)
-          .join('; ');
-        return `${report.shared} results shared. ${report.skipped.length} could NOT be ` +
-          `shared, having neither a date of birth nor a registration number: ${names}` +
-          `${report.skipped.length > 5 ? ', and others' : ''}. Fill one in and share again.`;
-      }
-      return `${report.shared} results are on the public page.`;
+      const report = await syncExamResultsToPublic(exam, classes, now);
+      return formatShareReport(report);
+    });
+  }
+
+  async function refreshResults(exam: Exam) {
+    const now = sharedFor(exam.examId);
+    await run('Updating shared results', async () => {
+      const report = await syncExamResultsToPublic(exam, classes, now);
+      return formatShareReport(report);
     });
   }
 
@@ -802,6 +790,16 @@ export default function Noticeboard() {
               <button style={{ marginLeft: 8 }} disabled={busy} onClick={() => toggleResults(x)}>
                 {s?.resultsShared ? 'Take the results down' : 'Share the results'}
               </button>
+              {s?.resultsShared && (
+                <button
+                  style={{ marginLeft: 8 }}
+                  className="ghost"
+                  disabled={busy}
+                  onClick={() => refreshResults(x)}
+                >
+                  Refresh shared results
+                </button>
+              )}
             </div>
           );
         })}

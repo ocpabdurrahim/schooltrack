@@ -21,7 +21,7 @@ import {
   subjectsForClass,
   totalMarks,
 } from '../data/exams';
-import { mirrorExamPublished } from '../data/publicsite';
+import { mirrorExamPublished, refreshSharedExamIfShared } from '../data/publicsite';
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
@@ -299,10 +299,14 @@ export default function Results() {
     if (!exam) return;
     setBusy(true);
     try {
-      await publishExam(exam.examId, !exam.published);
-      // Unpublishing has to reach the public page too, or the school thinks
-      // a result is withdrawn while the street can still read it.
-      await mirrorExamPublished(exam.examId, !exam.published);
+      const nextPublished = !exam.published;
+      await publishExam(exam.examId, nextPublished);
+      // Unpublishing has to reach the public page too; publishing also
+      // refreshes already-shared public slips so marks keyed in later appear.
+      await mirrorExamPublished(exam.examId, nextPublished);
+      if (nextPublished) {
+        await refreshSharedExamIfShared({ ...exam, published: nextPublished });
+      }
       setExams(await listExams());
     } catch {
       setProblem('That change was refused. Only an administrator may publish a result.');

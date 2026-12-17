@@ -4,7 +4,9 @@
  * all. These are the rules for it.
  */
 import { describe, expect, it } from 'vitest';
-import { classesOnShow, publishDueText, resultAwaited } from './publicsite';
+import { buildPublicResult, classesOnShow, publishDueText, resultAwaited } from './publicsite';
+import { sheetFor, subjectMarkFor } from './exams';
+import { tabulate } from './grading';
 
 const routine = [
   { classId: 'class-6-a', subjectId: 's1', subjectName: 'BANGLA', date: '2026-12-10', startTime: '10:00', endTime: '13:00' },
@@ -141,5 +143,56 @@ describe('announcing when results are due', () => {
 
   it('falls back to the raw value rather than printing "Invalid Date"', () => {
     expect(publishDueText({ publishDate: 'not-a-date' })).toBe('not-a-date');
+  });
+});
+
+describe('buildPublicResult', () => {
+  it('keeps all subjects and uses computed component totals when raw marks is null', () => {
+    const subjects = [
+      { subjectId: 'BANGLA', subjectName: 'Bangla', classNames: ['Class 6'], fullMarks: 100, isOptional: false, sortOrder: 1 },
+      { subjectId: 'ENGLISH', subjectName: 'English', classNames: ['Class 6'], fullMarks: 100, isOptional: false, sortOrder: 2 },
+      { subjectId: 'MATH', subjectName: 'Mathematics', classNames: ['Class 6'], fullMarks: 100, isOptional: false, sortOrder: 3 },
+      {
+        subjectId: 'SCIENCE',
+        subjectName: 'Science',
+        classNames: ['Class 6'],
+        fullMarks: 100,
+        isOptional: false,
+        sortOrder: 4,
+        components: [
+          { name: 'CQ', max: 70, pass: 23 },
+          { name: 'MCQ', max: 30, pass: 10 },
+        ],
+      },
+      { subjectId: 'ICT', subjectName: 'ICT', classNames: ['Class 6'], fullMarks: 50, isOptional: false, sortOrder: 5 },
+    ];
+    const students = [
+      { studentId: 's1', fullName: 'Amina', rollNo: 1, classId: 'c6', className: 'Class 6', section: 'A', status: 'A' as const },
+    ];
+    const rows = sheetFor(
+      students,
+      subjects,
+      [
+        { examId: 'e1', studentId: 's1', subjectId: 'BANGLA', subjectName: 'Bangla', marks: 80, absent: false, classId: 'c6', rollNo: 1, fullMarks: 100, isOptional: false },
+        { examId: 'e1', studentId: 's1', subjectId: 'ENGLISH', subjectName: 'English', marks: 75, absent: false, classId: 'c6', rollNo: 1, fullMarks: 100, isOptional: false },
+        { examId: 'e1', studentId: 's1', subjectId: 'MATH', subjectName: 'Mathematics', marks: 90, absent: false, classId: 'c6', rollNo: 1, fullMarks: 100, isOptional: false },
+        { examId: 'e1', studentId: 's1', subjectId: 'SCIENCE', subjectName: 'Science', marks: null, parts: { CQ: 55, MCQ: 25 }, absent: false, classId: 'c6', rollNo: 1, fullMarks: 100, isOptional: false },
+        { examId: 'e1', studentId: 's1', subjectId: 'ICT', subjectName: 'ICT', marks: 42, absent: false, classId: 'c6', rollNo: 1, fullMarks: 50, isOptional: false },
+      ],
+      'e1',
+    );
+    const slip = buildPublicResult({ examId: 'e1', examName: 'Annual', examYear: '2026' }, rows[0], 1);
+    expect(slip.subjects).toHaveLength(5);
+    expect(slip.subjects.find((s) => s.name === 'Science')).toEqual({
+      name: 'Science',
+      marks: 80,
+      letter: 'A+',
+    });
+    expect(slip.subjects.find((s) => s.name === 'ICT')).toEqual({
+      name: 'ICT',
+      marks: 42,
+      letter: 'A+',
+    });
+    expect(tabulate([subjectMarkFor(subjects[3], { examId: 'e1', studentId: 's1', subjectId: 'SCIENCE', subjectName: 'Science', marks: null, parts: { CQ: 55, MCQ: 25 }, absent: false, classId: 'c6', rollNo: 1, fullMarks: 100, isOptional: false })]).subjects[0].total).toBe(80);
   });
 });

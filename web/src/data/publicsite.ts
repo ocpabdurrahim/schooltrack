@@ -38,9 +38,16 @@ import {
   type PublicStaffFields,
   type PublicStaffMember,
 } from './publicfigures';
+import { type SchoolClass, listClasses } from './attendance';
 import type { RoutineEntry } from './examops';
-import type { StudentResult } from './exams';
-import { totalMarks } from './exams';
+import {
+  type StudentResult,
+  listSubjects,
+  marksForExam,
+  sheetFor,
+  totalMarks,
+} from './exams';
+import { findStudents } from './people';
 import { inputCandidates, resultToken, storedSecrets } from './publictoken';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
@@ -315,7 +322,7 @@ export function buildPublicResult(
     fullName: row.student.fullName,
     subjects: row.tabulation.subjects.map((sub) => ({
       name: sub.subjectName,
-      marks: sub.marks ?? null,
+      marks: sub.total ?? sub.marks ?? null,
       letter: sub.letter,
     })),
     total: totalMarks(row.tabulation),
@@ -394,6 +401,73 @@ export async function shareExamResults(
   if (pending > 0) await batch.commit();
   report.classIds = [...answered].sort();
   return report;
+}
+
+/**
+ * Rebuilds and writes every section's public result slips for an exam, and
+ * keeps publicExams/{examId} metadata in sync.
+ */
+export async function syncExamResultsToPublic(
+  exam: { examId: string; examName: string; examYear: string; published: boolean },
+  classesInput?: Pick<SchoolClass, 'classId' | 'displayName'>[],
+  now?: PublicExam,
+): Promise<ShareReport> {
+  const classes = classesInput ?? (await listClasses());
+  const subjects = await listSubjects();
+  const sections: { classId: string; rows: StudentResult[] }[] = [];
+  for (const c of classes) {
+    const [students, marks] = await Promise.all([
+      findStudents(c.classId, ''),
+      marksForExam(exam.examId, c.classId),
+    ]);
+    if (!students.length) continue;
+    sections.push({
+      classId: c.classId,
+      rows: sheetFor(students, subjects, marks, exam.examId),
+    });
+  }
+  const report = await shareExamResults(exam, sections);
+  const existing = now ?? await (async () => {
+    const snap = await getDoc(doc(school(), 'publicExams', exam.examId));
+    return snap.exists()
+      ? ({ examId: snap.id, ...(snap.data() as Omit<PublicExam, 'examId'>) })
+      : undefined;
+  })();
+  const classNameMap = new Map(classes.map((c) => [c.classId, c.displayName]));
+  const next: Omit<PublicExam, 'classNames'> = {
+    examId: exam.examId,
+    examName: exam.examName,
+    examYear: exam.examYear,
+    routine: existing?.routine ?? [],
+    resultClassIds: report.classIds,
+    published: exam.published,
+    routineShared: existing?.routineShared ?? false,
+    resultsShared: true,
+    ...(existing?.publishDate !== undefined ? { publishDate: existing.publishDate } : {}),
+    ...(existing?.publishTime !== undefined ? { publishTime: existing.publishTime } : {}),
+  };
+  const classNames: Record<string, string> = {};
+  for (const id of classesOnShow(next)) {
+    const label = classNameMap.get(id) ?? existing?.classNames?.[id];
+    if (label) classNames[id] = label;
+  }
+  await savePublicExam({ ...next, classNames });
+  return report;
+}
+
+/**
+ * Re-syncs public result slips when an already-shared exam is published,
+ * so marks added between initial sharing and publishing appear on /p/result.
+ */
+export async function refreshSharedExamIfShared(
+  exam: { examId: string; examName: string; examYear: string; published: boolean },
+): Promise<void> {
+  const ref = doc(school(), 'publicExams', exam.examId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const existing = { examId: snap.id, ...(snap.data() as Omit<PublicExam, 'examId'>) };
+  if (!existing.resultsShared) return;
+  await syncExamResultsToPublic(exam, undefined, existing);
 }
 
 /**
