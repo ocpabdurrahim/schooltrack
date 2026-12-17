@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SingleResultSheet from '../components/SingleResultSheet';
 import {
+  earlierSharedExamFor,
   findPublicResult,
   getPublicSchool,
   listPublicExams,
@@ -38,6 +39,7 @@ const NOT_FOUND =
 export default function PublicResultPage() {
   const [exams, setExams] = useState<PublicExam[]>([]);
   const [examId, setExamId] = useState('');
+  const [compareExamId, setCompareExamId] = useState('');
   const [classId, setClassId] = useState('');
   const [roll, setRoll] = useState('');
   const [typed, setTyped] = useState('');
@@ -45,6 +47,7 @@ export default function PublicResultPage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [slip, setSlip] = useState<PublicResult | null>(null);
+  const [earlierSlip, setEarlierSlip] = useState<PublicResult | null>(null);
   const [school, setSchool] = useState<PublicSchool | null>(null);
   const [awaited, setAwaited] = useState<PublicExam[]>([]);
 
@@ -74,13 +77,16 @@ export default function PublicResultPage() {
   }, []);
 
   const exam = exams.find((e) => e.examId === examId);
+  const otherExamsInYear = exam
+    ? exams.filter((e) => e.examId !== exam.examId && e.examYear === exam.examYear)
+    : [];
   const classes = Object.entries(exam?.classNames ?? {}).sort((a, b) =>
     a[1].localeCompare(b[1]),
   );
 
   async function look(e: React.FormEvent) {
     e.preventDefault();
-    setProblem(''); setSlip(null);
+    setProblem(''); setSlip(null); setEarlierSlip(null);
     const rollNo = Number(roll.trim());
     if (!examId || !classId || !Number.isFinite(rollNo) || rollNo <= 0 || !typed.trim()) {
       setProblem('Fill in every box to look a result up.');
@@ -88,8 +94,16 @@ export default function PublicResultPage() {
     }
     setBusy(true);
     try {
-      const found = await findPublicResult({ examId, classId, rollNo, typed });
-      if (found) setSlip(found); else setProblem(NOT_FOUND);
+      const [found, earlierFound] = await Promise.all([
+        findPublicResult({ examId, classId, rollNo, typed }),
+        compareExamId
+          ? findPublicResult({ examId: compareExamId, classId, rollNo, typed }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+      if (found) {
+        setSlip(found);
+        setEarlierSlip(earlierFound);
+      } else setProblem(NOT_FOUND);
     } catch {
       setProblem('That could not be looked up just now. Try again in a moment.');
     } finally {
@@ -123,7 +137,13 @@ export default function PublicResultPage() {
             <label>
               Exam
               <select style={field} value={examId}
-                      onChange={(ev) => { setExamId(ev.target.value); setClassId(''); }}>
+                      onChange={(ev) => {
+                        const nextId = ev.target.value;
+                        setExamId(nextId);
+                        setClassId('');
+                        const picked = exams.find((x) => x.examId === nextId);
+                        setCompareExamId(picked ? (earlierSharedExamFor(picked, exams)?.examId ?? '') : '');
+                      }}>
                 <option value="">Choose…</option>
                 {exams.map((e) => (
                   <option key={e.examId} value={e.examId}>
@@ -132,6 +152,21 @@ export default function PublicResultPage() {
                 ))}
               </select>
             </label>
+
+            {otherExamsInYear.length > 0 ? (
+              <label>
+                Also show earlier exam
+                <select style={field} value={compareExamId}
+                        onChange={(ev) => setCompareExamId(ev.target.value)}>
+                  <option value="">This exam only</option>
+                  {otherExamsInYear.map((e) => (
+                    <option key={e.examId} value={e.examId}>
+                      {e.examName} {e.examYear}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
 
             <label>
               Class
@@ -204,6 +239,7 @@ export default function PublicResultPage() {
             }}
             incomplete={slip.incomplete}
             failed={slip.failed}
+            earlier={earlierSlip}
           />
 
           <button className="no-print" style={{ width: '100%', marginTop: 14 }}

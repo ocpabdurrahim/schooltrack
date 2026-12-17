@@ -4,7 +4,7 @@
  * all. These are the rules for it.
  */
 import { describe, expect, it } from 'vitest';
-import { buildPublicResult, classesOnShow, publishDueText, resultAwaited } from './publicsite';
+import { buildPublicResult, classesOnShow, earlierSharedExamFor, publishDueText, resultAwaited, type PublicExam } from './publicsite';
 import { sheetFor, subjectMarkFor } from './exams';
 import { tabulate } from './grading';
 
@@ -207,5 +207,38 @@ describe('buildPublicResult', () => {
       highest: 42,
     });
     expect(tabulate([subjectMarkFor(subjects[3], { examId: 'e1', studentId: 's1', subjectId: 'SCIENCE', subjectName: 'Science', marks: null, parts: { CQ: 55, MCQ: 25 }, absent: false, classId: 'c6', rollNo: 1, fullMarks: 100, isOptional: false })]).subjects[0].total).toBe(80);
+  });
+});
+
+describe('earlierSharedExamFor', () => {
+  const makeExam = (over: Partial<PublicExam>): PublicExam => ({
+    examId: 'e',
+    examName: 'Exam',
+    examYear: '2026',
+    published: true,
+    resultsShared: true,
+    routine: [],
+    classNames: {},
+    routineShared: false,
+    ...over,
+  });
+
+  it('picks an earlier shared & published exam in the same year and returns null for the earliest exam', () => {
+    const half = makeExam({ examId: 'hy26', examName: 'Half Yearly Exam', sortOrder: 1 });
+    const annual = makeExam({ examId: 'an26', examName: 'Annual Exam', sortOrder: 2 });
+    const prevYear = makeExam({ examId: 'hy25', examName: 'Half Yearly Exam', examYear: '2025', sortOrder: 1 });
+    const unshared = makeExam({ examId: 'q26', examName: 'Quarter Exam', sortOrder: 1, resultsShared: false });
+    const shared = [annual, half, prevYear, unshared];
+
+    expect(earlierSharedExamFor(annual, shared)?.examId).toBe('hy26');
+    expect(earlierSharedExamFor(half, shared)).toBeNull();
+  });
+
+  it('falls back to exam name keywords when sortOrder is missing', () => {
+    const half = makeExam({ examId: 'hy', examName: 'Half Yearly Exam' });
+    const annual = makeExam({ examId: 'an', examName: 'Annual Exam' });
+
+    expect(earlierSharedExamFor(annual, [annual, half])?.examId).toBe('hy');
+    expect(earlierSharedExamFor(half, [annual, half])).toBeNull();
   });
 });

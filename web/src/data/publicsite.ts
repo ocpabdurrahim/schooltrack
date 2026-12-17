@@ -191,7 +191,40 @@ export type PublicExam = {
   publishTime?: string;
   routineShared: boolean;
   resultsShared: boolean;
+  sortOrder?: number;
 };
+
+const examOrderScore = (e: { examName: string; sortOrder?: number }): number => {
+  if (typeof e.sortOrder === 'number' && Number.isFinite(e.sortOrder) && e.sortOrder !== 0) {
+    return e.sortOrder;
+  }
+  const n = (e.examName ?? '').toLowerCase();
+  if (/half|mid|1st|first|pre/.test(n)) return 10;
+  if (/2nd|second/.test(n)) return 20;
+  if (/annual|final|year|test/.test(n)) return 30;
+  return 25;
+};
+
+/**
+ * Finds an earlier shared+published exam in the same session year so the
+ * public result slip can show e.g. Half Yearly Exam alongside Annual Exam.
+ */
+export function earlierSharedExamFor(
+  selected: Pick<PublicExam, 'examId' | 'examName' | 'examYear' | 'sortOrder'>,
+  sharedExams: readonly PublicExam[],
+): PublicExam | null {
+  const candidates = sharedExams.filter(
+    (e) =>
+      e.examId !== selected.examId &&
+      e.examYear === selected.examYear &&
+      e.resultsShared &&
+      e.published === true &&
+      examOrderScore(e) < examOrderScore(selected),
+  );
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => examOrderScore(b) - examOrderScore(a));
+  return candidates[0];
+}
 
 /** Is this exam's result still being waited for? True once a date is set and
  *  until the results are actually on the page, which is exactly when telling
@@ -309,6 +342,7 @@ export type PublicPaper = {
 };
 
 export type PublicSubject = {
+  subjectId?: string;
   name: string;
   marks: number | null;
   letter: string;
@@ -377,6 +411,7 @@ export function buildPublicResult(
       const sub = byId.get(s.subjectId);
       const absent = Boolean(sub?.absent);
       return {
+        subjectId: s.subjectId,
         name: s.subjectName ?? '',
         marks: absent ? null : (sub?.total ?? sub?.marks ?? null),
         letter: s.afterLetter || '-',
@@ -481,7 +516,7 @@ export async function shareExamResults(
  * keeps publicExams/{examId} metadata in sync.
  */
 export async function syncExamResultsToPublic(
-  exam: { examId: string; examName: string; examYear: string; published: boolean },
+  exam: { examId: string; examName: string; examYear: string; published: boolean; sortOrder?: number },
   classesInput?: Pick<SchoolClass, 'classId' | 'displayName'>[],
   now?: PublicExam,
 ): Promise<ShareReport> {
@@ -516,6 +551,7 @@ export async function syncExamResultsToPublic(
     published: exam.published,
     routineShared: existing?.routineShared ?? false,
     resultsShared: true,
+    ...(exam.sortOrder !== undefined ? { sortOrder: exam.sortOrder } : {}),
     ...(existing?.publishDate !== undefined ? { publishDate: existing.publishDate } : {}),
     ...(existing?.publishTime !== undefined ? { publishTime: existing.publishTime } : {}),
   };
@@ -533,7 +569,7 @@ export async function syncExamResultsToPublic(
  * so marks added between initial sharing and publishing appear on /p/result.
  */
 export async function refreshSharedExamIfShared(
-  exam: { examId: string; examName: string; examYear: string; published: boolean },
+  exam: { examId: string; examName: string; examYear: string; published: boolean; sortOrder?: number },
 ): Promise<ShareReport | null> {
   const ref = doc(school(), 'publicExams', exam.examId);
   const snap = await getDocFromServer(ref).catch(() => getDoc(ref));
