@@ -75,8 +75,8 @@ describe('buildCategoryReport', () => {
 
     expect(rep.totalReceipts).toBe(2);
     expect(rep.totalCollected).toBe(1900);
-    // Expected: Amina tuition (200*MONTHS) + Bilal half tuition (100*MONTHS) + Exam (500*2) + Session (1000*2)
-    expect(rep.totalExpected).toBe(300 * MONTHS + 1000 + 2000);
+    // Expected: Amina tuition (200*MONTHS) + Bilal half tuition (100*MONTHS) + Exam (500*2 terms*2 students) + Session (1000*2)
+    expect(rep.totalExpected).toBe(300 * MONTHS + 2000 + 2000);
     expect(rep.totalDue).toBe(rep.totalExpected - 1900);
 
     // Sorted by collected descending: SESSION (1000), EXAM (500), TUITION (400)

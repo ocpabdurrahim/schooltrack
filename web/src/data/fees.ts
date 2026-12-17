@@ -42,6 +42,9 @@ export type FeeHead = {
   headCode: string;
   headName: string;
   frequency: Frequency;
+  /** Number of exam terms billed per session when frequency === 'EXAM'.
+   *  2 = 2 terms (Half Yearly & Annual, default), 1 = 1 term, 0 = auto from Exams setup. */
+  terms?: number | null;
   active: boolean;
   sortOrder: number;
 };
@@ -134,12 +137,16 @@ export const feeHeadIdFor = (code: string) =>
 
 export async function saveFeeHead(h: Omit<FeeHead, 'feeHeadId'> & { feeHeadId?: string }) {
   const feeHeadId = h.feeHeadId ?? feeHeadIdFor(h.headCode);
+  const terms = h.frequency === 'EXAM'
+    ? (typeof h.terms === 'number' && Number.isFinite(h.terms) && h.terms >= 0 ? Math.floor(h.terms) : 2)
+    : null;
   await setDoc(
     doc(school(), 'feeHeads', feeHeadId),
     stamp({
       headCode: h.headCode.trim().toUpperCase(),
       headName: h.headName.trim(),
       frequency: h.frequency,
+      terms,
       active: h.active,
       sortOrder: h.sortOrder,
     }),
@@ -205,12 +212,67 @@ export const outstanding = (c: Collectable) =>
   Math.max(0, c.grossAmount - c.paid - c.discount);
 
 /** Exams for one session, oldest/earliest first so fee rows read in year order. */
-function sessionExams(exams: Exam[], sessionYear: string): Exam[] {
+function sessionExams(exams: readonly Exam[], sessionYear: string): Exam[] {
   return exams
     .filter((e) => e.examYear === sessionYear)
     .sort((a, b) =>
       (a.sortOrder ?? 0) - (b.sortOrder ?? 0) ||
       a.examId.localeCompare(b.examId));
+}
+
+export function resolveExamTerms(head: Pick<FeeHead, 'frequency' | 'terms'>, defaultTerms = 2): number {
+  if (head.frequency !== 'EXAM') return 0;
+  if (head.terms === 0) return 0;
+  if (typeof head.terms === 'number' && Number.isFinite(head.terms) && head.terms > 0) {
+    return Math.floor(head.terms);
+  }
+  return defaultTerms;
+}
+
+export function examTermCount(
+  head: Pick<FeeHead, 'frequency' | 'terms'>,
+  exams: readonly Exam[],
+  sessionYear: string,
+): number {
+  const target = resolveExamTerms(head);
+  return target === 0 ? sessionExams(exams, sessionYear).length : target;
+}
+
+/** Period labels billed for an EXAM fee head in `sessionYear`. Defaults to 2 terms
+ *  (Half Yearly & Annual), preserving matching exam periodLabels when set up. */
+export function examPeriodLabels(
+  head: Pick<FeeHead, 'frequency' | 'terms'>,
+  exams: readonly Exam[],
+  sessionYear: string,
+): string[] {
+  const inSession = sessionExams(exams, sessionYear);
+  const labelOf = (ex: Exam) => ex.periodLabel || periodLabelFor(ex.examName, ex.examYear);
+  const target = resolveExamTerms(head);
+  if (target === 0) return inSession.map(labelOf);
+
+  if (target === 2) {
+    const isTest = (e: Exam) => /test|mock|model/i.test(e.examName);
+    const halfEx =
+      inSession.find((e) => /half|mid|1st|first/i.test(e.examName))
+      ?? inSession.find((e) => !isTest(e))
+      ?? inSession[0];
+    const annualEx =
+      inSession.find((e) => e !== halfEx && /annual|final/i.test(e.examName))
+      ?? inSession.find((e) => e !== halfEx && !isTest(e))
+      ?? inSession.find((e) => e !== halfEx);
+    return [
+      halfEx ? labelOf(halfEx) : `HALF_YEARLY_EXAM-${sessionYear}`,
+      annualEx ? labelOf(annualEx) : `ANNUAL_EXAM-${sessionYear}`,
+    ];
+  }
+
+  if (target === 1) {
+    return [inSession[0] ? labelOf(inSession[0]) : `TERM_1-${sessionYear}`];
+  }
+
+  const out = inSession.slice(0, target).map(labelOf);
+  while (out.length < target) out.push(`TERM_${out.length + 1}-${sessionYear}`);
+  return out;
 }
 
 /**
@@ -309,7 +371,6 @@ export async function collectablesFor(
 
   const thisYear = sessionYear === currentYear();
   const lastMonth = thisYear ? currentMonthIndex() : 11;
-  const inSession = sessionExams(exams, sessionYear);
   const out: Collectable[] = [];
   const already = (feeHeadId: string, periodLabel: string) =>
     settled.get(`${feeHeadId}|${periodLabel}`) ?? { paid: 0, discount: 0 };
@@ -343,8 +404,8 @@ export async function collectablesFor(
     } else if (head.frequency === 'ONE_TIME') {
       add(head, sessionPeriod(sessionYear), row.amount);
     } else if (head.frequency === 'EXAM') {
-      for (const ex of inSession) {
-        add(head, ex.periodLabel || periodLabelFor(ex.examName, ex.examYear), row.amount);
+      for (const pl of examPeriodLabels(head, exams, sessionYear)) {
+        add(head, pl, row.amount);
       }
     } else if (head.frequency === 'PER_ABSENCE') {
       const usedPeriods = new Set<string>();
@@ -626,7 +687,6 @@ export async function duesFor(
 
   const thisYear = sessionYear === currentYear();
   const months = (thisYear ? currentMonthIndex() : 11) + 1;
-  const examCount = sessionExams(exams, sessionYear).length;
 
   return students.map((student) => {
     let expected = 0;
@@ -642,7 +702,7 @@ export async function duesFor(
       const rate = netRate(head.feeHeadId, row.amount, student.privilege);
       if (head.frequency === 'MONTHLY') expected += rate * months;
       else if (head.frequency === 'ONE_TIME') expected += rate;
-      else if (head.frequency === 'EXAM') expected += rate * examCount;
+      else if (head.frequency === 'EXAM') expected += rate * examTermCount(head, exams, sessionYear);
       else if (head.frequency === 'PER_ABSENCE') expected += rate * (absentCounts.get(student.studentId) ?? 0);
     }
 
@@ -769,6 +829,8 @@ export function feeStatement(
   examCount = 0,
   /** Number of absent days marked 'A' for this student in `sessionYear`. */
   absenceCount = 0,
+  /** Default terms for EXAM heads whose `terms` is unset (used by live pages). */
+  defaultExamTerms?: number,
 ): FeeStatement {
   const paidByHead = new Map<string, { headName: string; paid: number; discount: number }>();
   for (const p of receipts) {
@@ -796,10 +858,15 @@ export function feeStatement(
 
     const cardRate = row?.amount ?? null;
     const rate = cardRate === null ? null : netRate(head.feeHeadId, cardRate, privilege);
+    const examTerms = head.terms === 0
+      ? examCount
+      : typeof head.terms === 'number' && head.terms > 0
+        ? head.terms
+        : (defaultExamTerms ?? examCount);
     const periods = rate === null ? 0
       : head.frequency === 'MONTHLY' ? monthsCounted
       : head.frequency === 'ONE_TIME' ? 1
-      : head.frequency === 'EXAM' ? examCount
+      : head.frequency === 'EXAM' ? examTerms
       : absenceCount;
     const charged = rate === null ? 0 : rate * periods;
     const waived = cardRate === null ? 0 : (cardRate - (rate ?? 0)) * periods;
@@ -872,6 +939,7 @@ export async function feeReport(
         monthsCountedFor(sessionYear), student.privilege,
         sessionExams(exams, sessionYear).length,
         absenceCount,
+        2,
       ),
       receipts,
     };
@@ -901,6 +969,7 @@ export async function studentFees(
       monthsCountedFor(sessionYear), student.privilege,
       sessionExams(exams, sessionYear).length,
       absenceCount,
+      2,
     ).charged;
   } catch {
     expected = null;

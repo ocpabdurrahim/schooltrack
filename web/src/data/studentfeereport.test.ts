@@ -100,13 +100,13 @@ describe('buildStudentFeeReport', () => {
     expect(rep.totalCollected).toBe(1900);
 
     const amina = rep.rows.find((r) => r.studentId === 's1')!;
-    expect(amina.expected).toBe(200 * MONTHS + 500 + 1000);
+    expect(amina.expected).toBe(200 * MONTHS + 1000 + 1000);
     expect(amina.collected).toBe(1400);
     expect(amina.due).toBe(amina.expected - 1400);
     expect(amina.unpaidCount).toBe(0);
 
     const bilal = rep.rows.find((r) => r.studentId === 's2')!;
-    expect(bilal.expected).toBe(100 * MONTHS + 500 + 1000);
+    expect(bilal.expected).toBe(100 * MONTHS + 1000 + 1000);
     expect(bilal.collected).toBe(500);
     expect(bilal.due).toBe(bilal.expected - 500);
     expect(bilal.unpaidCount).toBe(1);
@@ -180,7 +180,7 @@ describe('buildStudentFeeReport', () => {
     });
     const amina = rep.rows.find((r) => r.studentId === 's1')!;
     const bilal = rep.rows.find((r) => r.studentId === 's2')!;
-    expect(amina.expected).toBe(200 * MONTHS + 500 + 1000 + 75);
-    expect(bilal.expected).toBe(100 * MONTHS + 500 + 1000);
+    expect(amina.expected).toBe(200 * MONTHS + 1000 + 1000 + 75);
+    expect(bilal.expected).toBe(100 * MONTHS + 1000 + 1000);
   });
 });

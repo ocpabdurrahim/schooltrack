@@ -5,6 +5,8 @@ import {
   type PaymentLine,
   type StructureRow,
   breakdown,
+  examPeriodLabels,
+  examTermCount,
   feeStatement,
   receiptBilledTotal,
 } from './fees';
@@ -272,5 +274,28 @@ describe('feeStatement', () => {
       waived: 0,
       balance: 100,
     });
+  });
+
+  it('defaults EXAM heads to 2 terms (Half Yearly & Annual) even when Exams list has 1 or 3 exams', () => {
+    const examHead = head('EXAM', 'Examination Fee', 'EXAM');
+    const examOneTerm = { ...head('HALF', 'Half Yearly Exam', 'EXAM'), terms: 1 };
+    const oneExam = [{ examId: 'hy', examName: 'Half Yearly Exam', examYear: '2026', periodLabel: 'HALF_YEARLY_EXAM-2026', published: true, sortOrder: 1 }];
+    const threeExams = [
+      ...oneExam,
+      { examId: 'an', examName: 'Annual Exam', examYear: '2026', periodLabel: 'ANNUAL_EXAM-2026', published: true, sortOrder: 2 },
+      { examId: 'ts', examName: 'Test Exam', examYear: '2026', periodLabel: 'TEST_EXAM-2026', published: false, sortOrder: 3 },
+    ];
+
+    expect(examTermCount(examHead, oneExam, '2026')).toBe(2);
+    expect(examPeriodLabels(examHead, oneExam, '2026')).toEqual([
+      'HALF_YEARLY_EXAM-2026',
+      'ANNUAL_EXAM-2026',
+    ]);
+    expect(examPeriodLabels(examHead, threeExams, '2026')).toEqual([
+      'HALF_YEARLY_EXAM-2026',
+      'ANNUAL_EXAM-2026',
+    ]);
+    expect(examPeriodLabels(examOneTerm, threeExams, '2026')).toEqual(['HALF_YEARLY_EXAM-2026']);
+    expect(examTermCount({ ...examHead, terms: 0 }, threeExams, '2026')).toBe(3);
   });
 });

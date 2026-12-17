@@ -51,19 +51,27 @@ const METHODS_ORDER = ['Cash', 'bKash', 'Nagad', 'Bank', 'Card'];
 function freqText(head: FeeHead | undefined): string {
   if (!head) return 'Custom / Other';
   if (head.frequency === 'MONTHLY') return 'Monthly (12x/year)';
-  if (head.frequency === 'EXAM') return 'Per Term / Exam';
+  if (head.frequency === 'EXAM') {
+    if (head.terms === 0) return 'Per Exam (Auto)';
+    const n = typeof head.terms === 'number' && head.terms > 0 ? head.terms : 2;
+    return `Per Term (${n}x/year)`;
+  }
   if (head.frequency === 'PER_ABSENCE') return 'Per Absence Day';
   return 'Annual / One-Time';
 }
 
 export function headExpectedMultiplier(
-  head: Pick<FeeHead, 'frequency'>,
+  head: Pick<FeeHead, 'frequency' | 'terms'>,
   months: number,
   examCount: number,
   absentDays: number,
 ): number {
   if (head.frequency === 'MONTHLY') return months;
-  if (head.frequency === 'EXAM') return examCount;
+  if (head.frequency === 'EXAM') {
+    if (head.terms === 0) return examCount;
+    if (typeof head.terms === 'number' && head.terms > 0) return head.terms;
+    return 2;
+  }
   if (head.frequency === 'PER_ABSENCE') return absentDays;
   return 1;
 }

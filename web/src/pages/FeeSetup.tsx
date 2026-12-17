@@ -15,12 +15,19 @@ import {
 const FREQUENCY: Record<Frequency, string> = {
   MONTHLY: 'Every month',
   ONE_TIME: 'Once a session',
-  EXAM: 'Per exam',
+  EXAM: 'Per exam / term',
   PER_ABSENCE: 'Per absence day',
+};
+
+const examTermLabel = (terms?: number | null) => {
+  if (terms === 0) return 'Auto (from Exams list)';
+  const n = typeof terms === 'number' && terms > 0 ? terms : 2;
+  return n === 1 ? '1 term / year' : `${n} terms / year`;
 };
 
 const blank = {
   headCode: '', headName: '', frequency: 'MONTHLY' as Frequency,
+  terms: 2 as number | null,
   active: true, sortOrder: 0,
 };
 
@@ -118,8 +125,12 @@ export default function FeeSetup() {
             <span>
               <span style={{ color: 'var(--muted)', marginRight: 12 }}>
                 {FREQUENCY[h.frequency] ?? h.frequency}
+                {h.frequency === 'EXAM' ? ` · ${examTermLabel(h.terms)}` : ''}
               </span>
-              <button className="link" onClick={() => { setForm(h); setProblem(''); }}>edit</button>
+              <button className="link" onClick={() => {
+                setForm({ ...h, terms: h.terms ?? 2 });
+                setProblem('');
+              }}>edit</button>
             </span>
           </div>
         ))}
@@ -144,10 +155,28 @@ export default function FeeSetup() {
           <div style={{ flex: '1 1 160px' }}>
             <label htmlFor="freq">Charged</label>
             <select id="freq" value={form.frequency}
-                    onChange={(e) => setForm({ ...form, frequency: e.target.value as Frequency })}>
+                    onChange={(e) => {
+                      const frequency = e.target.value as Frequency;
+                      setForm({ ...form, frequency, terms: frequency === 'EXAM' ? (form.terms ?? 2) : null });
+                    }}>
               {Object.entries(FREQUENCY).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </div>
+          {form.frequency === 'EXAM' && (
+            <div style={{ flex: '1 1 170px' }}>
+              <label htmlFor="terms">Terms / year</label>
+              <select
+                id="terms"
+                value={String(form.terms ?? 2)}
+                onChange={(e) => setForm({ ...form, terms: Number(e.target.value) })}
+              >
+                <option value="2">2 terms (Half Yearly & Annual)</option>
+                <option value="1">1 term / year</option>
+                <option value="3">3 terms / year</option>
+                <option value="0">Auto (match Exams list)</option>
+              </select>
+            </div>
+          )}
           <div style={{ flex: '0 1 100px' }}>
             <label htmlFor="ord">Order</label>
             <input id="ord" type="number" value={form.sortOrder || ''}
@@ -196,7 +225,11 @@ export default function FeeSetup() {
           <div key={h.feeHeadId} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <div style={{ flex: '2 1 200px' }}>
               <label htmlFor={`a-${h.feeHeadId}`}>
-                {h.headName} <span style={{ opacity: 0.7 }}>· {FREQUENCY[h.frequency]}</span>
+                {h.headName}
+                <span style={{ opacity: 0.7 }}>
+                  {' · '}{FREQUENCY[h.frequency]}
+                  {h.frequency === 'EXAM' ? ` (${examTermLabel(h.terms)})` : ''}
+                </span>
               </label>
             </div>
             <div style={{ flex: '1 1 120px' }}>
