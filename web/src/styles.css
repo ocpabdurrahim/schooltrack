@@ -2279,8 +2279,13 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 .catrep-filters {
   display: grid; gap: 10px; grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+.sturep-filters-row2 {
+  display: grid; gap: 10px; margin-top: 10px;
+  grid-template-columns: 2fr 1.2fr 1.2fr auto;
+}
 @media (max-width: 860px) {
   .catrep-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sturep-filters-row2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .a4-metrics-row {
@@ -2365,6 +2370,9 @@ table.a4-category-table tfoot td {
   }
   table.a4-category-table th, table.a4-category-table td {
     padding: 4px 6px !important; border-color: #cbd5e1 !important;
+  }
+  table.a4-category-table td a {
+    color: inherit !important; text-decoration: none !important;
   }
   table.a4-category-table th:first-child,
   table.a4-category-table td:first-child { padding-left: 8px !important; }

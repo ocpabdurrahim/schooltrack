@@ -39,6 +39,7 @@ import ReportCard from './pages/ReportCard';
 import ResetSchool from './pages/ResetSchool';
 import Backup from './pages/Backup';
 import CategoryCollection from './pages/CategoryCollection';
+import StudentFeeReport from './pages/StudentFeeReport';
 import Results from './pages/Results';
 import Routine from './pages/Routine';
 import SalaryRegister from './pages/SalaryRegister';
@@ -152,6 +153,7 @@ export default function App() {
         <Route path="/fees/receipts/:receiptNo" element={moneyOnly(<Receipt />)} />
         <Route path="/fees/dues" element={moneyOnly(<Dues />)} />
         <Route path="/fees/category-report" element={moneyOnly(<CategoryCollection />)} />
+        <Route path="/fees/student-report" element={moneyOnly(<StudentFeeReport />)} />
         <Route path="/fees/setup" element={adminOnly(<FeeSetup />)} />
         <Route path="/exams" element={adminOnly(<Exams />)} />
         <Route path="/exams/routine" element={adminOnly(<Routine />)} />

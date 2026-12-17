@@ -55,12 +55,21 @@ function freqText(head: FeeHead | undefined): string {
   return 'Annual / One-Time';
 }
 
-function examCountForSession(exams: readonly Exam[], sessionYear: string): number {
+export function examCountForSession(exams: readonly Exam[], sessionYear: string): number {
   return exams.filter((e) => e.examYear === sessionYear).length;
 }
 
-function monthsCountedForSession(sessionYear: string): number {
+export function monthsCountedForSession(sessionYear: string): number {
   return (sessionYear === currentYear() ? currentMonthIndex() : 11) + 1;
+}
+
+export function sessionsForExpected(structure: readonly StructureRow[], sessionYear: string): string[] {
+  return sessionYear
+    ? [sessionYear]
+    : [...new Set([
+        ...structure.map((r) => r.sessionYear),
+        currentYear(),
+      ])].filter(Boolean);
 }
 
 /**
@@ -93,15 +102,10 @@ export function buildCategoryReport(input: {
   );
 
   // Target session(s) for expected charges
-  const sessionsForExpected = filters.sessionYear
-    ? [filters.sessionYear]
-    : [...new Set([
-        ...structure.map((r) => r.sessionYear),
-        currentYear(),
-      ])].filter(Boolean);
+  const sessions = sessionsForExpected(structure, filters.sessionYear);
 
   const expectedByHead = new Map<string, number>();
-  for (const sess of sessionsForExpected) {
+  for (const sess of sessions) {
     const months = monthsCountedForSession(sess);
     const examCount = examCountForSession(exams, sess);
     for (const st of scopedStudents) {
@@ -229,14 +233,6 @@ export function buildCategoryReport(input: {
       a.sortOrder - b.sortOrder ||
       a.headName.localeCompare(b.headName));
 
-  const seenMethods = new Set<string>([...METHODS_ORDER, ...byMethodMap.keys()]);
-  const byMethod: MethodSummary[] = [...seenMethods]
-    .filter((m) => METHODS_ORDER.includes(m) || (byMethodMap.get(m) ?? 0) > 0)
-    .map((method) => ({
-      method,
-      amount: round2(byMethodMap.get(method) ?? 0),
-    }));
-
   return {
     rows,
     totalReceipts: matchedReceiptIds.size,
@@ -244,11 +240,21 @@ export function buildCategoryReport(input: {
     totalCollected,
     totalDiscount,
     totalDue,
-    byMethod,
+    byMethod: buildMethodSummary(byMethodMap),
   };
 }
 
-function csvCell(v: string | number): string {
+export function buildMethodSummary(byMethodMap: ReadonlyMap<string, number>): MethodSummary[] {
+  const seenMethods = new Set<string>([...METHODS_ORDER, ...byMethodMap.keys()]);
+  return [...seenMethods]
+    .filter((m) => METHODS_ORDER.includes(m) || (byMethodMap.get(m) ?? 0) > 0)
+    .map((method) => ({
+      method,
+      amount: round2(byMethodMap.get(method) ?? 0),
+    }));
+}
+
+export function csvCell(v: string | number): string {
   const s = String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }

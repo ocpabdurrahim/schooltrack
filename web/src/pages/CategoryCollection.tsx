@@ -173,6 +173,7 @@ export default function CategoryCollection() {
           >
             Print A4 Report
           </button>
+          <Link to="/fees/student-report" className="collect-btn-outline">Student Report</Link>
           <Link to="/fees/collect" className="collect-btn-outline">Collect Fee</Link>
         </div>
       </div>

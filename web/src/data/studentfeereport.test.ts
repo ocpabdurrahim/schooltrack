@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import type { Exam } from './exams';
+import { type FeeHead, type Payment, type StructureRow, currentMonthIndex, currentYear } from './fees';
+import type { StudentDetail } from './people';
+import { type StudentReportFilters, buildStudentFeeReport, studentFeeReportCsv } from './studentfeereport';
+
+const YR = currentYear();
+const MONTHS = currentMonthIndex() + 1;
+
+const heads: FeeHead[] = [
+  { feeHeadId: 'TUITION', headCode: 'TUITION', headName: 'Monthly Tuition Fee', frequency: 'MONTHLY', active: true, sortOrder: 1 },
+  { feeHeadId: 'EXAM', headCode: 'EXAM', headName: 'Examination Fee', frequency: 'EXAM', active: true, sortOrder: 2 },
+  { feeHeadId: 'SESSION', headCode: 'SESSION', headName: 'Annual Session Fee', frequency: 'ONE_TIME', active: true, sortOrder: 3 },
+];
+
+const structure: StructureRow[] = [
+  { id: `TUITION_Class 6_${YR}`, feeHeadId: 'TUITION', className: 'Class 6', sessionYear: YR, amount: 200 },
+  { id: `EXAM_Class 6_${YR}`, feeHeadId: 'EXAM', className: 'Class 6', sessionYear: YR, amount: 500 },
+  { id: `SESSION_Class 6_${YR}`, feeHeadId: 'SESSION', className: 'Class 6', sessionYear: YR, amount: 1000 },
+];
+
+const exams: Exam[] = [
+  { examId: `half-${YR}`, examName: 'Half Yearly', examYear: YR, periodLabel: `HALF-${YR}`, published: true, sortOrder: 1 },
+];
+
+const students: StudentDetail[] = [
+  { studentId: 's1', fullName: 'Amina', rollNo: 1, classId: 'c6a', className: 'Class 6', section: 'A', status: 'A', privilege: 'Regular' },
+  { studentId: 's2', fullName: 'Bilal', rollNo: 2, classId: 'c6a', className: 'Class 6', section: 'A', status: 'A', privilege: 'Half fee' },
+];
+
+const payments: Payment[] = [
+  {
+    receiptNo: 'INV-1',
+    studentId: 's1',
+    studentName: 'Amina',
+    classLabel: 'Class 6 - A',
+    rollNo: 1,
+    paymentDate: `${YR}-03-10`,
+    method: 'Cash',
+    totalAmount: 1400,
+    createdBy: 'admin',
+    status: 'PAID',
+    lines: [
+      { feeHeadId: 'TUITION', headName: 'Monthly Tuition Fee', sessionYear: YR, periodLabel: `JAN-${YR}`, grossAmount: 200, discountAmount: 0, amountPaid: 200 },
+      { feeHeadId: 'TUITION', headName: 'Monthly Tuition Fee', sessionYear: YR, periodLabel: `FEB-${YR}`, grossAmount: 200, discountAmount: 0, amountPaid: 200 },
+      { feeHeadId: 'SESSION', headName: 'Annual Session Fee', sessionYear: YR, periodLabel: `SESSION-${YR}`, grossAmount: 1000, discountAmount: 0, amountPaid: 1000 },
+    ],
+  },
+  {
+    receiptNo: 'INV-2',
+    studentId: 's2',
+    studentName: 'Bilal',
+    classLabel: 'Class 6 - A',
+    rollNo: 2,
+    paymentDate: `${YR}-06-15`,
+    method: 'bKash',
+    totalAmount: 500,
+    createdBy: 'admin',
+    status: 'PAID',
+    lines: [
+      { feeHeadId: 'EXAM', headName: 'Examination Fee', sessionYear: YR, periodLabel: `HALF-${YR}`, grossAmount: 500, discountAmount: 0, amountPaid: 500 },
+    ],
+  },
+  {
+    receiptNo: 'INV-UNPAID',
+    studentId: 's2',
+    studentName: 'Bilal',
+    classLabel: 'Class 6 - A',
+    rollNo: 2,
+    paymentDate: `${YR}-06-16`,
+    method: 'Cash',
+    totalAmount: 0,
+    billedTotal: 300,
+    createdBy: 'admin',
+    status: 'UNPAID',
+    lines: [
+      { feeHeadId: 'TUITION', headName: 'Monthly Tuition Fee', sessionYear: YR, periodLabel: `MAR-${YR}`, grossAmount: 100, discountAmount: 0, amountPaid: 100 },
+    ],
+  },
+];
+
+const baseFilters = (over: Partial<StudentReportFilters> = {}): StudentReportFilters => ({
+  sessionYear: YR,
+  className: 'Class 6',
+  classId: '',
+  method: '',
+  fromDate: '',
+  toDate: '',
+  status: 'ALL',
+  query: '',
+  sortBy: 'roll',
+  ...over,
+});
+
+describe('buildStudentFeeReport', () => {
+  it('computes per-student expected (with Half fee tuition waiver), collected, unpaid count, and due', () => {
+    const rep = buildStudentFeeReport({ heads, structure, exams, students, payments, filters: baseFilters() });
+    expect(rep.totalStudents).toBe(2);
+    expect(rep.totalReceipts).toBe(2);
+    expect(rep.totalCollected).toBe(1900);
+
+    const amina = rep.rows.find((r) => r.studentId === 's1')!;
+    expect(amina.expected).toBe(200 * MONTHS + 500 + 1000);
+    expect(amina.collected).toBe(1400);
+    expect(amina.due).toBe(amina.expected - 1400);
+    expect(amina.unpaidCount).toBe(0);
+
+    const bilal = rep.rows.find((r) => r.studentId === 's2')!;
+    expect(bilal.expected).toBe(100 * MONTHS + 500 + 1000);
+    expect(bilal.collected).toBe(500);
+    expect(bilal.due).toBe(bilal.expected - 500);
+    expect(bilal.unpaidCount).toBe(1);
+    expect(rep.totalExpected).toBe(amina.expected + bilal.expected);
+    expect(rep.totalDue).toBe(amina.due + bilal.due);
+  });
+
+  it('filters collected amounts by method/date while keeping true remaining due intact', () => {
+    const rep = buildStudentFeeReport({
+      heads,
+      structure,
+      exams,
+      students,
+      payments,
+      filters: baseFilters({ method: 'bKash', status: 'COLLECTED' }),
+    });
+    expect(rep.rows).toHaveLength(1);
+    expect(rep.rows[0].studentId).toBe('s2');
+    expect(rep.totalCollected).toBe(500);
+    expect(rep.byMethod.find((m) => m.method === 'bKash')?.amount).toBe(500);
+    expect(rep.byMethod.find((m) => m.method === 'Cash')?.amount).toBe(0);
+
+    const csv = studentFeeReportCsv(rep);
+    expect(csv).toContain('Bilal');
+    expect(csv).toContain('Grand Total (1 students)');
+  });
+
+  it('supports sorting by collected or due descending and text search', () => {
+    const byDue = buildStudentFeeReport({
+      heads,
+      structure,
+      exams,
+      students,
+      payments,
+      filters: baseFilters({ sortBy: 'due-desc', query: 'amina' }),
+    });
+    expect(byDue.rows.map((r) => r.studentId)).toEqual(['s1']);
+
+    const byCol = buildStudentFeeReport({
+      heads,
+      structure,
+      exams,
+      students,
+      payments,
+      filters: baseFilters({ sortBy: 'collected-desc' }),
+    });
+    expect(byCol.rows.map((r) => r.studentId)).toEqual(['s1', 's2']);
+  });
+});

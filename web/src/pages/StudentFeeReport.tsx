@@ -1,0 +1,453 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { type SchoolSettings, getSettings } from '../data/admin';
+import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
+import { type Exam, listExams } from '../data/exams';
+import {
+  type FeeHead,
+  type Payment,
+  type StructureRow,
+  currentYear,
+  listAllPayments,
+  listFeeHeads,
+  listStructure,
+  money,
+} from '../data/fees';
+import { type StudentDetail, findStudents } from '../data/people';
+import {
+  type StudentSortOrder,
+  type StudentStatusFilter,
+  buildStudentFeeReport,
+  studentFeeReportCsv,
+} from '../data/studentfeereport';
+
+export default function StudentFeeReport() {
+  const [school, setSchool] = useState<SchoolSettings | null>(null);
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [heads, setHeads] = useState<FeeHead[]>([]);
+  const [structure, setStructure] = useState<StructureRow[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [students, setStudents] = useState<StudentDetail[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+
+  const [sessionYear, setSessionYear] = useState('');
+  const [className, setClassName] = useState('');
+  const [classId, setClassId] = useState('');
+  const [method, setMethod] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [status, setStatus] = useState<StudentStatusFilter>('ALL');
+  const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<StudentSortOrder>('roll');
+
+  const [busy, setBusy] = useState(true);
+  const [problem, setProblem] = useState('');
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      getSettings(),
+      listClasses(),
+      listFeeHeads(),
+      listStructure(),
+      listExams(),
+      findStudents(null, '', true),
+      listAllPayments(),
+    ])
+      .then(([s, c, h, st, ex, stu, pay]) => {
+        if (!live) return;
+        setSchool(s);
+        setClasses(c);
+        setHeads(h);
+        setStructure(st);
+        setExams(ex);
+        setStudents(stu);
+        setPayments(pay);
+        setProblem('');
+      })
+      .catch(() => {
+        if (live) setProblem('Could not load student fee collection report. Only the head and accounts may.');
+      })
+      .finally(() => {
+        if (live) setBusy(false);
+      });
+    return () => { live = false; };
+  }, []);
+
+  const sessions = useMemo(() => {
+    const yrs = new Set<string>([
+      currentYear(),
+      String(Number(currentYear()) - 1),
+      ...structure.map((r) => r.sessionYear),
+      ...payments.flatMap((p) => (p.lines ?? []).map((l) => l.sessionYear)),
+    ]);
+    return [...yrs].filter(Boolean).sort().reverse();
+  }, [structure, payments]);
+
+  const classNames = useMemo(
+    () => [...new Set(classes.map((c) => c.className))],
+    [classes],
+  );
+
+  const sectionOptions = useMemo(
+    () => (className ? classes.filter((c) => c.className === className) : classes),
+    [classes, className],
+  );
+
+  const methodOptions = useMemo(() => {
+    const base = ['Cash', 'bKash', 'Nagad', 'Bank', 'Card'];
+    const all = new Set<string>([...base, ...payments.map((p) => p.method).filter(Boolean)]);
+    return [...all];
+  }, [payments]);
+
+  const report = useMemo(
+    () =>
+      buildStudentFeeReport({
+        classes,
+        heads,
+        structure,
+        exams,
+        students,
+        payments,
+        filters: { sessionYear, className, classId, method, fromDate, toDate, status, query, sortBy },
+      }),
+    [classes, heads, structure, exams, students, payments, sessionYear, className, classId, method, fromDate, toDate, status, query, sortBy],
+  );
+
+  const statusText =
+    status === 'COLLECTED'
+      ? 'With Collection'
+      : status === 'DUE'
+        ? 'With Due'
+        : status === 'CLEAR'
+          ? 'Fully Paid'
+          : 'All Students';
+
+  const scopeParts = [
+    sessionYear ? `Session ${sessionYear}` : 'All Sessions',
+    classId
+      ? classes.find((c) => c.classId === classId)?.displayName ?? className
+      : className || 'All Classes',
+    method || 'All Methods',
+    statusText,
+  ];
+  const periodLabel =
+    fromDate && toDate
+      ? `${fromDate} to ${toDate}`
+      : fromDate
+        ? `From ${fromDate}`
+        : toDate
+          ? `Up to ${toDate}`
+          : 'All Dates';
+
+  function resetFilters() {
+    setSessionYear('');
+    setClassName('');
+    setClassId('');
+    setMethod('');
+    setFromDate('');
+    setToDate('');
+    setStatus('ALL');
+    setQuery('');
+    setSortBy('roll');
+  }
+
+  function exportCsv() {
+    const csv = `\uFEFF${studentFeeReportCsv(report)}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `student-fee-collection-${sessionYear || 'all'}-${todayInDhaka()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const subParts = [school?.address, school?.eiin ? `EIIN: ${school.eiin}` : ''].filter(Boolean);
+
+  return (
+    <div className="wrap a4-report-sheet">
+      <div className="collect-head no-print">
+        <div>
+          <Link to="/fees/receipts" className="collect-back">← Back to Receipts</Link>
+          <h1>Student-Wise Fee Collection Report</h1>
+          <p className="collect-head-sub">
+            Fee collection, discounts, receipts, and remaining due per student (A4 Print Ready)
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="collect-btn-sm primary"
+            style={{ padding: '7px 12px' }}
+            disabled={busy}
+            onClick={exportCsv}
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            className="ghost"
+            style={{ marginTop: 0, padding: '7px 12px', fontSize: 13 }}
+            disabled={busy}
+            onClick={() => window.print()}
+          >
+            Print A4 Report
+          </button>
+          <Link to="/fees/category-report" className="collect-btn-outline">Category Report</Link>
+          <Link to="/fees/collect" className="collect-btn-outline">Collect Fee</Link>
+        </div>
+      </div>
+
+      <div className="a4-print-letterhead">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: '14pt', fontWeight: 800, color: '#0f172a' }}>
+              {school?.instituteName ?? 'School'}
+            </div>
+            {subParts.length > 0 && (
+              <div style={{ fontSize: '8pt', color: '#475569' }}>{subParts.join(' · ')}</div>
+            )}
+            <div style={{ fontSize: '11pt', fontWeight: 800, marginTop: 4, color: '#0f172a' }}>
+              STUDENT-WISE FEE COLLECTION REPORT
+            </div>
+          </div>
+          <div style={{ textAlign: 'right', fontSize: '8pt', color: '#475569' }}>
+            <div><strong>Printed:</strong> {todayInDhaka()}</div>
+            <div><strong>Scope:</strong> {scopeParts.join(' · ')}</div>
+            <div><strong>Period:</strong> {periodLabel}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card no-print" style={{ padding: 16 }}>
+        <div className="catrep-filters">
+          <div className="collect-field">
+            <label htmlFor="sfs">Session</label>
+            <select id="sfs" value={sessionYear} onChange={(e) => setSessionYear(e.target.value)}>
+              <option value="">All Sessions</option>
+              {sessions.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
+          <div className="collect-field">
+            <label htmlFor="sfc">Class / Grade</label>
+            <select
+              id="sfc"
+              value={className}
+              onChange={(e) => { setClassName(e.target.value); setClassId(''); }}
+            >
+              <option value="">All Classes</option>
+              {classNames.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </div>
+          <div className="collect-field">
+            <label htmlFor="sfsec">Section</label>
+            <select id="sfsec" value={classId} onChange={(e) => setClassId(e.target.value)}>
+              <option value="">All Sections</option>
+              {sectionOptions.map((c) => (
+                <option key={c.classId} value={c.classId}>
+                  {className ? (c.section || c.displayName) : c.displayName}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="collect-field">
+            <label htmlFor="sfm">Payment Method</label>
+            <select id="sfm" value={method} onChange={(e) => setMethod(e.target.value)}>
+              <option value="">All Methods</option>
+              {methodOptions.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+          </div>
+          <div className="collect-field">
+            <label htmlFor="sff">From Date</label>
+            <input id="sff" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+          </div>
+          <div className="collect-field">
+            <label htmlFor="sft">To Date</label>
+            <input id="sft" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+          </div>
+        </div>
+
+        <div className="sturep-filters-row2">
+          <div className="collect-field">
+            <label htmlFor="sfq">Search Student</label>
+            <input
+              id="sfq"
+              placeholder="Name or roll number…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <div className="collect-field">
+            <label htmlFor="sfst">Fee Status</label>
+            <select id="sfst" value={status} onChange={(e) => setStatus(e.target.value as StudentStatusFilter)}>
+              <option value="ALL">All Students</option>
+              <option value="COLLECTED">With Collection</option>
+              <option value="DUE">With Remaining Due</option>
+              <option value="CLEAR">Fully Paid (Clear)</option>
+            </select>
+          </div>
+          <div className="collect-field">
+            <label htmlFor="sfsort">Sort By</label>
+            <select id="sfsort" value={sortBy} onChange={(e) => setSortBy(e.target.value as StudentSortOrder)}>
+              <option value="roll">Class & Roll</option>
+              <option value="collected-desc">Collected (High to Low)</option>
+              <option value="due-desc">Due (High to Low)</option>
+              <option value="name">Student Name (A–Z)</option>
+            </select>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+            <button type="button" className="collect-btn-sm" onClick={resetFilters}>Reset</button>
+          </div>
+        </div>
+        {problem && <div className="err">{problem}</div>}
+      </div>
+
+      <div className="a4-metrics-row">
+        <div className="catrep-metric">
+          <div className="catrep-metric-lbl">TOTAL COLLECTED</div>
+          <div className="catrep-metric-val good">৳{money(report.totalCollected)}</div>
+          <div className="catrep-metric-sub">
+            {report.totalReceipts} receipt{report.totalReceipts === 1 ? '' : 's'} · {report.paidStudents} student{report.paidStudents === 1 ? '' : 's'}
+          </div>
+        </div>
+        <div className="catrep-metric">
+          <div className="catrep-metric-lbl">TOTAL EXPECTED</div>
+          <div className="catrep-metric-val">৳{money(report.totalExpected)}</div>
+          <div className="catrep-metric-sub">
+            {report.totalDiscount > 0
+              ? `৳${money(report.totalDiscount)} discount allowed`
+              : `${report.totalStudents} student${report.totalStudents === 1 ? '' : 's'} in scope`}
+          </div>
+        </div>
+        <div className="catrep-metric">
+          <div className="catrep-metric-lbl">OUTSTANDING DUE</div>
+          <div className={`catrep-metric-val ${report.totalDue > 0 ? 'bad' : 'good'}`}>
+            ৳{money(report.totalDue)}
+          </div>
+          <div className="catrep-metric-sub">
+            {report.owingStudents} student{report.owingStudents === 1 ? '' : 's'} owing
+          </div>
+        </div>
+        <div className="catrep-metric">
+          <div className="catrep-metric-lbl" style={{ marginBottom: 4 }}>BY METHOD</div>
+          {report.byMethod.map((m) => (
+            <div key={m.method} className="catrep-method-row">
+              <span style={{ color: 'var(--muted)' }}>{m.method}</span>
+              <strong>৳{money(m.amount)}</strong>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="catrep-card-head">
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>
+              Fee Collection by Student ({report.totalStudents})
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+              {scopeParts.join(' · ')} · {periodLabel}
+            </div>
+          </div>
+        </div>
+
+        <div className="table-responsive" style={{ overflowX: 'auto' }}>
+          <table className="a4-category-table">
+            <thead>
+              <tr>
+                <th style={{ textAlign: 'center', width: 56 }}>Roll</th>
+                <th>Student</th>
+                <th>Class</th>
+                <th style={{ textAlign: 'center' }}>Receipts</th>
+                <th style={{ textAlign: 'right' }}>Expected (৳)</th>
+                <th style={{ textAlign: 'right', color: 'var(--accent-ink)' }}>Collected (৳)</th>
+                <th style={{ textAlign: 'right' }}>Discount (৳)</th>
+                <th style={{ textAlign: 'right', color: 'var(--bad)' }}>Due (৳)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {busy && (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>
+                    Loading student fee collection report…
+                  </td>
+                </tr>
+              )}
+              {!busy && report.rows.length === 0 && (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: 20, color: 'var(--muted)' }}>
+                    No students or collections found for the selected filters.
+                  </td>
+                </tr>
+              )}
+              {!busy && report.rows.map((r) => (
+                <tr key={r.studentId}>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{r.rollNo || '—'}</td>
+                  <td>
+                    <Link to={`/students/${r.studentId}/fees`} style={{ fontWeight: 700 }}>
+                      {r.fullName}
+                    </Link>
+                    {r.privilege !== 'Regular' && (
+                      <span className="collect-badge info" style={{ marginLeft: 6 }}>{r.privilege}</span>
+                    )}
+                    {r.unpaidCount > 0 && (
+                      <span className="collect-badge bad" style={{ marginLeft: 6 }}>
+                        {r.unpaidCount} unpaid
+                      </span>
+                    )}
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    {r.className}{r.section ? ` - ${r.section}` : ''}
+                  </td>
+                  <td style={{ textAlign: 'center' }}>
+                    <div>{r.receiptCount}</div>
+                    {r.lastPaymentDate && (
+                      <div style={{ fontSize: 11, color: 'var(--muted)' }}>
+                        {r.lastPaymentDate}{r.methods.length ? ` · ${r.methods.join('/')}` : ''}
+                      </div>
+                    )}
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>৳{money(r.expected)}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--accent-ink)' }}>
+                    ৳{money(r.collected)}
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: r.discount > 0 ? 'var(--ink)' : 'var(--muted)' }}>
+                    {r.discount > 0 ? `৳${money(r.discount)}` : '—'}
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: r.due > 0 ? 700 : 400, color: r.due > 0 ? 'var(--bad)' : 'var(--muted)' }}>
+                    {r.due > 0 ? `৳${money(r.due)}` : '৳0'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            {!busy && report.rows.length > 0 && (
+              <tfoot>
+                <tr>
+                  <td colSpan={3}>Grand Total ({report.totalStudents} student{report.totalStudents === 1 ? '' : 's'})</td>
+                  <td style={{ textAlign: 'center' }}>{report.totalReceipts}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>৳{money(report.totalExpected)}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--accent-ink)' }}>
+                    ৳{money(report.totalCollected)}
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    ৳{money(report.totalDiscount)}
+                  </td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: report.totalDue > 0 ? 'var(--bad)' : 'var(--ink)' }}>
+                    ৳{money(report.totalDue)}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
+
+      <div className="a4-signature-row">
+        <div className="a4-sig-box">Prepared By (Accountant)</div>
+        <div className="a4-sig-box">Verified By</div>
+        <div className="a4-sig-box">{school?.headTeacher || 'Principal / Head of School'}</div>
+      </div>
+    </div>
+  );
+}

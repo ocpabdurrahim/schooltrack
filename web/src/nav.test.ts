@@ -40,7 +40,7 @@ describe('who sees which menus', () => {
   it('gives the accounts user the money screens but not the records', () => {
     expect(labels(staffAs('ACCOUNTS')))
       .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Fees', 'Finance']);
-    expect(items(staffAs('ACCOUNTS'), 'Fees')).toEqual(['Collect a fee', 'Receipts', 'Dues', 'Category report']);
+    expect(items(staffAs('ACCOUNTS'), 'Fees')).toEqual(['Collect a fee', 'Receipts', 'Dues', 'Category report', 'Student report']);
     expect(items(staffAs('ACCOUNTS'), 'Finance')).toEqual(['Expenses', 'Income and expense']);
     expect(items(staffAs('ACCOUNTS'), 'Students')).toEqual(['All students']);
     // Correcting a whole section is a records job, and /students is closed to
