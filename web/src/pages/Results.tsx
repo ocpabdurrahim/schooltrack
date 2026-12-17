@@ -26,6 +26,7 @@ import {
   listPublicExams,
   mirrorExamPublished,
   refreshSharedExamIfShared,
+  syncExamResultsToPublic,
 } from '../data/publicsite';
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
@@ -334,13 +335,26 @@ export default function Results() {
 
   async function syncPublicNow() {
     if (!exam) return;
+    if (!sharedPublic && !window.confirm(
+      `Put the ${exam.examName} ${exam.examYear} results on the public page?\n\n` +
+      'Anyone who knows a student’s class, roll number and date of birth ' +
+      '(or registration number) will be able to read that student’s marks ' +
+      'without signing in.',
+    )) return;
     setBusy(true);
     setProblem('');
     setPublicNotice('');
     try {
-      const rep = await refreshSharedExamIfShared(exam);
+      const rep = sharedPublic
+        ? await refreshSharedExamIfShared(exam)
+        : await syncExamResultsToPublic(exam);
       if (rep) {
-        setPublicNotice(`Updated ${rep.shared} public result slips on the public page.`);
+        const skippedNote = rep.skipped.length
+          ? ` (${rep.skipped.length} skipped without DOB or registration no.)`
+          : '';
+        setPublicNotice(
+          `${sharedPublic ? 'Updated' : 'Shared'} ${rep.shared} public result slips on the public page.${skippedNote}`,
+        );
       } else {
         setPublicNotice('This exam has not been shared on the public page yet.');
       }
@@ -447,7 +461,7 @@ export default function Results() {
                     onClick={togglePublish} disabled={busy}>
               {exam.published ? 'Unpublish' : 'Publish result'}
             </button>
-            {sharedPublic && (
+            {(sharedPublic || exam.published) && (
               <button
                 type="button"
                 className="ghost"
@@ -455,7 +469,7 @@ export default function Results() {
                 onClick={syncPublicNow}
                 disabled={busy}
               >
-                Update public results
+                {sharedPublic ? 'Update public results' : 'Share on public page'}
               </button>
             )}
           </>

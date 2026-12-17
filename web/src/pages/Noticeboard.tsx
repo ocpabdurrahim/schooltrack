@@ -279,6 +279,7 @@ export default function Noticeboard() {
         publishTime: date ? time : '',
         routineShared: now?.routineShared ?? false,
         resultsShared: now?.resultsShared ?? false,
+        ...(exam.sortOrder !== undefined ? { sortOrder: exam.sortOrder } : {}),
       };
       await savePublicExam({
         ...next,
@@ -318,6 +319,7 @@ export default function Noticeboard() {
         published: exam.published,
         routineShared: on,
         resultsShared: now?.resultsShared ?? false,
+        ...(exam.sortOrder !== undefined ? { sortOrder: exam.sortOrder } : {}),
       };
       await savePublicExam({
         ...next,
@@ -363,6 +365,7 @@ export default function Noticeboard() {
           published: exam.published,
           routineShared: now?.routineShared ?? false,
           resultsShared: false,
+          ...(exam.sortOrder !== undefined ? { sortOrder: exam.sortOrder } : {}),
         };
         await savePublicExam({ ...next, classNames: namesFor(classesOnShow(next)) });
         return `Taken down. ${gone} result${gone === 1 ? '' : 's'} removed from the public page.`;
