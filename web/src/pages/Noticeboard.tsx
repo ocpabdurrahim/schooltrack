@@ -165,8 +165,13 @@ export default function Noticeboard() {
       const note = await job();
       await reload();
       setSaid(note || `${what} done.`);
-    } catch {
-      setProblem(`${what} was refused. Only an administrator may change the public page.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setProblem(
+        msg
+          ? `${what} failed: ${msg}`
+          : `${what} was refused. Only an administrator may change the public page.`,
+      );
     } finally {
       setBusy(false);
     }
@@ -754,6 +759,8 @@ export default function Noticeboard() {
           student: a family needs the class, the roll number and the student's
           date of birth or registration number to see one.
         </p>
+        {problem ? <p style={{ color: 'var(--bad)' }}>{problem}</p> : null}
+        {said ? <p style={{ color: 'var(--accent)' }}>{said}</p> : null}
         {exams.map((x) => {
           const s = sharedFor(x.examId);
           return (

@@ -20,7 +20,9 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
+  getDocsFromServer,
   query,
   serverTimestamp,
   setDoc,
@@ -239,7 +241,8 @@ export function classesOnShow(e: {
 }
 
 export async function listPublicExams(): Promise<PublicExam[]> {
-  const snap = await getDocs(collection(school(), 'publicExams'));
+  const col = collection(school(), 'publicExams');
+  const snap = await getDocsFromServer(col).catch(() => getDocs(col));
   return snap.docs
     .map((d) => ({ examId: d.id, ...(d.data() as Omit<PublicExam, 'examId'>) }))
     .sort((a, b) => (b.examYear ?? '').localeCompare(a.examYear ?? ''));
@@ -314,23 +317,23 @@ export function buildPublicResult(
 ): PublicResult {
   return {
     examId: exam.examId,
-    examName: exam.examName,
-    examYear: exam.examYear,
-    className: row.student.className,
-    section: row.student.section,
-    rollNo: row.student.rollNo,
-    fullName: row.student.fullName,
+    examName: exam.examName ?? '',
+    examYear: exam.examYear ?? '',
+    className: row.student.className ?? '',
+    section: row.student.section ?? '',
+    rollNo: Number(row.student.rollNo) || 0,
+    fullName: row.student.fullName ?? '',
     subjects: row.tabulation.subjects.map((sub) => ({
-      name: sub.subjectName,
+      name: sub.subjectName ?? '',
       marks: sub.total ?? sub.marks ?? null,
-      letter: sub.letter,
+      letter: sub.letter ?? '-',
     })),
-    total: totalMarks(row.tabulation),
-    gpa: row.tabulation.gpa,
-    letter: row.tabulation.letter,
-    failed: row.tabulation.failed,
-    incomplete: row.tabulation.incomplete,
-    position: row.position,
+    total: totalMarks(row.tabulation) ?? null,
+    gpa: row.tabulation.gpa ?? null,
+    letter: row.tabulation.letter ?? '-',
+    failed: row.tabulation.failed ?? [],
+    incomplete: Boolean(row.tabulation.incomplete),
+    position: row.position ?? null,
     outOf,
   };
 }
@@ -461,13 +464,13 @@ export async function syncExamResultsToPublic(
  */
 export async function refreshSharedExamIfShared(
   exam: { examId: string; examName: string; examYear: string; published: boolean },
-): Promise<void> {
+): Promise<ShareReport | null> {
   const ref = doc(school(), 'publicExams', exam.examId);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) return;
+  const snap = await getDocFromServer(ref).catch(() => getDoc(ref));
+  if (!snap.exists()) return null;
   const existing = { examId: snap.id, ...(snap.data() as Omit<PublicExam, 'examId'>) };
-  if (!existing.resultsShared) return;
-  await syncExamResultsToPublic(exam, undefined, existing);
+  if (!existing.resultsShared) return null;
+  return syncExamResultsToPublic(exam, undefined, existing);
 }
 
 /**
@@ -517,7 +520,8 @@ export async function findPublicResult(p: {
       rollNo: p.rollNo,
       secret,
     });
-    const snap = await getDoc(doc(school(), 'publicResults', token));
+    const ref = doc(school(), 'publicResults', token);
+    const snap = await getDocFromServer(ref).catch(() => getDoc(ref));
     if (snap.exists()) return snap.data() as PublicResult;
   }
   return null;

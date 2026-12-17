@@ -21,7 +21,12 @@ import {
   subjectsForClass,
   totalMarks,
 } from '../data/exams';
-import { mirrorExamPublished, refreshSharedExamIfShared } from '../data/publicsite';
+import {
+  type PublicExam,
+  listPublicExams,
+  mirrorExamPublished,
+  refreshSharedExamIfShared,
+} from '../data/publicsite';
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
@@ -150,6 +155,8 @@ export default function Results() {
   const [rows, setRows] = useState<StudentResult[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
+  const [publicNotice, setPublicNotice] = useState('');
+  const [publicExams, setPublicExams] = useState<PublicExam[]>([]);
 
   useEffect(() => {
     Promise.all([listExams(), listSubjects(), listClasses(), getSettings()])
@@ -160,6 +167,7 @@ export default function Results() {
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
+    listPublicExams().then(setPublicExams).catch(() => {});
   }, []);
 
   const exam = exams.find((e) => e.examId === examId);
@@ -298,6 +306,8 @@ export default function Results() {
   async function togglePublish() {
     if (!exam) return;
     setBusy(true);
+    setProblem('');
+    setPublicNotice('');
     try {
       const nextPublished = !exam.published;
       await publishExam(exam.examId, nextPublished);
@@ -305,11 +315,38 @@ export default function Results() {
       // refreshes already-shared public slips so marks keyed in later appear.
       await mirrorExamPublished(exam.examId, nextPublished);
       if (nextPublished) {
-        await refreshSharedExamIfShared({ ...exam, published: nextPublished });
+        const rep = await refreshSharedExamIfShared({ ...exam, published: nextPublished });
+        if (rep) {
+          setPublicNotice(`Updated ${rep.shared} public result slips on the public page.`);
+        }
       }
       setExams(await listExams());
+      setPublicExams(await listPublicExams().catch(() => publicExams));
     } catch {
       setProblem('That change was refused. Only an administrator may publish a result.');
+    }
+    setBusy(false);
+  }
+
+  const sharedPublic = exam
+    ? publicExams.find((pe) => pe.examId === exam.examId)?.resultsShared === true
+    : false;
+
+  async function syncPublicNow() {
+    if (!exam) return;
+    setBusy(true);
+    setProblem('');
+    setPublicNotice('');
+    try {
+      const rep = await refreshSharedExamIfShared(exam);
+      if (rep) {
+        setPublicNotice(`Updated ${rep.shared} public result slips on the public page.`);
+      } else {
+        setPublicNotice('This exam has not been shared on the public page yet.');
+      }
+      setPublicExams(await listPublicExams().catch(() => publicExams));
+    } catch {
+      setProblem('Could not update the public result slips.');
     }
     setBusy(false);
   }
@@ -405,10 +442,28 @@ export default function Results() {
           Print {view === 'tabulation' ? 'landscape' : 'portrait'}
         </button>
         {admin && exam && (
-          <button style={{ marginLeft: 12, background: exam.published ? 'var(--muted)' : undefined }}
-                  onClick={togglePublish} disabled={busy}>
-            {exam.published ? 'Unpublish' : 'Publish result'}
-          </button>
+          <>
+            <button style={{ marginLeft: 12, background: exam.published ? 'var(--muted)' : undefined }}
+                    onClick={togglePublish} disabled={busy}>
+              {exam.published ? 'Unpublish' : 'Publish result'}
+            </button>
+            {sharedPublic && (
+              <button
+                type="button"
+                className="ghost"
+                style={{ marginLeft: 8 }}
+                onClick={syncPublicNow}
+                disabled={busy}
+              >
+                Update public results
+              </button>
+            )}
+          </>
+        )}
+        {publicNotice && (
+          <p style={{ color: 'var(--accent)', fontSize: 13.5, fontWeight: 600, marginBottom: 0 }}>
+            {publicNotice}
+          </p>
         )}
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
           Publishing freezes no figure — everything is computed from the marks, so a
