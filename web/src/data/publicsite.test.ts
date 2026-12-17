@@ -181,17 +181,30 @@ describe('buildPublicResult', () => {
       ],
       'e1',
     );
-    const slip = buildPublicResult({ examId: 'e1', examName: 'Annual', examYear: '2026' }, rows[0], 1);
+    const slip = buildPublicResult(
+      { examId: 'e1', examName: 'Annual', examYear: '2026' },
+      rows[0],
+      1,
+      { SCIENCE: 80, ICT: 42 },
+    );
     expect(slip.subjects).toHaveLength(5);
-    expect(slip.subjects.find((s) => s.name === 'Science')).toEqual({
+    expect(slip.partLabels).toEqual(['MCQ', 'CQ']);
+    expect(slip.fullMarks).toBe(450);
+    expect(slip.resultLabel).toBe('Passed');
+    expect(slip.subjects.find((s) => s.name === 'Science')).toMatchObject({
       name: 'Science',
       marks: 80,
       letter: 'A+',
+      fullMarks: 100,
+      highest: 80,
+      parts: { CQ: 55, MCQ: 25 },
     });
-    expect(slip.subjects.find((s) => s.name === 'ICT')).toEqual({
+    expect(slip.subjects.find((s) => s.name === 'ICT')).toMatchObject({
       name: 'ICT',
       marks: 42,
       letter: 'A+',
+      fullMarks: 50,
+      highest: 42,
     });
     expect(tabulate([subjectMarkFor(subjects[3], { examId: 'e1', studentId: 's1', subjectId: 'SCIENCE', subjectName: 'Science', marks: null, parts: { CQ: 55, MCQ: 25 }, absent: false, classId: 'c6', rollNo: 1, fullMarks: 100, isOptional: false })]).subjects[0].total).toBe(80);
   });

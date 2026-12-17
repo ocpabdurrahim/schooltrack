@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import SingleResultSheet from '../components/SingleResultSheet';
 import {
   findPublicResult,
   getPublicSchool,
@@ -175,91 +176,39 @@ export default function PublicResultPage() {
       </div>
 
       {slip ? (
-        <div className="card">
-          {/* The letterhead, laid out as Certificate and the admit card do
-              it: name, address, EIIN, then what the sheet is. A printed slip
-              with no school on it is not much use to anybody. */}
-          {school ? (
-            <div style={{
-              textAlign: 'center', borderBottom: '1px solid var(--line)',
-              paddingBottom: 10, marginBottom: 12,
-            }}>
-              <div style={{ fontSize: 20, fontWeight: 700, lineHeight: 1.25 }}>
-                {school.schoolName}
-              </div>
-              {school.address ? <div style={{ fontSize: 13 }}>{school.address}</div> : null}
-              {school.eiin ? <div style={{ fontSize: 12.5 }}>EIIN: {school.eiin}</div> : null}
-              <div style={{
-                marginTop: 8, fontWeight: 700, fontSize: 14, letterSpacing: 1,
-                textTransform: 'uppercase',
-              }}>
-                {slip.examName} {slip.examYear} — result
-              </div>
-            </div>
-          ) : null}
-          <h2 style={{ marginBottom: 2 }}>{slip.fullName}</h2>
-          <div style={{ marginBottom: 12 }}>
-            <div style={muted}>
-              {slip.className}{slip.section ? ` - ${slip.section}` : ''} · Roll {slip.rollNo}
-            </div>
-            {/* The letterhead names the exam. With no school card there is no
-                letterhead, so it still has to be said here. */}
-            {school ? null : (
-              <div style={muted}>{slip.examName} {slip.examYear}</div>
-            )}
-          </div>
-
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ textAlign: 'left', ...muted, fontSize: 12 }}>
-                <th style={{ padding: '6px 4px' }}>Subject</th>
-                <th style={{ padding: '6px 4px', textAlign: 'right' }}>Marks</th>
-                <th style={{ padding: '6px 4px', textAlign: 'right' }}>Grade</th>
-              </tr>
-            </thead>
-            <tbody>
-              {slip.subjects.map((s, i) => (
-                <tr key={i} style={{ borderTop: '1px solid var(--line)' }}>
-                  <td style={{ padding: '6px 4px' }}>{s.name}</td>
-                  <td style={{ padding: '6px 4px', textAlign: 'right' }}>{s.marks ?? '—'}</td>
-                  <td style={{ padding: '6px 4px', textAlign: 'right' }}>{s.letter}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          <div style={{ borderTop: '2px solid var(--line)', marginTop: 10, paddingTop: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Total</span><strong>{slip.total ?? '—'}</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>GPA</span>
-              <strong>{slip.gpa === null ? '—' : slip.gpa.toFixed(2)} ({slip.letter})</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Position in the class</span>
-              <strong>{slip.position ?? '—'} of {slip.outOf}</strong>
-            </div>
-          </div>
-
-          {/* Said plainly rather than shown as a dash with no explanation: an
-              incomplete result is the one a family will otherwise read as a
-              failure. */}
-          {slip.incomplete ? (
-            <p style={{ ...muted, marginBottom: 0, marginTop: 10 }}>
-              Not every mark for this exam has been entered yet, so the total
-              and the grade are not final.
-            </p>
-          ) : null}
-          {slip.failed.length ? (
-            <p style={{ color: 'var(--bad)', marginBottom: 0, marginTop: 10 }}>
-              Did not pass: {slip.failed.join(', ')}
-            </p>
-          ) : null}
+        <div className="card print-page">
+          <SingleResultSheet
+            schoolName={school?.schoolName}
+            schoolAddress={school?.address}
+            schoolEiin={school?.eiin}
+            headTeacher={school?.headTeacher}
+            sessionLabel={school?.sessionLabel}
+            title="RESULT SHEET"
+            examLabel={`${slip.examName} ${slip.examYear}`}
+            student={{
+              fullName: slip.fullName,
+              rollNo: slip.rollNo,
+              classLabel: `${slip.className}${slip.section ? ` - ${slip.section}` : ''}`,
+              groupName: slip.groupName,
+            }}
+            partLabels={slip.partLabels ?? []}
+            subjects={slip.subjects}
+            summary={{
+              total: slip.total,
+              fullMarks: slip.fullMarks,
+              gpa: slip.gpa,
+              letter: slip.letter,
+              position: slip.position,
+              outOf: slip.outOf,
+              resultLabel: slip.resultLabel,
+            }}
+            incomplete={slip.incomplete}
+            failed={slip.failed}
+          />
 
           <button className="no-print" style={{ width: '100%', marginTop: 14 }}
                   onClick={() => window.print()}>
-            Print this
+            Print Result Sheet
           </button>
         </div>
       ) : null}

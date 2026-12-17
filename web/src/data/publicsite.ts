@@ -49,7 +49,14 @@ import {
   sheetFor,
   totalMarks,
 } from './exams';
+import { normalGroup } from './groups';
 import { findStudents } from './people';
+import {
+  examSummary,
+  highestByPaper,
+  highestBySubject,
+  progressFor,
+} from './progress';
 import { inputCandidates, resultToken, storedSecrets } from './publictoken';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
@@ -292,6 +299,28 @@ export async function mirrorExamPublished(examId: string, published: boolean) {
  * a wall. Adding a field here puts it on the open internet, so add one only
  * on purpose.
  */
+export type PublicPaper = {
+  paperName: string;
+  fullMarks: number;
+  highest: number | null;
+  parts: Record<string, number>;
+  marks: number | null;
+  hasParts: boolean;
+};
+
+export type PublicSubject = {
+  name: string;
+  marks: number | null;
+  letter: string;
+  fullMarks?: number;
+  highest?: number | null;
+  parts?: Record<string, number>;
+  papers?: PublicPaper[];
+  paperMarks?: (number | null)[];
+  absent?: boolean;
+  isOptional?: boolean;
+};
+
 export type PublicResult = {
   examId: string;
   examName: string;
@@ -300,7 +329,11 @@ export type PublicResult = {
   section: string;
   rollNo: number;
   fullName: string;
-  subjects: { name: string; marks: number | null; letter: string }[];
+  groupName?: string;
+  partLabels?: string[];
+  fullMarks?: number | null;
+  resultLabel?: string;
+  subjects: PublicSubject[];
   total: number | null;
   gpa: number | null;
   letter: string;
@@ -314,7 +347,20 @@ export function buildPublicResult(
   exam: { examId: string; examName: string; examYear: string },
   row: StudentResult,
   outOf: number,
+  highest: Record<string, number> = {},
+  highestPapers: Record<string, number> = {},
 ): PublicResult {
+  const prog = progressFor(null, row.tabulation, {
+    after: row.position,
+    highestAfter: highest,
+    highestPapersAfter: highestPapers,
+  });
+  const byId = new Map(row.tabulation.subjects.map((s) => [s.subjectId, s]));
+  const total = totalMarks(row.tabulation);
+  const summary = examSummary(row.tabulation, total, row.position);
+  const fullTotal = prog.subjects.reduce((t, s) => t + (s.fullAfter ?? s.fullMarks ?? 0), 0);
+  const groupName = normalGroup(row.student.groupName);
+
   return {
     examId: exam.examId,
     examName: exam.examName ?? '',
@@ -323,12 +369,34 @@ export function buildPublicResult(
     section: row.student.section ?? '',
     rollNo: Number(row.student.rollNo) || 0,
     fullName: row.student.fullName ?? '',
-    subjects: row.tabulation.subjects.map((sub) => ({
-      name: sub.subjectName ?? '',
-      marks: sub.total ?? sub.marks ?? null,
-      letter: sub.letter ?? '-',
-    })),
-    total: totalMarks(row.tabulation) ?? null,
+    ...(groupName ? { groupName } : {}),
+    partLabels: prog.partLabels,
+    fullMarks: fullTotal > 0 ? fullTotal : null,
+    resultLabel: summary.result,
+    subjects: prog.subjects.map((s) => {
+      const sub = byId.get(s.subjectId);
+      const absent = Boolean(sub?.absent);
+      return {
+        name: s.subjectName ?? '',
+        marks: absent ? null : (sub?.total ?? sub?.marks ?? null),
+        letter: s.afterLetter || '-',
+        fullMarks: s.fullAfter ?? s.fullMarks,
+        highest: s.highestAfter ?? null,
+        parts: s.partsAfter,
+        papers: s.papers.map((pp) => ({
+          paperName: pp.paperName,
+          fullMarks: pp.fullMarks,
+          highest: pp.highestAfter ?? null,
+          parts: pp.partsAfter,
+          marks: pp.after ?? null,
+          hasParts: pp.hasParts,
+        })),
+        paperMarks: s.papersAfter,
+        absent,
+        isOptional: Boolean(sub?.isOptional),
+      };
+    }),
+    total: total ?? null,
     gpa: row.tabulation.gpa ?? null,
     letter: row.tabulation.letter ?? '-',
     failed: row.tabulation.failed ?? [],
@@ -367,6 +435,8 @@ export async function shareExamResults(
   let pending = 0;
 
   for (const section of sections) {
+    const highest = highestBySubject(section.rows);
+    const highestPapers = highestByPaper(section.rows);
     for (const row of section.rows) {
       const secrets = storedSecrets({
         dob: row.student.dob,
@@ -380,7 +450,7 @@ export async function shareExamResults(
         });
         continue;
       }
-      const slip = buildPublicResult(exam, row, section.rows.length);
+      const slip = buildPublicResult(exam, row, section.rows.length, highest, highestPapers);
       for (const secret of secrets) {
         const token = await resultToken({
           schoolId: SCHOOL_ID,
