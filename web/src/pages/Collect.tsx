@@ -628,7 +628,9 @@ export default function Collect() {
                       ? 'info'
                       : g.head.frequency === 'EXAM'
                         ? 'accent'
-                        : '';
+                        : g.head.frequency === 'PER_ABSENCE'
+                          ? 'bad'
+                          : '';
                   const qtyNum = Number(row.qty) || 0;
 
                   return (

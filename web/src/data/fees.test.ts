@@ -248,4 +248,29 @@ describe('feeStatement', () => {
     expect(bd.receipts).toBe(1);
     expect(bd.unpaidCount).toBe(1);
   });
+
+  it('charges PER_ABSENCE fees by absent days without waiver even on Scholarship', () => {
+    const absHeads = [...HEADS, head('ABSENCE_FINE', 'Absence Fine', 'PER_ABSENCE')];
+    const absStructure = [...STRUCTURE, rate('ABSENCE_FINE', 25)];
+    const s = feeStatement(
+      absHeads,
+      absStructure,
+      [],
+      'Class 6',
+      '2026',
+      1,
+      'Scholarship',
+      0,
+      4,
+    );
+    const fine = s.lines.find((l) => l.feeHeadId === 'ABSENCE_FINE')!;
+    expect(fine).toMatchObject({
+      frequency: 'PER_ABSENCE',
+      rate: 25,
+      periods: 4,
+      charged: 100,
+      waived: 0,
+      balance: 100,
+    });
+  });
 });

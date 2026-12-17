@@ -148,4 +148,35 @@ describe('buildCategoryReport', () => {
     expect(rep.totalCollected).toBe(1900);
     expect(rep.totalDue).toBe(rep.totalExpected - 1900);
   });
+
+  it('includes PER_ABSENCE expected fine and remaining due from absencesBySession', () => {
+    const fineHead: FeeHead = {
+      feeHeadId: 'ABSENCE_FINE',
+      headCode: 'ABSENCE_FINE',
+      headName: 'Absence Fine',
+      frequency: 'PER_ABSENCE',
+      active: true,
+      sortOrder: 4,
+    };
+    const absBySession = new Map([[YR, new Map([['s1', 3], ['s2', 2]])]]);
+    const rep = buildCategoryReport({
+      heads: [...heads, fineHead],
+      structure: [
+        ...structure,
+        { id: `ABSENCE_FINE_Class 6_${YR}`, feeHeadId: 'ABSENCE_FINE', className: 'Class 6', sessionYear: YR, amount: 50 },
+      ],
+      exams,
+      students,
+      payments,
+      absencesBySession: absBySession,
+      filters: { sessionYear: YR, className: '', classId: '', method: '', fromDate: '', toDate: '' },
+    });
+    const fineRow = rep.rows.find((r) => r.feeHeadId === 'ABSENCE_FINE')!;
+    expect(fineRow).toMatchObject({
+      frequencyLabel: 'Per Absence Day',
+      expected: 250,
+      collected: 0,
+      due: 250,
+    });
+  });
 });

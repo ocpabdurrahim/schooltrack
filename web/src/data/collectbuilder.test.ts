@@ -5,9 +5,11 @@ import {
   buildCustomLine,
   calcRowTotals,
   expandGroupToLines,
+  freqBadgeLabel,
   groupCollectables,
   initialBuilderRows,
   qtyPresetsFor,
+  qtyUnitLabel,
   selectedPeriodSummary,
 } from './collectbuilder';
 
@@ -168,5 +170,35 @@ describe('collectbuilder', () => {
       discountAmount: 100,
       amountPaid: 500,
     });
+  });
+
+  it('groups PER_ABSENCE fines, defaults qty to all unpaid days, and expands into dated lines', () => {
+    const FINE = head('ABSENCE_FINE', 'Absence Fine', 'PER_ABSENCE', 4);
+    const rows: Collectable[] = [
+      { head: FINE, periodLabel: 'ABS-2026-03-10', grossAmount: 20, waived: 0, paid: 20, discount: 0 },
+      { head: FINE, periodLabel: 'ABS-2026-03-12', grossAmount: 20, waived: 0, paid: 0, discount: 0 },
+      { head: FINE, periodLabel: 'ABS-2026-03-18', grossAmount: 20, waived: 0, paid: 0, discount: 0 },
+    ];
+    const groups = groupCollectables(rows);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({
+      paidAmount: 20,
+      remainingAmount: 40,
+      remainingQty: 2,
+      defaultQty: 2,
+      isFullyPaid: false,
+    });
+    expect(freqBadgeLabel('PER_ABSENCE')).toBe('Per Absence');
+    expect(qtyUnitLabel('PER_ABSENCE')).toBe('Days');
+    expect(qtyPresetsFor(groups[0]).map((p) => [p.label, p.qty])).toEqual([
+      ['1 day', 1],
+      ['All (2 days)', 2],
+    ]);
+
+    const lines = expandGroupToLines(groups[0], { checked: true, unitRate: '20', qty: '2', discount: '0' }, '2026');
+    expect(lines.map((l) => [l.periodLabel, l.amountPaid])).toEqual([
+      ['ABS-2026-03-12', 20],
+      ['ABS-2026-03-18', 20],
+    ]);
   });
 });

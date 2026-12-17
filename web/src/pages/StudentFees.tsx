@@ -184,6 +184,13 @@ export default function StudentFees() {
                         : ' · per exam'}
                     </span>
                   )}
+                  {l.frequency === 'PER_ABSENCE' && (
+                    <span style={{ color: 'var(--muted)' }}>
+                      {l.periods > 0
+                        ? ` × ${l.periods} absent ${l.periods === 1 ? 'day' : 'days'}`
+                        : ' · per absence day'}
+                    </span>
+                  )}
                 </td>
                 <td>{l.rate === null ? '—' : money(l.rate)}</td>
                 {waived && (

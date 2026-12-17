@@ -16,6 +16,7 @@ const FREQUENCY: Record<Frequency, string> = {
   MONTHLY: 'Every month',
   ONE_TIME: 'Once a session',
   EXAM: 'Per exam',
+  PER_ABSENCE: 'Per absence day',
 };
 
 const blank = {

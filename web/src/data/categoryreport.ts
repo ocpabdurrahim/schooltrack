@@ -52,7 +52,20 @@ function freqText(head: FeeHead | undefined): string {
   if (!head) return 'Custom / Other';
   if (head.frequency === 'MONTHLY') return 'Monthly (12x/year)';
   if (head.frequency === 'EXAM') return 'Per Term / Exam';
+  if (head.frequency === 'PER_ABSENCE') return 'Per Absence Day';
   return 'Annual / One-Time';
+}
+
+export function headExpectedMultiplier(
+  head: Pick<FeeHead, 'frequency'>,
+  months: number,
+  examCount: number,
+  absentDays: number,
+): number {
+  if (head.frequency === 'MONTHLY') return months;
+  if (head.frequency === 'EXAM') return examCount;
+  if (head.frequency === 'PER_ABSENCE') return absentDays;
+  return 1;
 }
 
 export function examCountForSession(exams: readonly Exam[], sessionYear: string): number {
@@ -82,9 +95,10 @@ export function buildCategoryReport(input: {
   exams: readonly Exam[];
   students: readonly StudentDetail[];
   payments: readonly Payment[];
+  absencesBySession?: ReadonlyMap<string, ReadonlyMap<string, number>>;
   filters: CategoryReportFilters;
 }): CategoryReport {
-  const { heads, structure, exams, students, payments, filters } = input;
+  const { heads, structure, exams, students, payments, absencesBySession, filters } = input;
   const activeStudents = students.filter((s) => s.status === 'A');
   const scopedStudents = activeStudents.filter(
     (s) =>
@@ -108,7 +122,9 @@ export function buildCategoryReport(input: {
   for (const sess of sessions) {
     const months = monthsCountedForSession(sess);
     const examCount = examCountForSession(exams, sess);
+    const absForSess = absencesBySession?.get(sess);
     for (const st of scopedStudents) {
+      const absentDays = absForSess?.get(st.studentId) ?? 0;
       for (const h of heads.filter((x) => x.active !== false)) {
         const row = structure.find(
           (r) =>
@@ -118,12 +134,7 @@ export function buildCategoryReport(input: {
         );
         if (!row || !row.amount) continue;
         const rate = netRate(h.feeHeadId, row.amount, st.privilege);
-        const add =
-          h.frequency === 'MONTHLY'
-            ? rate * months
-            : h.frequency === 'EXAM'
-              ? rate * examCount
-              : rate;
+        const add = rate * headExpectedMultiplier(h, months, examCount, absentDays);
         expectedByHead.set(
           h.feeHeadId,
           (expectedByHead.get(h.feeHeadId) ?? 0) + add,

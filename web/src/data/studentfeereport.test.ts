@@ -155,4 +155,32 @@ describe('buildStudentFeeReport', () => {
     });
     expect(byCol.rows.map((r) => r.studentId)).toEqual(['s1', 's2']);
   });
+
+  it('adds per-day PER_ABSENCE fine automatically to each student expected and due', () => {
+    const fineHead: FeeHead = {
+      feeHeadId: 'ABSENCE_FINE',
+      headCode: 'ABSENCE_FINE',
+      headName: 'Absence Fine',
+      frequency: 'PER_ABSENCE',
+      active: true,
+      sortOrder: 4,
+    };
+    const absBySession = new Map([[YR, new Map([['s1', 3], ['s2', 0]])]]);
+    const rep = buildStudentFeeReport({
+      heads: [...heads, fineHead],
+      structure: [
+        ...structure,
+        { id: `ABSENCE_FINE_Class 6_${YR}`, feeHeadId: 'ABSENCE_FINE', className: 'Class 6', sessionYear: YR, amount: 25 },
+      ],
+      exams,
+      students,
+      payments,
+      absencesBySession: absBySession,
+      filters: baseFilters(),
+    });
+    const amina = rep.rows.find((r) => r.studentId === 's1')!;
+    const bilal = rep.rows.find((r) => r.studentId === 's2')!;
+    expect(amina.expected).toBe(200 * MONTHS + 500 + 1000 + 75);
+    expect(bilal.expected).toBe(100 * MONTHS + 500 + 1000);
+  });
 });

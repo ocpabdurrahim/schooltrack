@@ -4,6 +4,7 @@ import {
   buildMethodSummary,
   csvCell,
   examCountForSession,
+  headExpectedMultiplier,
   monthsCountedForSession,
   sessionsForExpected,
 } from './categoryreport';
@@ -83,9 +84,10 @@ export function buildStudentFeeReport(input: {
   exams: readonly Exam[];
   students: readonly StudentDetail[];
   payments: readonly Payment[];
+  absencesBySession?: ReadonlyMap<string, ReadonlyMap<string, number>>;
   filters: StudentReportFilters;
 }): StudentFeeReport {
-  const { classes = [], heads, structure, exams, students, payments, filters } = input;
+  const { classes = [], heads, structure, exams, students, payments, absencesBySession, filters } = input;
   const classOrderMap = new Map(classes.map((c) => [c.classId, c.sortOrder]));
   const studentMap = new Map(students.map((s) => [s.studentId, s]));
   const activeHeads = heads.filter((h) => h.active !== false);
@@ -99,6 +101,7 @@ export function buildStudentFeeReport(input: {
     for (const sess of sessions) {
       const months = monthsCountedForSession(sess);
       const examCount = examCountForSession(exams, sess);
+      const absentDays = absencesBySession?.get(sess)?.get(st.studentId) ?? 0;
       for (const h of activeHeads) {
         const row = structure.find(
           (r) =>
@@ -108,13 +111,7 @@ export function buildStudentFeeReport(input: {
         );
         if (!row || !row.amount) continue;
         const rate = netRate(h.feeHeadId, row.amount, st.privilege);
-        const add =
-          h.frequency === 'MONTHLY'
-            ? rate * months
-            : h.frequency === 'EXAM'
-              ? rate * examCount
-              : rate;
-        expected += add;
+        expected += rate * headExpectedMultiplier(h, months, examCount, absentDays);
       }
     }
     expectedByStudent.set(st.studentId, round2(expected));

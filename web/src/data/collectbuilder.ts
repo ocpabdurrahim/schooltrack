@@ -53,12 +53,14 @@ export type QtyPreset = { label: string; qty: number; primary?: boolean };
 export function freqBadgeLabel(freq: Frequency): string {
   if (freq === 'MONTHLY') return 'Monthly';
   if (freq === 'EXAM') return 'Per Exam';
+  if (freq === 'PER_ABSENCE') return 'Per Absence';
   return 'Annual';
 }
 
 export function qtyUnitLabel(freq: Frequency): string {
   if (freq === 'MONTHLY') return 'Months';
   if (freq === 'EXAM') return 'Terms';
+  if (freq === 'PER_ABSENCE') return 'Days';
   return 'Times / Year';
 }
 
@@ -93,7 +95,13 @@ export function groupCollectables(rows: readonly Collectable[]): FeeHeadGroup[] 
         ? round2(remainingAmount / baseRate)
         : unpaid.length;
     const paidPeriodsCount = periods.length - unpaid.length;
-    const defaultQty = isFullyPaid ? 0 : remainingQty >= 1 ? 1 : remainingQty;
+    const defaultQty = isFullyPaid
+      ? 0
+      : head.frequency === 'PER_ABSENCE'
+        ? remainingQty
+        : remainingQty >= 1
+          ? 1
+          : remainingQty;
 
     out.push({
       head,
@@ -160,6 +168,17 @@ export function qtyPresetsFor(group: FeeHeadGroup): QtyPreset[] {
         primary: true,
       });
     }
+    return presets;
+  }
+
+  if (group.head.frequency === 'PER_ABSENCE') {
+    const presets: QtyPreset[] = [];
+    if (rem > 1) presets.push({ label: '1 day', qty: 1 });
+    presets.push({
+      label: `All (${rem} day${rem === 1 ? '' : 's'})`,
+      qty: rem,
+      primary: true,
+    });
     return presets;
   }
 

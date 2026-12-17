@@ -35,7 +35,7 @@ import { netRate, waiverOn } from './privileges';
 const school = () => doc(db, 'schools', SCHOOL_ID);
 const stamp = <T extends object>(d: T) => ({ ...d, updatedAt: serverTimestamp() });
 
-export type Frequency = 'MONTHLY' | 'ONE_TIME' | 'EXAM';
+export type Frequency = 'MONTHLY' | 'ONE_TIME' | 'EXAM' | 'PER_ABSENCE';
 
 export type FeeHead = {
   feeHeadId: string;
@@ -111,6 +111,7 @@ export const MONTHS = [
 export const monthPeriod = (monthIndex: number, year: string) =>
   `${MONTHS[monthIndex]}-${year}`;
 export const sessionPeriod = (year: string) => `SESSION-${year}`;
+export const absencePeriod = (date: string) => `ABS-${date}`;
 
 export const currentYear = () => todayInDhaka().slice(0, 4);
 export const currentMonthIndex = () => Number(todayInDhaka().slice(5, 7)) - 1;
@@ -222,6 +223,67 @@ function sessionExams(exams: Exam[], sessionYear: string): Exam[] {
  * receipts and dues match); when no exams exist yet for the session, none are
  * predicted, and any extra exam fee can still be collected as an extra line.
  */
+/**
+ * Sorted unique dates (YYYY-MM-DD) in `sessionYear` where this student was
+ * marked Absent ('A'). Uses the (studentId, date DESC) attendanceMarks index.
+ */
+export async function absentDatesForStudent(
+  studentId: string,
+  sessionYear: string,
+): Promise<string[]> {
+  if (!sessionYear) return [];
+  const snap = await getDocs(query(
+    collection(school(), 'attendanceMarks'),
+    where('studentId', '==', studentId),
+    where('date', '>=', `${sessionYear}-01-01`),
+    where('date', '<=', `${sessionYear}-12-31`),
+    orderBy('date', 'desc'),
+  ));
+  const dates = new Set<string>();
+  for (const d of snap.docs) {
+    const data = d.data() as { date?: string; status?: string };
+    if (data.status === 'A' && data.date) dates.add(data.date);
+  }
+  return [...dates].sort();
+}
+
+/**
+ * Counts distinct Absent ('A') days per (sessionYear -> studentId) across one
+ * or more session years. Scopes by `classId` when provided so section views
+ * use the existing (classId, date) index; otherwise uses a single-field date range.
+ */
+export async function absentCountsForSessions(
+  sessions: readonly string[],
+  classId?: string,
+): Promise<Map<string, Map<string, number>>> {
+  const validYears = [...new Set(sessions.filter((y) => /^\d{4}$/.test(y)))].sort();
+  const out = new Map<string, Map<string, number>>();
+  if (validYears.length === 0) return out;
+  for (const y of validYears) out.set(y, new Map());
+
+  const from = `${validYears[0]}-01-01`;
+  const to = `${validYears[validYears.length - 1]}-12-31`;
+  const base = collection(school(), 'attendanceMarks');
+  const q = classId
+    ? query(base, where('classId', '==', classId), where('date', '>=', from), where('date', '<=', to))
+    : query(base, where('date', '>=', from), where('date', '<=', to));
+  const snap = await getDocs(q);
+
+  const seen = new Set<string>();
+  for (const d of snap.docs) {
+    const data = d.data() as { studentId?: string; date?: string; status?: string };
+    if (data.status !== 'A' || !data.studentId || !data.date) continue;
+    const yr = data.date.slice(0, 4);
+    const byStudent = out.get(yr);
+    if (!byStudent) continue;
+    const key = `${data.studentId}|${data.date}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    byStudent.set(data.studentId, (byStudent.get(data.studentId) ?? 0) + 1);
+  }
+  return out;
+}
+
 export async function collectablesFor(
   student: StudentDetail,
   sessionYear: string,
@@ -232,6 +294,18 @@ export async function collectablesFor(
     settledByPeriod(student.studentId),
     listExams(),
   ]);
+
+  const hasPerAbsence = heads.some(
+    (h) =>
+      h.active !== false &&
+      h.frequency === 'PER_ABSENCE' &&
+      structure.some(
+        (r) => r.feeHeadId === h.feeHeadId && r.className === student.className && r.sessionYear === sessionYear && r.amount > 0,
+      ),
+  );
+  const absentDates = hasPerAbsence
+    ? await absentDatesForStudent(student.studentId, sessionYear)
+    : [];
 
   const thisYear = sessionYear === currentYear();
   const lastMonth = thisYear ? currentMonthIndex() : 11;
@@ -271,6 +345,19 @@ export async function collectablesFor(
     } else if (head.frequency === 'EXAM') {
       for (const ex of inSession) {
         add(head, ex.periodLabel || periodLabelFor(ex.examName, ex.examYear), row.amount);
+      }
+    } else if (head.frequency === 'PER_ABSENCE') {
+      const usedPeriods = new Set<string>();
+      for (const date of absentDates) {
+        const pl = absencePeriod(date);
+        usedPeriods.add(pl);
+        add(head, pl, row.amount);
+      }
+      for (const [key, taken] of settled) {
+        if (!key.startsWith(`${head.feeHeadId}|`)) continue;
+        const pl = key.slice(head.feeHeadId.length + 1);
+        if (usedPeriods.has(pl) || (!taken.paid && !taken.discount)) continue;
+        out.push({ head, periodLabel: pl, grossAmount: 0, waived: 0, ...taken });
       }
     }
   }
@@ -517,6 +604,14 @@ export async function duesFor(
     listExams(),
   ]);
 
+  const activeHeads = heads.filter((h) => h.active !== false);
+  const classIds = [...new Set(students.map((s) => s.classId).filter(Boolean))];
+  const hasPerAbsence = activeHeads.some((h) => h.frequency === 'PER_ABSENCE');
+  const absentCounts = hasPerAbsence
+    ? (await absentCountsForSessions([sessionYear], classIds.length === 1 ? classIds[0] : undefined))
+        .get(sessionYear) ?? new Map<string, number>()
+    : new Map<string, number>();
+
   const perStudent = new Map<string, { paid: number; discount: number }>();
   for (const p of payments) {
     if (p.status === 'UNPAID') continue;
@@ -535,7 +630,7 @@ export async function duesFor(
 
   return students.map((student) => {
     let expected = 0;
-    for (const head of heads.filter((h) => h.active !== false)) {
+    for (const head of activeHeads) {
       const row = structure.find(
         (r) => r.feeHeadId === head.feeHeadId &&
                r.className === student.className &&
@@ -548,6 +643,7 @@ export async function duesFor(
       if (head.frequency === 'MONTHLY') expected += rate * months;
       else if (head.frequency === 'ONE_TIME') expected += rate;
       else if (head.frequency === 'EXAM') expected += rate * examCount;
+      else if (head.frequency === 'PER_ABSENCE') expected += rate * (absentCounts.get(student.studentId) ?? 0);
     }
 
     // A discount is not a debt: it reduces what is owed, exactly as it does
@@ -671,6 +767,8 @@ export function feeStatement(
   privilege: string | null | undefined,
   /** Number of exams set up in `sessionYear`. */
   examCount = 0,
+  /** Number of absent days marked 'A' for this student in `sessionYear`. */
+  absenceCount = 0,
 ): FeeStatement {
   const paidByHead = new Map<string, { headName: string; paid: number; discount: number }>();
   for (const p of receipts) {
@@ -701,7 +799,8 @@ export function feeStatement(
     const periods = rate === null ? 0
       : head.frequency === 'MONTHLY' ? monthsCounted
       : head.frequency === 'ONE_TIME' ? 1
-      : examCount;
+      : head.frequency === 'EXAM' ? examCount
+      : absenceCount;
     const charged = rate === null ? 0 : rate * periods;
     const waived = cardRate === null ? 0 : (cardRate - (rate ?? 0)) * periods;
     const paid = money?.paid ?? 0;
@@ -764,11 +863,15 @@ export async function feeReport(
       paymentsFor(student.studentId),
       listExams(),
     ]);
+    const absenceCount = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
+      ? (await absentDatesForStudent(student.studentId, sessionYear)).length
+      : 0;
     return {
       statement: feeStatement(
         heads, structure, receipts, student.className, sessionYear,
         monthsCountedFor(sessionYear), student.privilege,
         sessionExams(exams, sessionYear).length,
+        absenceCount,
       ),
       receipts,
     };
@@ -790,10 +893,14 @@ export async function studentFees(
     const [heads, structure, exams] = await Promise.all([
       listFeeHeads(), listStructure(), listExams(),
     ]);
+    const absenceCount = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
+      ? (await absentDatesForStudent(student.studentId, sessionYear).catch(() => [])).length
+      : 0;
     expected = feeStatement(
       heads, structure, receipts ?? [], student.className, sessionYear,
       monthsCountedFor(sessionYear), student.privilege,
       sessionExams(exams, sessionYear).length,
+      absenceCount,
     ).charged;
   } catch {
     expected = null;

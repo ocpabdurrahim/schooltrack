@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
-import { buildCategoryReport, categoryReportCsv } from '../data/categoryreport';
+import { buildCategoryReport, categoryReportCsv, sessionsForExpected } from '../data/categoryreport';
 import { type Exam, listExams } from '../data/exams';
 import {
   type FeeHead,
   type Payment,
   type StructureRow,
+  absentCountsForSessions,
   currentYear,
   listAllPayments,
   listFeeHeads,
@@ -24,6 +25,7 @@ export default function CategoryCollection() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [students, setStudents] = useState<StudentDetail[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [absencesBySession, setAbsencesBySession] = useState<Map<string, Map<string, number>>>(new Map());
 
   const [sessionYear, setSessionYear] = useState('');
   const [className, setClassName] = useState('');
@@ -46,7 +48,11 @@ export default function CategoryCollection() {
       findStudents(null, '', true),
       listAllPayments(),
     ])
-      .then(([s, c, h, st, ex, stu, pay]) => {
+      .then(async ([s, c, h, st, ex, stu, pay]) => {
+        if (!live) return;
+        const abs = h.some((x) => x.active !== false && x.frequency === 'PER_ABSENCE')
+          ? await absentCountsForSessions(sessionsForExpected(st, '')).catch(() => new Map())
+          : new Map();
         if (!live) return;
         setSchool(s);
         setClasses(c);
@@ -55,6 +61,7 @@ export default function CategoryCollection() {
         setExams(ex);
         setStudents(stu);
         setPayments(pay);
+        setAbsencesBySession(abs);
         setProblem('');
       })
       .catch(() => {
@@ -100,9 +107,10 @@ export default function CategoryCollection() {
         exams,
         students,
         payments,
+        absencesBySession,
         filters: { sessionYear, className, classId, method, fromDate, toDate },
       }),
-    [heads, structure, exams, students, payments, sessionYear, className, classId, method, fromDate, toDate],
+    [heads, structure, exams, students, payments, absencesBySession, sessionYear, className, classId, method, fromDate, toDate],
   );
 
   const scopeParts = [
