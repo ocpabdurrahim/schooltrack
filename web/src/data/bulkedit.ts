@@ -40,7 +40,7 @@ import { matchesStudent, searchNeedle } from './studentsearch';
  *  left is the edit form's, where it is one decision with its own wording. */
 export type EditField =
   | 'rollNo' | 'fullName' | 'fatherName' | 'motherName' | 'mobileNo'
-  | 'dob' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup'
+  | 'dob' | 'admissionDate' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup'
   | 'privilege' | 'optionalSubjectId';
 
 export type EditColumn = {
@@ -62,6 +62,7 @@ export const COLUMNS: EditColumn[] = [
   { key: "mother's name", field: 'motherName', size: 16 },
   { key: 'mobile', field: 'mobileNo', size: 12 },
   { key: 'date of birth', field: 'dob', size: 10, hint: '05/03/2012 is read as 5 March' },
+  { key: 'admission date', field: 'admissionDate', size: 10, hint: 'counts tuition from admission month onward' },
   { key: 'reg no', field: 'regNo', size: 10 },
   { key: 'group', field: 'groupName', size: 10, hint: 'Science, Humanities, Business Studies' },
   { key: 'religion', field: 'religion', size: 8 },
@@ -217,7 +218,8 @@ function readCell(
       }
       return { value: String(+typed), problem: '' };
     }
-    case 'dob': {
+    case 'dob':
+    case 'admissionDate': {
       const date = normalDate(typed);
       // Empty back from a box that had something in it means the date could
       // not be read. Storing that as "no date of birth" is how a good record

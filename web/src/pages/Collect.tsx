@@ -488,6 +488,7 @@ export default function Collect() {
                   <span className="collect-badge">
                     {student.className} - {student.section} • Roll #{student.rollNo}
                     {student.groupName ? ` • ${student.groupName}` : ''}
+                    {student.admissionDate ? ` • Admitted ${student.admissionDate}` : ''}
                   </span>
                 </div>
                 <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>

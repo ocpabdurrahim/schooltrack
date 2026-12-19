@@ -183,4 +183,31 @@ describe('buildStudentFeeReport', () => {
     expect(amina.expected).toBe(200 * MONTHS + 1000 + 1000 + 75);
     expect(bilal.expected).toBe(100 * MONTHS + 1000 + 1000);
   });
+
+  it('prorates monthly fees from student admissionDate and includes importedAbsentDays', () => {
+    const fineHead: FeeHead = {
+      feeHeadId: 'ABSENCE_FINE',
+      headCode: 'ABSENCE_FINE',
+      headName: 'Absence Fine',
+      frequency: 'PER_ABSENCE',
+      active: true,
+      sortOrder: 4,
+    };
+    const midMonths = Math.max(0, MONTHS - 6);
+    const midStudent: StudentDetail[] = [
+      { ...students[0], admissionDate: `${YR}-07-05`, importedAbsentDays: { [YR]: 4 } },
+    ];
+    const rep = buildStudentFeeReport({
+      heads: [heads[0], fineHead],
+      structure: [
+        structure[0],
+        { id: `ABSENCE_FINE_Class 6_${YR}`, feeHeadId: 'ABSENCE_FINE', className: 'Class 6', sessionYear: YR, amount: 30 },
+      ],
+      exams,
+      students: midStudent,
+      payments: [],
+      filters: baseFilters(),
+    });
+    expect(rep.rows[0].expected).toBe(200 * midMonths + 120);
+  });
 });

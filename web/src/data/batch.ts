@@ -40,6 +40,7 @@ export type StudentRow = {
   privilege: string;
   gender: string;
   dob: string;
+  admissionDate: string;
   fatherName: string;
   motherName: string;
   bloodGroup: string;
@@ -63,6 +64,8 @@ const HEADERS: Record<string, Field> = {
   contact: 'mobileNo', contactno: 'mobileNo', guardianmobile: 'mobileNo',
   guardiansmobile: 'mobileNo',
   dob: 'dob', dateofbirth: 'dob', birth: 'dob', birthdate: 'dob', birthday: 'dob',
+  admission: 'admissionDate', admissiondate: 'admissionDate', dateofadmission: 'admissionDate',
+  admitted: 'admissionDate', joined: 'admissionDate', joindate: 'admissionDate',
   gender: 'gender', sex: 'gender',
   blood: 'bloodGroup', bloodgroup: 'bloodGroup',
   reg: 'regNo', regno: 'regNo', registration: 'regNo', registrationno: 'regNo',
@@ -182,6 +185,7 @@ function blankRow(line: number): StudentRow {
     privilege: 'Regular',
     gender: '',
     dob: '',
+    admissionDate: '',
     fatherName: '',
     motherName: '',
     bloodGroup: '',
@@ -209,6 +213,12 @@ function assign(row: StudentRow, field: Field | undefined, cell: string) {
       const d = normalDate(v);
       if (d) row.dob = d;
       else row.note = also(row.note, `the date "${v}" could not be read, so it was left out`);
+      break;
+    }
+    case 'admissionDate': {
+      const d = normalDate(v);
+      if (d) row.admissionDate = d;
+      else row.note = also(row.note, `the admission date "${v}" could not be read, so it was left out`);
       break;
     }
     case 'gender': {

@@ -110,6 +110,13 @@ describe('reading a pasted list of students', () => {
     });
   });
 
+  it('parses an Admission date column into YYYY-MM-DD', () => {
+    const rows = parseStudentRows(
+      'Roll,Name,Admission Date\n1,Ayesha,13/08/2026',
+    );
+    expect(rows[0]).toMatchObject({ admissionDate: '2026-08-13', note: '', problem: '' });
+  });
+
   it('ignores a column it has no home for, instead of giving up on the header', () => {
     // The school's own APEX export, header and all. Class, Section, Religion
     // and StudentId have nowhere to go in this app; everything else must still

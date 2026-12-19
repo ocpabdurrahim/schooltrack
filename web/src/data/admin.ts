@@ -330,6 +330,8 @@ export async function saveStudent(input: StudentInput, classes: ClassRow[]): Pro
       motherName: input.motherName,
       bloodGroup: input.bloodGroup,
       mobileNo: input.mobileNo,
+      admissionDate: input.admissionDate,
+      ...(input.studentId && input.admissionDate === '' ? { admissionDate: deleteField() } : {}),
       status: input.status ?? 'A',
     })),
     { merge: true },

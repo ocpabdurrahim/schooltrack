@@ -82,8 +82,8 @@ export function groupCollectables(rows: readonly Collectable[]): FeeHeadGroup[] 
     const head = periods[0].head;
     const unpaid = periods.filter((c) => outstanding(c) > 0);
     const ref = unpaid[0] ?? periods[0];
-    const baseRate = ref.grossAmount;
-    const waivedPerUnit = ref.waived;
+    const baseRate = ref.unitRate !== undefined && ref.unitRate > 0 ? ref.unitRate : ref.grossAmount;
+    const waivedPerUnit = ref.unitRate !== undefined && ref.unitRate > 0 ? 0 : ref.waived;
     const cardRate = round2(baseRate + waivedPerUnit);
     const paidAmount = round2(periods.reduce((t, c) => t + c.paid, 0));
     const paidDiscount = round2(periods.reduce((t, c) => t + c.discount, 0));
@@ -292,7 +292,7 @@ export function expandGroupToLines(
       headName: group.head.headName,
       sessionYear,
       periodLabel: c.periodLabel,
-      grossAmount: rateOverridden ? round2(rate) : c.grossAmount,
+      grossAmount: rateOverridden ? round2(rate) : c.unitRate ? round2(grossShare) : c.grossAmount,
       discountAmount: disc,
       amountPaid: paid,
     });

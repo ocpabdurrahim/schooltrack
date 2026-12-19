@@ -37,13 +37,13 @@ describe('rowFor', () => {
   it('lays a record out in the grid\'s own column order', () => {
     const row = rowFor(student({
       rollNo: 12, fullName: 'Ishrat Jahan', fatherName: 'Karim', motherName: 'Fatema',
-      mobileNo: '01711000000', dob: '2011-03-05', regNo: 'R-9', groupName: 'Science',
+      mobileNo: '01711000000', dob: '2011-03-05', admissionDate: '2026-07-05', regNo: 'R-9', groupName: 'Science',
       religion: 'Islam', gender: 'F', bloodGroup: 'B+',
       privilege: 'Half fee', optionalSubjectId: 'AGRI',
     }));
     expect(row).toEqual([
       '12', 'Ishrat Jahan', 'Karim', 'Fatema', '01711000000',
-      '2011-03-05', 'R-9', 'Science', 'Islam', 'F', 'B+',
+      '2011-03-05', '2026-07-05', 'R-9', 'Science', 'Islam', 'F', 'B+',
       'Half fee', 'AGRI',
     ]);
   });
@@ -54,7 +54,7 @@ describe('rowFor', () => {
     // Privilege is the one exception, and deliberately so: blank MEANS
     // Regular, so the box says Regular. See the fee privilege tests.
     expect(rowFor(student()))
-      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', 'Regular', '']);
+      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', '', 'Regular', '']);
   });
 
   it('gives one row per student, in the order handed to it', () => {

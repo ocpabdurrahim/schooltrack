@@ -201,4 +201,30 @@ describe('collectbuilder', () => {
       ['ABS-2026-03-18', 20],
     ]);
   });
+
+  it('supports single-row multi-day imported absence fines with partial collection', () => {
+    const FINE = head('ABSENCE_FINE', 'Absence Fine', 'PER_ABSENCE', 4);
+    const rows: Collectable[] = [
+      { head: FINE, periodLabel: 'ABSENCE-2026', grossAmount: 780, unitRate: 30, waived: 0, paid: 0, discount: 0 },
+    ];
+    const groups = groupCollectables(rows);
+    expect(groups[0]).toMatchObject({
+      baseRate: 30,
+      remainingAmount: 780,
+      remainingQty: 26,
+      defaultQty: 26,
+    });
+    const partial = expandGroupToLines(groups[0], { checked: true, unitRate: '30', qty: '10', discount: '0' }, '2026');
+    expect(partial).toEqual([
+      {
+        feeHeadId: 'ABSENCE_FINE',
+        headName: 'Absence Fine',
+        sessionYear: '2026',
+        periodLabel: 'ABSENCE-2026',
+        grossAmount: 300,
+        discountAmount: 0,
+        amountPaid: 300,
+      },
+    ]);
+  });
 });

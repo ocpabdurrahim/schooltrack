@@ -179,4 +179,20 @@ describe('buildCategoryReport', () => {
       due: 250,
     });
   });
+
+  it('prorates monthly fees from admissionDate in Category Report', () => {
+    const midYear: StudentDetail[] = [
+      { ...students[0], admissionDate: `${YR}-07-10` },
+    ];
+    const expectedJulyOnward = Math.max(0, currentMonthIndex() + 1 - 6);
+    const rep = buildCategoryReport({
+      heads: [heads[0]],
+      structure: [structure[0]],
+      exams,
+      students: midYear,
+      payments: [],
+      filters: { sessionYear: YR, className: '', classId: '', method: '', fromDate: '', toDate: '' },
+    });
+    expect(rep.rows[0].expected).toBe(200 * expectedJulyOnward);
+  });
 });

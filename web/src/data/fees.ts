@@ -116,6 +116,45 @@ export const monthPeriod = (monthIndex: number, year: string) =>
   `${MONTHS[monthIndex]}-${year}`;
 export const sessionPeriod = (year: string) => `SESSION-${year}`;
 export const absencePeriod = (date: string) => `ABS-${date}`;
+export const absenceImportPeriod = (year: string) => `ABSENCE-${year}`;
+
+/** First 0-based month index billed in `sessionYear` for `admissionDate` (inclusive). */
+export function monthlyStartIndex(
+  sessionYear: string,
+  admissionDate?: string | null,
+): number {
+  const clean = (admissionDate ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return 0;
+  const admYear = clean.slice(0, 4);
+  if (admYear < sessionYear) return 0;
+  if (admYear > sessionYear) return 12;
+  const mIdx = Number(clean.slice(5, 7)) - 1;
+  return Math.max(0, Math.min(11, mIdx));
+}
+
+/** Month indices (0..11) counted for MONTHLY fees in `sessionYear` up to today (or Dec for past years). */
+export function billableMonthIndices(
+  sessionYear: string,
+  admissionDate?: string | null,
+  lastMonthOverride?: number,
+): number[] {
+  const last = lastMonthOverride !== undefined
+    ? Math.min(11, Math.max(-1, lastMonthOverride))
+    : (sessionYear === currentYear() ? currentMonthIndex() : 11);
+  const start = monthlyStartIndex(sessionYear, admissionDate);
+  if (last < start) return [];
+  const out: number[] = [];
+  for (let m = start; m <= last; m++) out.push(m);
+  return out;
+}
+
+export const totalAbsentDaysFor = (
+  student: Pick<StudentDetail, 'importedAbsentDays'>,
+  sessionYear: string,
+  markedAbsentCount = 0,
+): number =>
+  Math.max(0, Math.floor(Number(student.importedAbsentDays?.[sessionYear]) || 0)) +
+  Math.max(0, Math.floor(markedAbsentCount));
 
 export const currentYear = () => todayInDhaka().slice(0, 4);
 export const currentMonthIndex = () => Number(todayInDhaka().slice(5, 7)) - 1;
@@ -209,6 +248,8 @@ export type Collectable = {
    * so a rate change later never rewrites what was billed.
    */
   grossAmount: number;
+  /** Per-unit rate when a single Collectable represents multiple units (e.g., imported absent days). */
+  unitRate?: number;
   /**
    * Taken off the card rate by the student's privilege, for the screen to
    * show. It is NOT a discount: it never reaches a receipt as one, because a
@@ -386,8 +427,7 @@ export async function collectablesFor(
     ? await absentDatesForStudent(student.studentId, sessionYear)
     : [];
 
-  const thisYear = sessionYear === currentYear();
-  const lastMonth = thisYear ? currentMonthIndex() : 11;
+  const monthIndices = billableMonthIndices(sessionYear, student.admissionDate);
   const out: Collectable[] = [];
   const already = (feeHeadId: string, periodLabel: string) =>
     settled.get(`${feeHeadId}|${periodLabel}`) ?? { paid: 0, discount: 0 };
@@ -400,12 +440,21 @@ export async function collectablesFor(
    * it. It does still appear when money was taken against it before the
    * privilege was granted, so nothing already paid can vanish from the page.
    */
-  const add = (head: FeeHead, periodLabel: string, cardRate: number) => {
-    const waived = waiverOn(head.feeHeadId, cardRate, student.privilege);
-    const charge = Math.max(0, cardRate - waived);
+  const add = (head: FeeHead, periodLabel: string, cardRate: number, units = 1) => {
+    const waivedPerUnit = waiverOn(head.feeHeadId, cardRate, student.privilege);
+    const chargePerUnit = Math.max(0, cardRate - waivedPerUnit);
+    const charge = Math.round(chargePerUnit * units * 100) / 100;
+    const waived = Math.round(waivedPerUnit * units * 100) / 100;
     const taken = already(head.feeHeadId, periodLabel);
     if (charge <= 0 && !taken.paid && !taken.discount) return;
-    out.push({ head, periodLabel, grossAmount: charge, waived, ...taken });
+    out.push({
+      head,
+      periodLabel,
+      grossAmount: charge,
+      ...(units !== 1 ? { unitRate: chargePerUnit } : {}),
+      waived,
+      ...taken,
+    });
   };
 
   for (const head of heads.filter((h) => h.active !== false)) {
@@ -417,7 +466,20 @@ export async function collectablesFor(
     if (!row || !row.amount) continue;
 
     if (head.frequency === 'MONTHLY') {
-      for (let m = 0; m <= lastMonth; m++) add(head, monthPeriod(m, sessionYear), row.amount);
+      const billedMonths = new Set<string>();
+      for (const m of monthIndices) {
+        const pl = monthPeriod(m, sessionYear);
+        billedMonths.add(pl);
+        add(head, pl, row.amount);
+      }
+      // Preserve any already-settled pre-admission months so past receipts stay visible.
+      for (const [key, taken] of settled) {
+        if (!key.startsWith(`${head.feeHeadId}|`)) continue;
+        const pl = key.slice(head.feeHeadId.length + 1);
+        if (!pl.endsWith(`-${sessionYear}`) || billedMonths.has(pl)) continue;
+        if (!taken.paid && !taken.discount) continue;
+        out.push({ head, periodLabel: pl, grossAmount: 0, waived: 0, ...taken });
+      }
     } else if (head.frequency === 'ONE_TIME') {
       add(head, sessionPeriod(sessionYear), row.amount);
     } else if (head.frequency === 'EXAM') {
@@ -426,6 +488,16 @@ export async function collectablesFor(
       }
     } else if (head.frequency === 'PER_ABSENCE') {
       const usedPeriods = new Set<string>();
+      const importedDays = Math.max(
+        0,
+        Math.floor(Number(student.importedAbsentDays?.[sessionYear]) || 0),
+      );
+      const importPeriod = absenceImportPeriod(sessionYear);
+      const importTaken = already(head.feeHeadId, importPeriod);
+      if (importedDays > 0 || importTaken.paid > 0 || importTaken.discount > 0) {
+        usedPeriods.add(importPeriod);
+        add(head, importPeriod, row.amount, importedDays);
+      }
       for (const date of absentDates) {
         const pl = absencePeriod(date);
         usedPeriods.add(pl);
@@ -702,10 +774,13 @@ export async function duesFor(
     }
   }
 
-  const thisYear = sessionYear === currentYear();
-  const months = (thisYear ? currentMonthIndex() : 11) + 1;
-
   return students.map((student) => {
+    const months = monthsCountedFor(sessionYear, student.admissionDate);
+    const absentDays = totalAbsentDaysFor(
+      student,
+      sessionYear,
+      absentCounts.get(student.studentId) ?? 0,
+    );
     let expected = 0;
     for (const head of activeHeads) {
       const row = structure.find(
@@ -720,7 +795,7 @@ export async function duesFor(
       if (head.frequency === 'MONTHLY') expected += rate * months;
       else if (head.frequency === 'ONE_TIME') expected += rate;
       else if (head.frequency === 'EXAM') expected += rate * examTermCount(head, exams, sessionYear);
-      else if (head.frequency === 'PER_ABSENCE') expected += rate * (absentCounts.get(student.studentId) ?? 0);
+      else if (head.frequency === 'PER_ABSENCE') expected += rate * absentDays;
     }
 
     // A discount is not a debt: it reduces what is owed, exactly as it does
@@ -931,9 +1006,11 @@ export function feeStatement(
   };
 }
 
-/** The months of the session counted so far: all twelve for a past year. */
-export const monthsCountedFor = (sessionYear: string) =>
-  (sessionYear === currentYear() ? currentMonthIndex() : 11) + 1;
+/** The months of the session counted so far (from admission month if admitted this year). */
+export const monthsCountedFor = (
+  sessionYear: string,
+  admissionDate?: string | null,
+) => billableMonthIndices(sessionYear, admissionDate).length;
 
 /** The rate card and the receipts a fees report is built from. */
 export async function feeReport(
@@ -947,13 +1024,14 @@ export async function feeReport(
       paymentsFor(student.studentId),
       listExams(),
     ]);
-    const absenceCount = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
+    const markedAbs = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
       ? (await absentDatesForStudent(student.studentId, sessionYear)).length
       : 0;
+    const absenceCount = totalAbsentDaysFor(student, sessionYear, markedAbs);
     return {
       statement: feeStatement(
         heads, structure, receipts, student.className, sessionYear,
-        monthsCountedFor(sessionYear), student.privilege,
+        monthsCountedFor(sessionYear, student.admissionDate), student.privilege,
         sessionExams(exams, sessionYear).length,
         absenceCount,
         2,
@@ -978,12 +1056,13 @@ export async function studentFees(
     const [heads, structure, exams] = await Promise.all([
       listFeeHeads(), listStructure(), listExams(),
     ]);
-    const absenceCount = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
+    const markedAbs = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
       ? (await absentDatesForStudent(student.studentId, sessionYear).catch(() => [])).length
       : 0;
+    const absenceCount = totalAbsentDaysFor(student, sessionYear, markedAbs);
     expected = feeStatement(
       heads, structure, receipts ?? [], student.className, sessionYear,
-      monthsCountedFor(sessionYear), student.privilege,
+      monthsCountedFor(sessionYear, student.admissionDate), student.privilege,
       sessionExams(exams, sessionYear).length,
       absenceCount,
       2,

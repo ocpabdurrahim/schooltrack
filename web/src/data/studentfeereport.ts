@@ -10,6 +10,7 @@ import {
 } from './categoryreport';
 import type { Exam } from './exams';
 import type { FeeHead, Payment, StructureRow } from './fees';
+import { totalAbsentDaysFor } from './fees';
 import type { StudentDetail } from './people';
 import { netRate } from './privileges';
 
@@ -99,9 +100,9 @@ export function buildStudentFeeReport(input: {
     if (st.status !== 'A' || !matchesStudentScope(st, filters)) continue;
     let expected = 0;
     for (const sess of sessions) {
-      const months = monthsCountedForSession(sess);
+      const months = monthsCountedForSession(sess, st.admissionDate);
       const examCount = examCountForSession(exams, sess);
-      const absentDays = absencesBySession?.get(sess)?.get(st.studentId) ?? 0;
+      const absentDays = totalAbsentDaysFor(st, sess, absencesBySession?.get(sess)?.get(st.studentId) ?? 0);
       for (const h of activeHeads) {
         const row = structure.find(
           (r) =>

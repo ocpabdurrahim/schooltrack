@@ -3,8 +3,9 @@ import {
   type FeeHead,
   type Payment,
   type StructureRow,
-  currentMonthIndex,
   currentYear,
+  monthsCountedFor,
+  totalAbsentDaysFor,
 } from './fees';
 import type { StudentDetail } from './people';
 import { netRate } from './privileges';
@@ -80,8 +81,11 @@ export function examCountForSession(exams: readonly Exam[], sessionYear: string)
   return exams.filter((e) => e.examYear === sessionYear).length;
 }
 
-export function monthsCountedForSession(sessionYear: string): number {
-  return (sessionYear === currentYear() ? currentMonthIndex() : 11) + 1;
+export function monthsCountedForSession(
+  sessionYear: string,
+  admissionDate?: string | null,
+): number {
+  return monthsCountedFor(sessionYear, admissionDate);
 }
 
 export function sessionsForExpected(structure: readonly StructureRow[], sessionYear: string): string[] {
@@ -128,11 +132,11 @@ export function buildCategoryReport(input: {
 
   const expectedByHead = new Map<string, number>();
   for (const sess of sessions) {
-    const months = monthsCountedForSession(sess);
     const examCount = examCountForSession(exams, sess);
     const absForSess = absencesBySession?.get(sess);
     for (const st of scopedStudents) {
-      const absentDays = absForSess?.get(st.studentId) ?? 0;
+      const months = monthsCountedForSession(sess, st.admissionDate);
+      const absentDays = totalAbsentDaysFor(st, sess, absForSess?.get(st.studentId) ?? 0);
       for (const h of heads.filter((x) => x.active !== false)) {
         const row = structure.find(
           (r) =>

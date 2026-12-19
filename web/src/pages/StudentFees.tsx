@@ -124,6 +124,7 @@ export default function StudentFees() {
           <div style={{ fontSize: 14, color: 'var(--muted)' }}>FEES — SESSION {session}</div>
           <div style={{ fontSize: 14, marginTop: 6 }}>
             {student?.fullName} · {student?.className} - {student?.section} · Roll {student?.rollNo}
+            {student?.admissionDate ? ` · Admitted ${student.admissionDate}` : ''}
           </div>
         </div>
 

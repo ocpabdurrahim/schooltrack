@@ -21,6 +21,7 @@ type Form = {
   optionalSubjectId: string;
   gender: string;
   dob: string;
+  admissionDate: string;
   fatherName: string;
   motherName: string;
   bloodGroup: string;
@@ -31,7 +32,7 @@ type Form = {
 const blank: Form = {
   fullName: '', rollNo: 0, classId: '', regNo: '', groupName: '', religion: '',
   privilege: 'Regular', optionalSubjectId: '', gender: '',
-  dob: '', fatherName: '', motherName: '', bloodGroup: '', mobileNo: '', status: 'A',
+  dob: '', admissionDate: '', fatherName: '', motherName: '', bloodGroup: '', mobileNo: '', status: 'A',
 };
 
 export default function StudentEdit() {
@@ -88,6 +89,7 @@ export default function StudentEdit() {
             optionalSubjectId: s.optionalSubjectId ?? '',
             gender: s.gender ?? '',
             dob: s.dob ?? '',
+            admissionDate: s.admissionDate ?? '',
             fatherName: s.fatherName ?? '',
             motherName: s.motherName ?? '',
             bloodGroup: s.bloodGroup ?? '',
@@ -314,6 +316,10 @@ export default function StudentEdit() {
           <div style={{ flex: '1 1 160px' }}>
             <label htmlFor="dob">Date of birth</label>
             <input id="dob" type="date" {...text('dob')} />
+          </div>
+          <div style={{ flex: '1 1 160px' }}>
+            <label htmlFor="adm">Admission date</label>
+            <input id="adm" type="date" {...text('admissionDate')} />
           </div>
           <div style={{ flex: '1 1 120px' }}>
             <label htmlFor="bg">Blood group</label>

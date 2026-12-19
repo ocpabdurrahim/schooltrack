@@ -221,6 +221,7 @@ export type ExportableStudent = SearchableStudent & {
   section: string;
   rollNo: number;
   dob?: string;
+  admissionDate?: string;
   fatherName?: string;
   motherName?: string;
   mobileNo?: string;
@@ -255,6 +256,7 @@ export function studentExportRows(
     'Fee Privilege',
     'Blood Group',
     'Date of Birth',
+    'Admission Date',
     "Father's Name",
     "Mother's Name",
     'Mobile No',
@@ -287,6 +289,7 @@ export function studentExportRows(
       normalPrivilege(s.privilege),
       (s.bloodGroup ?? '').trim().toUpperCase(),
       s.dob ?? '',
+      s.admissionDate ?? '',
       s.fatherName ?? '',
       s.motherName ?? '',
       s.mobileNo ?? '',

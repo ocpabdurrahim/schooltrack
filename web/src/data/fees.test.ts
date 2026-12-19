@@ -4,11 +4,15 @@ import {
   type Payment,
   type PaymentLine,
   type StructureRow,
+  billableMonthIndices,
   breakdown,
   examPeriodLabels,
   examTermCount,
   feeStatement,
+  monthlyStartIndex,
+  monthsCountedFor,
   receiptBilledTotal,
+  totalAbsentDaysFor,
 } from './fees';
 
 /** The same cases exist in android/.../FeesTest.kt. */
@@ -297,5 +301,17 @@ describe('feeStatement', () => {
     ]);
     expect(examPeriodLabels(examOneTerm, threeExams, '2026')).toEqual(['HALF_YEARLY_EXAM-2026']);
     expect(examTermCount({ ...examHead, terms: 0 }, threeExams, '2026')).toBe(3);
+  });
+
+  it('counts monthly tuition from the admission month onward', () => {
+    expect(monthlyStartIndex('2026', undefined)).toBe(0);
+    expect(monthlyStartIndex('2026', '2025-05-12')).toBe(0);
+    expect(monthlyStartIndex('2026', '2026-07-10')).toBe(6);
+    expect(monthlyStartIndex('2026', '2027-01-05')).toBe(12);
+    expect(billableMonthIndices('2026', '2026-08-13', 11)).toEqual([7, 8, 9, 10, 11]);
+    expect(monthsCountedFor('2026', '2026-08-13')).toBe(
+      billableMonthIndices('2026', '2026-08-13').length,
+    );
+    expect(totalAbsentDaysFor({ importedAbsentDays: { '2026': 26 } }, '2026', 2)).toBe(28);
   });
 });

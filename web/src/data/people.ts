@@ -45,6 +45,10 @@ export type StudentDetail = {
   motherName?: string;
   bloodGroup?: string;
   mobileNo?: string;
+  /** YYYY-MM-DD — when present, monthly tuition is counted from this admission month onward. */
+  admissionDate?: string;
+  /** Historical absent-day counts per session year imported from legacy registers. */
+  importedAbsentDays?: Record<string, number>;
   status: 'A' | 'I';
 };
 
