@@ -130,6 +130,7 @@ describe('buildStudentFeeReport', () => {
     expect(rep.byMethod.find((m) => m.method === 'Cash')?.amount).toBe(0);
 
     const csv = studentFeeReportCsv(rep);
+    expect(csv).toContain('Roll,Student Name,Category,Base Fee,Fine,Total Payable,Base Paid,Base Due,Fine Paid,Fine Due,Total Paid,Total Due,Status');
     expect(csv).toContain('Bilal');
     expect(csv).toContain('Grand Total (1 students)');
   });
@@ -181,7 +182,75 @@ describe('buildStudentFeeReport', () => {
     const amina = rep.rows.find((r) => r.studentId === 's1')!;
     const bilal = rep.rows.find((r) => r.studentId === 's2')!;
     expect(amina.expected).toBe(200 * MONTHS + 1000 + 1000 + 75);
+    expect(amina.baseExpected).toBe(200 * MONTHS + 1000 + 1000);
+    expect(amina.fineExpected).toBe(75);
+    expect(amina.basePaid).toBe(1400);
+    expect(amina.finePaid).toBe(0);
+    expect(amina.fineDue).toBe(75);
+    expect(amina.feeStatus).toBe('Partial');
     expect(bilal.expected).toBe(100 * MONTHS + 1000 + 1000);
+    expect(bilal.fineExpected).toBe(0);
+    expect(rep.totalBaseExpected).toBe(amina.baseExpected + bilal.baseExpected);
+    expect(rep.totalFineExpected).toBe(75);
+  });
+
+  it('marks settled vs unpaid students accurately across base and fine ledgers', () => {
+    const fineHead: FeeHead = {
+      feeHeadId: 'ABSENCE_FINE',
+      headCode: 'ABSENCE_FINE',
+      headName: 'Absence Fine',
+      frequency: 'PER_ABSENCE',
+      active: true,
+      sortOrder: 4,
+    };
+    const absBySession = new Map([[YR, new Map([['s1', 2], ['s2', 1]])]]);
+    const settledPayment: Payment = {
+      receiptNo: 'INV-SETTLE',
+      studentId: 's1',
+      studentName: 'Amina',
+      classLabel: 'Class 6 - A',
+      rollNo: 1,
+      paymentDate: `${YR}-11-01`,
+      method: 'Cash',
+      totalAmount: 1060,
+      createdBy: 'admin',
+      status: 'PAID',
+      lines: [
+        { feeHeadId: 'SESSION', headName: 'Annual Session Fee', sessionYear: YR, periodLabel: `SESSION-${YR}`, grossAmount: 1000, discountAmount: 0, amountPaid: 1000 },
+        { feeHeadId: 'ABSENCE_FINE', headName: 'Absence Fine', sessionYear: YR, periodLabel: `ABSENCE-${YR}`, grossAmount: 60, discountAmount: 0, amountPaid: 60 },
+      ],
+    };
+    const rep = buildStudentFeeReport({
+      heads: [heads[2], fineHead],
+      structure: [
+        structure[2],
+        { id: `ABSENCE_FINE_Class 6_${YR}`, feeHeadId: 'ABSENCE_FINE', className: 'Class 6', sessionYear: YR, amount: 30 },
+      ],
+      exams,
+      students,
+      payments: [settledPayment],
+      absencesBySession: absBySession,
+      filters: baseFilters(),
+    });
+    expect(rep.rows[0]).toMatchObject({
+      studentId: 's1',
+      baseExpected: 1000,
+      fineExpected: 60,
+      basePaid: 1000,
+      baseDue: 0,
+      finePaid: 60,
+      fineDue: 0,
+      due: 0,
+      feeStatus: 'Settled',
+    });
+    expect(rep.rows[1]).toMatchObject({
+      studentId: 's2',
+      baseExpected: 1000,
+      fineExpected: 30,
+      collected: 0,
+      due: 1030,
+      feeStatus: 'Unpaid',
+    });
   });
 
   it('prorates monthly fees from student admissionDate and includes importedAbsentDays', () => {

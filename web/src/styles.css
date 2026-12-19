@@ -2274,6 +2274,16 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
    --------------------------------------------------------------------------- */
 
 .wrap.a4-report-sheet { max-width: 980px; }
+.wrap.a4-report-sheet.a4-report-wide { max-width: 1180px; }
+.sturep-sub-meta { display: block; font-size: 11px; color: var(--muted); }
+table.sturep-ledger-table { font-size: 12.5px; min-width: 920px; font-variant-numeric: tabular-nums; }
+table.sturep-ledger-table thead th { font-size: 11.5px; padding: 8px 6px; white-space: nowrap; }
+table.sturep-ledger-table tbody td { padding: 7px 6px; }
+table.sturep-ledger-table tfoot td { padding: 8px 6px; }
+table.sturep-ledger-table th:first-child,
+table.sturep-ledger-table td:first-child { padding-left: 10px; }
+table.sturep-ledger-table th:last-child,
+table.sturep-ledger-table td:last-child { padding-right: 10px; }
 .a4-print-letterhead, .a4-signature-row { display: none; }
 
 .catrep-filters {
@@ -2378,6 +2388,11 @@ table.a4-category-table tfoot td {
   table.a4-category-table td:first-child { padding-left: 8px !important; }
   table.a4-category-table th:last-child,
   table.a4-category-table td:last-child { padding-right: 8px !important; }
+  table.sturep-ledger-table { font-size: 8pt !important; }
+  table.sturep-ledger-table thead th,
+  table.sturep-ledger-table tbody td,
+  table.sturep-ledger-table tfoot td { padding: 3.5px 4px !important; }
+  .sturep-sub-meta { font-size: 6.8pt !important; }
   table.a4-category-table tr { break-inside: avoid; page-break-inside: avoid; }
   .col-share-cell { width: 105px !important; }
   .catrep-bar-track { height: 5px !important; background: transparent !important; border: .8px solid #64748b !important; }
