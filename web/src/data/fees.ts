@@ -31,7 +31,7 @@ import { SCHOOL_ID, db } from '../firebase';
 import { todayInDhaka } from './attendance';
 import { type Exam, listExams, periodLabelFor } from './exams';
 import type { StudentDetail } from './people';
-import { netRate, waiverOn } from './privileges';
+import { TUITION_HEAD, netRate, waiverOn } from './privileges';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
 const stamp = <T extends object>(d: T) => ({ ...d, updatedAt: serverTimestamp() });
@@ -155,6 +155,17 @@ export const totalAbsentDaysFor = (
 ): number =>
   Math.max(0, Math.floor(Number(student.importedAbsentDays?.[sessionYear]) || 0)) +
   Math.max(0, Math.floor(markedAbsentCount));
+
+export const isTuitionHead = (head: Pick<FeeHead, 'feeHeadId' | 'headCode'>): boolean =>
+  head.feeHeadId === TUITION_HEAD || (head.headCode ?? '').trim().toUpperCase() === TUITION_HEAD;
+
+export const isHeadChargedToStudent = (
+  head: Pick<FeeHead, 'feeHeadId' | 'headCode'>,
+  student?: Pick<StudentDetail, 'newAdmission'>,
+): boolean => {
+  const isAdm = head.feeHeadId === 'ADMISSION' || (head.headCode ?? '').trim().toUpperCase() === 'ADMISSION';
+  return !(isAdm && student?.newAdmission === false);
+};
 
 export const currentYear = () => todayInDhaka().slice(0, 4);
 export const currentMonthIndex = () => Number(todayInDhaka().slice(5, 7)) - 1;
@@ -427,7 +438,8 @@ export async function collectablesFor(
     ? await absentDatesForStudent(student.studentId, sessionYear)
     : [];
 
-  const monthIndices = billableMonthIndices(sessionYear, student.admissionDate);
+  const fullMonthIndices = billableMonthIndices(sessionYear);
+  const tuitionMonthIndices = billableMonthIndices(sessionYear, student.admissionDate);
   const out: Collectable[] = [];
   const already = (feeHeadId: string, periodLabel: string) =>
     settled.get(`${feeHeadId}|${periodLabel}`) ?? { paid: 0, discount: 0 };
@@ -466,8 +478,9 @@ export async function collectablesFor(
     if (!row || !row.amount) continue;
 
     if (head.frequency === 'MONTHLY') {
+      const indices = isTuitionHead(head) ? tuitionMonthIndices : fullMonthIndices;
       const billedMonths = new Set<string>();
-      for (const m of monthIndices) {
+      for (const m of indices) {
         const pl = monthPeriod(m, sessionYear);
         billedMonths.add(pl);
         add(head, pl, row.amount);
@@ -481,7 +494,15 @@ export async function collectablesFor(
         out.push({ head, periodLabel: pl, grossAmount: 0, waived: 0, ...taken });
       }
     } else if (head.frequency === 'ONE_TIME') {
-      add(head, sessionPeriod(sessionYear), row.amount);
+      if (isHeadChargedToStudent(head, student)) {
+        add(head, sessionPeriod(sessionYear), row.amount);
+      } else {
+        const pl = sessionPeriod(sessionYear);
+        const taken = already(head.feeHeadId, pl);
+        if (taken.paid > 0 || taken.discount > 0) {
+          out.push({ head, periodLabel: pl, grossAmount: 0, waived: 0, ...taken });
+        }
+      }
     } else if (head.frequency === 'EXAM') {
       for (const pl of examPeriodLabels(head, exams, sessionYear)) {
         add(head, pl, row.amount);
@@ -774,8 +795,10 @@ export async function duesFor(
     }
   }
 
+  const fullMonths = monthsCountedFor(sessionYear);
+
   return students.map((student) => {
-    const months = monthsCountedFor(sessionYear, student.admissionDate);
+    const tuitionMonths = monthsCountedFor(sessionYear, student.admissionDate);
     const absentDays = totalAbsentDaysFor(
       student,
       sessionYear,
@@ -783,6 +806,7 @@ export async function duesFor(
     );
     let expected = 0;
     for (const head of activeHeads) {
+      if (!isHeadChargedToStudent(head, student)) continue;
       const row = structure.find(
         (r) => r.feeHeadId === head.feeHeadId &&
                r.className === student.className &&
@@ -792,8 +816,9 @@ export async function duesFor(
       // The student's OWN rate: a privilege is a standing change to what they
       // are charged, so it belongs in the expectation, not in the allowances.
       const rate = netRate(head.feeHeadId, row.amount, student.privilege);
-      if (head.frequency === 'MONTHLY') expected += rate * months;
-      else if (head.frequency === 'ONE_TIME') expected += rate;
+      if (head.frequency === 'MONTHLY') {
+        expected += rate * (isTuitionHead(head) ? tuitionMonths : fullMonths);
+      } else if (head.frequency === 'ONE_TIME') expected += rate;
       else if (head.frequency === 'EXAM') expected += rate * examTermCount(head, exams, sessionYear);
       else if (head.frequency === 'PER_ABSENCE') expected += rate * absentDays;
     }
@@ -923,6 +948,10 @@ export function feeStatement(
   absenceCount = 0,
   /** Default terms for EXAM heads whose `terms` is unset (used by live pages). */
   defaultExamTerms?: number,
+  /** Tuition months counted from admissionDate (when different from full session months). */
+  tuitionMonths?: number,
+  /** False skips ADMISSION charge for continuing students. */
+  newAdmission?: boolean,
 ): FeeStatement {
   const paidByHead = new Map<string, { headName: string; paid: number; discount: number }>();
   for (const p of receipts) {
@@ -948,15 +977,18 @@ export function feeStatement(
     paidByHead.delete(head.feeHeadId);
     if (!row?.amount && !money) continue;   // not charged to this class, nothing paid
 
-    const cardRate = row?.amount ?? null;
+    const cardRate = isHeadChargedToStudent(head, { newAdmission }) ? (row?.amount ?? null) : null;
     const rate = cardRate === null ? null : netRate(head.feeHeadId, cardRate, privilege);
     const examTerms = head.terms === 0
       ? examCount
       : typeof head.terms === 'number' && head.terms > 0
         ? head.terms
         : (defaultExamTerms ?? examCount);
+    const monthlyPeriods = isTuitionHead(head)
+      ? (tuitionMonths ?? monthsCounted)
+      : monthsCounted;
     const periods = rate === null ? 0
-      : head.frequency === 'MONTHLY' ? monthsCounted
+      : head.frequency === 'MONTHLY' ? monthlyPeriods
       : head.frequency === 'ONE_TIME' ? 1
       : head.frequency === 'EXAM' ? examTerms
       : absenceCount;
@@ -1031,10 +1063,12 @@ export async function feeReport(
     return {
       statement: feeStatement(
         heads, structure, receipts, student.className, sessionYear,
-        monthsCountedFor(sessionYear, student.admissionDate), student.privilege,
+        monthsCountedFor(sessionYear), student.privilege,
         sessionExams(exams, sessionYear).length,
         absenceCount,
         2,
+        monthsCountedFor(sessionYear, student.admissionDate),
+        student.newAdmission,
       ),
       receipts,
     };
@@ -1062,10 +1096,12 @@ export async function studentFees(
     const absenceCount = totalAbsentDaysFor(student, sessionYear, markedAbs);
     expected = feeStatement(
       heads, structure, receipts ?? [], student.className, sessionYear,
-      monthsCountedFor(sessionYear, student.admissionDate), student.privilege,
+      monthsCountedFor(sessionYear), student.privilege,
       sessionExams(exams, sessionYear).length,
       absenceCount,
       2,
+      monthsCountedFor(sessionYear, student.admissionDate),
+      student.newAdmission,
     ).charged;
   } catch {
     expected = null;

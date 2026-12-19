@@ -186,13 +186,17 @@ describe('buildCategoryReport', () => {
     ];
     const expectedJulyOnward = Math.max(0, currentMonthIndex() + 1 - 6);
     const rep = buildCategoryReport({
-      heads: [heads[0]],
-      structure: [structure[0]],
+      heads: [heads[0], { feeHeadId: 'LABFEE', headCode: 'LABFEE', headName: 'Lab Fee', frequency: 'MONTHLY', active: true, sortOrder: 2 }],
+      structure: [
+        structure[0],
+        { id: `LABFEE_Class 6_${YR}`, feeHeadId: 'LABFEE', className: 'Class 6', sessionYear: YR, amount: 20 },
+      ],
       exams,
       students: midYear,
       payments: [],
       filters: { sessionYear: YR, className: '', classId: '', method: '', fromDate: '', toDate: '' },
     });
-    expect(rep.rows[0].expected).toBe(200 * expectedJulyOnward);
+    expect(rep.rows.find((r) => r.feeHeadId === 'TUITION')?.expected).toBe(200 * expectedJulyOnward);
+    expect(rep.rows.find((r) => r.feeHeadId === 'LABFEE')?.expected).toBe(20 * MONTHS);
   });
 });

@@ -22,6 +22,7 @@ type Form = {
   gender: string;
   dob: string;
   admissionDate: string;
+  newAdmission: boolean;
   fatherName: string;
   motherName: string;
   bloodGroup: string;
@@ -32,7 +33,7 @@ type Form = {
 const blank: Form = {
   fullName: '', rollNo: 0, classId: '', regNo: '', groupName: '', religion: '',
   privilege: 'Regular', optionalSubjectId: '', gender: '',
-  dob: '', admissionDate: '', fatherName: '', motherName: '', bloodGroup: '', mobileNo: '', status: 'A',
+  dob: '', admissionDate: '', newAdmission: true, fatherName: '', motherName: '', bloodGroup: '', mobileNo: '', status: 'A',
 };
 
 export default function StudentEdit() {
@@ -90,6 +91,7 @@ export default function StudentEdit() {
             gender: s.gender ?? '',
             dob: s.dob ?? '',
             admissionDate: s.admissionDate ?? '',
+            newAdmission: s.newAdmission !== false,
             fatherName: s.fatherName ?? '',
             motherName: s.motherName ?? '',
             bloodGroup: s.bloodGroup ?? '',
@@ -352,6 +354,16 @@ export default function StudentEdit() {
             </select>
           </div>
         </div>
+
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+          <input
+            type="checkbox"
+            style={{ width: 'auto' }}
+            checked={form.newAdmission}
+            onChange={(e) => setForm({ ...form, newAdmission: e.target.checked })}
+          />
+          New admission (charges Admission fee; uncheck for continuing students)
+        </label>
 
         <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 14 }}>
           A student who leaves is marked <strong>Left</strong> rather than removed: their

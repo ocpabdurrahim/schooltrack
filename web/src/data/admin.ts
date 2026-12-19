@@ -332,6 +332,7 @@ export async function saveStudent(input: StudentInput, classes: ClassRow[]): Pro
       mobileNo: input.mobileNo,
       admissionDate: input.admissionDate,
       ...(input.studentId && input.admissionDate === '' ? { admissionDate: deleteField() } : {}),
+      newAdmission: input.newAdmission,
       status: input.status ?? 'A',
     })),
     { merge: true },

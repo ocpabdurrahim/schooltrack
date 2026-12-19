@@ -264,12 +264,19 @@ describe('buildStudentFeeReport', () => {
     };
     const midMonths = Math.max(0, MONTHS - 6);
     const midStudent: StudentDetail[] = [
-      { ...students[0], admissionDate: `${YR}-07-05`, importedAbsentDays: { [YR]: 4 } },
+      { ...students[0], admissionDate: `${YR}-07-05`, newAdmission: false, importedAbsentDays: { [YR]: 4 } },
     ];
     const rep = buildStudentFeeReport({
-      heads: [heads[0], fineHead],
+      heads: [
+        heads[0],
+        { feeHeadId: 'LABFEE', headCode: 'LABFEE', headName: 'Lab Fee', frequency: 'MONTHLY', active: true, sortOrder: 2 },
+        { feeHeadId: 'ADMISSION', headCode: 'ADMISSION', headName: 'Admission Fee', frequency: 'ONE_TIME', active: true, sortOrder: 3 },
+        fineHead,
+      ],
       structure: [
         structure[0],
+        { id: `LABFEE_Class 6_${YR}`, feeHeadId: 'LABFEE', className: 'Class 6', sessionYear: YR, amount: 20 },
+        { id: `ADMISSION_Class 6_${YR}`, feeHeadId: 'ADMISSION', className: 'Class 6', sessionYear: YR, amount: 500 },
         { id: `ABSENCE_FINE_Class 6_${YR}`, feeHeadId: 'ABSENCE_FINE', className: 'Class 6', sessionYear: YR, amount: 30 },
       ],
       exams,
@@ -277,6 +284,7 @@ describe('buildStudentFeeReport', () => {
       payments: [],
       filters: baseFilters(),
     });
-    expect(rep.rows[0].expected).toBe(200 * midMonths + 120);
+    expect(rep.rows[0].baseExpected).toBe(200 * midMonths + 20 * MONTHS);
+    expect(rep.rows[0].fineExpected).toBe(120);
   });
 });

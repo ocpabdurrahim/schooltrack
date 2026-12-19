@@ -47,6 +47,8 @@ export type StudentDetail = {
   mobileNo?: string;
   /** YYYY-MM-DD — when present, monthly tuition is counted from this admission month onward. */
   admissionDate?: string;
+  /** False for continuing students promoted into a class who do not owe ADMISSION fee again. */
+  newAdmission?: boolean;
   /** Historical absent-day counts per session year imported from legacy registers. */
   importedAbsentDays?: Record<string, number>;
   status: 'A' | 'I';

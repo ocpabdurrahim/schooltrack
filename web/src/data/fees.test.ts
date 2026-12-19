@@ -313,5 +313,25 @@ describe('feeStatement', () => {
       billableMonthIndices('2026', '2026-08-13').length,
     );
     expect(totalAbsentDaysFor({ importedAbsentDays: { '2026': 26 } }, '2026', 2)).toBe(28);
+
+    const labHeads = [...HEADS, head('LABFEE', 'Lab Fee', 'MONTHLY')];
+    const labStruct = [...STRUCTURE, rate('LABFEE', 20)];
+    const stmt = feeStatement(
+      labHeads,
+      labStruct,
+      [],
+      'Class 6',
+      '2026',
+      12,
+      'Regular',
+      0,
+      0,
+      2,
+      6,
+      false,
+    );
+    expect(stmt.lines.find((l) => l.feeHeadId === 'TUITION')!.charged).toBe(1800);
+    expect(stmt.lines.find((l) => l.feeHeadId === 'LABFEE')!.charged).toBe(240);
+    expect(stmt.lines.find((l) => l.feeHeadId === 'ADMISSION')!.charged).toBe(0);
   });
 });

@@ -10,7 +10,7 @@ import {
 } from './categoryreport';
 import type { Exam } from './exams';
 import type { FeeHead, Payment, StructureRow } from './fees';
-import { totalAbsentDaysFor } from './fees';
+import { isHeadChargedToStudent, totalAbsentDaysFor } from './fees';
 import type { StudentDetail } from './people';
 import { netRate } from './privileges';
 
@@ -124,10 +124,12 @@ export function buildStudentFeeReport(input: {
     let baseExpected = 0;
     let fineExpected = 0;
     for (const sess of sessions) {
-      const months = monthsCountedForSession(sess, st.admissionDate);
+      const months = monthsCountedForSession(sess);
+      const tuitionMonths = monthsCountedForSession(sess, st.admissionDate);
       const examCount = examCountForSession(exams, sess);
       const absentDays = totalAbsentDaysFor(st, sess, absencesBySession?.get(sess)?.get(st.studentId) ?? 0);
       for (const h of activeHeads) {
+        if (!isHeadChargedToStudent(h, st)) continue;
         const row = structure.find(
           (r) =>
             r.feeHeadId === h.feeHeadId &&
@@ -136,7 +138,7 @@ export function buildStudentFeeReport(input: {
         );
         if (!row || !row.amount) continue;
         const rate = netRate(h.feeHeadId, row.amount, st.privilege);
-        const add = rate * headExpectedMultiplier(h, months, examCount, absentDays);
+        const add = rate * headExpectedMultiplier(h, months, examCount, absentDays, tuitionMonths);
         if (isFineFeeHead(h.feeHeadId, h)) fineExpected += add;
         else baseExpected += add;
       }

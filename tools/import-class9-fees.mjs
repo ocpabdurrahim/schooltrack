@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Imports Class 9 (2026) fee privileges, Absence Fine days, and 120 payment
- * transactions from the Google Sheet export into Firestore (schools/matkhola).
+ * Imports Class 9 (2026) fee privileges, Admission Date, New Admission status,
+ * Absence Fine days, and 120 payment transactions from the Google Sheet export
+ * into Firestore (schools/matkhola).
  *
- *   node import-class9-fees.mjs --file <sheet_dump.json>          # dry run (default)
- *   node import-class9-fees.mjs --file <sheet_dump.json> --commit # writes to Firestore
+ *   node import-class9-fees.mjs --file <dump.json>                   # dry run
+ *   node import-class9-fees.mjs --file <dump.json> --commit          # initial commit
+ *   node import-class9-fees.mjs --file <dump.json> --replace --commit # replace prior import cleanly
  */
 import { applicationDefault, cert, initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
@@ -15,11 +17,12 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCHOOL_ID = 'matkhola';
 const SESSION_YEAR = '2026';
-const DEFAULT_DUMP = 'C:\\Users\\Masum\\.gemini\\antigravity\\brain\\8df61286-bbf9-4268-bc14-6b582b64d86f\\scratch\\sheet_dump.json';
+const DEFAULT_DUMP = 'C:\\Users\\Masum\\.gemini\\antigravity\\brain\\8df61286-bbf9-4268-bc14-6b582b64d86f\\scratch\\sheet_dump_new.json';
 
 const args = process.argv.slice(2);
 const COMMIT = args.includes('--commit');
 const FORCE = args.includes('--force');
+const REPLACE = args.includes('--replace');
 const FILE = (() => {
   const i = args.indexOf('--file');
   return i === -1 ? DEFAULT_DUMP : args[i + 1];
@@ -50,6 +53,8 @@ function normalPrivilege(raw) {
 
 function parseSheetDate(raw) {
   const s = (raw ?? '').trim();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (iso) return s;
   const mNamed = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(s);
   if (mNamed) {
     const day = Number(mNamed[1]);
@@ -70,7 +75,7 @@ function parseSheetDate(raw) {
       return `${yr}-${String(mon).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     }
   }
-  throw new Error(`Unreadable date in All Fees: "${raw}"`);
+  throw new Error(`Unreadable date: "${raw}"`);
 }
 
 function parseSheetDump(path) {
@@ -83,7 +88,16 @@ function parseSheetDump(path) {
   return out;
 }
 
-function buildHeadTargets(priv, rollNo, headNames) {
+function tuitionStartMonthIndex(admissionDate) {
+  const clean = (admissionDate ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return 0;
+  const yr = clean.slice(0, 4);
+  if (yr < SESSION_YEAR) return 0;
+  if (yr > SESSION_YEAR) return 12;
+  return Math.max(0, Math.min(11, Number(clean.slice(5, 7)) - 1));
+}
+
+function buildHeadTargets(priv, newAdmission, admissionDate, headNames) {
   const tuitionRate = priv === 'Scholarship' || priv === 'Donor family' ? 0 : priv === 'Half fee' ? 100 : 200;
   const targets = [
     { feeHeadId: 'SESSION', headName: headNames.get('SESSION') || 'Session fee', periodLabel: `SESSION-${SESSION_YEAR}`, cap: 1000 },
@@ -91,7 +105,7 @@ function buildHeadTargets(priv, rollNo, headNames) {
     { feeHeadId: 'RED_CRESCENT', headName: headNames.get('RED_CRESCENT') || 'Red Crescent', periodLabel: `SESSION-${SESSION_YEAR}`, cap: 50 },
     { feeHeadId: 'RECEIPT_BOOK_PRICE', headName: headNames.get('RECEIPT_BOOK_PRICE') || 'RECEIPT BOOK PRICE', periodLabel: `SESSION-${SESSION_YEAR}`, cap: 20 },
   ];
-  if (rollNo > 53 && rollNo !== 67) {
+  if (newAdmission) {
     targets.push({ feeHeadId: 'ADMISSION', headName: headNames.get('ADMISSION') || 'Admission fee', periodLabel: `SESSION-${SESSION_YEAR}`, cap: 500 });
   }
   targets.push(
@@ -102,7 +116,8 @@ function buildHeadTargets(priv, rollNo, headNames) {
     targets.push({ feeHeadId: 'LABFEE', headName: headNames.get('LABFEE') || 'Lab Fee', periodLabel: `${MONTHS[m]}-${SESSION_YEAR}`, cap: 20 });
   }
   if (tuitionRate > 0) {
-    for (let m = 0; m < 12; m++) {
+    const startM = tuitionStartMonthIndex(admissionDate);
+    for (let m = startM; m < 12; m++) {
       targets.push({ feeHeadId: 'TUITION', headName: headNames.get('TUITION') || 'Tuition fee', periodLabel: `${MONTHS[m]}-${SESSION_YEAR}`, cap: tuitionRate });
     }
   }
@@ -114,6 +129,12 @@ async function main() {
   const siRows = (sheets.StudentInfo ?? []).slice(1).filter((r) => String(r[0] ?? '').trim() && String(r[1] ?? '').trim());
   const absRows = (sheets['Absence Fine'] ?? []).slice(1).filter((r) => /^\d+$/.test(String(r[0] ?? '').trim()));
   const afRows = (sheets['All Fees'] ?? []).slice(1).filter((r) => /^\d+$/.test(String(r[0] ?? '').trim()));
+  const frCatByRoll = new Map();
+  for (const r of (sheets['Fee Report'] ?? [])) {
+    if (r.length >= 4 && /^\d+$/.test(String(r[1] ?? '').trim())) {
+      frCatByRoll.set(Number(r[1]), String(r[3] ?? '').trim());
+    }
+  }
 
   const [stuSnap, headSnap, existingPaySnap, counterSnap] = await Promise.all([
     school.collection('students').where('className', '==', 'Class 9').get(),
@@ -126,8 +147,8 @@ async function main() {
   const alreadyImported = existingPaySnap.docs.filter((d) =>
     String(d.data().remarks ?? '').includes('Fee Collection 2026 Class Nine'),
   );
-  if (alreadyImported.length > 0 && !FORCE) {
-    console.log(`STOPPED: ${alreadyImported.length} receipts already look imported from Fee Collection 2026 Class Nine. Re-run with --force only if intended.`);
+  if (alreadyImported.length > 0 && !FORCE && !REPLACE) {
+    console.log(`STOPPED: ${alreadyImported.length} receipts already imported from Fee Collection 2026 Class Nine. Re-run with --replace --commit.`);
     process.exit(1);
   }
 
@@ -137,11 +158,18 @@ async function main() {
     firestoreByRoll.set(Number(data.rollNo), { studentId: d.id, ...data });
   }
 
-  const sheetPrivByRoll = new Map();
+  const sheetMetaByRoll = new Map();
   for (const r of siRows) {
-    sheetPrivByRoll.set(Number(r[0]), {
+    const roll = Number(r[0]);
+    const admRaw = String(r[18] ?? '').trim();
+    const admissionDate = admRaw ? parseSheetDate(admRaw) : '';
+    const frCat = frCatByRoll.get(roll) ?? '';
+    const newAdmission = frCat === 'New Admission';
+    sheetMetaByRoll.set(roll, {
       name: String(r[1]).trim(),
       priv: normalPrivilege(r[10]),
+      admissionDate,
+      newAdmission,
     });
   }
 
@@ -161,12 +189,11 @@ async function main() {
     const amount = round2(Number(String(r[2]).replace(/,/g, '')));
     if (!(amount > 0)) continue;
     const list = paysByRoll.get(roll) ?? [];
-    list.push({ idx, date, amount, note: String(r[3] ?? '').trim() });
+    list.push({ idx, date, amount });
     paysByRoll.set(roll, list);
   }
 
-  // Validate every roll exists in Firestore Class 9
-  const missingRolls = [...new Set([...sheetPrivByRoll.keys(), ...absenceByRoll.keys(), ...paysByRoll.keys()])]
+  const missingRolls = [...new Set([...sheetMetaByRoll.keys(), ...absenceByRoll.keys(), ...paysByRoll.keys()])]
     .filter((r) => !firestoreByRoll.has(r));
   if (missingRolls.length) {
     throw new Error(`Missing Class 9 rolls in Firestore: ${missingRolls.join(', ')}`);
@@ -174,36 +201,62 @@ async function main() {
 
   const studentUpdates = [];
   for (const [roll, stu] of firestoreByRoll) {
-    const si = sheetPrivByRoll.get(roll);
+    const meta = sheetMetaByRoll.get(roll);
     const abs = absenceByRoll.get(roll) ?? { days: 0, finePaidRaw: 0 };
-    const nextPriv = si?.priv || normalPrivilege(stu.privilege);
+    const nextPriv = meta?.priv || normalPrivilege(stu.privilege);
+    const nextAdm = meta?.admissionDate ?? '';
+    const nextNewAdm = meta?.newAdmission ?? false;
+    const curAdm = stu.admissionDate ?? '';
     const curImported = Number(stu.importedAbsentDays?.[SESSION_YEAR] ?? 0);
-    const needPriv = normalPrivilege(stu.privilege) !== nextPriv || !stu.privilege;
-    const needAbs = curImported !== abs.days;
-    if (needPriv || needAbs) {
+    if (
+      normalPrivilege(stu.privilege) !== nextPriv ||
+      !stu.privilege ||
+      curAdm !== nextAdm ||
+      stu.newAdmission !== nextNewAdm ||
+      curImported !== abs.days
+    ) {
       studentUpdates.push({
         studentId: stu.studentId,
         roll,
         fullName: stu.fullName,
         prevPriv: stu.privilege ?? '(unset)',
         nextPriv,
+        prevAdm: curAdm,
+        nextAdm,
+        prevNewAdm: stu.newAdmission,
+        nextNewAdm,
         prevAbs: curImported,
         nextAbs: abs.days,
       });
     }
   }
 
-  // Allocate each student's payments into itemized PaymentLine[]
-  let nextReceipt = counterSnap.exists ? Number(counterSnap.data().next || 1) : 1;
+  // Re-use exact RCPT range if replacing prior imported batch without moving counter past 126
+  const startCounter = REPLACE && alreadyImported.length > 0
+    ? Math.min(...alreadyImported.map((d) => Number(d.id.replace(/\D/g, '')) || 1))
+    : (counterSnap.exists ? Number(counterSnap.data().next || 1) : 1);
+  let nextReceipt = startCounter;
+
   const receiptsToCreate = [];
   const skippedGlitch = [];
   let sumTotal = 0;
   let sumFine = 0;
   let sumBase = 0;
+  let expectedBaseTotal = 0;
+  let expectedFineTotal = 0;
+
+  for (const [roll, stu] of firestoreByRoll) {
+    const meta = sheetMetaByRoll.get(roll);
+    const abs = absenceByRoll.get(roll) ?? { days: 0, finePaidRaw: 0 };
+    const targets = buildHeadTargets(meta.priv, meta.newAdmission, meta.admissionDate, headNames);
+    expectedBaseTotal += targets.reduce((t, x) => t + x.cap, 0);
+    expectedFineTotal += abs.days * 30;
+  }
 
   for (const roll of [...paysByRoll.keys()].sort((a, b) => a - b)) {
     const stu = firestoreByRoll.get(roll);
-    const priv = sheetPrivByRoll.get(roll)?.priv || normalPrivilege(stu.privilege);
+    const meta = sheetMetaByRoll.get(roll);
+    const priv = meta?.priv || normalPrivilege(stu.privilege);
     const abs = absenceByRoll.get(roll) ?? { days: 0, finePaidRaw: 0 };
     const rollPays = [...paysByRoll.get(roll)].sort((a, b) => a.date.localeCompare(b.date) || a.idx - b.idx);
     const rollPaidSum = round2(rollPays.reduce((t, p) => t + p.amount, 0));
@@ -213,7 +266,6 @@ async function main() {
       skippedGlitch.push({ roll, fullName: stu.fullName, finePaidRaw: abs.finePaidRaw, rollPaidSum });
     }
 
-    // Assign fine portion onto later payments first so earlier payments settle base fees cleanly.
     const finePerTx = new Array(rollPays.length).fill(0);
     for (let i = rollPays.length - 1; i >= 0 && fineRemaining > 0; i--) {
       const take = round2(Math.min(rollPays[i].amount, fineRemaining));
@@ -221,7 +273,8 @@ async function main() {
       fineRemaining = round2(fineRemaining - take);
     }
 
-    const targets = buildHeadTargets(priv, roll, headNames).map((t) => ({ ...t, rem: t.cap }));
+    const targets = buildHeadTargets(priv, meta.newAdmission, meta.admissionDate, headNames)
+      .map((t) => ({ ...t, rem: t.cap }));
     const fineHeadName = headNames.get('ABSENCE_FINE') || 'Absence Fine';
     const tuitionHeadName = headNames.get('TUITION') || 'Tuition fee';
 
@@ -300,7 +353,6 @@ async function main() {
     }
   }
 
-  // Also capture Rolls 17 & 48 glitch note even though they have 0 payments in All Fees
   for (const [roll, abs] of absenceByRoll) {
     if (abs.finePaidRaw > 0 && !paysByRoll.has(roll)) {
       const stu = firestoreByRoll.get(roll);
@@ -308,53 +360,64 @@ async function main() {
     }
   }
 
-  console.log('=== CLASS 9 (2026) FEE IMPORT PLAN ===');
-  console.log(`Mode: ${COMMIT ? 'COMMIT (WRITING TO FIRESTORE)' : 'DRY RUN (no writes)'}`);
-  console.log(`Student updates (privilege / importedAbsentDays): ${studentUpdates.length}`);
-  console.log('Privilege changes:', studentUpdates.filter((u) => u.prevPriv !== u.nextPriv));
-  console.log(`Total Absent Days imported across 83 students: ${[...absenceByRoll.values()].reduce((t, a) => t + a.days, 0)}`);
-  console.log(`Receipts to create: ${receiptsToCreate.length} (${receiptsToCreate[0]?.receiptNo} .. ${receiptsToCreate.at(-1)?.receiptNo})`);
-  console.log(`Counter next: ${counterSnap.exists ? counterSnap.data().next : 1} -> ${nextReceipt}`);
-  console.log(`Total Collected: ৳${sumTotal.toLocaleString('en-US')} (Base: ৳${sumBase.toLocaleString('en-US')} + Absence Fine: ৳${sumFine.toLocaleString('en-US')})`);
+  const finalCounter = Math.max(
+    counterSnap.exists ? Number(counterSnap.data().next || 1) : 1,
+    nextReceipt,
+  );
+
+  console.log('=== CLASS 9 (2026) SYNC & IMPORT PLAN ===');
+  console.log(`Mode: ${COMMIT ? 'COMMIT' : 'DRY RUN'}${REPLACE ? ' (REPLACE PRIOR IMPORT)' : ''}`);
+  console.log(`Expected Class 9 Totals -> Base Fee: ৳${expectedBaseTotal.toLocaleString('en-US')} | Fine: ৳${expectedFineTotal.toLocaleString('en-US')} | Total Payable: ৳${(expectedBaseTotal + expectedFineTotal).toLocaleString('en-US')}`);
+  console.log(`Student updates: ${studentUpdates.length}`);
+  console.log('Privilege changes:', studentUpdates.filter((u) => u.prevPriv !== u.nextPriv).map((u) => `Roll ${u.roll} (${u.fullName}): ${u.prevPriv} -> ${u.nextPriv}`));
+  console.log(`Mid-year admissionDates (!= 2026-01-01): ${[...sheetMetaByRoll.entries()].filter(([, m]) => m.admissionDate !== '2026-01-01').map(([r, m]) => `Roll ${r}: ${m.admissionDate || '(blank)'}`).join(', ')}`);
+  console.log(`Replacing existing imported receipts: ${REPLACE ? alreadyImported.length : 0}`);
+  console.log(`Receipts to write: ${receiptsToCreate.length} (${receiptsToCreate[0]?.receiptNo} .. ${receiptsToCreate.at(-1)?.receiptNo}), counter next -> ${finalCounter}`);
+  console.log(`Total Paid: ৳${sumTotal.toLocaleString('en-US')} (Base Paid: ৳${sumBase.toLocaleString('en-US')} + Fine Paid: ৳${sumFine.toLocaleString('en-US')})`);
   console.log('Skipped Fine Paid glitches:', skippedGlitch);
-  console.log('Sample receipt (Roll 2):', JSON.stringify(receiptsToCreate.filter((r) => r.rollNo === 2), null, 2));
 
   if (!COMMIT) return;
 
-  const writes = [];
+  const ops = [];
+  if (REPLACE) {
+    for (const d of alreadyImported) ops.push({ type: 'delete', ref: d.ref });
+  }
   for (const u of studentUpdates) {
-    writes.push({
+    ops.push({
+      type: 'merge',
       ref: school.collection('students').doc(u.studentId),
       data: {
         privilege: u.nextPriv,
+        newAdmission: u.nextNewAdm,
+        admissionDate: u.nextAdm ? u.nextAdm : FieldValue.delete(),
         importedAbsentDays: { [SESSION_YEAR]: u.nextAbs },
         updatedAt: FieldValue.serverTimestamp(),
       },
-      merge: true,
     });
   }
   for (const r of receiptsToCreate) {
-    writes.push({
+    ops.push({
+      type: 'set',
       ref: school.collection('payments').doc(r.receiptNo),
       data: { ...r, createdAt: FieldValue.serverTimestamp() },
-      merge: false,
     });
   }
-  writes.push({
+  ops.push({
+    type: 'merge',
     ref: school.collection('counters').doc('receipts'),
-    data: { next: nextReceipt },
-    merge: true,
+    data: { next: finalCounter },
   });
 
-  for (let i = 0; i < writes.length; i += 400) {
+  for (let i = 0; i < ops.length; i += 400) {
     const batch = db.batch();
-    for (const w of writes.slice(i, i + 400)) {
-      if (w.merge) batch.set(w.ref, w.data, { merge: true });
-      else batch.set(w.ref, w.data);
+    for (const op of ops.slice(i, i + 400)) {
+      if (op.type === 'delete') batch.delete(op.ref);
+      else if (op.type === 'merge') batch.set(op.ref, op.data, { merge: true });
+      else batch.set(op.ref, op.data);
     }
     await batch.commit();
   }
-  console.log(`COMMITTED ${studentUpdates.length} student updates + ${receiptsToCreate.length} receipts cleanly.`);
+  console.log(`COMMITTED cleanly (${studentUpdates.length} student updates, ${receiptsToCreate.length} receipts).`);
 }
 
 main().catch((err) => {

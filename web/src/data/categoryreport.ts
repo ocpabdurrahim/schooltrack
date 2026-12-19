@@ -4,6 +4,8 @@ import {
   type Payment,
   type StructureRow,
   currentYear,
+  isHeadChargedToStudent,
+  isTuitionHead,
   monthsCountedFor,
   totalAbsentDaysFor,
 } from './fees';
@@ -62,12 +64,15 @@ function freqText(head: FeeHead | undefined): string {
 }
 
 export function headExpectedMultiplier(
-  head: Pick<FeeHead, 'frequency' | 'terms'>,
+  head: Pick<FeeHead, 'feeHeadId' | 'headCode' | 'frequency' | 'terms'>,
   months: number,
   examCount: number,
   absentDays: number,
+  tuitionMonths?: number,
 ): number {
-  if (head.frequency === 'MONTHLY') return months;
+  if (head.frequency === 'MONTHLY') {
+    return isTuitionHead(head) ? (tuitionMonths ?? months) : months;
+  }
   if (head.frequency === 'EXAM') {
     if (head.terms === 0) return examCount;
     if (typeof head.terms === 'number' && head.terms > 0) return head.terms;
@@ -132,12 +137,14 @@ export function buildCategoryReport(input: {
 
   const expectedByHead = new Map<string, number>();
   for (const sess of sessions) {
+    const months = monthsCountedForSession(sess);
     const examCount = examCountForSession(exams, sess);
     const absForSess = absencesBySession?.get(sess);
     for (const st of scopedStudents) {
-      const months = monthsCountedForSession(sess, st.admissionDate);
+      const tuitionMonths = monthsCountedForSession(sess, st.admissionDate);
       const absentDays = totalAbsentDaysFor(st, sess, absForSess?.get(st.studentId) ?? 0);
       for (const h of heads.filter((x) => x.active !== false)) {
+        if (!isHeadChargedToStudent(h, st)) continue;
         const row = structure.find(
           (r) =>
             r.feeHeadId === h.feeHeadId &&
@@ -146,7 +153,7 @@ export function buildCategoryReport(input: {
         );
         if (!row || !row.amount) continue;
         const rate = netRate(h.feeHeadId, row.amount, st.privilege);
-        const add = rate * headExpectedMultiplier(h, months, examCount, absentDays);
+        const add = rate * headExpectedMultiplier(h, months, examCount, absentDays, tuitionMonths);
         expectedByHead.set(
           h.feeHeadId,
           (expectedByHead.get(h.feeHeadId) ?? 0) + add,
