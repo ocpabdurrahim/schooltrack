@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import FeeHighlightsRow from '../components/FeeHighlightsRow';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
 import { sessionsForExpected } from '../data/categoryreport';
@@ -21,6 +22,7 @@ import {
   type StudentStatusFilter,
   buildStudentFeeReport,
   studentFeeReportCsv,
+  studentFeeSummaryCsv,
 } from '../data/studentfeereport';
 
 export default function StudentFeeReport() {
@@ -45,6 +47,7 @@ export default function StudentFeeReport() {
 
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
+  const [showSummary, setShowSummary] = useState(true);
 
   useEffect(() => {
     const style = document.createElement('style');
@@ -179,6 +182,17 @@ export default function StudentFeeReport() {
     URL.revokeObjectURL(url);
   }
 
+  function exportSummaryCsv() {
+    const csv = `\uFEFF${studentFeeSummaryCsv(report)}`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fee-collection-summary-${sessionYear || 'all'}-${todayInDhaka()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   const subParts = [school?.address, school?.eiin ? `EIIN: ${school.eiin}` : ''].filter(Boolean);
 
   return (
@@ -192,6 +206,23 @@ export default function StudentFeeReport() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="collect-btn-sm"
+            style={{ padding: '7px 12px' }}
+            onClick={() => setShowSummary((v) => !v)}
+          >
+            {showSummary ? 'Hide Summary' : 'Show Summary'}
+          </button>
+          <button
+            type="button"
+            className="collect-btn-sm"
+            style={{ padding: '7px 12px' }}
+            disabled={busy}
+            onClick={exportSummaryCsv}
+          >
+            Export Summary CSV
+          </button>
           <button
             type="button"
             className="collect-btn-sm primary"
@@ -353,6 +384,174 @@ export default function StudentFeeReport() {
           ))}
         </div>
       </div>
+
+      <FeeHighlightsRow
+        highlights={report.highlights}
+        fineOverride={{
+          expected: report.totalFineExpected,
+          collected: report.totalFinePaid,
+          due: report.totalFineDue,
+        }}
+        studentCounts={{
+          total: report.totalStudents,
+          settled: report.settledStudents,
+          partial: report.partialStudents,
+          unpaid: report.unpaidStudents,
+        }}
+      />
+
+      {showSummary && !busy && (
+        <>
+          <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 16 }}>
+            <div className="catrep-card-head">
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>
+                  Fee Collection Summary by Category ({report.feeCategorySummary.length})
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                  Payable, paid, and remaining due across all fee heads · {scopeParts.join(' · ')}
+                </div>
+              </div>
+            </div>
+            <div className="table-responsive" style={{ overflowX: 'auto' }}>
+              <table className="a4-category-table">
+                <thead>
+                  <tr>
+                    <th>Fee Category</th>
+                    <th>Frequency</th>
+                    <th style={{ textAlign: 'center' }}>Receipts</th>
+                    <th style={{ textAlign: 'right' }}>Payable (৳)</th>
+                    <th style={{ textAlign: 'right', color: 'var(--accent-ink)' }}>Paid (৳)</th>
+                    <th style={{ textAlign: 'right', color: 'var(--bad)' }}>Due (৳)</th>
+                    <th className="col-share-cell">Paid %</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.feeCategorySummary.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ textAlign: 'center', padding: 16, color: 'var(--muted)' }}>
+                        No fee categories found for the selected filters.
+                      </td>
+                    </tr>
+                  ) : report.feeCategorySummary.map((c) => {
+                    const paidPct = c.expected > 0
+                      ? Math.round((c.collected / c.expected) * 1000) / 10
+                      : (c.collected > 0 ? 100 : 0);
+                    return (
+                      <tr key={c.feeHeadId}>
+                        <td>
+                          <strong style={{ color: 'var(--ink)' }}>{c.headName}</strong>
+                        </td>
+                        <td><span className="collect-badge">{c.frequencyLabel}</span></td>
+                        <td style={{ textAlign: 'center' }}>{c.receiptCount}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(c.expected)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--accent-ink)' }}>
+                          {money(c.collected)}
+                        </td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: c.due > 0 ? 700 : 400, color: c.due > 0 ? 'var(--bad)' : 'var(--muted)' }}>
+                          {money(c.due)}
+                        </td>
+                        <td className="col-share-cell">
+                          <div className="catrep-share">
+                            <div className="catrep-bar-track">
+                              <div className="catrep-bar-fill" style={{ width: `${Math.min(100, paidPct)}%` }} />
+                            </div>
+                            <span className="catrep-share-pct">{paidPct.toFixed(1)}%</span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                {report.feeCategorySummary.length > 0 && (
+                  <tfoot>
+                    <tr>
+                      <td colSpan={2}>Total (All Fee Categories)</td>
+                      <td style={{ textAlign: 'center' }}>{report.totalReceipts}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(report.totalExpected)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--accent-ink)' }}>
+                        {money(report.totalCollected)}
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: report.totalDue > 0 ? 'var(--bad)' : 'var(--ink)' }}>
+                        {money(report.totalDue)}
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {report.highlights.collectionPercent.toFixed(1)}%
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
+              </table>
+            </div>
+          </div>
+
+          {report.studentCategorySummary.length > 0 && (
+            <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 16 }}>
+              <div className="catrep-card-head">
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>
+                    Summary by Student Category ({report.studentCategorySummary.length})
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                    Base fee, fine, total payable, paid, and due grouped by student privilege category
+                  </div>
+                </div>
+              </div>
+              <div className="table-responsive" style={{ overflowX: 'auto' }}>
+                <table className="a4-category-table sturep-ledger-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th style={{ textAlign: 'center' }}>Students</th>
+                      <th style={{ textAlign: 'right' }}>Base Fee</th>
+                      <th style={{ textAlign: 'right' }}>Fine</th>
+                      <th style={{ textAlign: 'right' }}>Total Payable</th>
+                      <th style={{ textAlign: 'right', color: 'var(--accent-ink)' }}>Base Paid</th>
+                      <th style={{ textAlign: 'right', color: 'var(--bad)' }}>Base Due</th>
+                      <th style={{ textAlign: 'right', color: 'var(--accent-ink)' }}>Fine Paid</th>
+                      <th style={{ textAlign: 'right', color: 'var(--bad)' }}>Fine Due</th>
+                      <th style={{ textAlign: 'right', color: 'var(--accent-ink)' }}>Total Paid</th>
+                      <th style={{ textAlign: 'right', color: 'var(--bad)' }}>Total Due</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.studentCategorySummary.map((c) => (
+                      <tr key={c.category}>
+                        <td style={{ fontWeight: 700, color: 'var(--ink)' }}>{c.category}</td>
+                        <td style={{ textAlign: 'center' }}>{c.studentCount}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(c.baseExpected)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(c.fineExpected)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700 }}>{money(c.expected)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--accent-ink)' }}>{money(c.basePaid)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: c.baseDue > 0 ? 'var(--bad)' : 'var(--muted)' }}>{money(c.baseDue)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--accent-ink)' }}>{money(c.finePaid)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: c.fineDue > 0 ? 'var(--bad)' : 'var(--muted)' }}>{money(c.fineDue)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: 'var(--accent-ink)' }}>{money(c.collected)}</td>
+                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: c.due > 0 ? 700 : 400, color: c.due > 0 ? 'var(--bad)' : 'var(--muted)' }}>{money(c.due)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>Total</td>
+                      <td style={{ textAlign: 'center' }}>{report.totalStudents}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(report.totalBaseExpected)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(report.totalFineExpected)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{money(report.totalExpected)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--accent-ink)' }}>{money(report.totalBasePaid)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: report.totalBaseDue > 0 ? 'var(--bad)' : 'var(--ink)' }}>{money(report.totalBaseDue)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--accent-ink)' }}>{money(report.totalFinePaid)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: report.totalFineDue > 0 ? 'var(--bad)' : 'var(--ink)' }}>{money(report.totalFineDue)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: 'var(--accent-ink)' }}>{money(report.totalCollected)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', color: report.totalDue > 0 ? 'var(--bad)' : 'var(--ink)' }}>{money(report.totalDue)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="catrep-card-head">

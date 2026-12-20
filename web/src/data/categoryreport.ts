@@ -37,6 +37,21 @@ export type CategoryRow = {
   sharePercent: number;
 };
 
+export type HeadHighlight = {
+  expected: number;
+  collected: number;
+  discount: number;
+  due: number;
+};
+
+export type FeeReportHighlights = {
+  base: HeadHighlight;
+  fine: HeadHighlight;
+  exam: HeadHighlight;
+  tuition: HeadHighlight;
+  collectionPercent: number;
+};
+
 export type MethodSummary = { method: string; amount: number };
 
 export type CategoryReport = {
@@ -46,12 +61,70 @@ export type CategoryReport = {
   totalCollected: number;
   totalDiscount: number;
   totalDue: number;
+  highlights: FeeReportHighlights;
   byMethod: MethodSummary[];
 };
 
 const METHODS_ORDER = ['Cash', 'bKash', 'Nagad', 'Bank', 'Card'];
 
-function freqText(head: FeeHead | undefined): string {
+export function isFineFeeHead(
+  feeHeadId: string,
+  head?: Pick<FeeHead, 'headCode' | 'frequency'>,
+): boolean {
+  if (head?.frequency === 'PER_ABSENCE') return true;
+  const id = (feeHeadId || '').toUpperCase();
+  const code = (head?.headCode || '').trim().toUpperCase();
+  return id === 'ABSENCE_FINE' || id === 'FINE' || code === 'ABSENCE FINE' || code === 'FINE';
+}
+
+export function isExamFeeHead(
+  feeHeadId: string,
+  head?: Pick<FeeHead, 'headCode' | 'frequency'>,
+): boolean {
+  if (head?.frequency === 'EXAM') return true;
+  const id = (feeHeadId || '').toUpperCase();
+  const code = (head?.headCode || '').trim().toUpperCase();
+  return id === 'EXAM' || code === 'EXAM';
+}
+
+export function summarizeHighlights(
+  rows: readonly Pick<CategoryRow, 'feeHeadId' | 'isTuition' | 'expected' | 'collected' | 'discount' | 'due'>[],
+  heads: readonly FeeHead[],
+): FeeReportHighlights {
+  const headMap = new Map(heads.map((h) => [h.feeHeadId, h]));
+  const sumWhere = (
+    pred: (r: Pick<CategoryRow, 'feeHeadId' | 'isTuition'>, h: FeeHead | undefined) => boolean,
+  ): HeadHighlight => {
+    let expected = 0;
+    let collected = 0;
+    let discount = 0;
+    let due = 0;
+    for (const r of rows) {
+      if (!pred(r, headMap.get(r.feeHeadId))) continue;
+      expected += r.expected;
+      collected += r.collected;
+      discount += r.discount;
+      due += r.due;
+    }
+    return {
+      expected: round2(expected),
+      collected: round2(collected),
+      discount: round2(discount),
+      due: round2(due),
+    };
+  };
+
+  const base = sumWhere((r, h) => !isFineFeeHead(r.feeHeadId, h));
+  const fine = sumWhere((r, h) => isFineFeeHead(r.feeHeadId, h));
+  const exam = sumWhere((r, h) => isExamFeeHead(r.feeHeadId, h));
+  const tuition = sumWhere((r) => r.isTuition);
+  const totalExp = round2(base.expected + fine.expected);
+  const totalCol = round2(base.collected + fine.collected);
+  const collectionPercent = totalExp > 0 ? Math.round((totalCol / totalExp) * 1000) / 10 : 0;
+  return { base, fine, exam, tuition, collectionPercent };
+}
+
+export function freqText(head: FeeHead | undefined): string {
   if (!head) return 'Custom / Other';
   if (head.frequency === 'MONTHLY') return 'Monthly (12x/year)';
   if (head.frequency === 'EXAM') {
@@ -270,6 +343,7 @@ export function buildCategoryReport(input: {
     totalCollected,
     totalDiscount,
     totalDue,
+    highlights: summarizeHighlights(rows, heads),
     byMethod: buildMethodSummary(byMethodMap),
   };
 }

@@ -178,6 +178,20 @@ describe('buildCategoryReport', () => {
       collected: 0,
       due: 250,
     });
+    expect(rep.highlights.fine).toEqual({ expected: 250, collected: 0, discount: 0, due: 250 });
+    expect(rep.highlights.exam).toEqual({ expected: 2000, collected: 500, discount: 0, due: 1500 });
+    expect(rep.highlights.base).toEqual({
+      expected: 300 * MONTHS + 2000 + 2000,
+      collected: 1900,
+      discount: 0,
+      due: 300 * MONTHS + 2000 + 2000 - 1900,
+    });
+    expect(rep.highlights.tuition).toEqual({
+      expected: 300 * MONTHS,
+      collected: 400,
+      discount: 0,
+      due: 300 * MONTHS - 400,
+    });
   });
 
   it('prorates monthly fees from admissionDate in Category Report', () => {

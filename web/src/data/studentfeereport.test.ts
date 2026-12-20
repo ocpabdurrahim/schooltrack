@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Exam } from './exams';
 import { type FeeHead, type Payment, type StructureRow, currentMonthIndex, currentYear } from './fees';
 import type { StudentDetail } from './people';
-import { type StudentReportFilters, buildStudentFeeReport, studentFeeReportCsv } from './studentfeereport';
+import {
+  type StudentReportFilters,
+  buildStudentFeeReport,
+  studentFeeReportCsv,
+  studentFeeSummaryCsv,
+} from './studentfeereport';
 
 const YR = currentYear();
 const MONTHS = currentMonthIndex() + 1;
@@ -286,5 +291,81 @@ describe('buildStudentFeeReport', () => {
     });
     expect(rep.rows[0].baseExpected).toBe(200 * midMonths + 20 * MONTHS);
     expect(rep.rows[0].fineExpected).toBe(120);
+  });
+
+  it('builds highlights, feeCategorySummary, studentCategorySummary, and summary CSV reconciling with ledger totals', () => {
+    const fineHead: FeeHead = {
+      feeHeadId: 'ABSENCE_FINE',
+      headCode: 'ABSENCE_FINE',
+      headName: 'Absence Fine',
+      frequency: 'PER_ABSENCE',
+      active: true,
+      sortOrder: 4,
+    };
+    const absBySession = new Map([[YR, new Map([['s1', 4], ['s2', 2]])]]);
+    const extraPayments: Payment[] = [
+      ...payments,
+      {
+        receiptNo: 'INV-FINE',
+        studentId: 's1',
+        studentName: 'Amina',
+        classLabel: 'Class 6 - A',
+        rollNo: 1,
+        paymentDate: `${YR}-10-01`,
+        method: 'Cash',
+        totalAmount: 100,
+        createdBy: 'admin',
+        status: 'PAID',
+        lines: [
+          { feeHeadId: 'ABSENCE_FINE', headName: 'Absence Fine', sessionYear: YR, periodLabel: `ABSENCE-${YR}`, grossAmount: 100, discountAmount: 0, amountPaid: 100 },
+        ],
+      },
+    ];
+    const rep = buildStudentFeeReport({
+      heads: [...heads, fineHead],
+      structure: [
+        ...structure,
+        { id: `ABSENCE_FINE_Class 6_${YR}`, feeHeadId: 'ABSENCE_FINE', className: 'Class 6', sessionYear: YR, amount: 50 },
+      ],
+      exams,
+      students,
+      payments: extraPayments,
+      absencesBySession: absBySession,
+      filters: baseFilters(),
+    });
+
+    // Fine: s1=200 (paid 100, due 100), s2=100 (paid 0, due 100) => payable 300, paid 100, due 200
+    expect(rep.highlights.fine).toEqual({ expected: 300, collected: 100, discount: 0, due: 200 });
+    // Exam: 500*2*2=2000 payable, s2 paid 500, due 1500
+    expect(rep.highlights.exam).toEqual({ expected: 2000, collected: 500, discount: 0, due: 1500 });
+    // All fee categories included
+    expect(rep.feeCategorySummary.map((c) => c.feeHeadId)).toEqual([
+      'TUITION',
+      'EXAM',
+      'SESSION',
+      'ABSENCE_FINE',
+    ]);
+    const sumCatExp = rep.feeCategorySummary.reduce((t, c) => t + c.expected, 0);
+    const sumCatCol = rep.feeCategorySummary.reduce((t, c) => t + c.collected, 0);
+    const sumCatDue = rep.feeCategorySummary.reduce((t, c) => t + c.due, 0);
+    expect(sumCatExp).toBe(rep.totalExpected);
+    expect(sumCatCol).toBe(rep.totalCollected);
+    expect(sumCatDue).toBe(rep.totalDue);
+
+    // Student categories: Regular (1), Half fee (1)
+    expect(rep.studentCategorySummary.map((c) => [c.category, c.studentCount, c.fineExpected, c.finePaid, c.fineDue])).toEqual([
+      ['Regular', 1, 200, 100, 100],
+      ['Half fee', 1, 100, 0, 100],
+    ]);
+    expect(rep.partialStudents).toBe(2);
+    expect(rep.settledStudents).toBe(0);
+    expect(rep.unpaidStudents).toBe(0);
+
+    const summaryCsv = studentFeeSummaryCsv(rep);
+    expect(summaryCsv).toContain('Fee Collection Summary,Payable (BDT),Paid (BDT),Due (BDT)');
+    expect(summaryCsv).toContain('Fine (Absence Fine),300.00,100.00,200.00');
+    expect(summaryCsv).toContain('Exam Fee,2000.00,500.00,1500.00');
+    expect(summaryCsv).toContain('Student Category,Students,Base Fee,Fine');
+    expect(summaryCsv).toContain('Half fee,1');
   });
 });

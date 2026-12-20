@@ -1,18 +1,23 @@
 import type { SchoolClass } from './attendance';
 import {
+  type CategoryRow,
+  type FeeReportHighlights,
   type MethodSummary,
   buildMethodSummary,
   csvCell,
   examCountForSession,
+  freqText,
   headExpectedMultiplier,
+  isFineFeeHead,
   monthsCountedForSession,
   sessionsForExpected,
+  summarizeHighlights,
 } from './categoryreport';
 import type { Exam } from './exams';
 import type { FeeHead, Payment, StructureRow } from './fees';
 import { isHeadChargedToStudent, totalAbsentDaysFor } from './fees';
 import type { StudentDetail } from './people';
-import { netRate } from './privileges';
+import { PRIVILEGES, netRate } from './privileges';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -58,11 +63,29 @@ export type StudentFeeRow = {
   feeStatus: StudentLedgerStatus;
 };
 
+export type StudentCategorySummaryRow = {
+  category: string;
+  studentCount: number;
+  baseExpected: number;
+  fineExpected: number;
+  expected: number;
+  basePaid: number;
+  baseDue: number;
+  finePaid: number;
+  fineDue: number;
+  collected: number;
+  discount: number;
+  due: number;
+};
+
 export type StudentFeeReport = {
   rows: StudentFeeRow[];
   totalStudents: number;
   paidStudents: number;
   owingStudents: number;
+  settledStudents: number;
+  partialStudents: number;
+  unpaidStudents: number;
   totalReceipts: number;
   totalBaseExpected: number;
   totalFineExpected: number;
@@ -74,6 +97,9 @@ export type StudentFeeReport = {
   totalCollected: number;
   totalDiscount: number;
   totalDue: number;
+  highlights: FeeReportHighlights;
+  feeCategorySummary: CategoryRow[];
+  studentCategorySummary: StudentCategorySummaryRow[];
   byMethod: MethodSummary[];
 };
 
@@ -87,11 +113,19 @@ function matchesStudentScope(
   );
 }
 
-function isFineFeeHead(feeHeadId: string, head: FeeHead | undefined): boolean {
-  if (head?.frequency === 'PER_ABSENCE') return true;
-  const id = (feeHeadId || '').toUpperCase();
-  const code = (head?.headCode || '').toUpperCase();
-  return id === 'ABSENCE_FINE' || id === 'FINE' || code === 'ABSENCE FINE' || code === 'FINE';
+function addNestedAmount(
+  outer: Map<string, Map<string, number>>,
+  outerKey: string,
+  innerKey: string,
+  delta: number,
+) {
+  if (!delta) return;
+  let inner = outer.get(outerKey);
+  if (!inner) {
+    inner = new Map<string, number>();
+    outer.set(outerKey, inner);
+  }
+  inner.set(innerKey, (inner.get(innerKey) ?? 0) + delta);
 }
 
 /**
@@ -118,6 +152,7 @@ export function buildStudentFeeReport(input: {
   const sessions = sessionsForExpected(structure, filters.sessionYear);
   const baseExpectedByStudent = new Map<string, number>();
   const fineExpectedByStudent = new Map<string, number>();
+  const expectedByStudentHead = new Map<string, Map<string, number>>();
 
   for (const st of students) {
     if (st.status !== 'A' || !matchesStudentScope(st, filters)) continue;
@@ -139,6 +174,7 @@ export function buildStudentFeeReport(input: {
         if (!row || !row.amount) continue;
         const rate = netRate(h.feeHeadId, row.amount, st.privilege);
         const add = rate * headExpectedMultiplier(h, months, examCount, absentDays, tuitionMonths);
+        addNestedAmount(expectedByStudentHead, st.studentId, h.feeHeadId, add);
         if (isFineFeeHead(h.feeHeadId, h)) fineExpected += add;
         else baseExpected += add;
       }
@@ -149,6 +185,7 @@ export function buildStudentFeeReport(input: {
 
   const allSettledBaseByStudent = new Map<string, number>();
   const allSettledFineByStudent = new Map<string, number>();
+  const allSettledByStudentHead = new Map<string, Map<string, number>>();
   const unpaidCountByStudent = new Map<string, number>();
   for (const p of payments) {
     const stu = studentMap.get(p.studentId);
@@ -170,6 +207,7 @@ export function buildStudentFeeReport(input: {
     for (const l of p.lines ?? []) {
       if (filters.sessionYear && l.sessionYear !== filters.sessionYear) continue;
       const settled = (Number(l.amountPaid) || 0) + (Number(l.discountAmount) || 0);
+      addNestedAmount(allSettledByStudentHead, p.studentId, l.feeHeadId, settled);
       if (isFineFeeHead(l.feeHeadId, headMap.get(l.feeHeadId))) fineSettled += settled;
       else baseSettled += settled;
     }
@@ -194,6 +232,10 @@ export function buildStudentFeeReport(input: {
   const lastDateByStudent = new Map<string, string>();
   const methodsByStudent = new Map<string, Set<string>>();
   const methodAmountsByStudent = new Map<string, Map<string, number>>();
+  const paidByStudentHead = new Map<string, Map<string, number>>();
+  const discByStudentHead = new Map<string, Map<string, number>>();
+  const receiptsByStudentHead = new Map<string, Map<string, Set<string>>>();
+  const headNamesFromLines = new Map<string, string>();
   const paymentFallbackMeta = new Map<string, { studentId: string; fullName: string; rollNo: number; classLabel: string }>();
 
   for (const p of payments) {
@@ -216,9 +258,26 @@ export function buildStudentFeeReport(input: {
       if (filters.sessionYear && l.sessionYear !== filters.sessionYear) continue;
       lineMatched = true;
       const paid = Number(l.amountPaid) || 0;
+      const disc = Number(l.discountAmount) || 0;
+      addNestedAmount(paidByStudentHead, p.studentId, l.feeHeadId, paid);
+      addNestedAmount(discByStudentHead, p.studentId, l.feeHeadId, disc);
+      if (l.headName) headNamesFromLines.set(l.feeHeadId, l.headName);
+
+      let stuHeadRc = receiptsByStudentHead.get(p.studentId);
+      if (!stuHeadRc) {
+        stuHeadRc = new Map<string, Set<string>>();
+        receiptsByStudentHead.set(p.studentId, stuHeadRc);
+      }
+      let rcSet = stuHeadRc.get(l.feeHeadId);
+      if (!rcSet) {
+        rcSet = new Set<string>();
+        stuHeadRc.set(l.feeHeadId, rcSet);
+      }
+      rcSet.add(p.receiptNo);
+
       if (isFineFeeHead(l.feeHeadId, headMap.get(l.feeHeadId))) fineForFilter += paid;
       else baseForFilter += paid;
-      discForFilter += Number(l.discountAmount) || 0;
+      discForFilter += disc;
     }
     if (!lineMatched) continue;
 
@@ -342,18 +401,123 @@ export function buildStudentFeeReport(input: {
 
   const matchedReceipts = new Set<string>();
   const combinedMethods = new Map<string, number>();
+  const expByHead = new Map<string, number>();
+  const settledByHead = new Map<string, number>();
+  const paidByHead = new Map<string, number>();
+  const discByHead = new Map<string, number>();
+  const rcByHead = new Map<string, Set<string>>();
+  const byStudentCategory = new Map<string, StudentCategorySummaryRow>();
+
   for (const r of rows) {
     for (const rc of receiptsByStudent.get(r.studentId) ?? []) matchedReceipts.add(rc);
     for (const [m, amt] of methodAmountsByStudent.get(r.studentId) ?? []) {
       combinedMethods.set(m, (combinedMethods.get(m) ?? 0) + amt);
     }
+    for (const [hid, v] of expectedByStudentHead.get(r.studentId) ?? []) {
+      expByHead.set(hid, (expByHead.get(hid) ?? 0) + v);
+    }
+    for (const [hid, v] of allSettledByStudentHead.get(r.studentId) ?? []) {
+      settledByHead.set(hid, (settledByHead.get(hid) ?? 0) + v);
+    }
+    for (const [hid, v] of paidByStudentHead.get(r.studentId) ?? []) {
+      paidByHead.set(hid, (paidByHead.get(hid) ?? 0) + v);
+    }
+    for (const [hid, v] of discByStudentHead.get(r.studentId) ?? []) {
+      discByHead.set(hid, (discByHead.get(hid) ?? 0) + v);
+    }
+    for (const [hid, rSet] of receiptsByStudentHead.get(r.studentId) ?? []) {
+      let target = rcByHead.get(hid);
+      if (!target) {
+        target = new Set<string>();
+        rcByHead.set(hid, target);
+      }
+      for (const rc of rSet) target.add(rc);
+    }
+
+    const cat = byStudentCategory.get(r.privilege) ?? {
+      category: r.privilege,
+      studentCount: 0,
+      baseExpected: 0,
+      fineExpected: 0,
+      expected: 0,
+      basePaid: 0,
+      baseDue: 0,
+      finePaid: 0,
+      fineDue: 0,
+      collected: 0,
+      discount: 0,
+      due: 0,
+    };
+    cat.studentCount += 1;
+    cat.baseExpected = round2(cat.baseExpected + r.baseExpected);
+    cat.fineExpected = round2(cat.fineExpected + r.fineExpected);
+    cat.expected = round2(cat.expected + r.expected);
+    cat.basePaid = round2(cat.basePaid + r.basePaid);
+    cat.baseDue = round2(cat.baseDue + r.baseDue);
+    cat.finePaid = round2(cat.finePaid + r.finePaid);
+    cat.fineDue = round2(cat.fineDue + r.fineDue);
+    cat.collected = round2(cat.collected + r.collected);
+    cat.discount = round2(cat.discount + r.discount);
+    cat.due = round2(cat.due + r.due);
+    byStudentCategory.set(r.privilege, cat);
   }
+
+  const allHeadIds = new Set<string>([
+    ...activeHeads.map((h) => h.feeHeadId),
+    ...expByHead.keys(),
+    ...paidByHead.keys(),
+  ]);
+  const totalCollected = round2(rows.reduce((t, r) => t + r.collected, 0));
+  const rawFeeCategoryRows: CategoryRow[] = [];
+  for (const id of allHeadIds) {
+    const head = headMap.get(id);
+    const expected = round2(expByHead.get(id) ?? 0);
+    const collected = round2(paidByHead.get(id) ?? 0);
+    const discount = round2(discByHead.get(id) ?? 0);
+    const settled = round2(settledByHead.get(id) ?? 0);
+    const due = round2(Math.max(0, expected - settled));
+    const receiptCount = rcByHead.get(id)?.size ?? 0;
+    if (expected === 0 && collected === 0 && due === 0 && receiptCount === 0) continue;
+    rawFeeCategoryRows.push({
+      feeHeadId: id,
+      headName: head?.headName ?? headNamesFromLines.get(id) ?? id,
+      frequencyLabel: freqText(head),
+      isTuition: id === 'TUITION' || (head?.headCode ?? '').toUpperCase() === 'TUITION',
+      sortOrder: head?.sortOrder ?? 999,
+      receiptCount,
+      expected,
+      collected,
+      discount,
+      due,
+      sharePercent: totalCollected > 0
+        ? Math.round((collected / totalCollected) * 1000) / 10
+        : 0,
+    });
+  }
+  const feeCategorySummary = rawFeeCategoryRows.sort((a, b) =>
+    a.sortOrder - b.sortOrder ||
+    b.expected - a.expected ||
+    a.headName.localeCompare(b.headName));
+
+  const studentCategorySummary = [...byStudentCategory.values()].sort((a, b) => {
+    const ai = PRIVILEGES.indexOf(a.category);
+    const bi = PRIVILEGES.indexOf(b.category);
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    if (ai !== -1) return -1;
+    if (bi !== -1) return 1;
+    return a.category.localeCompare(b.category);
+  });
+
+  const highlights = summarizeHighlights(feeCategorySummary, heads);
 
   return {
     rows,
     totalStudents: rows.length,
     paidStudents: rows.filter((r) => r.collected > 0).length,
     owingStudents: rows.filter((r) => r.due > 0).length,
+    settledStudents: rows.filter((r) => r.feeStatus === 'Settled').length,
+    partialStudents: rows.filter((r) => r.feeStatus === 'Partial').length,
+    unpaidStudents: rows.filter((r) => r.feeStatus === 'Unpaid').length,
     totalReceipts: matchedReceipts.size,
     totalBaseExpected: round2(rows.reduce((t, r) => t + r.baseExpected, 0)),
     totalFineExpected: round2(rows.reduce((t, r) => t + r.fineExpected, 0)),
@@ -362,9 +526,12 @@ export function buildStudentFeeReport(input: {
     totalBaseDue: round2(rows.reduce((t, r) => t + r.baseDue, 0)),
     totalFinePaid: round2(rows.reduce((t, r) => t + r.finePaid, 0)),
     totalFineDue: round2(rows.reduce((t, r) => t + r.fineDue, 0)),
-    totalCollected: round2(rows.reduce((t, r) => t + r.collected, 0)),
+    totalCollected,
     totalDiscount: round2(rows.reduce((t, r) => t + r.discount, 0)),
     totalDue: round2(rows.reduce((t, r) => t + r.due, 0)),
+    highlights,
+    feeCategorySummary,
+    studentCategorySummary,
     byMethod: buildMethodSummary(combinedMethods),
   };
 }
@@ -420,5 +587,74 @@ export function studentFeeReportCsv(report: StudentFeeReport): string {
       '',
     ].map(csvCell).join(','),
   ];
+  return lines.join('\r\n');
+}
+
+export function studentFeeSummaryCsv(report: StudentFeeReport): string {
+  const lines: string[] = [];
+  lines.push(['Fee Collection Summary', 'Payable (BDT)', 'Paid (BDT)', 'Due (BDT)'].map(csvCell).join(','));
+  lines.push(['All Fees (Total)', report.totalExpected.toFixed(2), report.totalCollected.toFixed(2), report.totalDue.toFixed(2)].map(csvCell).join(','));
+  lines.push(['Base Fees (Excl. Fine)', report.totalBaseExpected.toFixed(2), report.totalBasePaid.toFixed(2), report.totalBaseDue.toFixed(2)].map(csvCell).join(','));
+  lines.push(['Fine (Absence Fine)', report.totalFineExpected.toFixed(2), report.totalFinePaid.toFixed(2), report.totalFineDue.toFixed(2)].map(csvCell).join(','));
+  lines.push(['Exam Fee', report.highlights.exam.expected.toFixed(2), report.highlights.exam.collected.toFixed(2), report.highlights.exam.due.toFixed(2)].map(csvCell).join(','));
+  lines.push('');
+
+  lines.push(['Fee Category', 'Frequency', 'Receipts', 'Payable (BDT)', 'Paid (BDT)', 'Due (BDT)', 'Paid (%)'].map(csvCell).join(','));
+  for (const r of report.feeCategorySummary) {
+    const pct = r.expected > 0 ? Math.round((r.collected / r.expected) * 1000) / 10 : 0;
+    lines.push([
+      r.headName,
+      r.frequencyLabel,
+      r.receiptCount,
+      r.expected.toFixed(2),
+      r.collected.toFixed(2),
+      r.due.toFixed(2),
+      `${pct.toFixed(1)}%`,
+    ].map(csvCell).join(','));
+  }
+  lines.push([
+    'Total (All Fee Categories)',
+    '',
+    report.totalReceipts,
+    report.totalExpected.toFixed(2),
+    report.totalCollected.toFixed(2),
+    report.totalDue.toFixed(2),
+    `${report.highlights.collectionPercent.toFixed(1)}%`,
+  ].map(csvCell).join(','));
+  lines.push('');
+
+  lines.push([
+    'Student Category', 'Students', 'Base Fee', 'Fine', 'Total Payable',
+    'Base Paid', 'Base Due', 'Fine Paid', 'Fine Due', 'Total Paid', 'Total Due',
+  ].map(csvCell).join(','));
+  for (const c of report.studentCategorySummary) {
+    lines.push([
+      c.category,
+      c.studentCount,
+      c.baseExpected.toFixed(2),
+      c.fineExpected.toFixed(2),
+      c.expected.toFixed(2),
+      c.basePaid.toFixed(2),
+      c.baseDue.toFixed(2),
+      c.finePaid.toFixed(2),
+      c.fineDue.toFixed(2),
+      c.collected.toFixed(2),
+      c.due.toFixed(2),
+    ].map(csvCell).join(','));
+  }
+  lines.push([
+    'Total',
+    report.totalStudents,
+    report.totalBaseExpected.toFixed(2),
+    report.totalFineExpected.toFixed(2),
+    report.totalExpected.toFixed(2),
+    report.totalBasePaid.toFixed(2),
+    report.totalBaseDue.toFixed(2),
+    report.totalFinePaid.toFixed(2),
+    report.totalFineDue.toFixed(2),
+    report.totalCollected.toFixed(2),
+    report.totalDue.toFixed(2),
+  ].map(csvCell).join(','));
+
   return lines.join('\r\n');
 }

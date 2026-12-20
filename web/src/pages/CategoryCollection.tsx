@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import FeeHighlightsRow from '../components/FeeHighlightsRow';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
 import { buildCategoryReport, categoryReportCsv, sessionsForExpected } from '../data/categoryreport';
@@ -297,6 +298,8 @@ export default function CategoryCollection() {
           ))}
         </div>
       </div>
+
+      <FeeHighlightsRow highlights={report.highlights} />
 
       {/* Category Breakdown Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
