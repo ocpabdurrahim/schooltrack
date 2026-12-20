@@ -32,6 +32,7 @@ import { todayInDhaka } from './attendance';
 import { type Exam, listExams, periodLabelFor } from './exams';
 import type { StudentDetail } from './people';
 import { TUITION_HEAD, netRate, waiverOn } from './privileges';
+import { isFeeEligibleStudent } from './studentstatus';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
 const stamp = <T extends object>(d: T) => ({ ...d, updatedAt: serverTimestamp() });
@@ -438,6 +439,7 @@ export async function collectablesFor(
     ? await absentDatesForStudent(student.studentId, sessionYear)
     : [];
 
+  const eligible = isFeeEligibleStudent(student);
   const fullMonthIndices = billableMonthIndices(sessionYear);
   const tuitionMonthIndices = billableMonthIndices(sessionYear, student.admissionDate);
   const out: Collectable[] = [];
@@ -453,8 +455,9 @@ export async function collectablesFor(
    * privilege was granted, so nothing already paid can vanish from the page.
    */
   const add = (head: FeeHead, periodLabel: string, cardRate: number, units = 1) => {
-    const waivedPerUnit = waiverOn(head.feeHeadId, cardRate, student.privilege);
-    const chargePerUnit = Math.max(0, cardRate - waivedPerUnit);
+    const effectiveRate = eligible ? cardRate : 0;
+    const waivedPerUnit = waiverOn(head.feeHeadId, effectiveRate, student.privilege);
+    const chargePerUnit = Math.max(0, effectiveRate - waivedPerUnit);
     const charge = Math.round(chargePerUnit * units * 100) / 100;
     const waived = Math.round(waivedPerUnit * units * 100) / 100;
     const taken = already(head.feeHeadId, periodLabel);
@@ -798,6 +801,10 @@ export async function duesFor(
   const fullMonths = monthsCountedFor(sessionYear);
 
   return students.map((student) => {
+    const { paid, discount } = perStudent.get(student.studentId) ?? { paid: 0, discount: 0 };
+    if (!isFeeEligibleStudent(student)) {
+      return { student, expected: 0, paid, discount, due: 0 };
+    }
     const tuitionMonths = monthsCountedFor(sessionYear, student.admissionDate);
     const absentDays = totalAbsentDaysFor(
       student,
@@ -825,7 +832,6 @@ export async function duesFor(
 
     // A discount is not a debt: it reduces what is owed, exactly as it does
     // on the collect screen, so the two can never disagree.
-    const { paid, discount } = perStudent.get(student.studentId) ?? { paid: 0, discount: 0 };
     return { student, expected, paid, discount, due: Math.max(0, expected - paid - discount) };
   });
 }
@@ -952,6 +958,8 @@ export function feeStatement(
   tuitionMonths?: number,
   /** False skips ADMISSION charge for continuing students. */
   newAdmission?: boolean,
+  /** False marks Irregular / Left on TC students with ৳0 expected charges. */
+  feeEligible = true,
 ): FeeStatement {
   const paidByHead = new Map<string, { headName: string; paid: number; discount: number }>();
   for (const p of receipts) {
@@ -977,7 +985,9 @@ export function feeStatement(
     paidByHead.delete(head.feeHeadId);
     if (!row?.amount && !money) continue;   // not charged to this class, nothing paid
 
-    const cardRate = isHeadChargedToStudent(head, { newAdmission }) ? (row?.amount ?? null) : null;
+    const cardRate = feeEligible && isHeadChargedToStudent(head, { newAdmission })
+      ? (row?.amount ?? null)
+      : null;
     const rate = cardRate === null ? null : netRate(head.feeHeadId, cardRate, privilege);
     const examTerms = head.terms === 0
       ? examCount
@@ -1069,6 +1079,7 @@ export async function feeReport(
         2,
         monthsCountedFor(sessionYear, student.admissionDate),
         student.newAdmission,
+        isFeeEligibleStudent(student),
       ),
       receipts,
     };
@@ -1102,6 +1113,7 @@ export async function studentFees(
       2,
       monthsCountedFor(sessionYear, student.admissionDate),
       student.newAdmission,
+      isFeeEligibleStudent(student),
     ).charged;
   } catch {
     expected = null;

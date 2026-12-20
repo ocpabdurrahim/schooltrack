@@ -213,4 +213,21 @@ describe('buildCategoryReport', () => {
     expect(rep.rows.find((r) => r.feeHeadId === 'TUITION')?.expected).toBe(200 * expectedJulyOnward);
     expect(rep.rows.find((r) => r.feeHeadId === 'LABFEE')?.expected).toBe(20 * MONTHS);
   });
+
+  it('excludes Irregular and Left on TC students from expected charges in Category Report', () => {
+    const mixed: StudentDetail[] = [
+      { ...students[0], studentStatus: 'Running' },
+      { ...students[1], studentStatus: 'Irregular' },
+      { studentId: 's3', fullName: 'Nadia', rollNo: 3, classId: 'c6a', className: 'Class 6', section: 'A', status: 'I', studentStatus: 'Left on TC' },
+    ];
+    const rep = buildCategoryReport({
+      heads: [heads[2]],
+      structure: [structure[2]],
+      exams,
+      students: mixed,
+      payments: [],
+      filters: { sessionYear: YR, className: '', classId: '', method: '', fromDate: '', toDate: '' },
+    });
+    expect(rep.totalExpected).toBe(1000);
+  });
 });

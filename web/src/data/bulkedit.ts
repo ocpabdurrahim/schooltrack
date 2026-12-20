@@ -33,15 +33,15 @@ import { PRIVILEGES, normalPrivilege } from './privileges';
 import type { CellOption, Cells } from './gridedit';
 import type { StudentDetail } from './people';
 import { RELIGIONS, normalReligion } from './religions';
+import { STUDENT_STATUSES, normalStudentStatus, parseStudentStatus } from './studentstatus';
 import { matchesStudent, searchNeedle } from './studentsearch';
 
-/** The fields this page may change. Deliberately not classId or status:
- *  moving a child between sections is promotion's job, and marking one as
- *  left is the edit form's, where it is one decision with its own wording. */
+/** The fields this page may change. Deliberately not classId:
+ *  moving a child between sections is promotion's job. */
 export type EditField =
   | 'rollNo' | 'fullName' | 'fatherName' | 'motherName' | 'mobileNo'
   | 'dob' | 'admissionDate' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup'
-  | 'privilege' | 'optionalSubjectId';
+  | 'privilege' | 'studentStatus' | 'optionalSubjectId';
 
 export type EditColumn = {
   /** The heading, in the same words as the "Add many students" grid, so the
@@ -69,10 +69,16 @@ export const COLUMNS: EditColumn[] = [
   { key: 'sex', field: 'gender', size: 7 },
   { key: 'blood', field: 'bloodGroup', size: 6 },
   {
-    key: 'fee privilege',
+    key: 'category',
     field: 'privilege',
     size: 12,
     hint: 'Regular, Scholarship, Donor family, Half fee — blank is Regular',
+  },
+  {
+    key: 'status',
+    field: 'studentStatus',
+    size: 11,
+    hint: 'Running, Irregular, Left on TC — Irregular and Left on TC are counted out of fee collection',
   },
   {
     key: '4th subject',
@@ -128,6 +134,7 @@ const looseName = (raw: string) => loose(raw.replace(/\(?\s*4th\s*\)?/gi, ''));
 function shownValue(s: StudentDetail, c: EditColumn): string {
   if (c.field === 'rollNo') return s.rollNo ? String(s.rollNo) : '';
   if (c.field === 'privilege') return normalPrivilege(s.privilege);
+  if (c.field === 'studentStatus') return normalStudentStatus(s);
   return (s[c.field] as string | undefined) ?? '';
 }
 
@@ -208,6 +215,7 @@ function readCell(
     // added before the field existed has a blank one and pays the card rate.
     // See privileges.ts, which this is only restating.
     if (column.field === 'privilege') return { value: 'Regular', problem: '' };
+    if (column.field === 'studentStatus') return { value: 'Running', problem: '' };
     return { value: '', problem: '' };
   }
 
@@ -240,6 +248,12 @@ function readCell(
       return { value: normalReligion(typed), problem: '' };
     case 'privilege':
       return { value: normalPrivilege(typed), problem: '' };
+    case 'studentStatus': {
+      const parsed = parseStudentStatus(typed);
+      return parsed === ''
+        ? { value: '', problem: `"${typed}" is not Running, Irregular or Left on TC` }
+        : { value: parsed, problem: '' };
+    }
     case 'optionalSubjectId': {
       // The code as stored, or the paper's own name -- the office reads
       // "Agriculture" off a register and should not have to know it is AGRI.
@@ -279,6 +293,7 @@ function readCell(
  *  so that "unchanged" means unchanged and not merely "spelt differently". */
 function storedValue(s: StudentDetail, column: EditColumn): string {
   if (column.field === 'rollNo') return s.rollNo ? String(s.rollNo) : '';
+  if (column.field === 'studentStatus') return normalStudentStatus(s);
   const held = (s[column.field] as string | undefined) ?? '';
   if (column.field === 'groupName') return normalGroup(held);
   if (column.field === 'religion') return normalReligion(held);
@@ -475,7 +490,8 @@ const COLUMN_SETTING = 'schooltrack.bulk.columns';
  * Pure, so the rule is tested where there is no browser to store it in.
  */
 export function wantedColumns(stored: string | null): Set<string> {
-  const keys = (stored ?? '').split('|').filter((k) => COLUMN_KEYS.includes(k));
+  const mapped = (stored ?? '').split('|').map((k) => (k === 'fee privilege' ? 'category' : k));
+  const keys = mapped.filter((k) => COLUMN_KEYS.includes(k));
   return new Set(keys.length ? keys : COLUMN_KEYS);
 }
 
@@ -521,6 +537,7 @@ export type RowFilter = {
   religion: string;
   gender: string;
   privilege: string;
+  studentStatus?: string;
   /** A name, a roll or a registration number -- the student list's own rule. */
   text: string;
   /** The rolls asked for, as parseRolls answers it. null is every roll. */
@@ -528,20 +545,21 @@ export type RowFilter = {
 };
 
 export const NO_FILTER: RowFilter = {
-  group: '', religion: '', gender: '', privilege: '', text: '', rolls: null,
+  group: '', religion: '', gender: '', privilege: '', studentStatus: '', text: '', rolls: null,
 };
 
 /** Is this filter doing anything at all? For telling somebody that the rows
  *  they cannot see are hidden rather than missing. */
 export const isNarrowed = (f: RowFilter): boolean =>
   f.group !== '' || f.religion !== '' || f.gender !== ''
-  || f.privilege !== '' || f.text.trim() !== '' || f.rolls !== null;
+  || f.privilege !== '' || (f.studentStatus ?? '') !== '' || f.text.trim() !== '' || f.rolls !== null;
 
 export function keeps(s: StudentDetail, f: RowFilter): boolean {
   if (f.group && storedFor(s, 'groupName') !== f.group) return false;
   if (f.religion && storedFor(s, 'religion') !== f.religion) return false;
   if (f.gender && storedFor(s, 'gender') !== f.gender) return false;
   if (f.privilege && storedFor(s, 'privilege') !== f.privilege) return false;
+  if (f.studentStatus && normalStudentStatus(s) !== f.studentStatus) return false;
   if (!wantedRoll(f.rolls, s.rollNo)) return false;
   return matchesStudent(s, searchNeedle(f.text));
 }
@@ -626,6 +644,7 @@ export function optionsFor(column: EditColumn, choices: Choices): CellOption[] |
     case 'groupName': return plain(GROUPS);
     case 'religion': return plain(RELIGIONS);
     case 'privilege': return plain(PRIVILEGES);
+    case 'studentStatus': return plain(STUDENT_STATUSES);
     case 'gender':
       // Said as the student form says it, stored as M and F the way every
       // other screen reads it. This is the column normalGender() works

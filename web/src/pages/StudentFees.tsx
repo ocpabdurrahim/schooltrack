@@ -13,6 +13,7 @@ import {
 } from '../data/fees';
 import { type StudentDetail, getStudent } from '../data/people';
 import { explainPrivilege, normalPrivilege } from '../data/privileges';
+import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
 /**
  * What a child owes and has paid — the fees report a parent opens.
@@ -151,6 +152,12 @@ export default function StudentFees() {
           </div>
         </div>
 
+        {student && !isFeeEligibleStudent(student) && (
+          <p style={{ color: 'var(--bad)', fontSize: 13, fontWeight: 600, margin: '0 0 8px' }}>
+            Status: {normalStudentStatus(student)} — counted out of fee collection.
+          </p>
+        )}
+
         {waived && (
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 8px' }}>
             {privilege} — {explainPrivilege(privilege)}. The rate below is the one
@@ -194,7 +201,13 @@ export default function StudentFees() {
                   )}
                 </td>
                 <td>{l.rate === null ? '—' : money(l.rate)}</td>
-                {waived && (
+                {student && !isFeeEligibleStudent(student) && (
+          <p style={{ color: 'var(--bad)', fontSize: 13, fontWeight: 600, margin: '0 0 8px' }}>
+            Status: {normalStudentStatus(student)} — counted out of fee collection.
+          </p>
+        )}
+
+        {waived && (
                   <td style={{ color: l.waived > 0 ? 'var(--good)' : 'var(--muted)' }}>
                     {l.waived > 0 ? money(l.waived) : '—'}
                   </td>

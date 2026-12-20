@@ -44,17 +44,16 @@ describe('rowFor', () => {
     expect(row).toEqual([
       '12', 'Ishrat Jahan', 'Karim', 'Fatema', '01711000000',
       '2011-03-05', '2026-07-05', 'R-9', 'Science', 'Islam', 'F', 'B+',
-      'Half fee', 'AGRI',
+      'Half fee', 'Running', 'AGRI',
     ]);
   });
 
   it('leaves a box empty for a field the record does not carry', () => {
     // Not the word "undefined", which is what a careless template gives you
     // and what the office would then dutifully save back.
-    // Privilege is the one exception, and deliberately so: blank MEANS
-    // Regular, so the box says Regular. See the fee privilege tests.
+    // Category and Status are exceptions: blank means Regular / Running.
     expect(rowFor(student()))
-      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', '', 'Regular', '']);
+      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', '', 'Regular', 'Running', '']);
   });
 
   it('gives one row per student, in the order handed to it', () => {
@@ -254,13 +253,14 @@ describe('describe', () => {
   });
 });
 
-describe('fee privilege', () => {
+describe('category (fee privilege) and status', () => {
   it('shows Regular for a student who has none, rather than an empty box', () => {
     // Blank MEANS Regular -- privileges.ts says so, and every student added
     // before the field existed has a blank one and pays the card rate. An
     // empty column would invite somebody to "fill it in" for 78 children.
     const row = rowFor(student());
-    expect(row[COLUMNS.findIndex((c) => c.key === 'fee privilege')]).toBe('Regular');
+    expect(row[COLUMNS.findIndex((c) => c.key === 'category')]).toBe('Regular');
+    expect(row[COLUMNS.findIndex((c) => c.key === 'status')]).toBe('Running');
   });
 
   it('writes nothing when Regular is left as it was', () => {
@@ -271,9 +271,9 @@ describe('fee privilege', () => {
 
   it("reads the office's own words for an arrangement", () => {
     const s = student();
-    expect(changesIn(s, rowWith(s, 'fee privilege', 'half')).changes)
+    expect(changesIn(s, rowWith(s, 'category', 'half')).changes)
       .toEqual({ privilege: 'Half fee' });
-    expect(changesIn(s, rowWith(s, 'fee privilege', 'britti')).changes)
+    expect(changesIn(s, rowWith(s, 'category', 'britti')).changes)
       .toEqual({ privilege: 'Scholarship' });
   });
 
@@ -282,7 +282,7 @@ describe('fee privilege', () => {
     // the word says what was meant and survives somebody changing the
     // default later.
     const s = student({ privilege: 'Half fee' });
-    expect(changesIn(s, rowWith(s, 'fee privilege', '')).changes)
+    expect(changesIn(s, rowWith(s, 'category', '')).changes)
       .toEqual({ privilege: 'Regular' });
   });
 
@@ -290,8 +290,19 @@ describe('fee privilege', () => {
     // The record belongs to the school. normalPrivilege passes an unknown
     // word through, and so must this.
     const s = student();
-    expect(changesIn(s, rowWith(s, 'fee privilege', 'Trustee ward')).changes)
+    expect(changesIn(s, rowWith(s, 'category', 'Trustee ward')).changes)
       .toEqual({ privilege: 'Trustee ward' });
+  });
+
+  it('accepts Running, Irregular, Left on TC in status column and refuses rubbish', () => {
+    const s = student();
+    expect(changesIn(s, rowWith(s, 'status', 'Irregular')).changes)
+      .toEqual({ studentStatus: 'Irregular' });
+    expect(changesIn(s, rowWith(s, 'status', 'Left on TC')).changes)
+      .toEqual({ studentStatus: 'Left on TC' });
+    const bad = changesIn(s, rowWith(s, 'status', 'Stopped'));
+    expect(bad.problems[0]).toContain('Running, Irregular or Left on TC');
+    expect(bad.changes).toEqual({});
   });
 });
 
@@ -473,8 +484,9 @@ describe('wantedColumns', () => {
     expect([...wantedColumns(null)]).toEqual(COLUMN_KEYS);
   });
 
-  it('reads back what was stored', () => {
+  it('reads back what was stored and migrates legacy fee privilege key to category', () => {
     expect([...wantedColumns('roll|mobile')]).toEqual(['roll', 'mobile']);
+    expect([...wantedColumns('roll|fee privilege')]).toEqual(['roll', 'category']);
   });
 
   it('falls back to all of them rather than leaving a grid with no columns', () => {
@@ -615,8 +627,10 @@ describe('optionsFor', () => {
       .toEqual(['Science', 'Humanities', 'Business Studies']);
     expect(optionsFor(column('religion'), NO_CHOICES)?.map((o) => o.value))
       .toEqual(['Islam', 'Hindu', 'Other']);
-    expect(optionsFor(column('fee privilege'), NO_CHOICES)?.map((o) => o.value))
+    expect(optionsFor(column('category'), NO_CHOICES)?.map((o) => o.value))
       .toEqual(['Regular', 'Scholarship', 'Donor family', 'Half fee']);
+    expect(optionsFor(column('status'), NO_CHOICES)?.map((o) => o.value))
+      .toEqual(['Running', 'Irregular', 'Left on TC']);
   });
 
   it('shows a 4th subject by NAME and stores it by id', () => {

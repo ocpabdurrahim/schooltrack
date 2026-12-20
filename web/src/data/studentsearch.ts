@@ -33,6 +33,7 @@
 import { normalGroup } from './groups';
 import { normalPrivilege } from './privileges';
 import { normalReligion } from './religions';
+import { normalStudentStatus } from './studentstatus';
 import type { Cell } from './xlsx';
 
 /** A student, as far as searching and filtering are concerned. */
@@ -47,6 +48,8 @@ export type SearchableStudent = {
   optionalSubjectId?: string | null;
   privilege?: string | null;
   bloodGroup?: string | null;
+  status?: 'A' | 'I' | string | null;
+  studentStatus?: string | null;
 };
 
 /** Sentinel filter value matching students whose field is empty / not recorded. */
@@ -59,6 +62,7 @@ export type StudentFilters = {
   religion: string;
   optionalSubjectId: string;
   privilege: string;
+  studentStatus?: string;
   bloodGroup: string;
 };
 
@@ -69,6 +73,7 @@ export const EMPTY_FILTERS: StudentFilters = {
   religion: '',
   optionalSubjectId: '',
   privilege: '',
+  studentStatus: '',
   bloodGroup: '',
 };
 
@@ -143,6 +148,7 @@ export function matchesFilters(s: SearchableStudent, f: StudentFilters): boolean
   if (!matchesChoice(normalReligion(s.religion), f.religion)) return false;
   if (!matchesChoice(normOptional(s.optionalSubjectId), f.optionalSubjectId)) return false;
   if (f.privilege && normalPrivilege(s.privilege) !== f.privilege) return false;
+  if (f.studentStatus && normalStudentStatus(s) !== f.studentStatus) return false;
   if (!matchesChoice(normBlood(s.bloodGroup), f.bloodGroup)) return false;
   return matchesStudent(s, searchNeedle(f.text));
 }
@@ -156,8 +162,10 @@ export function filterStudents<T extends SearchableStudent>(
 
 /** Count of active attribute filters (excluding the free-text box). */
 export function activeFilterCount(f: StudentFilters): number {
-  return [f.group, f.gender, f.religion, f.optionalSubjectId, f.privilege, f.bloodGroup]
-    .filter((v) => v !== '').length;
+  return [
+    f.group, f.gender, f.religion, f.optionalSubjectId,
+    f.privilege, f.studentStatus ?? '', f.bloodGroup,
+  ].filter((v) => v !== '').length;
 }
 
 export type FilterChoices = {
@@ -189,6 +197,7 @@ export type StudentFilterOptions = {
   religions: FilterChoices;
   optionals: FilterChoices;
   privileges: FilterChoices;
+  studentStatuses: FilterChoices;
   bloodGroups: FilterChoices;
 };
 
@@ -207,6 +216,7 @@ export function filterOptionsFor(students: readonly SearchableStudent[]): Studen
     optionals: collectChoices(students, (s) => normOptional(s.optionalSubjectId)),
     // Blank privilege means Regular everywhere in the app, so there is no separate unset bucket.
     privileges: collectChoices(students, (s) => normalPrivilege(s.privilege), false),
+    studentStatuses: collectChoices(students, (s) => normalStudentStatus(s), false),
     bloodGroups: collectChoices(students, (s) => normBlood(s.bloodGroup)),
   };
 }
@@ -253,7 +263,7 @@ export function studentExportRows(
     'Sex',
     'Religion',
     '4th Subject',
-    'Fee Privilege',
+    'Category',
     'Blood Group',
     'Date of Birth',
     'Admission Date',
@@ -293,7 +303,7 @@ export function studentExportRows(
       s.fatherName ?? '',
       s.motherName ?? '',
       s.mobileNo ?? '',
-      s.status === 'I' ? 'Left' : 'Active',
+      normalStudentStatus(s),
     ];
     if (opts.includeAttendance) {
       const a = opts.attendance?.get(s.studentId);

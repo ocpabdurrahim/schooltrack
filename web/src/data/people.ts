@@ -12,6 +12,7 @@ import {
 import { SCHOOL_ID, db } from '../firebase';
 import { matchesStudent, searchNeedle } from './studentsearch';
 import { type Status, todayInDhaka } from './attendance';
+import type { StudentEnrollmentStatus } from './studentstatus';
 
 export type StudentDetail = {
   studentId: string;
@@ -51,6 +52,8 @@ export type StudentDetail = {
   newAdmission?: boolean;
   /** Historical absent-day counts per session year imported from legacy registers. */
   importedAbsentDays?: Record<string, number>;
+  /** Running (counted in fees), Irregular (kept on roll, excluded from fees), or Left on TC ('I'). */
+  studentStatus?: StudentEnrollmentStatus;
   status: 'A' | 'I';
 };
 

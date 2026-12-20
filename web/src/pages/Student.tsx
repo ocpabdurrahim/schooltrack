@@ -8,6 +8,7 @@ import {
 } from '../data/people';
 import { type StudentFees, currentYear, money, studentFees } from '../data/fees';
 import { explainPrivilege, normalPrivilege } from '../data/privileges';
+import { normalStudentStatus } from '../data/studentstatus';
 import { type Exam, listExams, listSubjects, resultsForStudent } from '../data/exams';
 import { type IssuedDocument, documentsFor, typeLabel } from '../data/documents';
 import { type Tabulation, gpaText } from '../data/grading';
@@ -94,6 +95,7 @@ export default function Student() {
   );
 
   const privilege = normalPrivilege(student.privilege);
+  const enrollmentStatus = normalStudentStatus(student);
 
   const bio: [string, string | undefined][] = [
     ['Roll', String(student.rollNo)],
@@ -102,10 +104,11 @@ export default function Student() {
     ['Group', student.groupName],
     ['Religion', student.religion],
     // Always shown, never filtered out as blank: an office that cannot see
-    // the fee arrangement on the record cannot be expected to keep it right.
-    ['Privilege', privilege === 'Regular'
+    // the category on the record cannot be expected to keep it right.
+    ['Category', privilege === 'Regular'
       ? 'Regular'
       : `${privilege} — ${explainPrivilege(privilege)}`],
+    ['Status', enrollmentStatus],
     ['Father', student.fatherName],
     ['Mother', student.motherName],
     ['Date of birth', student.dob],
@@ -120,7 +123,8 @@ export default function Student() {
         <h1>{student.fullName}</h1>
         <h2>
           {student.className} - {student.section} · Roll {student.rollNo}
-          {student.status === 'I' && <> · <span className="pill none">left the school</span></>}
+          {enrollmentStatus === 'Left on TC' && <> · <span className="pill none">Left on TC</span></>}
+          {enrollmentStatus === 'Irregular' && <> · <span className="pill warn">Irregular</span></>}
           {' · '}<Link to="/students">all students</Link>
           {access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE') && (
             <> · <Link to={`/students/${student.studentId}/edit`}>edit</Link></>

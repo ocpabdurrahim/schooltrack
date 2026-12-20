@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { type Dues as Row, currentYear, duesFor, money } from '../data/fees';
 import { findStudents } from '../data/people';
+import { isFeeEligibleStudent } from '../data/studentstatus';
 
 export default function Dues() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -25,7 +26,7 @@ export default function Dues() {
     setBusy(true);
     (async () => {
       try {
-        const students = await findStudents(classId, '');
+        const students = (await findStudents(classId, '')).filter(isFeeEligibleStudent);
         const d = await duesFor(students, year);
         if (live) { setRows(d); setProblem(''); }
       } catch {

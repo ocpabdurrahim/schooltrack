@@ -333,5 +333,11 @@ describe('feeStatement', () => {
     expect(stmt.lines.find((l) => l.feeHeadId === 'TUITION')!.charged).toBe(1800);
     expect(stmt.lines.find((l) => l.feeHeadId === 'LABFEE')!.charged).toBe(240);
     expect(stmt.lines.find((l) => l.feeHeadId === 'ADMISSION')!.charged).toBe(0);
+
+    const ineligible = feeStatement(
+      labHeads, labStruct, [], 'Class 6', '2026', 12, 'Regular', 0, 0, 2, 0, true, false,
+    );
+    expect(ineligible.charged).toBe(0);
+    expect(ineligible.outstanding).toBe(0);
   });
 });

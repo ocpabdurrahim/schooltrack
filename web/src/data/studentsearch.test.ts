@@ -45,6 +45,7 @@ const classNine = [
   stu('s4', 'Tahmina Begum', 12, '900003', {
     groupName: 'Humanities', gender: 'female', religion: 'Islam',
     optionalSubjectId: null, privilege: 'Donor family', bloodGroup: null,
+    studentStatus: 'Irregular',
   }),
   stu('s5', 'Kamal Uddin', 2, null, {
     groupName: '', gender: null, religion: 'Other',
@@ -191,6 +192,7 @@ describe('attribute filters for group, sex, religion, 4th subject, privilege and
     expect(filtered({ privilege: 'Regular' })).toEqual(['Rony Das', 'Kamal Uddin']);
     expect(filtered({ privilege: 'Half fee' })).toEqual(['Sabbir Ahmed']);
     expect(filtered({ privilege: 'Scholarship' })).toEqual(['Mitu Akter']);
+    expect(filtered({ studentStatus: 'Irregular' })).toEqual(['Tahmina Begum']);
   });
 
   it('filters by blood group ignoring case and whitespace, and supports unset', () => {
@@ -249,7 +251,7 @@ describe('studentExportRows', () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual([
       'Roll', 'Name', 'Student ID', 'Reg No', 'Class', 'Section',
-      'Group', 'Sex', 'Religion', '4th Subject', 'Fee Privilege',
+      'Group', 'Sex', 'Religion', '4th Subject', 'Category',
       'Blood Group', 'Date of Birth', 'Admission Date', "Father's Name", "Mother's Name",
       'Mobile No', 'Status', 'Present Days', 'Marked Days', 'Attendance %',
       'Paid', 'Due',
@@ -257,7 +259,7 @@ describe('studentExportRows', () => {
     expect(rows[1]).toEqual([
       1, 'Mitu Akter', 's1', '900001', 'Class 9', 'A',
       'Science', 'Female', 'Islam', 'Higher Mathematics', 'Scholarship',
-      'A+', '', '', 'Rafiqul Islam', '', '01700000000', 'Active',
+      'A+', '', '', 'Rafiqul Islam', '', '01700000000', 'Running',
       18, 20, 90, 1200, 400,
     ]);
   });

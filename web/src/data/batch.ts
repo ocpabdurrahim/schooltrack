@@ -24,6 +24,7 @@ import type { Grid } from './sheet';
 import { normalGroup } from './groups';
 import { normalReligion } from './religions';
 import { PRIVILEGES, normalPrivilege } from './privileges';
+import { type StudentEnrollmentStatus, parseStudentStatus } from './studentstatus';
 
 // ---------------------------------------------------------------------------
 // students
@@ -38,6 +39,7 @@ export type StudentRow = {
   groupName: string;
   religion: string;
   privilege: string;
+  studentStatus: StudentEnrollmentStatus;
   gender: string;
   dob: string;
   admissionDate: string;
@@ -74,8 +76,10 @@ const HEADERS: Record<string, Field> = {
   religion: 'religion', religionname: 'religion', relegion: 'religion',
   faith: 'religion',
   privilege: 'privilege', priviledge: 'privilege', feeprivilege: 'privilege',
+  category: 'privilege', studentcategory: 'privilege', feecategory: 'privilege',
   waiver: 'privilege', concession: 'privilege', feestatus: 'privilege',
   scholarship: 'privilege',
+  status: 'studentStatus', studentstatus: 'studentStatus', enrollmentstatus: 'studentStatus',
 };
 
 /**
@@ -183,6 +187,7 @@ function blankRow(line: number): StudentRow {
     groupName: '',
     religion: '',
     privilege: 'Regular',
+    studentStatus: 'Running',
     gender: '',
     dob: '',
     admissionDate: '',
@@ -250,6 +255,12 @@ function assign(row: StudentRow, field: Field | undefined, cell: string) {
         );
       }
       break;
+    case 'studentStatus': {
+      const parsed = parseStudentStatus(v);
+      if (parsed) row.studentStatus = parsed;
+      else row.note = also(row.note, `"${v}" is not Running, Irregular or Left on TC, so Running was kept`);
+      break;
+    }
     default:
       row[field] = v;
   }

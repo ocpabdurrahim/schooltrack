@@ -27,6 +27,7 @@ import {
 import { SCHOOL_ID, auth, db } from '../firebase';
 import type { StudentDetail } from './people';
 import { normalPrivilege } from './privileges';
+import { legacyStatusFor, normalStudentStatus, parseStudentStatus } from './studentstatus';
 import type { ClassUse } from './classuse';
 import type { Move } from './promotion';
 import { canonicalScale, cleanIndexNo } from './staffscale';
@@ -333,7 +334,8 @@ export async function saveStudent(input: StudentInput, classes: ClassRow[]): Pro
       admissionDate: input.admissionDate,
       ...(input.studentId && input.admissionDate === '' ? { admissionDate: deleteField() } : {}),
       newAdmission: input.newAdmission,
-      status: input.status ?? 'A',
+      studentStatus: normalStudentStatus({ status: input.status, studentStatus: input.studentStatus }),
+      status: legacyStatusFor(normalStudentStatus({ status: input.status, studentStatus: input.studentStatus })),
     })),
     { merge: true },
   );
@@ -365,14 +367,24 @@ export async function saveStudentEdits(
   const fields = Object.entries(changes);
   if (fields.length === 0) return;
 
+  const entries: [string, unknown][] = [];
+  for (const [field, value] of fields) {
+    if (field === 'studentStatus') {
+      const nextStatus = parseStudentStatus(value) || 'Running';
+      entries.push(['studentStatus', nextStatus], ['status', legacyStatusFor(nextStatus)]);
+    } else {
+      entries.push([
+        field,
+        // rollNo is the one number among them; stored as a number everywhere
+        // else, and a string here would break every lookup that compares it.
+        value === '' ? deleteField() : (field === 'rollNo' ? Number(value) : value),
+      ]);
+    }
+  }
+
   await setDoc(
     doc(school(), 'students', studentId),
-    stamp(Object.fromEntries(fields.map(([field, value]) => [
-      field,
-      // rollNo is the one number among them; stored as a number everywhere
-      // else, and a string here would break every lookup that compares it.
-      value === '' ? deleteField() : (field === 'rollNo' ? Number(value) : value),
-    ]))),
+    stamp(Object.fromEntries(entries)),
     { merge: true },
   );
 }

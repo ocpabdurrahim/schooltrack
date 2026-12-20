@@ -9,6 +9,7 @@ import { normalGroup } from '../data/groups';
 import { type StudentDetail, findStudents, startOfMonth, startOfYear } from '../data/people';
 import { normalPrivilege } from '../data/privileges';
 import { normalReligion } from '../data/religions';
+import { normalStudentStatus } from '../data/studentstatus';
 import {
   EMPTY_FILTERS,
   type StudentFilters,
@@ -120,8 +121,9 @@ export default function Students() {
   const showReligion = hasChoices(options.religions) || filters.religion !== '';
   const showOptional = hasChoices(options.optionals) || filters.optionalSubjectId !== '';
   const showPrivilege = hasChoices(options.privileges) || filters.privilege !== '';
+  const showStatus = hasChoices(options.studentStatuses) || (filters.studentStatus ?? '') !== '';
   const showBlood = hasChoices(options.bloodGroups) || filters.bloodGroup !== '';
-  const showAttrRow = showGroup || showGender || showReligion || showOptional || showPrivilege || showBlood;
+  const showAttrRow = showGroup || showGender || showReligion || showOptional || showPrivilege || showStatus || showBlood;
 
   const withSelected = (values: string[], selected: string) =>
     selected && selected !== UNSET && !values.includes(selected) ? [...values, selected] : values;
@@ -247,12 +249,24 @@ export default function Students() {
             )}
             {showPrivilege && (
               <div style={{ flex: '1 1 150px' }}>
-                <label htmlFor="f-priv">Fee privilege</label>
+                <label htmlFor="f-priv">Category</label>
                 <select id="f-priv" value={filters.privilege}
                         onChange={(e) => setFilter('privilege', e.target.value)}>
-                  <option value="">Any privilege</option>
+                  <option value="">Any category</option>
                   {withSelected(options.privileges.values, filters.privilege).map((p) => (
                     <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {showStatus && (
+              <div style={{ flex: '1 1 140px' }}>
+                <label htmlFor="f-st">Status</label>
+                <select id="f-st" value={filters.studentStatus ?? ''}
+                        onChange={(e) => setFilter('studentStatus', e.target.value)}>
+                  <option value="">Any status</option>
+                  {withSelected(options.studentStatuses.values, filters.studentStatus ?? '').map((st) => (
+                    <option key={st} value={st}>{st}</option>
                   ))}
                 </select>
               </div>
@@ -281,7 +295,7 @@ export default function Students() {
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
             <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft}
                    onChange={(e) => setIncludeLeft(e.target.checked)} />
-            Include students who have left
+            Include Left on TC students
           </label>
           {narrowed && (
             <button type="button" className="link"
@@ -337,6 +351,8 @@ export default function Students() {
                 <th>Name</th>
                 <th>Class</th>
                 <th>Group</th>
+                <th>Category</th>
+                <th>Status</th>
                 <th className="num">
                   Days present
                   <small>{since === 'year' ? 'this year' : 'this month'}</small>
@@ -356,6 +372,12 @@ export default function Students() {
                 const sex = normalSex(s.gender);
                 const rel = normalReligion(s.religion);
                 const priv = normalPrivilege(s.privilege);
+                const enrollStatus = normalStudentStatus(s);
+                const statusClass = enrollStatus === 'Left on TC'
+                  ? 'pill none'
+                  : enrollStatus === 'Irregular'
+                    ? 'pill warn'
+                    : 'pill';
                 const opt = s.optionalSubjectId
                   ? (subjectName.get(s.optionalSubjectId) ?? s.optionalSubjectId)
                   : '';
@@ -364,7 +386,6 @@ export default function Students() {
                   sex ? sexLabel(sex) : '',
                   rel,
                   opt ? `4th: ${opt}` : '',
-                  priv !== 'Regular' ? priv : '',
                   bg,
                 ].filter(Boolean);
                 return (
@@ -372,7 +393,6 @@ export default function Students() {
                     <td data-label="Roll" className="num stu-roll">{s.rollNo}</td>
                     <td data-label="Name" className="stu-head">
                       <Link to={`/students/${s.studentId}`}>{s.fullName}</Link>
-                      {s.status === 'I' && <span className="pill none" style={{ marginLeft: 8 }}>left</span>}
                       {details.length > 0 && (
                         <span className="of">{details.join(' · ')}</span>
                       )}
@@ -382,6 +402,10 @@ export default function Students() {
                       {grp
                         ? <span className="chip">{grp}</span>
                         : <span className="muted">—</span>}
+                    </td>
+                    <td data-label="Category">{priv}</td>
+                    <td data-label="Status">
+                      <span className={statusClass}>{enrollStatus}</span>
                     </td>
                     <td data-label="Days present" className={`num${thin ? ' bad' : ''}`}>
                       {!classId

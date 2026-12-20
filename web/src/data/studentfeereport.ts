@@ -18,6 +18,7 @@ import type { FeeHead, Payment, StructureRow } from './fees';
 import { isHeadChargedToStudent, totalAbsentDaysFor } from './fees';
 import type { StudentDetail } from './people';
 import { PRIVILEGES, netRate } from './privileges';
+import { type StudentEnrollmentStatus, isFeeEligibleStudent, normalStudentStatus } from './studentstatus';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -46,6 +47,7 @@ export type StudentFeeRow = {
   section: string;
   classSortOrder: number;
   privilege: string;
+  enrollmentStatus: StudentEnrollmentStatus;
   receiptCount: number;
   unpaidCount: number;
   lastPaymentDate: string;
@@ -155,7 +157,7 @@ export function buildStudentFeeReport(input: {
   const expectedByStudentHead = new Map<string, Map<string, number>>();
 
   for (const st of students) {
-    if (st.status !== 'A' || !matchesStudentScope(st, filters)) continue;
+    if (!isFeeEligibleStudent(st) || !matchesStudentScope(st, filters)) continue;
     let baseExpected = 0;
     let fineExpected = 0;
     for (const sess of sessions) {
@@ -355,6 +357,7 @@ export function buildStudentFeeReport(input: {
       section: stu?.section ?? '',
       classSortOrder: classOrderMap.get(classId) ?? 999,
       privilege: stu?.privilege || 'Regular',
+      enrollmentStatus: stu ? normalStudentStatus(stu) : 'Running',
       receiptCount: receiptsByStudent.get(studentId)?.size ?? 0,
       unpaidCount: unpaidCountByStudent.get(studentId) ?? 0,
       lastPaymentDate: lastDateByStudent.get(studentId) ?? '',

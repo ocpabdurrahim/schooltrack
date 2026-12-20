@@ -616,6 +616,11 @@ export default function StudentFeeReport() {
                           {r.className}{r.section ? ` - ${r.section}` : ''}
                         </span>
                       )}
+                      {r.enrollmentStatus !== 'Running' && (
+                        <span className="collect-badge info" style={{ marginLeft: 5 }}>
+                          {r.enrollmentStatus}
+                        </span>
+                      )}
                       {r.unpaidCount > 0 && (
                         <span className="collect-badge bad" style={{ marginLeft: 5 }}>
                           {r.unpaidCount} unpaid

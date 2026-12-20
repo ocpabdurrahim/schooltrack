@@ -12,6 +12,7 @@ import {
 import { type Subject, listSubjects } from '../data/exams';
 import type { Cells } from '../data/gridedit';
 import { type StudentDetail, findStudents } from '../data/people';
+import { normalStudentStatus } from '../data/studentstatus';
 import SheetGrid, { type Column } from '../components/SheetGrid';
 
 /**
@@ -72,6 +73,8 @@ export default function StudentsBulk() {
   const [religion, setReligion] = useState('');
   const [gender, setGender] = useState('');
   const [privilege, setPrivilege] = useState('');
+  const [studentStatus, setStudentStatus] = useState('');
+  const [includeLeft, setIncludeLeft] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(pickedColumns);
 
   const [loading, setLoading] = useState(false);
@@ -140,7 +143,7 @@ export default function StudentsBulk() {
     try {
       // THE WHOLE SECTION, every time, whatever the filters say: the roll
       // check needs the students it is not showing. See planFor.
-      const lots = await Promise.all(targets.map((c) => findStudents(c.classId, '', false)));
+      const lots = await Promise.all(targets.map((c) => findStudents(c.classId, '', includeLeft)));
       const all = lots.flat();
       setLoaded(all);
       setCells(cellsFor(all));
@@ -157,8 +160,8 @@ export default function StudentsBulk() {
   }
 
   const filter = useMemo<RowFilter>(
-    () => ({ group, religion, gender, privilege, text, rolls: wanted }),
-    [group, religion, gender, privilege, text, wanted],
+    () => ({ group, religion, gender, privilege, studentStatus, text, rolls: wanted }),
+    [group, religion, gender, privilege, studentStatus, text, wanted],
   );
   const rows = useMemo(() => rowsKept(loaded, filter), [loaded, filter]);
   const onScreen = useMemo(() => shownColumns(picked), [picked]);
@@ -184,9 +187,11 @@ export default function StudentsBulk() {
         plan: planFor(
           students,
           mine.map((i) => cells[i] ?? []),
-          students.map((s) => ({
-            studentId: s.studentId, rollNo: s.rollNo, fullName: s.fullName,
-          })),
+          students
+            .filter((s) => s.status !== 'I')
+            .map((s) => ({
+              studentId: s.studentId, rollNo: s.rollNo, fullName: s.fullName,
+            })),
           choices,
         ),
       };
@@ -255,6 +260,7 @@ export default function StudentsBulk() {
     setReligion('');
     setGender('');
     setPrivilege('');
+    setStudentStatus('');
   }
 
   // A filter is only offered where it would do something. One value in a
@@ -264,6 +270,10 @@ export default function StudentsBulk() {
   const religions = useMemo(() => valuesIn(loaded, 'religion'), [loaded]);
   const sexes = useMemo(() => valuesIn(loaded, 'gender'), [loaded]);
   const privileges = useMemo(() => valuesIn(loaded, 'privilege'), [loaded]);
+  const statuses = useMemo(
+    () => [...new Set(loaded.map(normalStudentStatus))].sort(),
+    [loaded],
+  );
 
   const here = live.find((c) => c.classId === classId);
   const manySections = new Set(loaded.map((s) => s.classId)).size > 1;
@@ -305,6 +315,12 @@ export default function StudentsBulk() {
           only narrows what is shown, so it costs nothing and keeps whatever
           you have typed.
         </p>
+
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
+          <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft} disabled={busy}
+                 onChange={(e) => setIncludeLeft(e.target.checked)} />
+          Include Left on TC students when loading
+        </label>
 
         <button onClick={load} disabled={busy || !className}>
           {loading ? 'Reading…' : 'Bring up the students'}
@@ -367,11 +383,21 @@ export default function StudentsBulk() {
             )}
             {privileges.length > 1 && (
               <div style={{ flex: '1 1 150px' }}>
-                <label htmlFor="priv">Fee privilege</label>
+                <label htmlFor="priv">Category</label>
                 <select id="priv" value={privilege} disabled={busy}
                         onChange={(e) => setPrivilege(e.target.value)}>
-                  <option value="">Any privilege</option>
+                  <option value="">Any category</option>
                   {privileges.map((p) => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </div>
+            )}
+            {statuses.length > 1 && (
+              <div style={{ flex: '1 1 140px' }}>
+                <label htmlFor="stf">Status</label>
+                <select id="stf" value={studentStatus} disabled={busy}
+                        onChange={(e) => setStudentStatus(e.target.value)}>
+                  <option value="">Any status</option>
+                  {statuses.map((st) => <option key={st} value={st}>{st}</option>)}
                 </select>
               </div>
             )}
@@ -462,11 +488,17 @@ export default function StudentsBulk() {
             roll cannot be emptied, and a date or a sex that cannot be read is
             refused rather than treated as empty.
           </p>
-          {showing('fee privilege') && (
+          {showing('category') && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-              <strong>Fee privilege</strong> is a list: Regular, Scholarship,
+              <strong>Category</strong> is a list: Regular, Scholarship,
               Donor family or Half fee. An empty one is Regular — the card
               rate — and only tuition is ever waived.
+            </p>
+          )}
+          {showing('status') && (
+            <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
+              <strong>Status</strong> is a list: Running, Irregular or Left on TC.
+              Irregular and Left on TC students are counted out of fee collection.
             </p>
           )}
           {showing('4th subject') && (

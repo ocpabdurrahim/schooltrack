@@ -11,6 +11,7 @@ import {
 } from './fees';
 import type { StudentDetail } from './people';
 import { netRate } from './privileges';
+import { isFeeEligibleStudent } from './studentstatus';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -189,7 +190,7 @@ export function buildCategoryReport(input: {
   filters: CategoryReportFilters;
 }): CategoryReport {
   const { heads, structure, exams, students, payments, absencesBySession, filters } = input;
-  const activeStudents = students.filter((s) => s.status === 'A');
+  const activeStudents = students.filter(isFeeEligibleStudent);
   const scopedStudents = activeStudents.filter(
     (s) =>
       (!filters.className || s.className === filters.className) &&

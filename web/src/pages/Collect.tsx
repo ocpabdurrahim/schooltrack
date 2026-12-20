@@ -29,6 +29,7 @@ import {
 import { type StudentDetail, findStudents } from '../data/people';
 import { explainPrivilege, normalPrivilege } from '../data/privileges';
 import { matchesStudent, searchNeedle } from '../data/studentsearch';
+import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -483,8 +484,13 @@ export default function Collect() {
             <>
               <div className="collect-strip">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span style={{ color: 'var(--muted)' }}>Student Privilege:</span>
+                  <span style={{ color: 'var(--muted)' }}>Category:</span>
                   <span className={`collect-badge ${privBadgeClass}`}>{privilege}</span>
+                  {!isFeeEligibleStudent(student) && (
+                    <span className="collect-badge bad">
+                      {normalStudentStatus(student)} — excluded from fees
+                    </span>
+                  )}
                   <span className="collect-badge">
                     {student.className} - {student.section} • Roll #{student.rollNo}
                     {student.groupName ? ` • ${student.groupName}` : ''}

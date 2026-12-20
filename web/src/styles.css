@@ -107,6 +107,7 @@ button.ghost[disabled], button.ghost[disabled]:hover { background: #fff; }
 .row span:first-child { color: var(--muted); }
 
 .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; font-weight: 600; }
+.pill.warn { background: #fef3c7; color: #92400e; }
 .pill.none { background: var(--bad-soft); color: var(--bad); }
 
 .chip {

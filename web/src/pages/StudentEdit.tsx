@@ -5,6 +5,7 @@ import { type ClassRow, listAllClasses, saveStudent } from '../data/admin';
 import { groupOptions, normalGroup } from '../data/groups';
 import { normalReligion, religionOptions } from '../data/religions';
 import { explainPrivilege, normalPrivilege, privilegeOptions } from '../data/privileges';
+import { STUDENT_STATUSES, type StudentEnrollmentStatus, legacyStatusFor, normalStudentStatus } from '../data/studentstatus';
 import { type Subject, listSubjects } from '../data/exams';
 import { getStudent } from '../data/people';
 import { fileToCardPhoto } from '../data/photoFile';
@@ -27,13 +28,15 @@ type Form = {
   motherName: string;
   bloodGroup: string;
   mobileNo: string;
+  studentStatus: StudentEnrollmentStatus;
   status: 'A' | 'I';
 };
 
 const blank: Form = {
   fullName: '', rollNo: 0, classId: '', regNo: '', groupName: '', religion: '',
   privilege: 'Regular', optionalSubjectId: '', gender: '',
-  dob: '', admissionDate: '', newAdmission: true, fatherName: '', motherName: '', bloodGroup: '', mobileNo: '', status: 'A',
+  dob: '', admissionDate: '', newAdmission: true, fatherName: '', motherName: '', bloodGroup: '', mobileNo: '',
+  studentStatus: 'Running', status: 'A',
 };
 
 export default function StudentEdit() {
@@ -96,6 +99,7 @@ export default function StudentEdit() {
             motherName: s.motherName ?? '',
             bloodGroup: s.bloodGroup ?? '',
             mobileNo: s.mobileNo ?? '',
+            studentStatus: normalStudentStatus(s),
             status: s.status ?? 'A',
           });
         } else {
@@ -283,7 +287,7 @@ export default function StudentEdit() {
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="priv">Privilege</label>
+            <label htmlFor="priv">Category</label>
             <select id="priv" value={form.privilege}
                     onChange={(e) => setForm({ ...form, privilege: e.target.value })}>
               {privilegeOptions(form.privilege).map((p) => (
@@ -294,10 +298,9 @@ export default function StudentEdit() {
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
           <strong>{form.privilege || 'Regular'}</strong>: {explainPrivilege(form.privilege)}.
-          A privilege changes the tuition this student is charged from now on, every
-          month — it is not a discount on one receipt, and it never touches the
-          session, exam or other fees. Receipts already written are left exactly as
-          they were.
+          Category changes the monthly tuition this student is charged from now on
+          — it is not a discount on one receipt, and it never touches session,
+          exam or other fees. Receipts already written are left as they were.
         </p>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
           The religion decides which religion paper this student sits. “Other” is a real
@@ -347,10 +350,17 @@ export default function StudentEdit() {
           </div>
           <div style={{ flex: '1 1 200px' }}>
             <label htmlFor="st">Status</label>
-            <select id="st" value={form.status}
-                    onChange={(e) => setForm({ ...form, status: e.target.value as 'A' | 'I' })}>
-              <option value="A">Studying</option>
-              <option value="I">Left</option>
+            <select
+              id="st"
+              value={form.studentStatus}
+              onChange={(e) => {
+                const nextStatus = e.target.value as StudentEnrollmentStatus;
+                setForm({ ...form, studentStatus: nextStatus, status: legacyStatusFor(nextStatus) });
+              }}
+            >
+              {STUDENT_STATUSES.map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -366,8 +376,9 @@ export default function StudentEdit() {
         </label>
 
         <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 14 }}>
-          A student who leaves is marked <strong>Left</strong> rather than removed: their
-          attendance, receipts and certificates all point at this record.
+          <strong>Running</strong> students are counted in fee collection.{' '}
+          <strong>Irregular</strong> students stay on the roll but are counted out of fee collection.{' '}
+          <strong>Left on TC</strong> marks the student as left and counts them out of fee collection and daily registers.
         </p>
 
         <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save student'}</button>

@@ -368,4 +368,24 @@ describe('buildStudentFeeReport', () => {
     expect(summaryCsv).toContain('Student Category,Students,Base Fee,Fine');
     expect(summaryCsv).toContain('Half fee,1');
   });
+
+  it('counts Irregular and Left on TC students out of fee collection unless they have past receipts', () => {
+    const mixed: StudentDetail[] = [
+      { ...students[0], studentStatus: 'Running' },
+      { ...students[1], studentStatus: 'Irregular' },
+      { studentId: 's3', fullName: 'Nadia', rollNo: 3, classId: 'c6a', className: 'Class 6', section: 'A', status: 'I', studentStatus: 'Left on TC' },
+    ];
+    const rep = buildStudentFeeReport({
+      heads: [heads[2]],
+      structure: [structure[2]],
+      exams,
+      students: mixed,
+      payments: [],
+      filters: baseFilters(),
+    });
+    expect(rep.rows.map((r) => r.studentId)).toEqual(['s1']);
+    expect(rep.totalStudents).toBe(1);
+    expect(rep.totalExpected).toBe(1000);
+    expect(rep.totalDue).toBe(1000);
+  });
 });

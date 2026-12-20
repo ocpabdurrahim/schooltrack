@@ -160,7 +160,8 @@ export default function StudentsBatch() {
           motherName: r.motherName,
           bloodGroup: r.bloodGroup,
           mobileNo: r.mobileNo,
-          status: 'A',
+          studentStatus: r.studentStatus,
+          status: r.studentStatus === 'Left on TC' ? 'I' : 'A',
         }, classes);
         out[i] = { ...r, state: 'saved', studentId: id };
       } catch {
