@@ -312,7 +312,7 @@ export default function Collect() {
   const collectingDiscount = round2(lines.reduce((t, l) => t + l.discountAmount, 0));
   const balanceAfter = Math.max(0, round2(summary.remainingDue - collectingTotal - collectingDiscount));
 
-  const privilege = student ? normalPrivilege(student.privilege) : 'Regular';
+  const privilege = student ? normalPrivilege(student.privilege) : 'General';
   const privBadgeClass =
     privilege === 'Scholarship'
       ? 'accent'

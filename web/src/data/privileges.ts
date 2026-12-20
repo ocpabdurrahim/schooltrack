@@ -3,7 +3,7 @@
  *
  * Four arrangements, the office's own words:
  *
- *   Regular       no waiver, the card rate
+ *   General       no waiver, the card rate
  *   Scholarship   no tuition fee
  *   Donor family  no tuition fee
  *   Half fee      50% off tuition
@@ -27,7 +27,7 @@
  */
 
 /** The four, in the order the pickers show them. */
-export const PRIVILEGES = ['Regular', 'Scholarship', 'Donor family', 'Half fee'];
+export const PRIVILEGES = ['General', 'Scholarship', 'Donor family', 'Half fee'];
 
 /**
  * The head a privilege touches.
@@ -41,7 +41,7 @@ export const TUITION_HEAD = 'TUITION';
 
 /** Percent of the tuition rate each arrangement waives. */
 const WAIVER: Record<string, number> = {
-  Regular: 0,
+  General: 0,
   Scholarship: 100,
   'Donor family': 100,
   'Half fee': 50,
@@ -49,7 +49,7 @@ const WAIVER: Record<string, number> = {
 
 /** How each one reads to whoever is collecting the money. */
 const EXPLAIN: Record<string, string> = {
-  Regular: 'no waiver — the full rate',
+  General: 'no waiver — the full rate',
   Scholarship: 'no tuition fee',
   'Donor family': 'no tuition fee',
   'Half fee': '50% off tuition',
@@ -57,14 +57,15 @@ const EXPLAIN: Record<string, string> = {
 
 /** Spellings that turn up in the office's own lists, as letters only. */
 const ALIASES: Record<string, string> = {
-  '': 'Regular',
-  regular: 'Regular',
-  normal: 'Regular',
-  none: 'Regular',
-  nil: 'Regular',
-  full: 'Regular',
-  fullfee: 'Regular',
-  nowaiver: 'Regular',
+  '': 'General',
+  general: 'General',
+  regular: 'General',
+  normal: 'General',
+  none: 'General',
+  nil: 'General',
+  full: 'General',
+  fullfee: 'General',
+  nowaiver: 'General',
   scholarship: 'Scholarship',
   scholar: 'Scholarship',
   stipend: 'Scholarship',

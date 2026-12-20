@@ -72,7 +72,7 @@ export const COLUMNS: EditColumn[] = [
     key: 'category',
     field: 'privilege',
     size: 12,
-    hint: 'Regular, Scholarship, Donor family, Half fee — blank is Regular',
+    hint: 'General, Scholarship, Donor family, Half fee — blank is General',
   },
   {
     key: 'status',
@@ -214,7 +214,7 @@ function readCell(
     // Blank privilege is not "no privilege", it is Regular -- every student
     // added before the field existed has a blank one and pays the card rate.
     // See privileges.ts, which this is only restating.
-    if (column.field === 'privilege') return { value: 'Regular', problem: '' };
+    if (column.field === 'privilege') return { value: 'General', problem: '' };
     if (column.field === 'studentStatus') return { value: 'Running', problem: '' };
     return { value: '', problem: '' };
   }

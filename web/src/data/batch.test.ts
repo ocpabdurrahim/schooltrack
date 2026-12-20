@@ -150,7 +150,7 @@ describe('reading a pasted list of students', () => {
 
   it('reads a privilege column and writes it the way the picker spells it', () => {
     const rows = parseStudentRows('Name,Privilege\nAyesha,half\nRakib,FREE\nMita,');
-    expect(rows.map((r) => r.privilege)).toEqual(['Half fee', 'Donor family', 'Regular']);
+    expect(rows.map((r) => r.privilege)).toEqual(['Half fee', 'Donor family', 'General']);
     expect(rows.every((r) => r.problem === '')).toBe(true);
   });
 

@@ -21,7 +21,6 @@ const ALIASES: Record<string, StudentEnrollmentStatus> = {
   running: 'Running',
   active: 'Running',
   studying: 'Running',
-  regular: 'Running',
   a: 'Running',
   irregular: 'Irregular',
   irreg: 'Irregular',

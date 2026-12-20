@@ -14,15 +14,16 @@ import {
 
 describe('normalPrivilege', () => {
   it('keeps the four the office named', () => {
-    expect(PRIVILEGES).toEqual(['Regular', 'Scholarship', 'Donor family', 'Half fee']);
+    expect(PRIVILEGES).toEqual(['General', 'Scholarship', 'Donor family', 'Half fee']);
     for (const p of PRIVILEGES) expect(normalPrivilege(p)).toBe(p);
   });
 
-  it('reads a blank as Regular, because every older record has one', () => {
-    expect(normalPrivilege('')).toBe('Regular');
-    expect(normalPrivilege('   ')).toBe('Regular');
-    expect(normalPrivilege(null)).toBe('Regular');
-    expect(normalPrivilege(undefined)).toBe('Regular');
+  it('reads a blank or legacy Regular as General, because every older record has one', () => {
+    expect(normalPrivilege('')).toBe('General');
+    expect(normalPrivilege('   ')).toBe('General');
+    expect(normalPrivilege(null)).toBe('General');
+    expect(normalPrivilege(undefined)).toBe('General');
+    expect(normalPrivilege('Regular')).toBe('General');
   });
 
   it('reads the spellings an office actually types', () => {
@@ -34,7 +35,7 @@ describe('normalPrivilege', () => {
     expect(normalPrivilege('free')).toBe('Donor family');
     expect(normalPrivilege('  scholarship ')).toBe('Scholarship');
     expect(normalPrivilege('stipend')).toBe('Scholarship');
-    expect(normalPrivilege('none')).toBe('Regular');
+    expect(normalPrivilege('none')).toBe('General');
   });
 
   it('leaves a word it does not know alone', () => {
@@ -44,6 +45,7 @@ describe('normalPrivilege', () => {
 
 describe('privilegeOptions', () => {
   it('offers the four', () => {
+    expect(privilegeOptions('General')).toEqual(PRIVILEGES);
     expect(privilegeOptions('Regular')).toEqual(PRIVILEGES);
     expect(privilegeOptions('')).toEqual(PRIVILEGES);
   });
@@ -54,10 +56,10 @@ describe('privilegeOptions', () => {
 });
 
 describe('what each arrangement waives', () => {
-  it('charges a regular student the card rate', () => {
-    expect(tuitionWaiverPercent('Regular')).toBe(0);
-    expect(waiverOn(TUITION_HEAD, 200, 'Regular')).toBe(0);
-    expect(netRate(TUITION_HEAD, 200, 'Regular')).toBe(200);
+  it('charges a general student the card rate', () => {
+    expect(tuitionWaiverPercent('General')).toBe(0);
+    expect(waiverOn(TUITION_HEAD, 200, 'General')).toBe(0);
+    expect(netRate(TUITION_HEAD, 200, 'General')).toBe(200);
   });
 
   it('charges a scholarship and a donor family no tuition at all', () => {

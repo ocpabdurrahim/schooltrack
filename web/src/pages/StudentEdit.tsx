@@ -34,7 +34,7 @@ type Form = {
 
 const blank: Form = {
   fullName: '', rollNo: 0, classId: '', regNo: '', groupName: '', religion: '',
-  privilege: 'Regular', optionalSubjectId: '', gender: '',
+  privilege: 'General', optionalSubjectId: '', gender: '',
   dob: '', admissionDate: '', newAdmission: true, fatherName: '', motherName: '', bloodGroup: '', mobileNo: '',
   studentStatus: 'Running', status: 'A',
 };
@@ -297,7 +297,7 @@ export default function StudentEdit() {
           </div>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-          <strong>{form.privilege || 'Regular'}</strong>: {explainPrivilege(form.privilege)}.
+          <strong>{form.privilege || 'General'}</strong>: {explainPrivilege(form.privilege)}.
           Category changes the monthly tuition this student is charged from now on
           — it is not a discount on one receipt, and it never touches session,
           exam or other fees. Receipts already written are left as they were.

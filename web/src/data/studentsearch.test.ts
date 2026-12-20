@@ -188,8 +188,8 @@ describe('attribute filters for group, sex, religion, 4th subject, privilege and
     expect(filtered({ optionalSubjectId: UNSET })).toEqual(['Tahmina Begum', 'Kamal Uddin']);
   });
 
-  it('filters by fee privilege treating blank as Regular', () => {
-    expect(filtered({ privilege: 'Regular' })).toEqual(['Rony Das', 'Kamal Uddin']);
+  it('filters by category treating blank as General', () => {
+    expect(filtered({ privilege: 'General' })).toEqual(['Rony Das', 'Kamal Uddin']);
     expect(filtered({ privilege: 'Half fee' })).toEqual(['Sabbir Ahmed']);
     expect(filtered({ privilege: 'Scholarship' })).toEqual(['Mitu Akter']);
     expect(filtered({ studentStatus: 'Irregular' })).toEqual(['Tahmina Begum']);
@@ -213,7 +213,7 @@ describe('attribute filters for group, sex, religion, 4th subject, privilege and
     expect(opts.religions).toEqual({ values: ['Hindu', 'Islam', 'Other'], hasUnset: false });
     expect(opts.optionals).toEqual({ values: ['AGRI', 'HIGHER_MATHS'], hasUnset: true });
     expect(opts.privileges).toEqual({
-      values: ['Donor family', 'Half fee', 'Regular', 'Scholarship'],
+      values: ['Donor family', 'General', 'Half fee', 'Scholarship'],
       hasUnset: false,
     });
     expect(opts.bloodGroups).toEqual({ values: ['A+', 'B+', 'O+'], hasUnset: true });

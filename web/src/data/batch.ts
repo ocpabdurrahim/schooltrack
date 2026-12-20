@@ -186,7 +186,7 @@ function blankRow(line: number): StudentRow {
     regNo: '',
     groupName: '',
     religion: '',
-    privilege: 'Regular',
+    privilege: 'General',
     studentStatus: 'Running',
     gender: '',
     dob: '',

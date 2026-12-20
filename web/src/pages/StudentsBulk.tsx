@@ -490,8 +490,8 @@ export default function StudentsBulk() {
           </p>
           {showing('category') && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-              <strong>Category</strong> is a list: Regular, Scholarship,
-              Donor family or Half fee. An empty one is Regular — the card
+              <strong>Category</strong> is a list: General, Scholarship,
+              Donor family or Half fee. An empty one is General — the card
               rate — and only tuition is ever waived.
             </p>
           )}

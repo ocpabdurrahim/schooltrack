@@ -44,7 +44,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 
 function normalPrivilege(raw) {
   const key = (raw ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (!key || ['regular', 'normal', 'none', 'nil', 'full'].includes(key)) return 'Regular';
+  if (!key || ['general', 'regular', 'normal', 'none', 'nil', 'full'].includes(key)) return 'General';
   if (['scholarship', 'scholar', 'stipend', 'britti'].includes(key)) return 'Scholarship';
   if (['donor', 'donorfamily', 'donors', 'free', 'notuition', 'notuitionfee'].includes(key)) return 'Donor family';
   if (['half', 'halffee', 'halffree', 'halfee', 'halffeesiblings', 'halffeesiblinings'].includes(key)) return 'Half fee';

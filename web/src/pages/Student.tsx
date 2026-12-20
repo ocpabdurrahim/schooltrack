@@ -105,8 +105,8 @@ export default function Student() {
     ['Religion', student.religion],
     // Always shown, never filtered out as blank: an office that cannot see
     // the category on the record cannot be expected to keep it right.
-    ['Category', privilege === 'Regular'
-      ? 'Regular'
+    ['Category', privilege === 'General'
+      ? 'General'
       : `${privilege} — ${explainPrivilege(privilege)}`],
     ['Status', enrollmentStatus],
     ['Father', student.fatherName],

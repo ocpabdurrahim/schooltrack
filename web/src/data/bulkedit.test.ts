@@ -51,9 +51,9 @@ describe('rowFor', () => {
   it('leaves a box empty for a field the record does not carry', () => {
     // Not the word "undefined", which is what a careless template gives you
     // and what the office would then dutifully save back.
-    // Category and Status are exceptions: blank means Regular / Running.
+    // Category and Status are exceptions: blank means General / Running.
     expect(rowFor(student()))
-      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', '', 'Regular', 'Running', '']);
+      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', '', 'General', 'Running', '']);
   });
 
   it('gives one row per student, in the order handed to it', () => {
@@ -254,16 +254,16 @@ describe('describe', () => {
 });
 
 describe('category (fee privilege) and status', () => {
-  it('shows Regular for a student who has none, rather than an empty box', () => {
-    // Blank MEANS Regular -- privileges.ts says so, and every student added
+  it('shows General for a student who has none, rather than an empty box', () => {
+    // Blank MEANS General -- privileges.ts says so, and every student added
     // before the field existed has a blank one and pays the card rate. An
     // empty column would invite somebody to "fill it in" for 78 children.
     const row = rowFor(student());
-    expect(row[COLUMNS.findIndex((c) => c.key === 'category')]).toBe('Regular');
+    expect(row[COLUMNS.findIndex((c) => c.key === 'category')]).toBe('General');
     expect(row[COLUMNS.findIndex((c) => c.key === 'status')]).toBe('Running');
   });
 
-  it('writes nothing when Regular is left as it was', () => {
+  it('writes nothing when General is left as it was', () => {
     expect(changesIn(student(), rowFor(student())).changes).toEqual({});
     const held = student({ privilege: 'Half fee' });
     expect(changesIn(held, rowFor(held)).changes).toEqual({});
@@ -277,13 +277,13 @@ describe('category (fee privilege) and status', () => {
       .toEqual({ privilege: 'Scholarship' });
   });
 
-  it('reads an emptied box as Regular, not as nothing', () => {
-    // Clearing the field would ALSO read as Regular everywhere, but writing
+  it('reads an emptied box as General, not as nothing', () => {
+    // Clearing the field would ALSO read as General everywhere, but writing
     // the word says what was meant and survives somebody changing the
     // default later.
     const s = student({ privilege: 'Half fee' });
     expect(changesIn(s, rowWith(s, 'category', '')).changes)
-      .toEqual({ privilege: 'Regular' });
+      .toEqual({ privilege: 'General' });
   });
 
   it('takes an arrangement it has never heard of rather than dropping it', () => {
@@ -525,8 +525,8 @@ describe('keeps and rowsKept', () => {
     expect(rowsKept([sci, hum], filter({ religion: 'Islam' }))).toEqual([0]);
   });
 
-  it('counts a blank fee privilege as Regular, the way the rest of the app does', () => {
-    expect(rowsKept([sci, hum], filter({ privilege: 'Regular' }))).toEqual([0]);
+  it('counts a blank category as General, the way the rest of the app does', () => {
+    expect(rowsKept([sci, hum], filter({ privilege: 'General' }))).toEqual([0]);
     expect(rowsKept([sci, hum], filter({ privilege: 'Half fee' }))).toEqual([1]);
   });
 
@@ -553,8 +553,8 @@ describe('valuesIn', () => {
     expect(valuesIn([sci, hum], 'bloodGroup')).toEqual([]);
   });
 
-  it('shows Regular for the children with no arrangement recorded', () => {
-    expect(valuesIn([sci, hum], 'privilege')).toEqual(['Half fee', 'Regular']);
+  it('shows General for the children with no arrangement recorded', () => {
+    expect(valuesIn([sci, hum], 'privilege')).toEqual(['General', 'Half fee']);
   });
 });
 
@@ -628,7 +628,7 @@ describe('optionsFor', () => {
     expect(optionsFor(column('religion'), NO_CHOICES)?.map((o) => o.value))
       .toEqual(['Islam', 'Hindu', 'Other']);
     expect(optionsFor(column('category'), NO_CHOICES)?.map((o) => o.value))
-      .toEqual(['Regular', 'Scholarship', 'Donor family', 'Half fee']);
+      .toEqual(['General', 'Scholarship', 'Donor family', 'Half fee']);
     expect(optionsFor(column('status'), NO_CHOICES)?.map((o) => o.value))
       .toEqual(['Running', 'Irregular', 'Left on TC']);
   });

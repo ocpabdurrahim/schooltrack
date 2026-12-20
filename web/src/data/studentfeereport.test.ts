@@ -352,9 +352,9 @@ describe('buildStudentFeeReport', () => {
     expect(sumCatCol).toBe(rep.totalCollected);
     expect(sumCatDue).toBe(rep.totalDue);
 
-    // Student categories: Regular (1), Half fee (1)
+    // Student categories: General (1), Half fee (1)
     expect(rep.studentCategorySummary.map((c) => [c.category, c.studentCount, c.fineExpected, c.finePaid, c.fineDue])).toEqual([
-      ['Regular', 1, 200, 100, 100],
+      ['General', 1, 200, 100, 100],
       ['Half fee', 1, 100, 0, 100],
     ]);
     expect(rep.partialStudents).toBe(2);

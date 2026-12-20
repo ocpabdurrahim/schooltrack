@@ -17,7 +17,7 @@ import type { Exam } from './exams';
 import type { FeeHead, Payment, StructureRow } from './fees';
 import { isHeadChargedToStudent, totalAbsentDaysFor } from './fees';
 import type { StudentDetail } from './people';
-import { PRIVILEGES, netRate } from './privileges';
+import { PRIVILEGES, netRate, normalPrivilege } from './privileges';
 import { type StudentEnrollmentStatus, isFeeEligibleStudent, normalStudentStatus } from './studentstatus';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -358,7 +358,7 @@ export function buildStudentFeeReport(input: {
       className: stu?.className ?? fb?.classLabel ?? '',
       section: stu?.section ?? '',
       classSortOrder: classOrderMap.get(classId) ?? 999,
-      privilege: stu?.privilege || 'Regular',
+      privilege: normalPrivilege(stu?.privilege),
       enrollmentStatus: stu ? normalStudentStatus(stu) : 'Running',
       receiptCount: receiptsByStudent.get(studentId)?.size ?? 0,
       unpaidCount: unpaidCountByStudent.get(studentId) ?? 0,
