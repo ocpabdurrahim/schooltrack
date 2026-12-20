@@ -369,23 +369,55 @@ describe('buildStudentFeeReport', () => {
     expect(summaryCsv).toContain('Half fee,1');
   });
 
-  it('counts Irregular and Left on TC students out of fee collection unless they have past receipts', () => {
+  it('counts Irregular and Left on TC students out of fee collection while showing their already-paid fees without offsetting Running dues', () => {
     const mixed: StudentDetail[] = [
       { ...students[0], studentStatus: 'Running' },
       { ...students[1], studentStatus: 'Irregular' },
       { studentId: 's3', fullName: 'Nadia', rollNo: 3, classId: 'c6a', className: 'Class 6', section: 'A', status: 'I', studentStatus: 'Left on TC' },
     ];
+    const leftPay: Payment = {
+      receiptNo: 'INV-LEFT',
+      studentId: 's3',
+      studentName: 'Nadia',
+      classLabel: 'Class 6 - A',
+      rollNo: 3,
+      paymentDate: `${YR}-05-10`,
+      method: 'Cash',
+      totalAmount: 400,
+      createdBy: 'admin',
+      status: 'PAID',
+      lines: [
+        { feeHeadId: 'SESSION', headName: 'Annual Session Fee', sessionYear: YR, periodLabel: `SESSION-${YR}`, grossAmount: 400, discountAmount: 0, amountPaid: 400 },
+      ],
+    };
     const rep = buildStudentFeeReport({
       heads: [heads[2]],
       structure: [structure[2]],
       exams,
       students: mixed,
-      payments: [],
+      payments: [leftPay],
       filters: baseFilters(),
     });
-    expect(rep.rows.map((r) => r.studentId)).toEqual(['s1']);
-    expect(rep.totalStudents).toBe(1);
+    expect(rep.rows.map((r) => [r.studentId, r.enrollmentStatus, r.expected, r.collected, r.due])).toEqual([
+      ['s1', 'Running', 1000, 0, 1000],
+      ['s3', 'Left on TC', 0, 400, 0],
+    ]);
+    expect(rep.totalStudents).toBe(2);
     expect(rep.totalExpected).toBe(1000);
+    expect(rep.totalCollected).toBe(400);
     expect(rep.totalDue).toBe(1000);
+    expect(rep.feeCategorySummary[0].due).toBe(1000);
+    expect(rep.inactivePaidStudents).toBe(1);
+    expect(rep.inactivePaidAmount).toBe(400);
+
+    const onlyInactivePaid = buildStudentFeeReport({
+      heads: [heads[2]],
+      structure: [structure[2]],
+      exams,
+      students: mixed,
+      payments: [leftPay],
+      filters: baseFilters({ status: 'INACTIVE_PAID' }),
+    });
+    expect(onlyInactivePaid.rows.map((r) => r.studentId)).toEqual(['s3']);
   });
 });

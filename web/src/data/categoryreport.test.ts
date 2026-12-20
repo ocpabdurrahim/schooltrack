@@ -214,20 +214,37 @@ describe('buildCategoryReport', () => {
     expect(rep.rows.find((r) => r.feeHeadId === 'LABFEE')?.expected).toBe(20 * MONTHS);
   });
 
-  it('excludes Irregular and Left on TC students from expected charges in Category Report', () => {
+  it('excludes Irregular and Left on TC students from expected charges while showing already-paid fees without offsetting Running dues', () => {
     const mixed: StudentDetail[] = [
       { ...students[0], studentStatus: 'Running' },
       { ...students[1], studentStatus: 'Irregular' },
       { studentId: 's3', fullName: 'Nadia', rollNo: 3, classId: 'c6a', className: 'Class 6', section: 'A', status: 'I', studentStatus: 'Left on TC' },
     ];
+    const irregularPay: Payment = {
+      receiptNo: 'RCPT-000888',
+      studentId: 's2',
+      studentName: 'Bilal',
+      classLabel: 'Class 6 - A',
+      rollNo: 2,
+      paymentDate: `${YR}-05-01`,
+      totalAmount: 400,
+      method: 'Cash',
+      createdBy: 'accounts@test.local',
+      lines: [
+        { feeHeadId: 'SESSION', headName: 'Annual Session Fee', sessionYear: YR, periodLabel: `SESSION-${YR}`, grossAmount: 400, discountAmount: 0, amountPaid: 400 },
+      ],
+    };
     const rep = buildCategoryReport({
       heads: [heads[2]],
       structure: [structure[2]],
       exams,
       students: mixed,
-      payments: [],
+      payments: [irregularPay],
       filters: { sessionYear: YR, className: '', classId: '', method: '', fromDate: '', toDate: '' },
     });
     expect(rep.totalExpected).toBe(1000);
+    expect(rep.totalCollected).toBe(400);
+    expect(rep.inactiveCollected).toBe(400);
+    expect(rep.totalDue).toBe(1000);
   });
 });

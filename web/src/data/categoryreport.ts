@@ -60,6 +60,7 @@ export type CategoryReport = {
   totalReceipts: number;
   totalExpected: number;
   totalCollected: number;
+  inactiveCollected: number;
   totalDiscount: number;
   totalDue: number;
   highlights: FeeReportHighlights;
@@ -206,6 +207,9 @@ export function buildCategoryReport(input: {
       .map((s) => s.studentId),
   );
 
+  const scopedEligibleIds = new Set(scopedStudents.map((s) => s.studentId));
+  const eligibleAllIds = new Set(activeStudents.map((s) => s.studentId));
+
   // Target session(s) for expected charges
   const sessions = sessionsForExpected(structure, filters.sessionYear);
 
@@ -236,13 +240,15 @@ export function buildCategoryReport(input: {
     }
   }
 
-  // Track ALL settled amounts (for true remaining due when date/method filters apply)
+  // Track settled amounts ONLY for fee-eligible (Running) students so historical
+  // payments by Irregular / Left on TC students never offset Running students' dues.
   const allSettledByHead = new Map<string, number>();
   for (const p of payments) {
     if (p.status === 'UNPAID') continue;
-    if ((filters.className || filters.classId) && !scopedAllIds.has(p.studentId)) {
-      continue;
-    }
+    const inScope = (filters.className || filters.classId)
+      ? scopedEligibleIds.has(p.studentId)
+      : eligibleAllIds.has(p.studentId);
+    if (!inScope) continue;
     for (const l of p.lines ?? []) {
       if (filters.sessionYear && l.sessionYear !== filters.sessionYear) continue;
       const settled = (Number(l.amountPaid) || 0) + (Number(l.discountAmount) || 0);
@@ -250,7 +256,7 @@ export function buildCategoryReport(input: {
     }
   }
 
-  // Filter payments for collected metrics
+  // Filter payments for collected metrics (includes Irregular / Left historical payments)
   const filteredPayments = payments.filter((p) => {
     if (p.status === 'UNPAID') return false;
     if ((filters.className || filters.classId) && !scopedAllIds.has(p.studentId)) {
@@ -268,14 +274,19 @@ export function buildCategoryReport(input: {
   const headNamesFromLines = new Map<string, string>();
   const byMethodMap = new Map<string, number>();
   const matchedReceiptIds = new Set<string>();
+  const studentMap = new Map(students.map((s) => [s.studentId, s]));
+  let inactiveCollected = 0;
 
   for (const p of filteredPayments) {
     let receiptMatched = false;
+    const stu = studentMap.get(p.studentId);
+    const isInactive = stu !== undefined && !isFeeEligibleStudent(stu);
     for (const l of p.lines ?? []) {
       if (filters.sessionYear && l.sessionYear !== filters.sessionYear) continue;
       receiptMatched = true;
       const paid = Number(l.amountPaid) || 0;
       const disc = Number(l.discountAmount) || 0;
+      if (isInactive) inactiveCollected += paid;
       collectedByHead.set(l.feeHeadId, (collectedByHead.get(l.feeHeadId) ?? 0) + paid);
       discountByHead.set(l.feeHeadId, (discountByHead.get(l.feeHeadId) ?? 0) + disc);
       headNamesFromLines.set(l.feeHeadId, l.headName);
@@ -342,6 +353,7 @@ export function buildCategoryReport(input: {
     totalReceipts: matchedReceiptIds.size,
     totalExpected,
     totalCollected,
+    inactiveCollected: round2(inactiveCollected),
     totalDiscount,
     totalDue,
     highlights: summarizeHighlights(rows, heads),

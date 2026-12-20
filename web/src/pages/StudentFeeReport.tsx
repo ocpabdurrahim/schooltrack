@@ -140,7 +140,9 @@ export default function StudentFeeReport() {
         ? 'With Due'
         : status === 'CLEAR'
           ? 'Fully Paid'
-          : 'All Students';
+          : status === 'INACTIVE_PAID'
+            ? 'Irregular / Left (Paid)'
+            : 'All Students';
 
   const scopeParts = [
     sessionYear ? `Session ${sessionYear}` : 'All Sessions',
@@ -332,6 +334,7 @@ export default function StudentFeeReport() {
               <option value="COLLECTED">With Collection</option>
               <option value="DUE">With Remaining Due</option>
               <option value="CLEAR">Fully Paid (Clear)</option>
+              <option value="INACTIVE_PAID">Irregular / Left (Paid)</option>
             </select>
           </div>
           <div className="collect-field">
@@ -363,6 +366,11 @@ export default function StudentFeeReport() {
           <div className="catrep-metric-val good">৳{money(report.totalCollected)}</div>
           <div className="catrep-metric-sub">
             Base ৳{money(report.totalBasePaid)} + Fine ৳{money(report.totalFinePaid)} ({report.totalReceipts} receipt{report.totalReceipts === 1 ? '' : 's'})
+            {report.inactivePaidAmount > 0 && (
+              <div>
+                Incl. ৳{money(report.inactivePaidAmount)} from {report.inactivePaidStudents} Irregular/Left
+              </div>
+            )}
           </div>
         </div>
         <div className="catrep-metric">

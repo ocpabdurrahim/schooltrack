@@ -159,6 +159,9 @@ export default function Collect() {
     const picked = students.find((s) => s.studentId === id) ?? null;
     setStudent(picked);
     setProblem('');
+    if (picked && !isFeeEligibleStudent(picked)) {
+      setHidePaid(false);
+    }
     if (picked) {
       setClassName(picked.className);
       setClassId(picked.classId);

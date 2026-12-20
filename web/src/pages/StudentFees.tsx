@@ -158,6 +158,12 @@ export default function StudentFees() {
           </p>
         )}
 
+        {student && !isFeeEligibleStudent(student) && (
+          <p style={{ color: 'var(--bad)', fontSize: 13, fontWeight: 600, margin: '0 0 8px' }}>
+            Status: {normalStudentStatus(student)} — counted out of fee collection (already paid fees remain below).
+          </p>
+        )}
+
         {waived && (
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '0 0 8px' }}>
             {privilege} — {explainPrivilege(privilege)}. The rate below is the one
@@ -201,13 +207,7 @@ export default function StudentFees() {
                   )}
                 </td>
                 <td>{l.rate === null ? '—' : money(l.rate)}</td>
-                {student && !isFeeEligibleStudent(student) && (
-          <p style={{ color: 'var(--bad)', fontSize: 13, fontWeight: 600, margin: '0 0 8px' }}>
-            Status: {normalStudentStatus(student)} — counted out of fee collection.
-          </p>
-        )}
-
-        {waived && (
+                {waived && (
                   <td style={{ color: l.waived > 0 ? 'var(--good)' : 'var(--muted)' }}>
                     {l.waived > 0 ? money(l.waived) : '—'}
                   </td>

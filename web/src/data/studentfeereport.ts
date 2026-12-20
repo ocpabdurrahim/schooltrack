@@ -22,7 +22,7 @@ import { type StudentEnrollmentStatus, isFeeEligibleStudent, normalStudentStatus
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-export type StudentStatusFilter = 'ALL' | 'COLLECTED' | 'DUE' | 'CLEAR';
+export type StudentStatusFilter = 'ALL' | 'COLLECTED' | 'DUE' | 'CLEAR' | 'INACTIVE_PAID';
 export type StudentSortOrder = 'roll' | 'collected-desc' | 'due-desc' | 'name';
 export type StudentLedgerStatus = 'Settled' | 'Partial' | 'Unpaid';
 
@@ -88,6 +88,8 @@ export type StudentFeeReport = {
   settledStudents: number;
   partialStudents: number;
   unpaidStudents: number;
+  inactivePaidStudents: number;
+  inactivePaidAmount: number;
   totalReceipts: number;
   totalBaseExpected: number;
   totalFineExpected: number;
@@ -381,6 +383,7 @@ export function buildStudentFeeReport(input: {
     if (filters.status === 'COLLECTED' && r.collected <= 0) return false;
     if (filters.status === 'DUE' && r.due <= 0) return false;
     if (filters.status === 'CLEAR' && r.due > 0) return false;
+    if (filters.status === 'INACTIVE_PAID' && !(r.enrollmentStatus !== 'Running' && r.collected > 0)) return false;
     if (needle) {
       const hay = `${r.rollNo} ${r.fullName} ${r.privilege} ${r.className} ${r.section} ${r.studentId}`.toLowerCase();
       if (!hay.includes(needle)) return false;
@@ -405,7 +408,7 @@ export function buildStudentFeeReport(input: {
   const matchedReceipts = new Set<string>();
   const combinedMethods = new Map<string, number>();
   const expByHead = new Map<string, number>();
-  const settledByHead = new Map<string, number>();
+  const dueByHead = new Map<string, number>();
   const paidByHead = new Map<string, number>();
   const discByHead = new Map<string, number>();
   const rcByHead = new Map<string, Set<string>>();
@@ -416,11 +419,14 @@ export function buildStudentFeeReport(input: {
     for (const [m, amt] of methodAmountsByStudent.get(r.studentId) ?? []) {
       combinedMethods.set(m, (combinedMethods.get(m) ?? 0) + amt);
     }
-    for (const [hid, v] of expectedByStudentHead.get(r.studentId) ?? []) {
-      expByHead.set(hid, (expByHead.get(hid) ?? 0) + v);
-    }
-    for (const [hid, v] of allSettledByStudentHead.get(r.studentId) ?? []) {
-      settledByHead.set(hid, (settledByHead.get(hid) ?? 0) + v);
+    const stuExpMap = expectedByStudentHead.get(r.studentId);
+    const stuSettledMap = allSettledByStudentHead.get(r.studentId);
+    if (stuExpMap) {
+      for (const [hid, v] of stuExpMap) {
+        expByHead.set(hid, (expByHead.get(hid) ?? 0) + v);
+        const sDue = Math.max(0, v - (stuSettledMap?.get(hid) ?? 0));
+        dueByHead.set(hid, (dueByHead.get(hid) ?? 0) + sDue);
+      }
     }
     for (const [hid, v] of paidByStudentHead.get(r.studentId) ?? []) {
       paidByHead.set(hid, (paidByHead.get(hid) ?? 0) + v);
@@ -477,8 +483,7 @@ export function buildStudentFeeReport(input: {
     const expected = round2(expByHead.get(id) ?? 0);
     const collected = round2(paidByHead.get(id) ?? 0);
     const discount = round2(discByHead.get(id) ?? 0);
-    const settled = round2(settledByHead.get(id) ?? 0);
-    const due = round2(Math.max(0, expected - settled));
+    const due = round2(dueByHead.get(id) ?? 0);
     const receiptCount = rcByHead.get(id)?.size ?? 0;
     if (expected === 0 && collected === 0 && due === 0 && receiptCount === 0) continue;
     rawFeeCategoryRows.push({
@@ -513,6 +518,8 @@ export function buildStudentFeeReport(input: {
 
   const highlights = summarizeHighlights(feeCategorySummary, heads);
 
+  const inactivePaidRows = rows.filter((r) => r.enrollmentStatus !== 'Running' && r.collected > 0);
+
   return {
     rows,
     totalStudents: rows.length,
@@ -521,6 +528,8 @@ export function buildStudentFeeReport(input: {
     settledStudents: rows.filter((r) => r.feeStatus === 'Settled').length,
     partialStudents: rows.filter((r) => r.feeStatus === 'Partial').length,
     unpaidStudents: rows.filter((r) => r.feeStatus === 'Unpaid').length,
+    inactivePaidStudents: inactivePaidRows.length,
+    inactivePaidAmount: round2(inactivePaidRows.reduce((t, r) => t + r.collected, 0)),
     totalReceipts: matchedReceipts.size,
     totalBaseExpected: round2(rows.reduce((t, r) => t + r.baseExpected, 0)),
     totalFineExpected: round2(rows.reduce((t, r) => t + r.fineExpected, 0)),

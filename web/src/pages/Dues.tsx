@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { type Dues as Row, currentYear, duesFor, money } from '../data/fees';
 import { findStudents } from '../data/people';
-import { isFeeEligibleStudent } from '../data/studentstatus';
+import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
 export default function Dues() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -26,9 +26,12 @@ export default function Dues() {
     setBusy(true);
     (async () => {
       try {
-        const students = (await findStudents(classId, '')).filter(isFeeEligibleStudent);
-        const d = await duesFor(students, year);
-        if (live) { setRows(d); setProblem(''); }
+        const all = await findStudents(classId, '', true);
+        const d = await duesFor(all, year);
+        const relevant = d.filter(
+          (r) => isFeeEligibleStudent(r.student) || r.paid > 0 || r.discount > 0,
+        );
+        if (live) { setRows(relevant); setProblem(''); }
       } catch {
         if (live) setProblem('Could not work out the dues. Only the head and accounts may see them.');
       } finally {
@@ -100,23 +103,34 @@ export default function Dues() {
         )}
         {shown
           .sort((a, b) => b.due - a.due || a.student.rollNo - b.student.rollNo)
-          .map((r) => (
-            <div className="row" key={r.student.studentId}>
-              <span style={{ color: 'var(--ink)' }}>
-                <strong style={{ display: 'inline-block', width: 38 }}>{r.student.rollNo}</strong>
-                <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
-              </span>
-              <span>
-                <span style={{ color: 'var(--muted)', marginRight: 12 }}>
-                  paid {money(r.paid)} of {money(r.expected)}
-                  {r.discount > 0 && ` · ${money(r.discount)} allowed`}
+          .map((r) => {
+            const enrollStatus = normalStudentStatus(r.student);
+            return (
+              <div className="row" key={r.student.studentId}>
+                <span style={{ color: 'var(--ink)' }}>
+                  <strong style={{ display: 'inline-block', width: 38 }}>{r.student.rollNo}</strong>
+                  <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
+                  {enrollStatus !== 'Running' && (
+                    <span
+                      className={`pill ${enrollStatus === 'Left on TC' ? 'none' : 'warn'}`}
+                      style={{ marginLeft: 8 }}
+                    >
+                      {enrollStatus}
+                    </span>
+                  )}
                 </span>
-                <strong style={{ color: r.due > 0 ? 'var(--bad)' : 'var(--accent)' }}>
-                  {r.due > 0 ? money(r.due) : 'clear'}
-                </strong>
-              </span>
-            </div>
-          ))}
+                <span>
+                  <span style={{ color: 'var(--muted)', marginRight: 12 }}>
+                    paid {money(r.paid)} of {money(r.expected)}
+                    {r.discount > 0 && ` · ${money(r.discount)} allowed`}
+                  </span>
+                  <strong style={{ color: r.due > 0 ? 'var(--bad)' : 'var(--accent)' }}>
+                    {r.due > 0 ? money(r.due) : 'clear'}
+                  </strong>
+                </span>
+              </div>
+            );
+          })}
 
         <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 14, marginBottom: 0 }}>
           Monthly fees are counted up to this month only, so nobody is shown owing

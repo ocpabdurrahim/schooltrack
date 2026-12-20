@@ -270,6 +270,9 @@ export default function CategoryCollection() {
           <div className="catrep-metric-val good">৳{money(report.totalCollected)}</div>
           <div className="catrep-metric-sub">
             {report.totalReceipts} receipt{report.totalReceipts === 1 ? '' : 's'}
+            {report.inactiveCollected > 0
+              ? ` · incl. ৳${money(report.inactiveCollected)} Irregular/Left`
+              : ''}
           </div>
         </div>
         <div className="catrep-metric">
