@@ -204,9 +204,11 @@ fun ReportCardScreen(
 
                     // Two shapes of the same sheet: brief is what goes home,
                     // detailed is what a disputed mark is settled with.
+                    val printHtml = rememberHtmlPrinter()
                     Row(
                         Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         FilterChip(
                             selected = !detailed,
@@ -218,6 +220,43 @@ fun ReportCardScreen(
                             onClick = { detailed = true },
                             label = { Text("Detailed") },
                         )
+                        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                        PrintPdfButton(
+                            label = "Print / PDF",
+                            enabled = exam != null,
+                        ) {
+                            val e = exam ?: return@PrintPdfButton
+                            val satNow = sat
+                            val satLabel = sittingName(satNow, classes, "${s.className} - ${s.section}")
+                            val printStudent = if (satNow != null) {
+                                s.copy(
+                                    className = satLabel.ifBlank { s.className },
+                                    section = if (satLabel.isNotBlank()) "" else s.section,
+                                    rollNo = satNow.rollNo ?: s.rollNo,
+                                )
+                            } else {
+                                s
+                            }
+                            val settings = io.github.ocpabdurrahim.schooltrack.data.SchoolSettings(
+                                instituteName = schoolName,
+                                headTeacher = headTeacher,
+                            )
+                            printHtml(
+                                "Report Card - ${s.fullName}",
+                                io.github.ocpabdurrahim.schooltrack.data.reportCardPrintHtml(
+                                    settings = settings,
+                                    exam = e,
+                                    student = printStudent,
+                                    tabulation = t,
+                                    position = position,
+                                    outOf = outOf,
+                                    classes = attendance?.marked ?: 0,
+                                    attendance = attendance?.present ?: 0,
+                                    detailed = detailed,
+                                ),
+                                false,
+                            )
+                        }
                     }
 
                     lines.forEach { u ->

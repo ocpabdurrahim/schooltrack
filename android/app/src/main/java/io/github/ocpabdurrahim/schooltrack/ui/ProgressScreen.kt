@@ -55,9 +55,12 @@ fun ProgressScreen(
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     classesRepo: AttendanceRepository = remember { AttendanceRepository() },
+    admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
     onOpenStudent: (String) -> Unit,
     onBack: () -> Unit,
 ) {
+    val printHtml = rememberHtmlPrinter()
+    var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
@@ -70,6 +73,7 @@ fun ProgressScreen(
     var problem by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
+        settings = admin.getSettings()
         try {
             exams = repo.listExams()
             subjects = repo.listSubjects()
@@ -257,15 +261,59 @@ fun ProgressScreen(
         if (!same) {
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(
-                        when {
-                            busy -> "Working…"
-                            filtered && after.isNotEmpty() ->
-                                "${wanted.size} of ${after.size} student(s)"
-                            else -> "${wanted.size} student(s)"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            when {
+                                busy -> "Working…"
+                                filtered && after.isNotEmpty() ->
+                                    "${wanted.size} of ${after.size} student(s)"
+                                else -> "${wanted.size} student(s)"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (wanted.isNotEmpty() && earlier != null && later != null && !busy) {
+                            PrintPdfButton(label = "Print ${wanted.size} report(s)") {
+                                val hiBefore = io.github.ocpabdurrahim.schooltrack.data.highestBySubject(before)
+                                val hiAfter = io.github.ocpabdurrahim.schooltrack.data.highestBySubject(after)
+                                val hipBefore = io.github.ocpabdurrahim.schooltrack.data.highestByPaper(before)
+                                val hipAfter = io.github.ocpabdurrahim.schooltrack.data.highestByPaper(after)
+                                val printRows = wanted.map { r ->
+                                    val was = beforeById[r.student.studentId]
+                                    io.github.ocpabdurrahim.schooltrack.data.ProgressPrintStudent(
+                                        student = r.student,
+                                        was = was?.tabulation,
+                                        now = r.tabulation,
+                                        posBefore = was?.position,
+                                        posAfter = r.position,
+                                    )
+                                }
+                                val clsName = wanted.firstOrNull()?.student?.className.orEmpty()
+                                val secName = wanted.firstOrNull()?.student?.section.orEmpty()
+                                val html = io.github.ocpabdurrahim.schooltrack.data.progressReportsPrintHtml(
+                                    settings = settings,
+                                    beforeExam = earlier,
+                                    afterExam = later,
+                                    className = clsName,
+                                    section = secName,
+                                    rows = printRows,
+                                    highestBefore = hiBefore,
+                                    highestAfter = hiAfter,
+                                    highestPapersBefore = hipBefore,
+                                    highestPapersAfter = hipAfter,
+                                    hideBeforeAbsent = hideBeforeAbsent,
+                                    hideBeforeUnentered = hideBeforeUnentered,
+                                    hideAfterAbsent = hideAfterAbsent,
+                                    hideAfterUnentered = hideAfterUnentered,
+                                    weights = weights,
+                                )
+                                printHtml("Progress Report - ${later.examName}", html, true)
+                            }
+                        }
+                    }
                     wanted.forEach { r ->
                         val was = beforeById[r.student.studentId]
                         val p = progressFor(

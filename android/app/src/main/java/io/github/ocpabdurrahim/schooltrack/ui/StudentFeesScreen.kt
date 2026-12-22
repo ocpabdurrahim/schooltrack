@@ -30,15 +30,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.FeeStatement
 import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
 import io.github.ocpabdurrahim.schooltrack.data.Frequency
 import io.github.ocpabdurrahim.schooltrack.data.Payment
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
+import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.money
+import io.github.ocpabdurrahim.schooltrack.data.studentFeesPrintHtml
 
 /**
  * What a child owes and has paid — the Compose twin of the web's StudentFees
@@ -60,14 +63,17 @@ fun StudentFeesScreen(
     fees: FeesRepository = remember { FeesRepository() },
 ) {
     var student by remember { mutableStateOf<StudentDetail?>(null) }
+    var settings by remember { mutableStateOf<SchoolSettings?>(null) }
     var session by remember { mutableStateOf(fees.currentYear()) }
     var statement by remember { mutableStateOf<FeeStatement?>(null) }
     var receipts by remember { mutableStateOf<List<Payment>>(emptyList()) }
     var refused by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    val printHtml = rememberHtmlPrinter()
 
     LaunchedEffect(studentId) {
+        settings = AdminRepository().getSettings()
         student = try {
             people.getStudent(studentId)
         } catch (_: Exception) {
@@ -292,6 +298,17 @@ fun StudentFeesScreen(
             color = Muted,
             modifier = Modifier.padding(top = 14.dp),
         )
+        if (!busy && !refused && student != null && statement != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                PrintPdfButton(label = "Print / Save PDF") {
+                    printHtml(
+                        "Fees - ${student!!.fullName}",
+                        studentFeesPrintHtml(settings, student!!, session, statement!!, receipts),
+                        false,
+                    )
+                }
+            }
+        }
     }
 }
 

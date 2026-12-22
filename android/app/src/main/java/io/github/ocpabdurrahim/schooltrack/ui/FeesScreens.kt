@@ -220,11 +220,14 @@ fun ReceiptScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     var p by remember { mutableStateOf<Payment?>(null) }
+    var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var schoolName by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    val printHtml = rememberHtmlPrinter()
 
     LaunchedEffect(receiptNo) {
-        schoolName = admin.getSettings()?.instituteName.orEmpty()
+        settings = admin.getSettings()
+        schoolName = settings?.instituteName.orEmpty()
         try {
             p = fees.getPayment(receiptNo) ?: run { problem = "No receipt $receiptNo."; null }
         } catch (_: Exception) {
@@ -287,6 +290,16 @@ fun ReceiptScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 12.dp),
                     )
+                    PrintPdfButton(
+                        label = "Print / Save PDF",
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) {
+                        printHtml(
+                            "Receipt - ${r.receiptNo}",
+                            io.github.ocpabdurrahim.schooltrack.data.receiptPrintHtml(settings, r),
+                            false,
+                        )
+                    }
                 }
             }
         }

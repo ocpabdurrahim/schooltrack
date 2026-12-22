@@ -1109,8 +1109,11 @@ fun ResultsScreen(
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
+    admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val printHtml = rememberHtmlPrinter()
+    var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
@@ -1122,6 +1125,7 @@ fun ResultsScreen(
     var problem by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
+        settings = admin.getSettings()
         try {
             exams = repo.listExams()
             subjects = repo.listSubjects()
@@ -1204,23 +1208,53 @@ fun ResultsScreen(
                     view,
                 ) { view = it }
 
-                if (isAdmin && exam != null) {
-                    Button(
-                        enabled = !busy,
-                        onClick = {
-                            busy = true
-                            scope.launch {
-                                try {
-                                    repo.publishExam(exam.examId, !exam.published)
-                                    exams = repo.listExams()
-                                } catch (_: Exception) {
-                                    problem = "Only an administrator may publish a result."
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isAdmin && exam != null) {
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        repo.publishExam(exam.examId, !exam.published)
+                                        exams = repo.listExams()
+                                    } catch (_: Exception) {
+                                        problem = "Only an administrator may publish a result."
+                                    }
+                                    busy = false
                                 }
-                                busy = false
+                            },
+                        ) { Text(if (exam.published) "Unpublish" else "Publish result") }
+                    }
+                    if (exam != null && rows.isNotEmpty()) {
+                        val sectionLabel = rows.firstOrNull()?.student?.section.orEmpty()
+                        PrintPdfButton(
+                            label = "Print / Save PDF",
+                            enabled = !busy,
+                        ) {
+                            val html = when (view) {
+                                "sheet" -> io.github.ocpabdurrahim.schooltrack.data.resultSheetPrintHtml(
+                                    settings, exam, className, sectionLabel, rows,
+                                )
+                                "merit" -> io.github.ocpabdurrahim.schooltrack.data.meritListPrintHtml(
+                                    settings, exam, className, sectionLabel, rows,
+                                )
+                                else -> io.github.ocpabdurrahim.schooltrack.data.tabulationPrintHtml(
+                                    settings, exam, className, sectionLabel, rows, columns,
+                                )
                             }
-                        },
-                        modifier = Modifier.padding(top = 12.dp),
-                    ) { Text(if (exam.published) "Unpublish" else "Publish result") }
+                            val title = when (view) {
+                                "sheet" -> "Result sheet - ${exam.examName}"
+                                "merit" -> "Merit list - ${exam.examName}"
+                                else -> "Tabulation sheet - ${exam.examName}"
+                            }
+                            printHtml(title, html, view == "tabulation")
+                        }
+                    }
                 }
                 Problem(problem)
             }
@@ -1480,12 +1514,21 @@ fun ResultsScreen(
                             Text(count.toString())
                         }
                     }
-                    Text(
-                        "Printing is on the web app — a result sheet wants a sheet of paper.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    PrintPdfButton(
+                        label = "Print / Save PDF",
+                        enabled = !busy && exam != null && rows.isNotEmpty(),
                         modifier = Modifier.padding(top = 10.dp),
-                    )
+                    ) {
+                        val e = exam ?: return@PrintPdfButton
+                        val sec = rows.firstOrNull()?.student?.section.orEmpty()
+                        printHtml(
+                            "Result sheet - ${e.examName}",
+                            io.github.ocpabdurrahim.schooltrack.data.resultSheetPrintHtml(
+                                settings, e, className, sec, rows,
+                            ),
+                            false,
+                        )
+                    }
                 }
             }
         }

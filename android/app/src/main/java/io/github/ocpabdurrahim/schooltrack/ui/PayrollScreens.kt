@@ -472,11 +472,14 @@ fun PayslipScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     var p by remember { mutableStateOf<SalaryPayment?>(null) }
+    var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var schoolName by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    val printHtml = rememberHtmlPrinter()
 
     LaunchedEffect(id) {
-        schoolName = admin.getSettings()?.instituteName.orEmpty()
+        settings = admin.getSettings()
+        schoolName = settings?.instituteName.orEmpty()
         p = try {
             payroll.getPayment(id) ?: run { problem = "No payslip for that month."; null }
         } catch (_: Exception) {
@@ -524,11 +527,21 @@ fun PayslipScreen(
 
                     Text(
                         "Every figure here was copied onto the payment when it was made, so a " +
-                            "later rise cannot rewrite this slip. Printing is on the web app.",
+                            "later rise cannot rewrite this slip.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 14.dp),
                     )
+                    PrintPdfButton(
+                        label = "Print / Save PDF",
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) {
+                        printHtml(
+                            "Payslip - ${s.staffName}",
+                            io.github.ocpabdurrahim.schooltrack.data.payslipPrintHtml(settings, s),
+                            false,
+                        )
+                    }
                 }
             }
         }

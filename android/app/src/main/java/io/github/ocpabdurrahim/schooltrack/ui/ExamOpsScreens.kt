@@ -317,7 +317,10 @@ fun SeatPlanScreen(
     exams: ExamsRepository = remember { ExamsRepository() },
     ops: ExamOpsRepository = remember { ExamOpsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
+    admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
 ) {
+    val printHtml = rememberHtmlPrinter()
+    var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var examList by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var rooms by remember { mutableStateOf<List<Room>>(emptyList()) }
     var examId by remember { mutableStateOf("") }
@@ -328,6 +331,7 @@ fun SeatPlanScreen(
     var problem by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
+        settings = admin.getSettings()
         try {
             examList = exams.listExams()
             rooms = ops.listRooms()
@@ -402,6 +406,19 @@ fun SeatPlanScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                val selectedExam = examList.firstOrNull { it.examId == examId }
+                if (selectedExam != null && plan.plans.isNotEmpty() && !busy) {
+                    PrintPdfButton(
+                        label = "Print / Save PDF",
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) {
+                        printHtml(
+                            "Seat Plan - ${selectedExam.examName}",
+                            io.github.ocpabdurrahim.schooltrack.data.seatPlanPrintHtml(settings, selectedExam, plan),
+                            false,
+                        )
+                    }
+                }
             }
         }
 
@@ -455,7 +472,10 @@ fun AdmitCardsScreen(
     ops: ExamOpsRepository = remember { ExamOpsRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
+    admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
 ) {
+    val printHtml = rememberHtmlPrinter()
+    var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var examList by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var rooms by remember { mutableStateOf<List<Room>>(emptyList()) }
@@ -469,6 +489,7 @@ fun AdmitCardsScreen(
     var problem by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
+        settings = admin.getSettings()
         try {
             examList = exams.listExams()
             classes = attendance.listClasses()
@@ -537,12 +558,22 @@ fun AdmitCardsScreen(
                 }
                 Problem(problem)
                 if (busy) Text("Working…", modifier = Modifier.padding(top = 8.dp))
-                Text(
-                    "Print the cards from the web app; this screen is for looking one up.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                val selectedExam = examList.firstOrNull { it.examId == examId }
+                if (selectedExam != null && mine.isNotEmpty() && students.isNotEmpty() && !busy) {
+                    PrintPdfButton(
+                        label = "Print ${students.size} admit card(s)",
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) {
+                        val allPlans = seatsByDate.values.flatten()
+                        printHtml(
+                            "Admit Cards - ${selectedExam.examName}",
+                            io.github.ocpabdurrahim.schooltrack.data.admitCardsPrintHtml(
+                                settings, selectedExam, students, routine, allPlans,
+                            ),
+                            false,
+                        )
+                    }
+                }
             }
         }
 

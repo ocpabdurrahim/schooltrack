@@ -39,6 +39,7 @@ import io.github.ocpabdurrahim.schooltrack.data.MAX_GPA
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.ResultLine
 import io.github.ocpabdurrahim.schooltrack.data.SatExam
+import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.Tabulation
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
@@ -46,6 +47,7 @@ import io.github.ocpabdurrahim.schooltrack.data.resultLines
 import io.github.ocpabdurrahim.schooltrack.data.satAs
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.sittingName
+import io.github.ocpabdurrahim.schooltrack.data.studentResultsPrintHtml
 import kotlin.math.max
 
 /**
@@ -70,13 +72,16 @@ fun StudentResultsScreen(
     examsRepo: ExamsRepository = remember { ExamsRepository() },
 ) {
     var student by remember { mutableStateOf<StudentDetail?>(null) }
+    var settings by remember { mutableStateOf<SchoolSettings?>(null) }
     var results by remember { mutableStateOf<List<SatExam>>(emptyList()) }
     var classes by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
     var problem by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
+    val printHtml = rememberHtmlPrinter()
 
     LaunchedEffect(studentId) {
         busy = true
+        settings = AdminRepository().getSettings()
         val s = try {
             people.getStudent(studentId)
         } catch (_: Exception) {
@@ -143,7 +148,19 @@ fun StudentResultsScreen(
         }
 
         if (lines.isEmpty()) {
-            Sheet {
+            if (lines.isNotEmpty() && student != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+                PrintPdfButton(label = "Print / Save PDF") {
+                    printHtml(
+                        "Results - ${student!!.fullName}",
+                        studentResultsPrintHtml(settings, student!!, lines, byExam, classes),
+                        false,
+                    )
+                }
+            }
+        }
+
+        Sheet {
                 Text("Nothing published yet", style = MaterialTheme.typography.titleMedium)
                 Text(
                     if (isGuardian) {
@@ -158,6 +175,18 @@ fun StudentResultsScreen(
                 )
             }
             return@AdminScaffold
+        }
+
+        if (lines.isNotEmpty() && student != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+                PrintPdfButton(label = "Print / Save PDF") {
+                    printHtml(
+                        "Results - ${student!!.fullName}",
+                        studentResultsPrintHtml(settings, student!!, lines, byExam, classes),
+                        false,
+                    )
+                }
+            }
         }
 
         Sheet {
@@ -269,7 +298,19 @@ fun StudentResultsScreen(
 
         lines.forEach { line ->
             val tabulation = byExam[line.examId] ?: return@forEach
-            Sheet {
+            if (lines.isNotEmpty() && student != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.End) {
+                PrintPdfButton(label = "Print / Save PDF") {
+                    printHtml(
+                        "Results - ${student!!.fullName}",
+                        studentResultsPrintHtml(settings, student!!, lines, byExam, classes),
+                        false,
+                    )
+                }
+            }
+        }
+
+        Sheet {
                 Text(
                     "${line.examName} ${line.examYear}",
                     style = MaterialTheme.typography.titleMedium,

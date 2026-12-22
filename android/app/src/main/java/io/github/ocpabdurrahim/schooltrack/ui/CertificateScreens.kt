@@ -245,12 +245,18 @@ fun CertificateScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     var d by remember { mutableStateOf<IssuedDocument?>(null) }
+    var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var schoolName by remember { mutableStateOf("") }
     var headTeacher by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    val printHtml = rememberHtmlPrinter()
 
     LaunchedEffect(serialNo) {
-        admin.getSettings()?.let { schoolName = it.instituteName; headTeacher = it.headTeacher.orEmpty() }
+        admin.getSettings()?.let {
+            settings = it
+            schoolName = it.instituteName
+            headTeacher = it.headTeacher.orEmpty()
+        }
         d = try {
             docs.get(serialNo) ?: run { problem = "No certificate $serialNo."; null }
         } catch (_: Exception) {
@@ -323,13 +329,16 @@ fun CertificateScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 28.dp),
                     )
-                    Text(
-                        "Printing is on the web app — a certificate wants a sheet of paper, " +
-                            "not a phone.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
+                    PrintPdfButton(
+                        label = "Print / Save PDF",
+                        modifier = Modifier.padding(top = 14.dp),
+                    ) {
+                        printHtml(
+                            "Certificate - ${doc.serialNo}",
+                            io.github.ocpabdurrahim.schooltrack.data.certificatePrintHtml(settings, doc),
+                            false,
+                        )
+                    }
                 }
             }
         }
