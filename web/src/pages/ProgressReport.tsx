@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
-import { type SchoolClass, listClasses } from '../data/attendance';
+import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
+import { type AttendanceStats, attendanceBreakdown, marksBetween } from '../data/attendanceReports';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import {
   type Exam,
@@ -56,6 +57,7 @@ export default function ProgressReport() {
 
   const [before, setBefore] = useState<StudentResult[]>([]);
   const [after, setAfter] = useState<StudentResult[]>([]);
+  const [attendanceByStudent, setAttendanceByStudent] = useState<Map<string, AttendanceStats>>(new Map());
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
 
@@ -74,21 +76,28 @@ export default function ProgressReport() {
   }, []);
 
   useEffect(() => {
-    if (!beforeId || !afterId || !classId) { setBefore([]); setAfter([]); return; }
+    if (!beforeId || !afterId || !classId) {
+      setBefore([]); setAfter([]); setAttendanceByStudent(new Map()); return;
+    }
     let live = true;
     setBusy(true);
     (async () => {
       try {
-        const [roll, wasMarks, nowMarks] = await Promise.all([
+        const year = exams.find((e) => e.examId === afterId)?.examYear
+          || exams.find((e) => e.examId === beforeId)?.examYear
+          || todayInDhaka().slice(0, 4);
+        const [roll, wasMarks, nowMarks, attMarks] = await Promise.all([
           findStudents(classId, ''),
           marksForExam(beforeId, classId),
           marksForExam(afterId, classId),
+          marksBetween(classId, `${year}-01-01`, `${year}-12-31`).catch(() => []),
         ]);
         if (!live) return;
         // Ranked within each exam separately — a position only means anything
         // against the students who sat the same papers on the same day.
         setBefore(sheetFor(roll, subjects, wasMarks, beforeId));
         setAfter(sheetFor(roll, subjects, nowMarks, afterId));
+        setAttendanceByStudent(attendanceBreakdown(roll, attMarks));
         setProblem('');
       } catch {
         if (live) setProblem('Could not read that section.');
@@ -97,7 +106,7 @@ export default function ProgressReport() {
       }
     })();
     return () => { live = false; };
-  }, [beforeId, afterId, classId, subjects]);
+  }, [beforeId, afterId, classId, subjects, exams]);
 
   // LANDSCAPE, for the same reason p43 is: the subject table now carries the
   // component marks of two exams, and portrait clips them. Added while the
@@ -317,6 +326,7 @@ export default function ProgressReport() {
             later={later}
             school={school}
             weights={combined ? weights : null}
+            attendance={attendanceByStudent.get(r.student.studentId) ?? null}
           />
         );
       })}
@@ -349,7 +359,7 @@ const examLabel = (e?: Exam) => (e ? `${e.examName} ${e.examYear}` : '—');
  * own result sheet printed, so the two documents cannot disagree.
  */
 function Report({
-  result, was, progress, earlier, later, school, weights,
+  result, was, progress, earlier, later, school, weights, attendance,
 }: {
   result: StudentResult;
   /** The same student in the earlier exam, or null if they did not sit it. */
@@ -360,6 +370,7 @@ function Report({
   school: SchoolSettings | null;
   /** Null when the combined percentage is switched off. */
   weights: Weights | null;
+  attendance: AttendanceStats | null;
 }) {
   const { student } = result;
   const p = progress;
@@ -618,6 +629,41 @@ function Report({
                 <td style={bdC}>{row.s.result}</td>
               </tr>
             ))}
+          </tbody>
+        </table>
+
+        <table className="pr-att" style={{
+          width: '100%', marginTop: 8, borderCollapse: 'collapse', fontSize: 12.5, fontWeight: 700,
+        }}>
+          <thead>
+            <tr>
+              <th style={bdC}>Total Marked Days</th>
+              <th style={bdC}>Total Present</th>
+              <th style={bdC}>Presence %</th>
+              <th style={bdC}>Total Absent</th>
+              <th style={bdC}>Absence %</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style={bdC}>{attendance && attendance.marked > 0 ? attendance.marked : '—'}</td>
+              <td style={{ ...bdC, color: attendance && attendance.marked > 0 ? '#0a730a' : undefined }}>
+                {attendance && attendance.marked > 0 ? attendance.present : '—'}
+              </td>
+              <td style={{ ...bdC, color: attendance && attendance.marked > 0 ? '#0a730a' : undefined }}>
+                {attendance?.presentPercent !== null && attendance?.presentPercent !== undefined
+                  ? `${attendance.presentPercent}%`
+                  : '—'}
+              </td>
+              <td style={{ ...bdC, color: attendance && attendance.absent > 0 ? '#c00000' : undefined }}>
+                {attendance && attendance.marked > 0 ? attendance.absent : '—'}
+              </td>
+              <td style={{ ...bdC, color: attendance && attendance.absent > 0 ? '#c00000' : undefined }}>
+                {attendance?.absentPercent !== null && attendance?.absentPercent !== undefined
+                  ? `${attendance.absentPercent}%`
+                  : '—'}
+              </td>
+            </tr>
           </tbody>
         </table>
 

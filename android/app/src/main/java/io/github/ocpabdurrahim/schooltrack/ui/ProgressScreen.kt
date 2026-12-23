@@ -22,7 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
+import io.github.ocpabdurrahim.schooltrack.data.AttendanceStats
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
@@ -33,10 +35,12 @@ import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.StudentResult
 import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.Weights
+import io.github.ocpabdurrahim.schooltrack.data.attendanceBreakdown
 import io.github.ocpabdurrahim.schooltrack.data.filterProgressResults
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.overallPercent
 import io.github.ocpabdurrahim.schooltrack.data.pctText
+import io.github.ocpabdurrahim.schooltrack.data.percentText
 import io.github.ocpabdurrahim.schooltrack.data.progressFor
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.signed
@@ -55,6 +59,7 @@ fun ProgressScreen(
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     classesRepo: AttendanceRepository = remember { AttendanceRepository() },
+    reportsRepo: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
     admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
     onOpenStudent: (String) -> Unit,
     onBack: () -> Unit,
@@ -69,6 +74,7 @@ fun ProgressScreen(
     var classId by remember { mutableStateOf("") }
     var before by remember { mutableStateOf<List<StudentResult>>(emptyList()) }
     var after by remember { mutableStateOf<List<StudentResult>>(emptyList()) }
+    var attendanceByStudent by remember { mutableStateOf<Map<String, AttendanceStats>>(emptyMap()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
@@ -89,7 +95,7 @@ fun ProgressScreen(
         busy = false
     }
 
-    LaunchedEffect(beforeId, afterId, classId, subjects) {
+    LaunchedEffect(beforeId, afterId, classId, subjects, exams) {
         if (beforeId.isBlank() || afterId.isBlank() || classId.isBlank()) return@LaunchedEffect
         busy = true
         try {
@@ -98,6 +104,18 @@ fun ProgressScreen(
             // anything against the students who sat the same papers.
             before = sheetFor(roll, subjects, repo.marksForExam(beforeId, classId), beforeId)
             after = sheetFor(roll, subjects, repo.marksForExam(afterId, classId), afterId)
+            val year = exams.firstOrNull { it.examId == afterId }?.examYear?.takeIf { it.isNotBlank() }
+                ?: exams.firstOrNull { it.examId == beforeId }?.examYear?.takeIf { it.isNotBlank() }
+                ?: classesRepo.todayInDhaka().substring(0, 4)
+            val attMarks = try {
+                reportsRepo.marksBetween(classId, "$year-01-01", "$year-12-31")
+            } catch (_: Exception) {
+                emptyList()
+            }
+            attendanceByStudent = attendanceBreakdown(
+                roll.map { it.studentId },
+                attMarks.map { Triple(it.studentId, it.date, it.status) },
+            )
             problem = ""
         } catch (_: Exception) {
             problem = "Could not read that section."
@@ -289,6 +307,7 @@ fun ProgressScreen(
                                         now = r.tabulation,
                                         posBefore = was?.position,
                                         posAfter = r.position,
+                                        attendance = attendanceByStudent[r.student.studentId],
                                     )
                                 }
                                 val clsName = wanted.firstOrNull()?.student?.className.orEmpty()
@@ -327,7 +346,13 @@ fun ProgressScreen(
                             ProgressSort.MERIT_BEFORE -> was?.position
                             ProgressSort.ROLL -> null
                         }
-                        ProgressRow(r, p, weights, rank) { onOpenStudent(r.student.studentId) }
+                        ProgressRow(
+                            r,
+                            p,
+                            weights,
+                            rank,
+                            attendanceByStudent[r.student.studentId],
+                        ) { onOpenStudent(r.student.studentId) }
                         HorizontalDivider()
                     }
                     if (!busy && wanted.isEmpty()) {
@@ -348,6 +373,7 @@ private fun ProgressRow(
     p: Progress,
     weights: Weights?,
     rank: Int?,
+    att: AttendanceStats?,
     onOpen: () -> Unit,
 ) {
     val better = (p.gpaChange ?: 0.0) > 0
@@ -382,6 +408,15 @@ private fun ProgressRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (att != null && att.marked > 0) {
+                Text(
+                    "Present ${att.present} (${percentText(att.presentPercent)})  ·  " +
+                        "Absent ${att.absent} (${percentText(att.absentPercent)})  ·  " +
+                        "${att.marked} marked",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             if (weights != null) {
@@ -402,6 +437,15 @@ private fun ProgressRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (att != null && att.marked > 0) {
+                Text(
+                    "Present ${att.present} (${percentText(att.presentPercent)})  ·  " +
+                        "Absent ${att.absent} (${percentText(att.absentPercent)})  ·  " +
+                        "${att.marked} marked",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

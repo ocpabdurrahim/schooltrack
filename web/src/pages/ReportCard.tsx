@@ -112,7 +112,9 @@ export default function ReportCard() {
           } catch { /* no position on this copy */ }
         }
 
-        setAttendance(await attendanceFor(studentId, startOfYear()).catch(() => null));
+        setAttendance(
+          await attendanceFor(studentId, `${e.examYear || startOfYear().slice(0, 4)}-01-01`).catch(() => null),
+        );
         setState('ready');
       } catch {
         setState('error');
@@ -182,6 +184,10 @@ export default function ReportCard() {
             outOf: slip.outOf,
             resultLabel: slip.resultLabel,
             attendancePercent: attendance && attendance.marked > 0 ? attendance.percent : null,
+            attendanceMarked: attendance && attendance.marked > 0 ? attendance.marked : null,
+            attendancePresent: attendance && attendance.marked > 0 ? attendance.present : null,
+            attendanceAbsent: attendance && attendance.marked > 0 ? attendance.absent : null,
+            attendanceAbsentPercent: attendance && attendance.marked > 0 ? attendance.absentPercent : null,
           }}
           incomplete={slip.incomplete}
           failed={slip.failed}

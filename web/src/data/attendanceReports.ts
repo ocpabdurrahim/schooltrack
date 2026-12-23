@@ -148,6 +148,53 @@ export type AttendanceTotal = {
   percent: number | null;
 };
 
+export type AttendanceStats = {
+  present: number;           // P and L both count as present
+  absent: number;            // A
+  leave: number;             // E
+  marked: number;
+  presentPercent: number | null;
+  absentPercent: number | null;
+};
+
+/**
+ * Full presence/absence breakdown per student over the marked days.
+ * Keeps percentages out of marked days so unmarked periods never look like absence.
+ */
+export function attendanceBreakdown(
+  students: { studentId: string }[],
+  marks: { studentId: string; status: Status }[],
+): Map<string, AttendanceStats> {
+  const out = new Map<string, AttendanceStats>();
+  for (const s of students) {
+    out.set(s.studentId, {
+      present: 0,
+      absent: 0,
+      leave: 0,
+      marked: 0,
+      presentPercent: null,
+      absentPercent: null,
+    });
+  }
+
+  for (const m of marks) {
+    const row = out.get(m.studentId);
+    if (!row) continue;
+    row.marked += 1;
+    if (m.status === 'P' || m.status === 'L') row.present += 1;
+    else if (m.status === 'A') row.absent += 1;
+    else if (m.status === 'E') row.leave += 1;
+  }
+
+  for (const row of out.values()) {
+    if (row.marked > 0) {
+      row.presentPercent = Math.round((row.present / row.marked) * 1000) / 10;
+      row.absentPercent = Math.round((row.absent / row.marked) * 1000) / 10;
+    }
+  }
+  return out;
+}
+
 /**
  * How much of what was marked each student was there for.
  *

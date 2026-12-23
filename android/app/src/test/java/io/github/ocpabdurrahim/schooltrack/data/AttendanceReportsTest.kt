@@ -233,4 +233,30 @@ class AttendanceReportsTest {
         assertEquals(1, got.size)
         assertEquals(1, got.getValue("a").marked)
     }
+
+    @Test
+    fun breaksDownPresentAbsentLeaveAndPercentages() {
+        val got = attendanceBreakdown(
+            listOf("a", "b"),
+            listOf(
+                Triple("a", "2026-11-01", Status.P),
+                Triple("a", "2026-11-02", Status.L),
+                Triple("a", "2026-11-03", Status.A),
+                Triple("a", "2026-11-04", Status.A),
+                Triple("a", "2026-11-05", Status.E),
+            ),
+        )
+        val a = got.getValue("a")
+        assertEquals(2, a.present)
+        assertEquals(2, a.absent)
+        assertEquals(1, a.leave)
+        assertEquals(5, a.marked)
+        assertEquals(40.0, a.presentPercent!!, 0.001)
+        assertEquals(40.0, a.absentPercent!!, 0.001)
+
+        val b = got.getValue("b")
+        assertEquals(0, b.marked)
+        assertNull(b.presentPercent)
+        assertNull(b.absentPercent)
+    }
 }

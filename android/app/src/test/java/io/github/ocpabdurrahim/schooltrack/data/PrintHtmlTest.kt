@@ -139,7 +139,21 @@ class PrintHtmlTest {
         val st = student("s1", "Rafi", 3)
         val beforeTab = tabulate(sampleMarks(50.0, 20.0, 45.0, 70.0))
         val afterTab = tabulate(sampleMarks(60.0, 24.0, 55.0, 86.0))
-        val row = ProgressPrintStudent(st, beforeTab, afterTab, posBefore = 4, posAfter = 2)
+        val row = ProgressPrintStudent(
+            st,
+            beforeTab,
+            afterTab,
+            posBefore = 4,
+            posAfter = 2,
+            attendance = AttendanceStats(
+                present = 85,
+                absent = 15,
+                leave = 0,
+                marked = 100,
+                presentPercent = 85.0,
+                absentPercent = 15.0,
+            ),
+        )
 
         val html = progressReportsPrintHtml(
             settings = settings,
@@ -166,6 +180,12 @@ class PrintHtmlTest {
         assertTrue(html.contains("rowspan=\"2\""))
         assertTrue(html.contains("Combined %"))
         assertTrue(html.contains("+2 places"))
+        assertTrue(html.contains("Total Present"))
+        assertTrue(html.contains("Presence %"))
+        assertTrue(html.contains("Total Absent"))
+        assertTrue(html.contains("Absence %"))
+        assertTrue(html.contains("85%"))
+        assertTrue(html.contains("15%"))
     }
 
     @Test
@@ -179,6 +199,9 @@ class PrintHtmlTest {
         assertFalse(brief.contains("Components</th>"))
         assertTrue(detailed.contains("<th class=\"lft\">Components</th>"))
         assertTrue(detailed.contains("Attendance"))
+        assertTrue(detailed.contains("Total Present"))
+        assertTrue(detailed.contains("96%"))
+        assertTrue(detailed.contains("4%"))
 
         val line = resultLines(listOf(SatExam(annual, tab, null)))
         val sr = studentResultsPrintHtml(settings, st, line, mapOf(annual.examId to tab), emptyList())

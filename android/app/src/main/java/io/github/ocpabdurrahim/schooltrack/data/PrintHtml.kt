@@ -576,7 +576,29 @@ data class ProgressPrintStudent(
     val now: Tabulation?,
     val posBefore: Int?,
     val posAfter: Int?,
+    val attendance: AttendanceStats? = null,
 )
+
+private fun attendanceSummaryTableHtml(stats: AttendanceStats?): String {
+    val has = stats != null && stats.marked > 0
+    return buildString {
+        append("<table class=\"prg-sum\" style=\"margin-top:6px\"><thead><tr>")
+        append("<th>Total Marked Days</th><th>Total Present</th><th>Presence %</th>")
+        append("<th>Total Absent</th><th>Absence %</th>")
+        append("</tr></thead><tbody><tr>")
+        append("<td class=\"ctr\">").append(if (has) stats!!.marked else "—").append("</td>")
+        append("<td class=\"ctr ").append(if (has) "pass" else "").append("\">")
+            .append(if (has) stats!!.present else "—").append("</td>")
+        append("<td class=\"ctr ").append(if (has) "pass" else "").append("\">")
+            .append(if (has) esc(percentText(stats!!.presentPercent)) else "—").append("</td>")
+        val hasAbsent = has && stats!!.absent > 0
+        append("<td class=\"ctr ").append(if (hasAbsent) "fail" else "").append("\">")
+            .append(if (has) stats!!.absent else "—").append("</td>")
+        append("<td class=\"ctr ").append(if (hasAbsent) "fail" else "").append("\">")
+            .append(if (has) esc(percentText(stats!!.absentPercent)) else "—").append("</td>")
+        append("</tr></tbody></table>")
+    }
+}
 
 fun progressReportsPrintHtml(
     settings: SchoolSettings?,
@@ -785,6 +807,7 @@ fun progressReportsPrintHtml(
             else "${if (p.positionChange > 0) "+" else ""}${p.positionChange} places"
             append("<td class=\"ctr\">").append(esc(posText)).append(overallPct?.let { " · Combined $it" } ?: "").append("</td></tr>")
             append("</tbody></table>")
+            append(attendanceSummaryTableHtml(row.attendance))
 
             append(signatureStripHtml("Guardian", "Class teacher", headTeacherLabel(settings)))
             append("</div>")
@@ -806,8 +829,21 @@ fun reportCardPrintHtml(
     classes: Int,
     attendance: Int,
     detailed: Boolean,
+    absent: Int = (classes - attendance).coerceAtLeast(0),
 ): String {
     val (obtained, fullTotal) = marksTotal(tabulation.subjects.map { it.mark })
+    val attStats = if (classes > 0) {
+        AttendanceStats(
+            present = attendance,
+            absent = absent,
+            leave = 0,
+            marked = classes,
+            presentPercent = Math.round(attendance * 1000.0 / classes) / 10.0,
+            absentPercent = Math.round(absent * 1000.0 / classes) / 10.0,
+        )
+    } else {
+        null
+    }
     val body = buildString {
         append(
             schoolHeaderHtml(
@@ -857,6 +893,9 @@ fun reportCardPrintHtml(
             append("</tr>")
         }
         append("</tbody></table>")
+        if (attStats != null) {
+            append(attendanceSummaryTableHtml(attStats))
+        }
 
         val status = when {
             tabulation.incomplete -> "<p class=\"note\">Marks not all in yet — GPA and total wait for remaining papers.</p>"

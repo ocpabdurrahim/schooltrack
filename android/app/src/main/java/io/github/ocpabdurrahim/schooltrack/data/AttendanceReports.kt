@@ -303,6 +303,60 @@ data class AttendanceTotal(
     val percent: Double?,
 )
 
+data class AttendanceStats(
+    val present: Int,             // P and L both count as present
+    val absent: Int,              // A
+    val leave: Int,               // E
+    val marked: Int,
+    val presentPercent: Double?,
+    val absentPercent: Double?,
+)
+
+/**
+ * Full presence/absence breakdown per student over the marked days.
+ * Keeps percentages out of marked days so unmarked periods never look like absence.
+ * The twin of attendanceBreakdown() in web/src/data/attendanceReports.ts.
+ */
+fun attendanceBreakdown(
+    studentIds: List<String>,
+    marks: List<Triple<String, String, Status>>,
+): Map<String, AttendanceStats> {
+    val present = mutableMapOf<String, Int>()
+    val absent = mutableMapOf<String, Int>()
+    val leave = mutableMapOf<String, Int>()
+    val marked = mutableMapOf<String, Int>()
+    for (id in studentIds) {
+        present[id] = 0
+        absent[id] = 0
+        leave[id] = 0
+        marked[id] = 0
+    }
+
+    for ((studentId, _, status) in marks) {
+        if (studentId !in marked) continue
+        marked[studentId] = marked.getValue(studentId) + 1
+        when (status) {
+            Status.P, Status.L -> present[studentId] = present.getValue(studentId) + 1
+            Status.A -> absent[studentId] = absent.getValue(studentId) + 1
+            Status.E -> leave[studentId] = leave.getValue(studentId) + 1
+        }
+    }
+
+    return studentIds.associateWith { id ->
+        val n = marked.getValue(id)
+        val p = present.getValue(id)
+        val a = absent.getValue(id)
+        AttendanceStats(
+            present = p,
+            absent = a,
+            leave = leave.getValue(id),
+            marked = n,
+            presentPercent = if (n == 0) null else Math.round(p * 1000.0 / n) / 10.0,
+            absentPercent = if (n == 0) null else Math.round(a * 1000.0 / n) / 10.0,
+        )
+    }
+}
+
 /**
  * How much of what was marked each student was there for.
  *

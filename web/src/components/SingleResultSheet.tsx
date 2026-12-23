@@ -30,6 +30,10 @@ export type SingleResultSheetProps = {
     outOf?: number;
     resultLabel?: string;
     attendancePercent?: number | null;
+    attendanceMarked?: number | null;
+    attendancePresent?: number | null;
+    attendanceAbsent?: number | null;
+    attendanceAbsentPercent?: number | null;
   };
   incomplete: boolean;
   failed: string[];
@@ -524,6 +528,41 @@ export default function SingleResultSheet({
           </tr>
         </tbody>
       </table>
+
+      {summary.attendanceMarked !== undefined && summary.attendanceMarked !== null && summary.attendanceMarked > 0 && (
+        <table className="pr-att" style={{
+          width: '100%', marginTop: 8, borderCollapse: 'collapse', fontSize: 12.5, fontWeight: 700,
+        }}>
+          <thead>
+            <tr>
+              <th style={bdC}>Total Marked Days</th>
+              <th style={bdC}>Total Present</th>
+              <th style={bdC}>Presence %</th>
+              <th style={bdC}>Total Absent</th>
+              <th style={bdC}>Absence %</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style={bdC}>{summary.attendanceMarked}</td>
+              <td style={{ ...bdC, color: '#0a730a' }}>{summary.attendancePresent ?? 0}</td>
+              <td style={{ ...bdC, color: '#0a730a' }}>
+                {summary.attendancePercent !== undefined && summary.attendancePercent !== null
+                  ? `${summary.attendancePercent}%`
+                  : '—'}
+              </td>
+              <td style={{ ...bdC, color: (summary.attendanceAbsent ?? 0) > 0 ? '#c00000' : undefined }}>
+                {summary.attendanceAbsent ?? 0}
+              </td>
+              <td style={{ ...bdC, color: (summary.attendanceAbsent ?? 0) > 0 ? '#c00000' : undefined }}>
+                {summary.attendanceAbsentPercent !== undefined && summary.attendanceAbsentPercent !== null
+                  ? `${summary.attendanceAbsentPercent}%`
+                  : '—'}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      )}
 
       {earlier && (
         <div className="pr-foot" style={{

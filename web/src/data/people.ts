@@ -99,7 +99,9 @@ export type DayMark = { date: string; status: Status; markedVia?: string };
 export type AttendanceSummary = {
   marked: number;
   present: number;
+  absent: number;
   percent: number | null;
+  absentPercent: number | null;
   recent: DayMark[];
 };
 
@@ -121,11 +123,14 @@ export async function attendanceFor(studentId: string, from: string): Promise<At
 
   const days = snap.docs.map((d) => d.data() as DayMark);
   const present = days.filter((d) => d.status === 'P' || d.status === 'L').length;
+  const absent = days.filter((d) => d.status === 'A').length;
 
   return {
     marked: days.length,
     present,
+    absent,
     percent: days.length ? Math.round((present / days.length) * 1000) / 10 : null,
+    absentPercent: days.length ? Math.round((absent / days.length) * 1000) / 10 : null,
     recent: days.slice(0, 12),
   };
 }

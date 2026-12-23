@@ -33,6 +33,7 @@ import io.github.ocpabdurrahim.schooltrack.data.UnitLine
 import io.github.ocpabdurrahim.schooltrack.data.asSitter
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.markSheet
+import io.github.ocpabdurrahim.schooltrack.data.percentText
 import io.github.ocpabdurrahim.schooltrack.data.satAs
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.sittingName
@@ -138,7 +139,8 @@ fun ReportCardScreen(
             }
 
             attendance = try {
-                people.attendanceFor(studentId, people.startOfYear())
+                val year = e.examYear.ifBlank { people.startOfYear().substring(0, 4) }
+                people.attendanceFor(studentId, "$year-01-01")
             } catch (_: Exception) {
                 null
             }
@@ -253,6 +255,7 @@ fun ReportCardScreen(
                                     classes = attendance?.marked ?: 0,
                                     attendance = attendance?.present ?: 0,
                                     detailed = detailed,
+                                    absent = attendance?.absent ?: 0,
                                 ),
                                 false,
                             )
@@ -337,7 +340,8 @@ fun ReportCardScreen(
                         Stat2(t.letter, "grade")
                         if (position != null) Stat2(position.toString(), "of $outOf")
                         attendance?.takeIf { it.marked > 0 }?.let {
-                            Stat2((it.percent?.toString() ?: "—") + "%", "attendance")
+                            Stat2("${it.present} (${percentText(it.percent)})", "present")
+                            Stat2("${it.absent} (${percentText(it.absentPercent)})", "absent")
                         }
                     }
 

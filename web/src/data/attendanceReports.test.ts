@@ -9,6 +9,7 @@ import {
   weekdayOf,
   workingDays,
   attendanceTotals,
+  attendanceBreakdown,
 } from './attendanceReports';
 
 /** The same cases exist in android/.../AttendanceReportsTest.kt. */
@@ -227,5 +228,35 @@ describe('attendanceTotals', () => {
     ]);
     expect(got.size).toBe(3);
     expect(got.get('a')?.marked).toBe(1);
+  });
+});
+
+describe('attendanceBreakdown', () => {
+  const students = [{ studentId: 'a' }, { studentId: 'b' }];
+
+  it('counts present (P+L), absent (A), leave (E) and both percentages out of marked days', () => {
+    const got = attendanceBreakdown(students, [
+      { studentId: 'a', status: 'P' as const },
+      { studentId: 'a', status: 'L' as const },
+      { studentId: 'a', status: 'A' as const },
+      { studentId: 'a', status: 'A' as const },
+      { studentId: 'a', status: 'E' as const },
+    ]);
+    expect(got.get('a')).toEqual({
+      present: 2,
+      absent: 2,
+      leave: 1,
+      marked: 5,
+      presentPercent: 40,
+      absentPercent: 40,
+    });
+    expect(got.get('b')).toEqual({
+      present: 0,
+      absent: 0,
+      leave: 0,
+      marked: 0,
+      presentPercent: null,
+      absentPercent: null,
+    });
   });
 });

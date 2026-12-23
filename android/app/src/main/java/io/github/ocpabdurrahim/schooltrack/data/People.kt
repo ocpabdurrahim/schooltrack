@@ -49,6 +49,8 @@ data class AttendanceSummary(
     val present: Int,
     val percent: Double?,
     val recent: List<DayMark>,
+    val absent: Int = 0,
+    val absentPercent: Double? = null,
 )
 
 data class SchoolStats(
@@ -140,6 +142,7 @@ class PeopleRepository(
             )
         }
         val present = days.count { it.status == Status.P || it.status == Status.L }
+        val absent = days.count { it.status == Status.A }
 
         return AttendanceSummary(
             marked = days.size,
@@ -147,6 +150,9 @@ class PeopleRepository(
             percent = if (days.isEmpty()) null
             else Math.round(present * 1000.0 / days.size) / 10.0,
             recent = days.take(12),
+            absent = absent,
+            absentPercent = if (days.isEmpty()) null
+            else Math.round(absent * 1000.0 / days.size) / 10.0,
         )
     }
 
