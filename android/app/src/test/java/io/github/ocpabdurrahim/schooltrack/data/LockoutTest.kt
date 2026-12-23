@@ -55,4 +55,24 @@ class LockoutTest {
         assertEquals(0, lockoutRisk(emptyList()).admins)
         assertTrue(lockoutRisk(emptyList()).atRisk)
     }
+
+    @Test
+    fun `blocks self-removal and removing the last active administrator`() {
+        val list = listOf(
+            MemberRow("a1@school.test", "A1", "ADMIN", true),
+            MemberRow("a2@school.test", "A2", "ADMIN", true),
+            MemberRow("t@school.test", "T", "TEACHER", true),
+        )
+        val self = canRemoveMember(list, "A1@School.test", "a1@school.test")
+        assertFalse(self.first)
+        assertTrue(self.second.contains("own access"))
+
+        val single = listOf(list[0], list[2])
+        val last = canRemoveMember(single, "a1@school.test", "other@school.test")
+        assertFalse(last.first)
+        assertTrue(last.second.contains("last administrator"))
+
+        assertTrue(canRemoveMember(list, "a2@school.test", "a1@school.test").first)
+        assertTrue(canRemoveMember(list, "t@school.test", "a1@school.test").first)
+    }
 }

@@ -55,3 +55,30 @@ export function lockoutRisk(members: readonly Who[]): Lockout {
       + 'teacher.',
   };
 }
+
+/**
+ * Checks whether a staff member's sign-in access may be removed safely.
+ * Blocks removing your own session and removing the last active administrator.
+ */
+export function canRemoveMember(
+  members: readonly (Who & { email?: string })[],
+  targetEmail: string,
+  currentEmail?: string,
+): { ok: boolean; reason: string } {
+  const target = targetEmail.trim().toLowerCase();
+  const current = (currentEmail ?? '').trim().toLowerCase();
+  if (current && target === current) {
+    return {
+      ok: false,
+      reason: 'You cannot remove your own access while signed in with this account.',
+    };
+  }
+  const row = members.find((m) => (m.email ?? '').trim().toLowerCase() === target);
+  if (row && row.role === 'ADMIN' && row.active !== false && activeAdmins(members) <= 1) {
+    return {
+      ok: false,
+      reason: 'Add another active administrator first — removing the last administrator would lock everyone out.',
+    };
+  }
+  return { ok: true, reason: '' };
+}

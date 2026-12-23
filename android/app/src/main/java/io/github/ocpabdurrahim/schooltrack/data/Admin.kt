@@ -579,16 +579,18 @@ class AdminRepository(
     // who may sign in
 
     suspend fun listMembers(): List<MemberRow> =
-        school().collection("members").orderBy("name").get().await().documents.map {
-            @Suppress("UNCHECKED_CAST")
-            MemberRow(
-                email = it.id,
-                name = it.getString("name") ?: it.id,
-                role = it.getString("role").orEmpty(),
-                active = it.getBoolean("active") ?: false,
-                teaches = (it.get("teaches") as? List<String>).orEmpty(),
-            )
-        }
+        school().collection("members").orderBy("name").get().await().documents
+            .filter { it.getBoolean("deleted") != true }
+            .map {
+                @Suppress("UNCHECKED_CAST")
+                MemberRow(
+                    email = it.id,
+                    name = it.getString("name") ?: it.id,
+                    role = it.getString("role").orEmpty(),
+                    active = it.getBoolean("active") ?: false,
+                    teaches = (it.get("teaches") as? List<String>).orEmpty(),
+                )
+            }
 
     suspend fun saveMember(m: MemberRow) {
         val email = m.email.trim().lowercase()
@@ -613,16 +615,36 @@ class AdminRepository(
         ).await()
     }
 
+    /**
+     * Removes a staff member from sign-in access while keeping their name on
+     * past attendance/audit history (`deleted = true`, `active = false`).
+     */
+    suspend fun removeMember(email: String) {
+        val addr = email.trim().lowercase()
+        school().collection("members").document(addr).set(
+            stamp(
+                mapOf(
+                    "email" to addr,
+                    "active" to false,
+                    "deleted" to true,
+                ),
+            ) + ("teaches" to emptyList<String>()),
+            SetOptions.merge(),
+        ).await()
+    }
+
     suspend fun listGuardians(): List<GuardianRow> =
-        school().collection("guardians").orderBy("name").get().await().documents.map {
-            @Suppress("UNCHECKED_CAST")
-            GuardianRow(
-                email = it.id,
-                name = it.getString("name") ?: it.id,
-                studentIds = (it.get("studentIds") as? List<String>).orEmpty(),
-                active = it.getBoolean("active") ?: false,
-            )
-        }
+        school().collection("guardians").orderBy("name").get().await().documents
+            .filter { it.getBoolean("deleted") != true }
+            .map {
+                @Suppress("UNCHECKED_CAST")
+                GuardianRow(
+                    email = it.id,
+                    name = it.getString("name") ?: it.id,
+                    studentIds = (it.get("studentIds") as? List<String>).orEmpty(),
+                    active = it.getBoolean("active") ?: false,
+                )
+            }
 
     suspend fun saveGuardian(g: GuardianRow) {
         val email = g.email.trim().lowercase()
@@ -633,8 +655,24 @@ class AdminRepository(
                     "name" to g.name.trim(),
                     "studentIds" to g.studentIds,
                     "active" to g.active,
+                    "deleted" to false,
                 ),
             ),
+            SetOptions.merge(),
+        ).await()
+    }
+
+    /** Removes a parent/guardian from sign-in access (`active = false`, `deleted = true`). */
+    suspend fun removeGuardian(email: String) {
+        val addr = email.trim().lowercase()
+        school().collection("guardians").document(addr).set(
+            stamp(
+                mapOf(
+                    "email" to addr,
+                    "active" to false,
+                    "deleted" to true,
+                ),
+            ) + ("studentIds" to emptyList<String>()),
             SetOptions.merge(),
         ).await()
     }

@@ -109,7 +109,8 @@ class AccessRepository(
         staffFrom(read("members"), email)?.let { return it }
 
         read("guardians")?.takeIf { it.exists() }?.let { d ->
-            if (d.getBoolean("active") == true) {
+            val deleted = d.getBoolean("deleted") ?: false
+            if (d.getBoolean("active") == true && !deleted) {
                 @Suppress("UNCHECKED_CAST")
                 val ids = (d.get("studentIds") as? List<String>).orEmpty()
                 return Access.Guardian(d.getString("name") ?: email, email, ids)
@@ -202,4 +203,6 @@ class AccessRepository(
     fun signOut() = auth.signOut()
 
     fun isSignedIn() = auth.currentUser != null
+
+    fun currentEmail(): String = auth.currentUser?.email?.trim()?.lowercase().orEmpty()
 }

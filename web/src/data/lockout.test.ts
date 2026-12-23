@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeAdmins, lockoutRisk } from './lockout';
+import { activeAdmins, canRemoveMember, lockoutRisk } from './lockout';
 
 /** The SAME cases exist in android/.../data/LockoutTest.kt. */
 
@@ -50,5 +50,31 @@ describe('whether a school can still be got into', () => {
     // Older records predate the flag; absent must not read as "switched off",
     // or a healthy school would be told it is locked out.
     expect(activeAdmins([{ role: 'ADMIN' }, { role: 'ADMIN' }])).toBe(2);
+  });
+});
+
+describe('canRemoveMember', () => {
+  const staff = [
+    { email: 'a1@school.test', role: 'ADMIN', active: true },
+    { email: 'a2@school.test', role: 'ADMIN', active: true },
+    { email: 't@school.test', role: 'TEACHER', active: true },
+  ];
+
+  it('blocks removing your own signed-in session (case-insensitive)', () => {
+    const got = canRemoveMember(staff, 'A1@School.test', 'a1@school.test');
+    expect(got.ok).toBe(false);
+    expect(got.reason).toContain('own access');
+  });
+
+  it('blocks removing the last active administrator', () => {
+    const singleAdmin = [staff[0], staff[2]];
+    const got = canRemoveMember(singleAdmin, 'a1@school.test', 'other@school.test');
+    expect(got.ok).toBe(false);
+    expect(got.reason).toContain('last administrator');
+  });
+
+  it('allows removing another administrator when at least two are active, or any teacher', () => {
+    expect(canRemoveMember(staff, 'a2@school.test', 'a1@school.test').ok).toBe(true);
+    expect(canRemoveMember(staff, 't@school.test', 'a1@school.test').ok).toBe(true);
   });
 });

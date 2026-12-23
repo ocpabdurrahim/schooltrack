@@ -60,7 +60,7 @@ async function resolveAccess(user: User): Promise<Access> {
   const guardian = await read('guardians');
   if (guardian?.exists()) {
     const g = guardian.data();
-    if (g.active === true) {
+    if (g.active === true && g.deleted !== true) {
       return {
         kind: 'guardian',
         name: g.name ?? email,

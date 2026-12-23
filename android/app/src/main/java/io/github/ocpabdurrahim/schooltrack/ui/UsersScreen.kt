@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -40,6 +41,7 @@ import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.ROLES
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
+import io.github.ocpabdurrahim.schooltrack.data.canRemoveMember
 import io.github.ocpabdurrahim.schooltrack.data.lockoutRisk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -94,6 +96,9 @@ fun UsersScreen(
     var newPassword by remember { mutableStateOf("") }
     var accErr by remember { mutableStateOf("") }
     var accNote by remember { mutableStateOf("") }
+    var staffErr by remember { mutableStateOf("") }
+    var confirmStaff by remember { mutableStateOf<MemberRow?>(null) }
+    var confirmGuardian by remember { mutableStateOf<GuardianRow?>(null) }
 
     suspend fun load() {
         members = try { admin.listMembers() } catch (_: Exception) { emptyList() }
@@ -179,6 +184,65 @@ fun UsersScreen(
             }
             busy = false
         }
+    }
+
+    confirmStaff?.let { row ->
+        AlertDialog(
+            onDismissRequest = { confirmStaff = null },
+            title = { Text("Remove sign-in access?") },
+            text = { Text("Remove ${row.name} (${row.email}) from who can sign in? Their name stays on past records.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmStaff = null
+                    busy = true; staffErr = ""; problem = ""
+                    scope.launch {
+                        try {
+                            admin.removeMember(row.email)
+                            if (m.email.trim().lowercase() == row.email.lowercase()) {
+                                m = MemberRow("", "", "TEACHER", true)
+                            }
+                            load()
+                        } catch (_: Exception) {
+                            staffErr = refused
+                            busy = false
+                        }
+                    }
+                }) { Text("Remove", color = Bad) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmStaff = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    confirmGuardian?.let { row ->
+        AlertDialog(
+            onDismissRequest = { confirmGuardian = null },
+            title = { Text("Remove parent access?") },
+            text = { Text("Remove ${row.name} (${row.email}) from parent access?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmGuardian = null
+                    busy = true; problem = ""
+                    scope.launch {
+                        try {
+                            admin.removeGuardian(row.email)
+                            if (g.email.trim().lowercase() == row.email.lowercase()) {
+                                g = GuardianRow("", "", emptyList(), true)
+                                children = emptyList()
+                            }
+                            load()
+                        } catch (_: Exception) {
+                            problem = refused
+                            busy = false
+                        }
+                    }
+                }) { Text("Remove", color = Bad) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmGuardian = null }) { Text("Cancel") }
+            },
+        )
     }
 
     AdminScaffold(
@@ -405,9 +469,33 @@ fun UsersScreen(
                                     .padding(top = 4.dp)
                                     .clickable(enabled = !busy) { resetFor(row.email) },
                             )
+                            Text(
+                                "remove",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Bad,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clickable(enabled = !busy) {
+                                        staffErr = ""
+                                        val (ok, reason) = canRemoveMember(
+                                            members,
+                                            row.email,
+                                            access.currentEmail(),
+                                        )
+                                        if (!ok) staffErr = reason else confirmStaff = row
+                                    },
+                            )
                         }
                     }
                     HorizontalDivider()
+                }
+                if (staffErr.isNotEmpty()) {
+                    Text(
+                        staffErr,
+                        color = Bad,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
 
                 Field("Email", m.email) { m = m.copy(email = it) }
@@ -526,8 +614,8 @@ fun UsersScreen(
                 ) { Text("Save staff access") }
 
                 Text(
-                    "Access is removed by unticking “can sign in”, not by deleting the " +
-                        "record: their name stays readable on the attendance they marked.",
+                    "Untick “can sign in” to pause access temporarily, or tap remove to " +
+                        "take someone off this list while keeping their name on past records.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -564,7 +652,17 @@ fun UsersScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text("edit", color = MaterialTheme.colorScheme.primary)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("edit", color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "remove",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Bad,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clickable(enabled = !busy) { confirmGuardian = row },
+                            )
+                        }
                     }
                     HorizontalDivider()
                 }

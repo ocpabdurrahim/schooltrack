@@ -603,6 +603,7 @@ export type MemberRow = {
    *  paper at all, which is the safe way round for a new account. Ignored for
    *  every other role. */
   teaches?: string[];
+  deleted?: boolean;
 };
 
 export type GuardianRow = {
@@ -610,11 +611,14 @@ export type GuardianRow = {
   name: string;
   studentIds: string[];
   active: boolean;
+  deleted?: boolean;
 };
 
 export async function listMembers(): Promise<MemberRow[]> {
   const snap = await getDocs(query(collection(school(), 'members'), orderBy('name')));
-  return snap.docs.map((d) => ({ email: d.id, ...(d.data() as Omit<MemberRow, 'email'>) }));
+  return snap.docs
+    .map((d) => ({ email: d.id, ...(d.data() as Omit<MemberRow, 'email'>) }))
+    .filter((m) => m.deleted !== true);
 }
 
 export async function saveMember(m: MemberRow) {
@@ -631,9 +635,24 @@ export async function saveMember(m: MemberRow) {
   );
 }
 
+/**
+ * Removes a staff member from sign-in access while keeping their name on past
+ * attendance/audit history (`deleted: true`, `active: false`, `teaches: []`).
+ */
+export async function removeMember(email: string) {
+  const addr = email.trim().toLowerCase();
+  await setDoc(
+    doc(school(), 'members', addr),
+    stamp({ email: addr, active: false, deleted: true, teaches: [] }),
+    { merge: true },
+  );
+}
+
 export async function listGuardians(): Promise<GuardianRow[]> {
   const snap = await getDocs(query(collection(school(), 'guardians'), orderBy('name')));
-  return snap.docs.map((d) => ({ email: d.id, ...(d.data() as Omit<GuardianRow, 'email'>) }));
+  return snap.docs
+    .map((d) => ({ email: d.id, ...(d.data() as Omit<GuardianRow, 'email'>) }))
+    .filter((g) => g.deleted !== true);
 }
 
 export async function saveGuardian(g: GuardianRow) {
@@ -645,7 +664,21 @@ export async function saveGuardian(g: GuardianRow) {
       name: g.name.trim(),
       studentIds: g.studentIds,
       active: g.active,
+      deleted: false,
     }),
+    { merge: true },
+  );
+}
+
+/**
+ * Removes a parent/guardian from sign-in access (`active: false`,
+ * `deleted: true`, `studentIds: []`).
+ */
+export async function removeGuardian(email: string) {
+  const addr = email.trim().toLowerCase();
+  await setDoc(
+    doc(school(), 'guardians', addr),
+    stamp({ email: addr, active: false, deleted: true, studentIds: [] }),
     { merge: true },
   );
 }

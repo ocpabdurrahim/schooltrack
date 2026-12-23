@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../auth';
 import {
   type GuardianRow,
   type MemberRow,
   listGuardians,
   listMembers,
+  removeGuardian,
+  removeMember,
   saveGuardian,
   saveMember,
 } from '../data/admin';
-import { lockoutRisk } from '../data/lockout';
+import { canRemoveMember, lockoutRisk } from '../data/lockout';
 import { type StudentDetail, findStudents, getStudent } from '../data/people';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { type Subject, listSubjects, subjectsForClass } from '../data/exams';
@@ -34,6 +37,7 @@ const blankAccount = {
 };
 
 export default function Users() {
+  const { user, access } = useAuth();
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [guardians, setGuardians] = useState<GuardianRow[]>([]);
   const [m, setM] = useState<MemberRow>({ ...blankMember });
@@ -49,6 +53,7 @@ export default function Users() {
   const [asRole, setAsRole] = useState<Record<string, MemberRow['role']>>({});
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
+  const [staffErr, setStaffErr] = useState('');
   const [newAcc, setNewAcc] = useState({ ...blankAccount });
   // Messages for the new-account card keep their own state: `problem`
   // renders at the foot of the page, which is nowhere near this button.
@@ -250,6 +255,44 @@ export default function Users() {
     setBusy(false);
   }
 
+  const currentEmail = (access.kind === 'staff' ? access.email : user?.email ?? '').toLowerCase();
+
+  async function removeStaffAccess(row: MemberRow) {
+    setStaffErr(''); setProblem('');
+    const check = canRemoveMember(members, row.email, currentEmail);
+    if (!check.ok) {
+      setStaffErr(check.reason);
+      return;
+    }
+    if (!window.confirm(`Remove ${row.name} (${row.email}) from who can sign in?`)) return;
+    setBusy(true);
+    try {
+      await removeMember(row.email);
+      if (m.email.trim().toLowerCase() === row.email.toLowerCase()) setM({ ...blankMember });
+      await load();
+    } catch {
+      setStaffErr(refused);
+      setBusy(false);
+    }
+  }
+
+  async function removeParentAccess(row: GuardianRow) {
+    setProblem('');
+    if (!window.confirm(`Remove ${row.name} (${row.email}) from parent access?`)) return;
+    setBusy(true);
+    try {
+      await removeGuardian(row.email);
+      if (g.email.trim().toLowerCase() === row.email.toLowerCase()) {
+        setG({ ...blankGuardian });
+        setChildren([]);
+      }
+      await load();
+    } catch {
+      setProblem(refused);
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="wrap">
       <div className="card">
@@ -411,12 +454,15 @@ export default function Users() {
                 {row.active ? row.role : 'off'}
               </span>
               <button className="link"
-                      onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setProblem(''); }}>edit</button>
+                      onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setProblem(''); setStaffErr(''); }}>edit</button>
               <button className="link" style={{ marginLeft: 10 }} disabled={busy}
                       onClick={() => resetFor(row.email)}>reset link</button>
+              <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
+                      onClick={() => removeStaffAccess(row)}>remove</button>
             </span>
           </div>
         ))}
+        {staffErr && <div className="err" style={{ marginTop: 8 }}>{staffErr}</div>}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
@@ -498,8 +544,8 @@ export default function Users() {
 
         <button onClick={saveM} disabled={busy}>Save staff access</button>
         <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-          Removing access is done by unticking “can sign in”, not by deleting the record:
-          their name stays readable on the attendance they marked.
+          Untick “can sign in” to pause access temporarily, or use <strong>remove</strong> to
+          take someone off this list while keeping their name on past records.
         </p>
       </div>
 
@@ -518,6 +564,8 @@ export default function Users() {
                 {row.studentIds.length} linked
               </span>
               <button className="link" onClick={() => editGuardian(row)}>edit</button>
+              <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
+                      onClick={() => removeParentAccess(row)}>remove</button>
             </span>
           </div>
         ))}

@@ -53,3 +53,25 @@ fun lockoutRisk(members: List<MemberRow>): Lockout {
             "teacher.",
     )
 }
+
+/**
+ * Checks whether a staff member's sign-in access may be removed safely.
+ * Blocks removing your own session and removing the last active administrator.
+ * The twin of canRemoveMember() in web/src/data/lockout.ts.
+ */
+fun canRemoveMember(
+    members: List<MemberRow>,
+    targetEmail: String,
+    currentEmail: String? = null,
+): Pair<Boolean, String> {
+    val target = targetEmail.trim().lowercase()
+    val current = currentEmail.orEmpty().trim().lowercase()
+    if (current.isNotEmpty() && target == current) {
+        return false to "You cannot remove your own access while signed in with this account."
+    }
+    val row = members.firstOrNull { it.email.trim().lowercase() == target }
+    if (row != null && row.role == "ADMIN" && row.active && activeAdmins(members) <= 1) {
+        return false to "Add another active administrator first — removing the last administrator would lock everyone out."
+    }
+    return true to ""
+}
