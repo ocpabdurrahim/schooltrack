@@ -290,4 +290,25 @@ class PromotionTest {
         val bad = withCustomRolls(plan.moves, mapOf("s1" to 0))
         assertTrue(bad.problem.contains("valid roll number"))
     }
+
+    @Test
+    fun `finds the class directly below and the next free roll for mid-year demotion`() {
+        val classes = listOf(
+            ClassAbove("c8a", "Class 8", "A"),
+            ClassAbove("c8b", "Class 8", "B"),
+            ClassAbove("c9b", "Class 9", "B"),
+        )
+        assertEquals("c8b", nextClassBelow(classes[2], classes)?.classId)
+        assertNull(nextClassBelow(classes[0], classes))
+        assertEquals(1, nextFreeRoll(emptyList()))
+        assertEquals(
+            15,
+            nextFreeRoll(
+                listOf(
+                    StudentDetail("a", "A", 3, null, "c8b", "Class 8", "B", null, null, null, null, null, null, null, null, "A"),
+                    StudentDetail("b", "B", 14, null, "c8b", "Class 8", "B", null, null, null, null, null, null, null, null, "A"),
+                ),
+            ),
+        )
+    }
 }

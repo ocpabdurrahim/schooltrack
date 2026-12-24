@@ -325,3 +325,19 @@ fun nextClassAbove(here: ClassAbove, classes: List<ClassAbove>): ClassAbove? {
         .sortedByDescending { it.section == here.section }
         .firstOrNull()
 }
+
+/**
+ * The class directly below this one, matching section when present.
+ * Returns null when there is no lower numbered class.
+ */
+fun nextClassBelow(here: ClassAbove, classes: List<ClassAbove>): ClassAbove? {
+    val n = classNumberOf(here.className) ?: return null
+    return classes
+        .filter { classNumberOf(it.className) == n - 1 }
+        .sortedByDescending { it.section == here.section }
+        .firstOrNull()
+}
+
+/** Next unused roll number after everyone currently sitting in a class. */
+fun nextFreeRoll(students: List<StudentDetail>): Int =
+    (students.maxOfOrNull { it.rollNo.toInt() } ?: 0) + 1

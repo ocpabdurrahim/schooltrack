@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { type ClassRow, listAllClasses, moveStudentClass } from '../data/admin';
 import { STATUS_LABEL, type Status } from '../data/attendance';
 import {
   type AttendanceSummary, type StudentDetail,
-  attendanceFor, getStudent, startOfMonth, startOfYear,
+  attendanceFor, findStudents, getStudent, startOfMonth, startOfYear,
 } from '../data/people';
+import { nextClassBelow, nextFreeRoll } from '../data/promotion';
 import { type StudentFees, currentYear, money, studentFees } from '../data/fees';
 import { explainPrivilege, normalPrivilege } from '../data/privileges';
 import { normalStudentStatus } from '../data/studentstatus';
@@ -33,6 +35,16 @@ export default function Student() {
   const [results, setResults] = useState<{ exam: Exam; tabulation: Tabulation }[] | null>(null);
   const [docs, setDocs] = useState<IssuedDocument[] | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error' | 'forbidden'>('loading');
+
+  // Mid-year demote / class-change drawer state (staff with edit permission only)
+  const [demoteOpen, setDemoteOpen] = useState(false);
+  const [demoteClasses, setDemoteClasses] = useState<ClassRow[]>([]);
+  const [targetClassId, setTargetClassId] = useState('');
+  const [targetRoster, setTargetRoster] = useState<StudentDetail[]>([]);
+  const [targetRoll, setTargetRoll] = useState('');
+  const [demoteBusy, setDemoteBusy] = useState(false);
+  const [demoteErr, setDemoteErr] = useState('');
+  const [demoteNote, setDemoteNote] = useState('');
 
   useEffect(() => {
     if (!mine) { setState('forbidden'); return; }
@@ -96,6 +108,83 @@ export default function Student() {
 
   const privilege = normalPrivilege(student.privilege);
   const enrollmentStatus = normalStudentStatus(student);
+  const canEdit = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE');
+
+  async function openDemote() {
+    if (!student) return;
+    if (demoteOpen) { setDemoteOpen(false); return; }
+    setDemoteErr('');
+    setDemoteNote('');
+    setDemoteOpen(true);
+    setDemoteBusy(true);
+    try {
+      const all = (await listAllClasses()).filter((c) => c.active !== false && c.classId !== student.classId);
+      setDemoteClasses(all);
+      const below = nextClassBelow(
+        { className: student.className, section: student.section },
+        all,
+      );
+      const pickedId = (below ?? all[0])?.classId ?? '';
+      setTargetClassId(pickedId);
+      if (pickedId) {
+        const roster = await findStudents(pickedId, '');
+        setTargetRoster(roster);
+        setTargetRoll(String(nextFreeRoll(roster)));
+      } else {
+        setTargetRoster([]);
+        setTargetRoll('');
+      }
+    } catch {
+      setDemoteErr('Could not load classes.');
+    } finally {
+      setDemoteBusy(false);
+    }
+  }
+
+  async function pickTargetClass(nextId: string) {
+    setTargetClassId(nextId);
+    setDemoteErr('');
+    if (!nextId) { setTargetRoster([]); setTargetRoll(''); return; }
+    setDemoteBusy(true);
+    try {
+      const roster = await findStudents(nextId, '');
+      setTargetRoster(roster);
+      setTargetRoll(String(nextFreeRoll(roster)));
+    } catch {
+      setDemoteErr('Could not read the destination class.');
+    } finally {
+      setDemoteBusy(false);
+    }
+  }
+
+  const parsedTargetRoll = /^\d+$/.test(targetRoll.trim()) ? Number(targetRoll.trim()) : 0;
+  const rollConflict = parsedTargetRoll >= 1
+    ? targetRoster.find((r) => r.rollNo === parsedTargetRoll)
+    : undefined;
+
+  async function confirmDemote() {
+    if (!student) return;
+    const into = demoteClasses.find((c) => c.classId === targetClassId);
+    if (!into || parsedTargetRoll < 1 || rollConflict) return;
+    setDemoteBusy(true);
+    setDemoteErr('');
+    try {
+      await moveStudentClass(student.studentId, into, parsedTargetRoll);
+      const fresh = await getStudent(student.studentId);
+      if (fresh) {
+        setStudent(fresh);
+        setFees(await studentFees(fresh, currentYear()).catch(() => null));
+      }
+      setDemoteOpen(false);
+      setDemoteNote(
+        `Moved ${student.fullName} to ${into.displayName}, Roll ${parsedTargetRoll}. Past marks and receipts stay intact.`,
+      );
+    } catch {
+      setDemoteErr('That move was refused. Only the head or office may change a student’s class.');
+    } finally {
+      setDemoteBusy(false);
+    }
+  }
 
   const bio: [string, string | undefined][] = [
     ['Roll', String(student.rollNo)],
@@ -126,14 +215,85 @@ export default function Student() {
           {enrollmentStatus === 'Left on TC' && <> · <span className="pill none">Left on TC</span></>}
           {enrollmentStatus === 'Irregular' && <> · <span className="pill warn">Irregular</span></>}
           {' · '}<Link to="/students">all students</Link>
-          {access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE') && (
-            <> · <Link to={`/students/${student.studentId}/edit`}>edit</Link></>
+          {canEdit && (
+            <>
+              {' · '}<Link to={`/students/${student.studentId}/edit`}>edit</Link>
+              {student.status === 'A' && (
+                <>
+                  {' · '}
+                  <button type="button" className="link" onClick={openDemote}>
+                    {demoteOpen ? 'cancel class change' : 'demote / change class'}
+                  </button>
+                </>
+              )}
+            </>
           )}
         </h2>
+        {demoteNote && <div className="good" style={{ marginBottom: 10 }}>{demoteNote}</div>}
         {bio.filter(([, v]) => v).map(([k, v]) => (
           <div className="row" key={k}><span>{k}</span><span>{v}</span></div>
         ))}
       </div>
+
+      {demoteOpen && canEdit && student.status === 'A' && (
+        <div className="card">
+          <h2>Demote or change class</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Move {student.fullName} back to a lower class (or another section) anytime in the year
+            while keeping past exam marks and fee receipts untouched. Marked as continuing (not new admission).
+          </p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div style={{ flex: '2 1 200px' }}>
+              <label htmlFor="demote-cls">Move to class</label>
+              <select
+                id="demote-cls"
+                value={targetClassId}
+                disabled={demoteBusy}
+                onChange={(e) => void pickTargetClass(e.target.value)}
+              >
+                <option value="">— pick a class —</option>
+                {demoteClasses.map((c) => (
+                  <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                ))}
+              </select>
+            </div>
+            <div style={{ flex: '1 1 120px' }}>
+              <label htmlFor="demote-roll">New roll</label>
+              <input
+                id="demote-roll"
+                type="number"
+                min={1}
+                disabled={demoteBusy || !targetClassId}
+                value={targetRoll}
+                onChange={(e) => setTargetRoll(e.target.value)}
+              />
+            </div>
+          </div>
+          {targetClassId && !demoteBusy && (
+            <p className="muted small" style={{ margin: '8px 0 0' }}>
+              {targetRoster.length} active student(s) in destination class (next free roll: {nextFreeRoll(targetRoster)}).
+            </p>
+          )}
+          {rollConflict && (
+            <p className="err" style={{ marginTop: 8 }}>
+              Roll {parsedTargetRoll} is already taken by {rollConflict.fullName} in that class.
+            </p>
+          )}
+          {demoteErr && <p className="err" style={{ marginTop: 8 }}>{demoteErr}</p>}
+          <div className="btn-row" style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              disabled={demoteBusy || !targetClassId || parsedTargetRoll < 1 || Boolean(rollConflict)}
+              onClick={() => void confirmDemote()}
+            >
+              {demoteBusy ? 'Moving…' : 'Confirm move / demote'}
+            </button>
+            <button type="button" className="ghost" onClick={() => setDemoteOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <h2>Attendance</h2>

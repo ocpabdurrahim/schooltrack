@@ -541,7 +541,7 @@ export default function Promote() {
                           style={{ width: 'auto', margin: 0 }}
                           aria-label="Tick or untick all non-passing students for Take up anyway"
                         />
-                        <span>Take up anyway</span>
+                        <span>Move up</span>
                       </label>
                     )}
                   </th>
@@ -669,14 +669,14 @@ export default function Promote() {
                         )}
                       </td>
                       <td>
-                        {noExam ? (
+                        {noExam || how === 'PASSED' ? (
                           <input
                             type="checkbox"
                             checked={!holdBack.includes(m.studentId)}
                             onChange={(e) => toggleHold(m.studentId, e.target.checked)}
                             aria-label={`Move ${m.fullName} up`}
                           />
-                        ) : how !== 'PASSED' && (
+                        ) : (
                           <input
                             type="checkbox"
                             checked={takeAnyway.includes(m.studentId)}
@@ -704,8 +704,9 @@ export default function Promote() {
             ) : (
               <>
                 Follows the Merit list order (GPA &rarr; fewer subjects failed &rarr; total marks &rarr;{' '}
-                {tiePaper ? tiePaper.subjectName : 'first paper'} &rarr; roll). You can also edit any
-                student&rsquo;s <strong>New roll</strong> directly or tick non-passing students to move them up.
+                {tiePaper ? tiePaper.subjectName : 'first paper'} &rarr; roll). Untick any passing student
+                to keep them in the same class, tick non-passing students to move them up anyway, or edit{' '}
+                <strong>New roll</strong> directly.
               </>
             )}
           </p>

@@ -514,7 +514,7 @@ fun PromoteScreen(
                                             },
                                         )
                                         Text(
-                                            "Take up",
+                                            "Move up",
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
                                         )
@@ -620,7 +620,7 @@ fun PromoteScreen(
                                         )
                                     }
                                     Row(Modifier.width(90.dp)) {
-                                        if (noExam) {
+                                        if (noExam || how == Standing.PASSED) {
                                             Checkbox(
                                                 checked = m.studentId !in holdBack,
                                                 onCheckedChange = { on ->
@@ -631,7 +631,7 @@ fun PromoteScreen(
                                                     }
                                                 },
                                             )
-                                        } else if (how != Standing.PASSED) {
+                                        } else {
                                             Checkbox(
                                                 checked = m.studentId in takeAnyway,
                                                 onCheckedChange = { on ->
@@ -657,7 +657,7 @@ fun PromoteScreen(
                                 "Untick anyone staying down and edit any New roll number directly."
                         } else {
                             "Follows Merit list order (GPA → fewer failed → total marks → " +
-                                "${tiePaper?.subjectName ?: "first paper"} → roll). You can also edit New roll numbers directly."
+                                "${tiePaper?.subjectName ?: "first paper"} → roll). Untick a passing student to keep them in the same class, or edit New roll numbers directly."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,

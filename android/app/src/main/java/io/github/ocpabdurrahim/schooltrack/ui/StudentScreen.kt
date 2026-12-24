@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -23,12 +26,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceSummary
+import io.github.ocpabdurrahim.schooltrack.data.ClassAbove
+import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.DocumentsRepository
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
@@ -36,12 +43,15 @@ import io.github.ocpabdurrahim.schooltrack.data.IssuedDocument
 import io.github.ocpabdurrahim.schooltrack.data.Tabulation
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
+import io.github.ocpabdurrahim.schooltrack.data.nextClassBelow
+import io.github.ocpabdurrahim.schooltrack.data.nextFreeRoll
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.Status
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.label
+import kotlinx.coroutines.launch
 
 @Composable
 fun StudentScreen(
@@ -57,7 +67,9 @@ fun StudentScreen(
     people: PeopleRepository = remember { PeopleRepository() },
     examsRepo: ExamsRepository = remember { ExamsRepository() },
     docsRepo: DocumentsRepository = remember { DocumentsRepository() },
+    adminRepo: AdminRepository = remember { AdminRepository() },
 ) {
+    val scope = rememberCoroutineScope()
     var student by remember { mutableStateOf<StudentDetail?>(null) }
     var summary by remember { mutableStateOf<AttendanceSummary?>(null) }
     var thisMonth by remember { mutableStateOf(true) }
@@ -65,6 +77,15 @@ fun StudentScreen(
     var docs by remember { mutableStateOf<List<IssuedDocument>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+
+    var demoteOpen by remember { mutableStateOf(false) }
+    var demoteClasses by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
+    var targetClassId by remember { mutableStateOf("") }
+    var targetRoster by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var targetRoll by remember { mutableStateOf("") }
+    var demoteBusy by remember { mutableStateOf(false) }
+    var demoteErr by remember { mutableStateOf("") }
+    var demoteNote by remember { mutableStateOf("") }
 
     LaunchedEffect(studentId) {
         busy = true
@@ -119,9 +140,142 @@ fun StudentScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Student", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
+            if (onEdit != null && student?.status == "A") {
+                TextButton(
+                    onClick = {
+                        val s = student ?: return@TextButton
+                        if (demoteOpen) {
+                            demoteOpen = false
+                            return@TextButton
+                        }
+                        demoteOpen = true
+                        demoteErr = ""
+                        demoteNote = ""
+                        demoteBusy = true
+                        scope.launch {
+                            try {
+                                val all = adminRepo.listAllClasses()
+                                    .filter { it.active && it.classId != s.classId }
+                                demoteClasses = all
+                                val below = nextClassBelow(
+                                    ClassAbove(s.classId, s.className, s.section),
+                                    all.map { ClassAbove(it.classId, it.className, it.section) },
+                                )
+                                val picked = (all.firstOrNull { it.classId == below?.classId } ?: all.firstOrNull())?.classId.orEmpty()
+                                targetClassId = picked
+                                if (picked.isNotBlank()) {
+                                    val roster = people.findStudents(picked, "")
+                                    targetRoster = roster
+                                    targetRoll = nextFreeRoll(roster).toString()
+                                } else {
+                                    targetRoster = emptyList()
+                                    targetRoll = ""
+                                }
+                            } catch (_: Exception) {
+                                demoteErr = "Could not load classes."
+                            }
+                            demoteBusy = false
+                        }
+                    },
+                ) { Text(if (demoteOpen) "Close" else "Demote") }
+            }
             if (onEdit != null) TextButton(onClick = onEdit) { Text("Edit") }
             TextButton(onClick = onOpenCard) { Text("Card") }
             TextButton(onClick = onBack) { Text("Back") }
+        }
+
+        if (demoteNote.isNotBlank()) {
+            Text(
+                demoteNote,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
+        if (demoteOpen && onEdit != null && student?.status == "A") {
+            val s = student!!
+            val parsedRoll = targetRoll.trim().toIntOrNull() ?: 0
+            val conflict = if (parsedRoll >= 1) targetRoster.firstOrNull { it.rollNo.toInt() == parsedRoll } else null
+
+            Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Demote or change class", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Move ${s.fullName} back to a lower class (or another section) anytime in the year " +
+                            "while keeping past exam marks and receipts intact.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Picker(
+                        "Move to class",
+                        demoteClasses.map { it.classId to it.displayName },
+                        targetClassId,
+                    ) { nextId ->
+                        targetClassId = nextId
+                        demoteErr = ""
+                        scope.launch {
+                            demoteBusy = true
+                            try {
+                                val roster = people.findStudents(nextId, "")
+                                targetRoster = roster
+                                targetRoll = nextFreeRoll(roster).toString()
+                            } catch (_: Exception) {
+                                demoteErr = "Could not read destination class."
+                            }
+                            demoteBusy = false
+                        }
+                    }
+                    OutlinedTextField(
+                        value = targetRoll,
+                        onValueChange = { targetRoll = it },
+                        label = { Text("New roll (next free: ${nextFreeRoll(targetRoster)})") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                    if (conflict != null) {
+                        Text(
+                            "Roll $parsedRoll is already taken by ${conflict.fullName}.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    if (demoteErr.isNotBlank()) {
+                        Text(
+                            demoteErr,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(top = 12.dp),
+                    ) {
+                        Button(
+                            enabled = !demoteBusy && targetClassId.isNotBlank() && parsedRoll >= 1 && conflict == null,
+                            onClick = {
+                                val into = demoteClasses.firstOrNull { it.classId == targetClassId } ?: return@Button
+                                demoteBusy = true
+                                demoteErr = ""
+                                scope.launch {
+                                    try {
+                                        adminRepo.moveStudentClass(s.studentId, into, parsedRoll)
+                                        student = people.getStudent(s.studentId)
+                                        demoteOpen = false
+                                        demoteNote = "Moved ${s.fullName} to ${into.displayName}, Roll $parsedRoll."
+                                    } catch (_: Exception) {
+                                        demoteErr = "That move was refused."
+                                    }
+                                    demoteBusy = false
+                                }
+                            },
+                        ) { Text(if (demoteBusy) "Moving…" else "Confirm demote / move") }
+                        OutlinedButton(onClick = { demoteOpen = false }) { Text("Cancel") }
+                    }
+                }
+            }
         }
 
         if (busy) Text("Loading…", modifier = Modifier.padding(top = 16.dp))

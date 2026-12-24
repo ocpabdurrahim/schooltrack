@@ -266,6 +266,26 @@ class AdminRepository(
         return promoted to archived
     }
 
+    /**
+     * Moves or demotes one student into a chosen class and roll number
+     * mid-year, marking them as continuing (`newAdmission = false`) without
+     * altering past exam marks or fee receipts.
+     */
+    suspend fun moveStudentClass(studentId: String, into: ClassRow, rollNo: Int) {
+        school().collection("students").document(studentId).set(
+            stamp(
+                mapOf(
+                    "classId" to into.classId,
+                    "className" to into.className,
+                    "section" to into.section,
+                    "rollNo" to rollNo.toLong(),
+                    "newAdmission" to false,
+                ),
+            ),
+            SetOptions.merge(),
+        ).await()
+    }
+
     suspend fun listAllClasses(): List<ClassRow> =
         school().collection("classes").orderBy("sortOrder").get().await().documents.map {
             ClassRow(

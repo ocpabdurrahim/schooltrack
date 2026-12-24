@@ -523,6 +523,29 @@ export async function carryOutPromotion(
   return { promoted, archived };
 }
 
+/**
+ * Moves or demotes one student into a chosen class and roll number mid-year,
+ * marking them as continuing (`newAdmission: false`) without altering past
+ * exam marks or fee receipts.
+ */
+export async function moveStudentClass(
+  studentId: string,
+  into: ClassRow,
+  rollNo: number,
+): Promise<void> {
+  await setDoc(
+    doc(school(), 'students', studentId),
+    stamp({
+      classId: into.classId,
+      className: into.className,
+      section: into.section,
+      rollNo,
+      newAdmission: false,
+    }),
+    { merge: true },
+  );
+}
+
 export async function listStaff(): Promise<StaffRow[]> {
   const snap = await getDocs(query(collection(school(), 'staff'), orderBy('fullName')));
   return snap.docs.map((d) => ({ staffId: d.id, ...(d.data() as Omit<StaffRow, 'staffId'>) }));

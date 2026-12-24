@@ -385,3 +385,25 @@ export function nextClassAbove<T extends { classId: string; className: string; s
       - Number((a.section ?? '') === (here.section ?? '')));
   return above[0] ?? null;
 }
+
+/**
+ * The class directly below this one, matching section when present.
+ * Returns null when there is no lower numbered class.
+ */
+export function nextClassBelow<T extends { classId: string; className: string; section?: string }>(
+  here: { className: string; section?: string },
+  classes: T[],
+): T | null {
+  const n = classNumberOf(here.className);
+  if (n === null) return null;
+  const below = classes
+    .filter((c) => classNumberOf(c.className) === n - 1)
+    .sort((a, b) => Number((b.section ?? '') === (here.section ?? ''))
+      - Number((a.section ?? '') === (here.section ?? '')));
+  return below[0] ?? null;
+}
+
+/** Next unused roll number after everyone currently sitting in a class. */
+export function nextFreeRoll(students: readonly { rollNo: number }[]): number {
+  return students.reduce((max, s) => (s.rollNo > max ? s.rollNo : max), 0) + 1;
+}

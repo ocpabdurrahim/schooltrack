@@ -4,6 +4,8 @@ import {
   classNumberOf,
   meritOrder,
   nextClassAbove,
+  nextClassBelow,
+  nextFreeRoll,
   promotionPlan,
   sortMoves,
   standing,
@@ -293,5 +295,17 @@ describe('which class is above', () => {
 
     const bad = withCustomRolls(plan.moves, { s1: 0 });
     expect(bad.problem).toMatch(/valid roll number/i);
+  });
+
+  it('finds the class directly below and the next free roll for mid-year demotion', () => {
+    const classes = [
+      { classId: 'c8a', className: 'Class 8', section: 'A' },
+      { classId: 'c8b', className: 'Class 8', section: 'B' },
+      { classId: 'c9b', className: 'Class 9', section: 'B' },
+    ];
+    expect(nextClassBelow(classes[2], classes)?.classId).toBe('c8b');
+    expect(nextClassBelow(classes[0], classes)).toBeNull();
+    expect(nextFreeRoll([])).toBe(1);
+    expect(nextFreeRoll([{ rollNo: 3 }, { rollNo: 14 }, { rollNo: 9 }])).toBe(15);
   });
 });
