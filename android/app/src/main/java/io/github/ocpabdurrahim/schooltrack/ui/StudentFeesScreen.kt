@@ -41,6 +41,7 @@ import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.money
+import io.github.ocpabdurrahim.schooltrack.data.sessionPickYears
 import io.github.ocpabdurrahim.schooltrack.data.studentFeesPrintHtml
 
 /**
@@ -103,8 +104,7 @@ fun StudentFeesScreen(
     ) {
         Problem(problem)
 
-        val thisYear = fees.currentYear()
-        val years = listOf((thisYear.toInt() - 1).toString(), thisYear)
+        val years = sessionPickYears(fees.currentYear(), settings?.sessionLabel)
         Picker("Session", years.map { it to it }, session) { session = it }
 
         if (refused) {

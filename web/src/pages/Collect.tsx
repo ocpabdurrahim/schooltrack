@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
 import {
   type BuilderRowState,
@@ -28,6 +29,7 @@ import {
 } from '../data/fees';
 import { type StudentDetail, findStudents } from '../data/people';
 import { explainPrivilege, normalPrivilege } from '../data/privileges';
+import { normalizeSessionYear, sessionPickYears } from '../data/session';
 import { matchesStudent, searchNeedle } from '../data/studentsearch';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
@@ -43,6 +45,7 @@ export default function Collect() {
 
   // Session & cascading filters
   const [year, setYear] = useState(currentYear());
+  const [sessionLabel, setSessionLabel] = useState<string | undefined>(undefined);
   const [className, setClassName] = useState('');
   const [classId, setClassId] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
@@ -67,14 +70,25 @@ export default function Collect() {
   const [submitting, setSubmitting] = useState(false);
   const [problem, setProblem] = useState('');
 
-  const years = [String(Number(currentYear()) - 1), currentYear()];
+  const years = useMemo(
+    () => sessionPickYears(currentYear(), sessionLabel),
+    [sessionLabel],
+  );
 
   useEffect(() => {
-    Promise.all([listClasses(), findStudents(null, ''), listFeeHeads()])
-      .then(([c, allStudents, fh]) => {
+    Promise.all([
+      listClasses(),
+      findStudents(null, ''),
+      listFeeHeads(),
+      getSettings().catch(() => null),
+    ])
+      .then(([c, allStudents, fh, settings]) => {
         setClasses(c);
         setStudents(allStudents);
         setHeads(fh.filter((h) => h.active !== false));
+        setSessionLabel(settings?.sessionLabel);
+        const activeYear = normalizeSessionYear(settings?.sessionLabel, '');
+        if (activeYear) setYear(activeYear);
       })
       .catch(() => setProblem('Could not load classes and students.'))
       .finally(() => setLoadingRoster(false));

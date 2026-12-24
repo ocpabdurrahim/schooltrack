@@ -214,6 +214,19 @@ export default function Setup() {
         {keyProblem && <div className="err">{keyProblem}</div>}
       </div>
 
+      <div className="card">
+        <h1>Start a new session</h1>
+        <h2>Roll over to next academic year without wiping past records</h2>
+        <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 0 }}>
+          Keeps every past fee ledger, receipt, attendance log, exam mark, and
+          tabulation sheet intact, while copying fee rates, creating next
+          year&rsquo;s exams, and moving active classes up top-down.
+        </p>
+        <Link to="/setup/new-session">
+          <button className="ghost">Start a new session…</button>
+        </Link>
+      </div>
+
       {/*
         Last on the page, and a link rather than a button that does it: the
         screen it opens counts what would go, insists on a backup, and makes

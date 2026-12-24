@@ -76,6 +76,7 @@ export default function CategoryCollection() {
 
   const sessions = useMemo(() => {
     const yrs = new Set<string>([
+      String(Number(currentYear()) + 1),
       currentYear(),
       String(Number(currentYear()) - 1),
       ...structure.map((r) => r.sessionYear),

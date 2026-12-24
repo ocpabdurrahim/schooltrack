@@ -240,6 +240,7 @@ class AdminRepository(
                                 "className" to into.className,
                                 "section" to into.section,
                                 "rollNo" to m.toRoll.toLong(),
+                                "newAdmission" to false,
                             ),
                         ),
                         SetOptions.merge(),

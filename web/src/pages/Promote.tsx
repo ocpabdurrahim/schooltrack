@@ -232,7 +232,9 @@ export default function Promote() {
           numbers: first in merit becomes roll 1. Nothing is written until you
           press the button at the bottom, and a student&rsquo;s past results
           are not touched — a result remembers the class and roll it was
-          entered under.
+          entered under. Moving the whole school up for a new year?{' '}
+          <Link to="/setup/new-session">Start a new session</Link> handles
+          every class top-down at once.
         </p>
 
         {!finals.length && (

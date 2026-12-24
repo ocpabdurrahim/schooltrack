@@ -506,6 +506,7 @@ export async function carryOutPromotion(
         className: into.className,
         section: into.section,
         rollNo: m.toRoll,
+        newAdmission: false,
         updatedAt: serverTimestamp(),
       }, { merge: true });
       promoted += 1;

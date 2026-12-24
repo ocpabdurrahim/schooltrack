@@ -72,6 +72,7 @@ import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.gradeDistribution
 import io.github.ocpabdurrahim.schooltrack.data.gradeFor
 import io.github.ocpabdurrahim.schooltrack.data.gradeForSubject
+import io.github.ocpabdurrahim.schooltrack.data.historicalCohort
 import io.github.ocpabdurrahim.schooltrack.data.meritOrder
 import io.github.ocpabdurrahim.schooltrack.data.parseMarkParts
 import io.github.ocpabdurrahim.schooltrack.data.partsAndTotal
@@ -1139,16 +1140,32 @@ fun ResultsScreen(
         busy = false
     }
 
-    LaunchedEffect(examId, classId, subjects) {
+    LaunchedEffect(examId, classId, subjects, classes) {
         if (examId.isBlank() || classId.isBlank()) return@LaunchedEffect
         busy = true
         try {
-            rows = sheetFor(
-                people.findStudents(classId, ""),
-                subjects,
-                repo.marksForExam(examId, classId),
-                examId,
-            )
+            val roster = people.findStudents(classId, "")
+            val marks = repo.marksForExam(examId, classId)
+            val rosterIds = roster.mapTo(mutableSetOf()) { it.studentId }
+            val missingIds = marks.map { it.studentId }.filter { it !in rosterIds }.distinct()
+            val fetched = mutableMapOf<String, StudentDetail>()
+            for (id in missingIds) {
+                try { people.getStudent(id)?.let { fetched[id] = it } } catch (_: Exception) {}
+            }
+            val classInfo = classes.firstOrNull { it.classId == classId }
+            val students = if (classInfo != null) {
+                historicalCohort(
+                    roster = roster,
+                    marks = marks,
+                    fetched = fetched,
+                    classId = classInfo.classId,
+                    className = classInfo.className,
+                    section = classInfo.section,
+                )
+            } else {
+                roster
+            }
+            rows = sheetFor(students, subjects, marks, examId)
             problem = ""
         } catch (_: Exception) {
             problem = "Could not build the sheet."

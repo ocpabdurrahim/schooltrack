@@ -31,9 +31,10 @@ import {
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
+import { type StudentDetail, findStudents, getStudent } from '../data/people';
+import { historicalCohort } from '../data/session';
 import { type TabulationSort, filterAndSortTabulation, isAbsentFromExam, layout, slot } from '../data/tabsheet';
 import { subjectRank } from '../data/subjectorder';
-import { findStudents } from '../data/people';
 
 type View = 'tabulation' | 'sheet' | 'merit';
 
@@ -181,10 +182,22 @@ export default function Results() {
     setBusy(true);
     (async () => {
       try {
-        const [students, marks] = await Promise.all([
+        const [roster, marks] = await Promise.all([
           findStudents(classId, ''),
           marksForExam(examId, classId),
         ]);
+        const rosterIds = new Set(roster.map((s) => s.studentId));
+        const missingIds = [...new Set(marks.map((m) => m.studentId).filter((id) => !rosterIds.has(id)))];
+        const fetchedList = await Promise.all(
+          missingIds.map((id) => getStudent(id).catch(() => null)),
+        );
+        const fetched = new Map(
+          fetchedList
+            .filter((s): s is StudentDetail => s !== null)
+            .map((s) => [s.studentId, s]),
+        );
+        const classInfo = classes.find((c) => c.classId === classId);
+        const students = classInfo ? historicalCohort(roster, marks, fetched, classInfo) : roster;
         if (live) { setRows(sheetFor(students, subjects, marks, examId)); setProblem(''); }
       } catch {
         if (live) setProblem('Could not build the sheet.');
@@ -193,7 +206,7 @@ export default function Results() {
       }
     })();
     return () => { live = false; };
-  }, [examId, classId, subjects]);
+  }, [examId, classId, subjects, classes]);
 
   const className = rows[0]?.student.className ?? '';
   const columns = className ? sheetColumns(subjects, className) : [];

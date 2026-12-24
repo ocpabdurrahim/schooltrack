@@ -13,6 +13,7 @@ import {
 } from '../data/fees';
 import { type StudentDetail, getStudent } from '../data/people';
 import { explainPrivilege, normalPrivilege } from '../data/privileges';
+import { sessionPickYears } from '../data/session';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
 /**
@@ -95,7 +96,7 @@ export default function StudentFees() {
     return <div className="wrap"><div className="card">Loading…</div></div>;
   }
 
-  const years = [String(Number(currentYear()) - 1), currentYear()];
+  const years = sessionPickYears(currentYear(), school?.sessionLabel);
 
   /** Only shown when this student actually has a waiver: a column of dashes on
    *  every regular student's statement is noise, not information. */

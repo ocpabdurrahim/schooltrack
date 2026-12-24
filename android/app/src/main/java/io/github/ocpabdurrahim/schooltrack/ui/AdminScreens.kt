@@ -189,6 +189,7 @@ fun Problem(text: String) {
 fun SchoolSetupScreen(
     onBack: () -> Unit,
     onReset: () -> Unit = {},
+    onNewSession: () -> Unit = {},
     repo: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
@@ -366,6 +367,24 @@ fun SchoolSetupScreen(
                          modifier = Modifier.padding(top = 8.dp))
                 }
                 Problem(keyProblem)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Start a new session", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Keeps past fee receipts, dues, attendance, exam marks, and tabulation " +
+                        "sheets intact while copying rates, creating exams, and moving " +
+                        "active classes up top-down.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                OutlinedButton(
+                    onClick = onNewSession,
+                    modifier = Modifier.padding(top = 10.dp),
+                ) { Text("Start a new session…") }
             }
         }
 

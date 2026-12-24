@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Collectable
 import io.github.ocpabdurrahim.schooltrack.data.FeeHead
@@ -31,6 +32,8 @@ import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
 import io.github.ocpabdurrahim.schooltrack.data.PaymentLine
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
+import io.github.ocpabdurrahim.schooltrack.data.sessionPickYears
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
@@ -53,13 +56,14 @@ fun CollectScreen(
     fees: FeesRepository = remember { FeesRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
 
     var year by remember { mutableStateOf(fees.currentYear()) }
-    /** This session and the one before it: arrears are collected, next year's fees are not. */
-    val years = remember {
-        listOf((fees.currentYear().toInt() - 1).toString(), fees.currentYear())
+    var sessionLabel by remember { mutableStateOf<String?>(null) }
+    val years = remember(sessionLabel) {
+        sessionPickYears(fees.currentYear(), sessionLabel)
     }
 
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
@@ -87,6 +91,10 @@ fun CollectScreen(
 
     LaunchedEffect(Unit) {
         heads = try { fees.listFeeHeads().filter { it.active } } catch (_: Exception) { emptyList() }
+        val settings = try { admin.getSettings() } catch (_: Exception) { null }
+        sessionLabel = settings?.sessionLabel
+        val activeYear = normalizeSessionYear(settings?.sessionLabel, "")
+        if (activeYear.isNotEmpty()) year = activeYear
     }
 
     val classNames = classes.map { it.className }.distinct()

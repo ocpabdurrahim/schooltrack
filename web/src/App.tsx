@@ -37,6 +37,7 @@ import Receipt from './pages/Receipt';
 import Receipts from './pages/Receipts';
 import ReportCard from './pages/ReportCard';
 import ResetSchool from './pages/ResetSchool';
+import NewSession from './pages/NewSession';
 import Backup from './pages/Backup';
 import CategoryCollection from './pages/CategoryCollection';
 import StudentFeeReport from './pages/StudentFeeReport';
@@ -191,6 +192,7 @@ export default function App() {
         <Route path="/signups" element={recordsOnly(<Signups />)} />
         <Route path="/noticeboard" element={adminOnly(<Noticeboard />)} />
         <Route path="/setup" element={adminOnly(<Setup />)} />
+        <Route path="/setup/new-session" element={adminOnly(<NewSession />)} />
         <Route path="/setup/reset" element={adminOnly(<ResetSchool />)} />
         <Route path="/setup/backup" element={adminOnly(<Backup />)} />
         <Route path="*" element={<Navigate to="/" replace />} />

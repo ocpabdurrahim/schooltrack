@@ -117,6 +117,10 @@ private val ALL = listOf(
             MenuItem("Who can sign in", Screen.Users, Need.ADMIN, "staff roles and guardians"),
             MenuItem("School setup", Screen.Setup, Need.ADMIN, "name, session, weekend"),
             MenuItem(
+                "New session", Screen.NewSession, Need.ADMIN,
+                "start next year, copy rates, move classes up",
+            ),
+            MenuItem(
                 "Backup", Screen.Backup, Need.ADMIN,
                 "the whole school as one Excel file",
             ),
