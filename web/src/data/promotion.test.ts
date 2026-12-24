@@ -7,6 +7,7 @@ import {
   promotionPlan,
   sortMoves,
   standing,
+  withCustomRolls,
 } from './promotion';
 
 /** The SAME cases exist in android/.../data/PromotionTest.kt. */
@@ -256,5 +257,41 @@ describe('which class is above', () => {
       ['r9', 'APPENDED', 4],
       ['s3', 'STAYS', null],
     ]);
+  });
+
+  it('supports holding students back and applying manual roll overrides with duplicate checks', () => {
+    const plan = promotionPlan({
+      fromClassId: 'class-8-a',
+      toClassId: 'class-9-a',
+      candidates: [
+        who(1, 5, 800),
+        who(2, 5, 790),
+        who(5, 5, 780),
+      ],
+      alreadyThere: [{ studentId: 'r1', rollNo: 4, fullName: 'Repeater' }],
+      appendRemaining: true,
+      holdBack: ['s2'],
+    });
+    expect(plan.moves.map((m) => [m.studentId, m.what, m.toRoll])).toEqual([
+      ['s1', 'UP', 1],
+      ['s2', 'STAYS', null],
+      ['s5', 'UP', 2],
+      ['r1', 'APPENDED', 3],
+    ]);
+
+    const ok = withCustomRolls(plan.moves, { s1: 2, s5: 5 });
+    expect(ok.problem).toBe('');
+    expect(ok.moves.map((m) => [m.studentId, m.toRoll])).toEqual([
+      ['s1', 2],
+      ['s2', null],
+      ['s5', 5],
+      ['r1', 6],
+    ]);
+
+    const dup = withCustomRolls(plan.moves, { s1: 2, s5: 2 });
+    expect(dup.problem).toMatch(/New roll 2 is assigned to both/i);
+
+    const bad = withCustomRolls(plan.moves, { s1: 0 });
+    expect(bad.problem).toMatch(/valid roll number/i);
   });
 });

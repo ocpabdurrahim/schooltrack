@@ -24,6 +24,7 @@ import {
   promotionPlan,
   sortMoves,
   standing,
+  withCustomRolls,
 } from '../data/promotion';
 
 /**
@@ -49,6 +50,8 @@ export default function Promote() {
   const [examId, setExamId] = useState('');
   const [classId, setClassId] = useState('');
   const [takeAnyway, setTakeAnyway] = useState<string[]>([]);
+  const [holdBack, setHoldBack] = useState<string[]>([]);
+  const [customRolls, setCustomRolls] = useState<Record<string, string>>({});
   const [appendRemaining, setAppendRemaining] = useState(false);
   const [hideAbsent, setHideAbsent] = useState(false);
   const [sortBy, setSortBy] = useState<PromotionSort>('new-roll');
@@ -84,13 +87,13 @@ export default function Promote() {
 
   useEffect(() => {
     let live = true;
-    if (!classId || !examId) { setStudents([]); setInto([]); return () => { live = false; }; }
+    if (!classId) { setStudents([]); setInto([]); setMarks([]); return () => { live = false; }; }
     setBusy(true);
     (async () => {
       try {
         const [roll, examMarks, nextRoll] = await Promise.all([
           findStudents(classId, ''),
-          marksForExam(examId, classId),
+          examId ? marksForExam(examId, classId) : Promise.resolve([] as Awaited<ReturnType<typeof marksForExam>>),
           // Who is already sitting in the class above: promoting into an
           // occupied class would hand out roll numbers somebody already has.
           above ? findStudents(above.classId, '') : Promise.resolve([] as StudentDetail[]),
@@ -100,6 +103,8 @@ export default function Promote() {
         setInto(nextRoll);
         setMarks(examMarks);
         setTakeAnyway([]);
+        setHoldBack([]);
+        setCustomRolls({});
         setAppendRemaining(false);
         setNote('');
         setProblem('');
@@ -112,12 +117,28 @@ export default function Promote() {
     return () => { live = false; };
   }, [classId, examId, above]);
 
+  const noExam = examId === '';
   const sheet = useMemo(
-    () => (students.length ? sheetFor(students, subjects, marks, examId) : []),
-    [students, subjects, marks, examId],
+    () => (students.length && !noExam ? sheetFor(students, subjects, marks, examId) : []),
+    [students, subjects, marks, examId, noExam],
   );
 
   const candidates: Candidate[] = useMemo(() => {
+    if (noExam) {
+      return [...students]
+        .sort((a, b) => a.rollNo - b.rollNo || a.fullName.localeCompare(b.fullName))
+        .map((s) => ({
+          studentId: s.studentId,
+          fullName: s.fullName,
+          rollNo: s.rollNo,
+          gpa: 5,
+          total: null,
+          failed: [],
+          incomplete: false,
+          groupName: s.groupName,
+          absentFromExam: false,
+        }));
+    }
     return sheet.map((r) => {
       const { obtained } = marksTotal(r.tabulation.subjects);
       return {
@@ -138,21 +159,23 @@ export default function Promote() {
         absentFromExam: isAbsentFromExam(r.tabulation),
       };
     });
-  }, [sheet]);
+  }, [noExam, students, sheet]);
 
   const className = here?.className ?? students[0]?.className ?? '';
   const tiePaper = useMemo(
-    () => (className
+    () => (className && !noExam
       ? [...subjectsForClass(subjects, className)].sort((a, b) => subjectRank(a) - subjectRank(b))[0] ?? null
       : null),
-    [className, subjects],
+    [className, subjects, noExam],
   );
   const streamed = useMemo(
-    () => layout(sheet.map((r) => r.tabulation)).groupSlots.some((names) => names.length > 1),
-    [sheet],
+    () => (noExam
+      ? candidates.some((c) => Boolean(c.groupName))
+      : layout(sheet.map((r) => r.tabulation)).groupSlots.some((names) => names.length > 1)),
+    [noExam, candidates, sheet],
   );
 
-  const plan = useMemo(() => promotionPlan({
+  const basePlan = useMemo(() => promotionPlan({
     fromClassId: classId,
     toClassId: above?.classId ?? null,
     candidates,
@@ -163,22 +186,48 @@ export default function Promote() {
     })),
     appendRemaining,
     takeAnyway,
-  }), [classId, above, candidates, into, appendRemaining, takeAnyway]);
+    holdBack,
+  }), [classId, above, candidates, into, appendRemaining, takeAnyway, holdBack]);
+
+  const rollOverrides = useMemo(() => {
+    const out: Record<string, number | null> = {};
+    for (const [id, raw] of Object.entries(customRolls)) {
+      const trimmed = raw.trim();
+      out[id] = /^\d+$/.test(trimmed) ? Number(trimmed) : null;
+    }
+    return out;
+  }, [customRolls]);
+
+  const rollChecked = useMemo(
+    () => (basePlan.problem ? { moves: basePlan.moves, problem: '' } : withCustomRolls(basePlan.moves, rollOverrides)),
+    [basePlan, rollOverrides],
+  );
+  const plan = useMemo(
+    () => ({ ...basePlan, moves: rollChecked.moves }),
+    [basePlan, rollChecked],
+  );
+  const rollProblem = rollChecked.problem;
 
   const byId = useMemo(
     () => new Map(candidates.map((c) => [c.studentId, c])),
     [candidates],
   );
   const absentHiddenCount = useMemo(
-    () => plan.moves.filter((m) => m.what !== 'APPENDED' && byId.get(m.studentId)?.absentFromExam && !takeAnyway.includes(m.studentId)).length,
-    [plan.moves, byId, takeAnyway],
+    () => (noExam ? 0 : plan.moves.filter((m) => m.what !== 'APPENDED' && byId.get(m.studentId)?.absentFromExam && !takeAnyway.includes(m.studentId)).length),
+    [noExam, plan.moves, byId, takeAnyway],
   );
   const visibleMoves = useMemo(() => {
-    const base = hideAbsent
+    const base = hideAbsent && !noExam
       ? plan.moves.filter((m) => m.what === 'APPENDED' || !byId.get(m.studentId)?.absentFromExam || takeAnyway.includes(m.studentId))
       : plan.moves;
     return sortMoves(base, sortBy);
-  }, [hideAbsent, plan.moves, byId, takeAnyway, sortBy]);
+  }, [hideAbsent, noExam, plan.moves, byId, takeAnyway, sortBy]);
+
+  const incomingIds = useMemo(
+    () => visibleMoves.filter((m) => m.what !== 'APPENDED').map((m) => m.studentId),
+    [visibleMoves],
+  );
+  const allManualMoving = incomingIds.length > 0 && incomingIds.every((id) => !holdBack.includes(id));
 
   const eligibleIds = useMemo(
     () => visibleMoves
@@ -210,8 +259,32 @@ export default function Promote() {
     ));
   }
 
+  function setRollOverride(studentId: string, val: string) {
+    setCustomRolls((prev) => ({ ...prev, [studentId]: val }));
+  }
+
+  function keepCurrentRolls() {
+    const next: Record<string, string> = {};
+    for (const m of basePlan.moves) {
+      if (m.what === 'UP') next[m.studentId] = String(m.fromRoll);
+    }
+    setCustomRolls(next);
+  }
+
+  function toggleHold(studentId: string, moveUp: boolean) {
+    setHoldBack((was) => (
+      moveUp ? was.filter((id) => id !== studentId)
+        : (was.includes(studentId) ? was : [...was, studentId])
+    ));
+  }
+
+  function toggleAllManual(moveAllUp: boolean) {
+    if (moveAllUp) setHoldBack([]);
+    else setHoldBack(incomingIds);
+  }
+
   async function go() {
-    if (!plan.moves.length || plan.problem) return;
+    if (!plan.moves.length || plan.problem || rollProblem) return;
     setWorking(true); setProblem(''); setNote('');
     try {
       const done = await carryOutPromotion(plan.moves, classes);
@@ -229,6 +302,8 @@ export default function Promote() {
       setStudents(roll);
       setInto(nextRoll);
       setTakeAnyway([]);
+      setHoldBack([]);
+      setCustomRolls({});
       setAppendRemaining(false);
     } catch {
       setProblem('That could not be saved. Nothing was changed.');
@@ -252,7 +327,7 @@ export default function Promote() {
           every class top-down at once.
         </p>
 
-        {!finals.length && (
+        {!finals.length && !noExam && (
           <p className="warn">
             No exam is marked as the final exam of the year. Tick{' '}
             <strong>the final exam of the year</strong> on one, in{' '}
@@ -262,9 +337,9 @@ export default function Promote() {
 
         <div className="row3">
           <label>
-            Final exam
+            Exam (or Without exam)
             <select value={examId} onChange={(e) => setExamId(e.target.value)}>
-              <option value="">—</option>
+              <option value="">Without exam (move all &amp; decide rolls)</option>
               {finals.map((e) => (
                 <option key={e.examId} value={e.examId}>
                   {e.examName} {e.examYear}{e.published ? '' : ' (not published)'}
@@ -348,17 +423,19 @@ export default function Promote() {
           <div style={{
             display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', margin: '10px 0',
           }}>
-            <label style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
-            }}>
-              <input
-                type="checkbox"
-                checked={hideAbsent}
-                style={{ width: 'auto', margin: 0 }}
-                onChange={(e) => setHideAbsent(e.target.checked)}
-              />
-              <span>Hide absent students (no marks in any subject)</span>
-            </label>
+            {!noExam && (
+              <label style={{
+                display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+              }}>
+                <input
+                  type="checkbox"
+                  checked={hideAbsent}
+                  style={{ width: 'auto', margin: 0 }}
+                  onChange={(e) => setHideAbsent(e.target.checked)}
+                />
+                <span>Hide absent students (no marks in any subject)</span>
+              </label>
+            )}
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, margin: 0 }}>
               <span>Sort by</span>
               <select
@@ -371,7 +448,29 @@ export default function Promote() {
                 <option value="roll">Current roll</option>
               </select>
             </label>
-            {eligibleIds.length > 0 && (
+            {above && (goingUp + appending) > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="ghost"
+                  style={{ margin: 0 }}
+                  onClick={keepCurrentRolls}
+                >
+                  Keep current rolls
+                </button>
+                {Object.keys(customRolls).length > 0 && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    style={{ margin: 0 }}
+                    onClick={() => setCustomRolls({})}
+                  >
+                    Auto 1–{goingUp}
+                  </button>
+                )}
+              </>
+            )}
+            {!noExam && eligibleIds.length > 0 && (
               <button
                 type="button"
                 className="ghost"
@@ -389,42 +488,62 @@ export default function Promote() {
             <table className="grid">
               <thead>
                 <tr>
-                  <th>Position</th>
+                  {!noExam && <th>Position</th>}
                   <th>Roll</th>
                   <th>Name</th>
                   {streamed && <th>Grp</th>}
-                  <th style={{ textAlign: 'right' }}>GPA</th>
-                  <th style={{ textAlign: 'center' }}>Grade</th>
-                  <th style={{ textAlign: 'right' }} title="The marks the merit position was worked out on.">
-                    Total
-                  </th>
-                  <th style={{ textAlign: 'right' }} title="Compulsory subjects failed, counting a blank as zero.">
-                    Failed
-                  </th>
-                  {tiePaper && (
-                    <th
-                      style={{ textAlign: 'right' }}
-                      title={`${tiePaper.subjectName} — the first paper of the school's order`}
-                    >
-                      {shortName(tiePaper.subjectName)}
-                    </th>
+                  {!noExam && (
+                    <>
+                      <th style={{ textAlign: 'right' }}>GPA</th>
+                      <th style={{ textAlign: 'center' }}>Grade</th>
+                      <th style={{ textAlign: 'right' }} title="The marks the merit position was worked out on.">
+                        Total
+                      </th>
+                      <th style={{ textAlign: 'right' }} title="Compulsory subjects failed, counting a blank as zero.">
+                        Failed
+                      </th>
+                      {tiePaper && (
+                        <th
+                          style={{ textAlign: 'right' }}
+                          title={`${tiePaper.subjectName} — the first paper of the school's order`}
+                        >
+                          {shortName(tiePaper.subjectName)}
+                        </th>
+                      )}
+                      <th>Result</th>
+                    </>
                   )}
-                  <th>Result</th>
                   <th>New roll</th>
                   <th>
-                    <label style={{
-                      display: 'inline-flex', alignItems: 'center', gap: 6, cursor: eligibleIds.length ? 'pointer' : 'default', margin: 0,
-                    }}>
-                      <input
-                        type="checkbox"
-                        checked={allEligibleTicked}
-                        disabled={eligibleIds.length === 0}
-                        onChange={(e) => tickAllEligible(e.target.checked)}
-                        style={{ width: 'auto', margin: 0 }}
-                        aria-label="Tick or untick all non-passing students for Take up anyway"
-                      />
-                      <span>Take up anyway</span>
-                    </label>
+                    {noExam ? (
+                      <label style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6, cursor: incomingIds.length ? 'pointer' : 'default', margin: 0,
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={allManualMoving}
+                          disabled={incomingIds.length === 0}
+                          onChange={(e) => toggleAllManual(e.target.checked)}
+                          style={{ width: 'auto', margin: 0 }}
+                          aria-label="Tick or untick all students to move up"
+                        />
+                        <span>Move up</span>
+                      </label>
+                    ) : (
+                      <label style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6, cursor: eligibleIds.length ? 'pointer' : 'default', margin: 0,
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={allEligibleTicked}
+                          disabled={eligibleIds.length === 0}
+                          onChange={(e) => tickAllEligible(e.target.checked)}
+                          style={{ width: 'auto', margin: 0 }}
+                          aria-label="Tick or untick all non-passing students for Take up anyway"
+                        />
+                        <span>Take up anyway</span>
+                      </label>
+                    )}
                   </th>
                 </tr>
               </thead>
@@ -432,7 +551,7 @@ export default function Promote() {
                 {visibleMoves.length === 0 && (
                   <tr>
                     <td
-                      colSpan={9 + (streamed ? 1 : 0) + (tiePaper ? 1 : 0)}
+                      colSpan={(noExam ? 4 : 9) + (streamed ? 1 : 0) + (tiePaper ? 1 : 0)}
                       style={{ textAlign: 'center', color: 'var(--muted)', padding: '14px 8px' }}
                     >
                       All students in this section are absent (no marks entered yet). Uncheck &ldquo;Hide absent students&rdquo; to view them.
@@ -443,7 +562,7 @@ export default function Promote() {
                   if (m.what === 'APPENDED') {
                     return (
                       <tr key={m.studentId} className="dim">
-                        <td>—</td>
+                        {!noExam && <td>—</td>}
                         <td>{m.fromRoll}</td>
                         <td>
                           <Link to={`/students/${m.studentId}`}>{m.fullName}</Link>
@@ -452,13 +571,26 @@ export default function Promote() {
                           </span>
                         </td>
                         {streamed && <td style={{ color: 'var(--muted)' }}>—</td>}
-                        <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
-                        <td style={{ textAlign: 'center', color: 'var(--muted)' }}>·</td>
-                        <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
-                        <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
-                        {tiePaper && <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>}
-                        <td style={{ color: 'var(--muted)' }}>Remaining — appended</td>
-                        <td><strong>{m.toRoll}</strong></td>
+                        {!noExam && (
+                          <>
+                            <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
+                            <td style={{ textAlign: 'center', color: 'var(--muted)' }}>·</td>
+                            <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
+                            <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
+                            {tiePaper && <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>}
+                            <td style={{ color: 'var(--muted)' }}>Remaining — appended</td>
+                          </>
+                        )}
+                        <td>
+                          <input
+                            type="number"
+                            min={1}
+                            value={customRolls[m.studentId] ?? (m.toRoll !== null ? String(m.toRoll) : '')}
+                            onChange={(e) => setRollOverride(m.studentId, e.target.value)}
+                            aria-label={`New roll for ${m.fullName}`}
+                            style={{ width: 68, padding: '4px 6px', margin: 0 }}
+                          />
+                        </td>
                         <td />
                       </tr>
                     );
@@ -468,13 +600,14 @@ export default function Promote() {
                   const failedCount = c?.failedCount ?? c?.failed.length ?? 0;
                   const meritTotal = c?.meritTotal ?? c?.total ?? null;
                   const showBracketedGpa = Boolean(c?.incomplete && c?.meritGpa !== null && c?.meritGpa !== undefined);
+                  const editableRoll = m.what === 'UP' && above !== null;
                   return (
                     <tr key={m.studentId} className={m.what === 'STAYS' ? 'dim' : ''}>
-                      <td><strong>{c?.meritPosition ?? '—'}</strong></td>
+                      {!noExam && <td><strong>{c?.meritPosition ?? '—'}</strong></td>}
                       <td>{m.fromRoll}</td>
                       <td>
                         <Link to={`/students/${m.studentId}`}>{m.fullName}</Link>
-                        {c?.incomplete && (
+                        {!noExam && c?.incomplete && (
                           <span style={{ color: 'var(--muted)' }}>
                             {c.absentFromExam ? ' · absent / no marks' : ' · marks not all in'}
                           </span>
@@ -483,46 +616,67 @@ export default function Promote() {
                       {streamed && (
                         <td style={{ color: 'var(--muted)' }}>{shortGroup(c?.groupName)}</td>
                       )}
-                      <td style={{
-                        textAlign: 'right',
-                        fontWeight: c?.incomplete ? 400 : 700,
-                        color: c?.incomplete
-                          ? 'var(--muted)'
-                          : c?.letter === 'F' ? 'var(--bad)' : undefined,
-                      }}>
-                        {showBracketedGpa ? `(${gpaText(c?.meritGpa ?? null)})` : gpaText(c?.gpa ?? null)}
-                      </td>
-                      <td style={{
-                        textAlign: 'center',
-                        color: c?.incomplete
-                          ? 'var(--muted)'
-                          : c?.letter === 'F' ? 'var(--bad)' : undefined,
-                      }}>
-                        {c?.incomplete ? '·' : (c?.letter || '—')}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>{meritTotal ?? '—'}</td>
-                      <td style={{
-                        textAlign: 'right',
-                        color: failedCount > 0 ? 'var(--bad)' : 'var(--muted)',
-                      }}>
-                        {failedCount > 0 ? failedCount : '—'}
-                      </td>
-                      {tiePaper && (
-                        <td style={{ textAlign: 'right' }}>{c?.firstPaper ?? '—'}</td>
+                      {!noExam && (
+                        <>
+                          <td style={{
+                            textAlign: 'right',
+                            fontWeight: c?.incomplete ? 400 : 700,
+                            color: c?.incomplete
+                              ? 'var(--muted)'
+                              : c?.letter === 'F' ? 'var(--bad)' : undefined,
+                          }}>
+                            {showBracketedGpa ? `(${gpaText(c?.meritGpa ?? null)})` : gpaText(c?.gpa ?? null)}
+                          </td>
+                          <td style={{
+                            textAlign: 'center',
+                            color: c?.incomplete
+                              ? 'var(--muted)'
+                              : c?.letter === 'F' ? 'var(--bad)' : undefined,
+                          }}>
+                            {c?.incomplete ? '·' : (c?.letter || '—')}
+                          </td>
+                          <td style={{ textAlign: 'right' }}>{meritTotal ?? '—'}</td>
+                          <td style={{
+                            textAlign: 'right',
+                            color: failedCount > 0 ? 'var(--bad)' : 'var(--muted)',
+                          }}>
+                            {failedCount > 0 ? failedCount : '—'}
+                          </td>
+                          {tiePaper && (
+                            <td style={{ textAlign: 'right' }}>{c?.firstPaper ?? '—'}</td>
+                          )}
+                          <td className={how === 'PASSED' ? '' : 'bad'}>
+                            {how === 'PASSED' ? 'Passed'
+                              : how === 'FAILED' ? `Failed ${c?.failed.join(', ')}`
+                                : c?.absentFromExam ? 'Absent (no marks)' : 'Marks not all in'}
+                          </td>
+                        </>
                       )}
-                      <td className={how === 'PASSED' ? '' : 'bad'}>
-                        {how === 'PASSED' ? 'Passed'
-                          : how === 'FAILED' ? `Failed ${c?.failed.join(', ')}`
-                            : c?.absentFromExam ? 'Absent (no marks)' : 'Marks not all in'}
+                      <td>
+                        {editableRoll ? (
+                          <input
+                            type="number"
+                            min={1}
+                            value={customRolls[m.studentId] ?? (m.toRoll !== null ? String(m.toRoll) : '')}
+                            onChange={(e) => setRollOverride(m.studentId, e.target.value)}
+                            aria-label={`New roll for ${m.fullName}`}
+                            style={{ width: 68, padding: '4px 6px', margin: 0 }}
+                          />
+                        ) : (
+                          <strong>
+                            {m.what === 'ARCHIVED' ? 'archived' : 'stays'}
+                          </strong>
+                        )}
                       </td>
                       <td>
-                        <strong>
-                          {m.what === 'UP' ? m.toRoll
-                            : m.what === 'ARCHIVED' ? 'archived' : 'stays'}
-                        </strong>
-                      </td>
-                      <td>
-                        {how !== 'PASSED' && (
+                        {noExam ? (
+                          <input
+                            type="checkbox"
+                            checked={!holdBack.includes(m.studentId)}
+                            onChange={(e) => toggleHold(m.studentId, e.target.checked)}
+                            aria-label={`Move ${m.fullName} up`}
+                          />
+                        ) : how !== 'PASSED' && (
                           <input
                             type="checkbox"
                             checked={takeAnyway.includes(m.studentId)}
@@ -538,19 +692,30 @@ export default function Promote() {
             </table>
           </div>
 
+          {rollProblem && <div className="err" style={{ marginTop: 10 }}>{rollProblem}</div>}
+
           <p className="muted small" style={{ marginTop: 10 }}>
-            Follows the Merit list order (GPA &rarr; fewer subjects failed &rarr; total marks &rarr;{' '}
-            {tiePaper ? tiePaper.subjectName : 'first paper'} &rarr; roll). Passing students go up in
-            this order first; failed or incomplete students stay down unless ticked, and ticked ones
-            sit below passing students.
+            {noExam ? (
+              <>
+                No exam is selected, so every student appears in current roll order.
+                Untick anyone staying down and edit any student&rsquo;s <strong>New roll</strong>{' '}
+                number directly before moving up.
+              </>
+            ) : (
+              <>
+                Follows the Merit list order (GPA &rarr; fewer subjects failed &rarr; total marks &rarr;{' '}
+                {tiePaper ? tiePaper.subjectName : 'first paper'} &rarr; roll). You can also edit any
+                student&rsquo;s <strong>New roll</strong> directly or tick non-passing students to move them up.
+              </>
+            )}
           </p>
 
           <div className="actions">
             <button
               type="button"
               onClick={go}
-              disabled={working || !!plan.problem || (goingUp + archiving) === 0
-                || (exam ? !exam.published : true)}
+              disabled={working || !!plan.problem || !!rollProblem || (goingUp + archiving) === 0
+                || (!noExam && exam ? !exam.published : false)}
             >
               {working ? 'Working…'
                 : archiving > 0 && goingUp === 0 ? `Archive ${archiving} student${archiving === 1 ? '' : 's'}`

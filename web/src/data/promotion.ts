@@ -142,6 +142,11 @@ export type PlanInput = {
    * or incomplete result stays down unless it is ticked.
    */
   takeAnyway?: string[];
+  /**
+   * Students explicitly held back (kept in the current class), even when they
+   * would otherwise move up (e.g. moving without an exam).
+   */
+  holdBack?: string[];
 };
 
 /**
@@ -154,6 +159,7 @@ export type PlanInput = {
 export function promotionPlan(input: PlanInput): Plan {
   const { fromClassId, toClassId, candidates } = input;
   const takeAnyway = new Set(input.takeAnyway ?? []);
+  const holdBack = new Set(input.holdBack ?? []);
   const alreadyThere = input.alreadyThere ?? [];
   const warnings: string[] = [];
 
@@ -178,7 +184,8 @@ export function promotionPlan(input: PlanInput): Plan {
 
   const ranked = meritOrder(candidates);
   const going = ranked.filter(
-    (c) => standing(c) === 'PASSED' || takeAnyway.has(c.studentId),
+    (c) => !holdBack.has(c.studentId)
+      && (standing(c) === 'PASSED' || takeAnyway.has(c.studentId)),
   );
 
   const held = ranked.length - going.length;
@@ -261,6 +268,61 @@ export function promotionPlan(input: PlanInput): Plan {
   }
 
   return { moves, problem: '', warnings };
+}
+
+/**
+ * Applies user-entered roll number overrides on promoted (`UP`) or appended
+ * (`APPENDED`) moves and checks for invalid or colliding destination rolls.
+ *
+ * Un-overridden `APPENDED` students automatically shift to start right after
+ * the highest `UP` roll so remaining students always follow new students.
+ */
+export function withCustomRolls(
+  moves: readonly Move[],
+  overrides: Readonly<Record<string, number | null | undefined>>,
+): { moves: Move[]; problem: string } {
+  const updated = moves.map((m) => {
+    if (m.what !== 'UP') return { ...m };
+    const over = overrides[m.studentId];
+    return over === undefined ? { ...m } : { ...m, toRoll: over };
+  });
+
+  const maxUpRoll = updated.reduce(
+    (max, m) => (m.what === 'UP' && m.toRoll !== null && m.toRoll > max ? m.toRoll : max),
+    0,
+  );
+  let nextAppended = maxUpRoll;
+  for (const m of updated) {
+    if (m.what !== 'APPENDED') continue;
+    const over = overrides[m.studentId];
+    if (over !== undefined) {
+      m.toRoll = over;
+    } else {
+      nextAppended += 1;
+      m.toRoll = nextAppended;
+    }
+  }
+
+  const seenRoll = new Map<number, string>();
+  for (const m of updated) {
+    if (m.what !== 'UP' && m.what !== 'APPENDED') continue;
+    if (m.toRoll === null || !Number.isInteger(m.toRoll) || m.toRoll < 1) {
+      return {
+        moves: updated,
+        problem: `Enter a valid roll number (1 or higher) for ${m.fullName}.`,
+      };
+    }
+    const prev = seenRoll.get(m.toRoll);
+    if (prev) {
+      return {
+        moves: updated,
+        problem: `New roll ${m.toRoll} is assigned to both ${prev} and ${m.fullName}. Make every new roll unique.`,
+      };
+    }
+    seenRoll.set(m.toRoll, m.fullName);
+  }
+
+  return { moves: updated, problem: '' };
 }
 
 export type PromotionSort = 'new-roll' | 'roll';

@@ -252,4 +252,42 @@ class PromotionTest {
             },
         )
     }
+
+    @Test
+    fun `supports holding students back and applying manual roll overrides with duplicate checks`() {
+        val plan = promotionPlan(
+            fromClassId = "class-8-a",
+            toClassId = "class-9-a",
+            candidates = listOf(
+                who(1, 5.0, 800.0),
+                who(2, 5.0, 790.0),
+                who(5, 5.0, 780.0),
+            ),
+            remainingInTarget = listOf(Occupant("r1", 4, "Repeater")),
+            appendRemaining = true,
+            holdBack = setOf("s2"),
+        )
+        assertEquals(
+            listOf(
+                Triple("s1", What.UP, 1),
+                Triple("s2", What.STAYS, null),
+                Triple("s5", What.UP, 2),
+                Triple("r1", What.APPENDED, 3),
+            ),
+            plan.moves.map { Triple(it.studentId, it.what, it.toRoll) },
+        )
+
+        val ok = withCustomRolls(plan.moves, mapOf("s1" to 2, "s5" to 5))
+        assertEquals("", ok.problem)
+        assertEquals(
+            listOf("s1" to 2, "s2" to null, "s5" to 5, "r1" to 6),
+            ok.moves.map { it.studentId to it.toRoll },
+        )
+
+        val dup = withCustomRolls(plan.moves, mapOf("s1" to 2, "s5" to 2))
+        assertTrue(dup.problem.contains("New roll 2 is assigned to both"))
+
+        val bad = withCustomRolls(plan.moves, mapOf("s1" to 0))
+        assertTrue(bad.problem.contains("valid roll number"))
+    }
 }

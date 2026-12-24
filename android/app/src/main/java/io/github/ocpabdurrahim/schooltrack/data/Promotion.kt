@@ -120,6 +120,7 @@ fun promotionPlan(
     takeAnyway: Set<String> = emptySet(),
     remainingInTarget: List<Occupant> = emptyList(),
     appendRemaining: Boolean = false,
+    holdBack: Set<String> = emptySet(),
 ): Plan {
     if (fromClassId.isBlank()) {
         return Plan(problem = "No class was chosen to move up.")
@@ -140,7 +141,8 @@ fun promotionPlan(
 
     val ranked = meritOrder(candidates)
     val going = ranked.filter {
-        standing(it) == Standing.PASSED || it.studentId in takeAnyway
+        it.studentId !in holdBack &&
+            (standing(it) == Standing.PASSED || it.studentId in takeAnyway)
     }.toSet()
 
     val warnings = mutableListOf<String>()
@@ -204,6 +206,65 @@ fun promotionPlan(
     }
 
     return Plan(moves = moves, warnings = warnings)
+}
+
+data class RollPlan(
+    val moves: List<Move>,
+    val problem: String = "",
+)
+
+/**
+ * Applies user-entered roll number overrides on promoted (`UP`) or appended
+ * (`APPENDED`) moves and checks for invalid or colliding destination rolls.
+ */
+fun withCustomRolls(
+    moves: List<Move>,
+    overrides: Map<String, Int?>,
+): RollPlan {
+    val updated = moves.map { m ->
+        if (m.what == What.UP && overrides.containsKey(m.studentId)) {
+            m.copy(toRoll = overrides[m.studentId])
+        } else {
+            m
+        }
+    }.toMutableList()
+
+    val maxUpRoll = updated
+        .filter { it.what == What.UP && it.toRoll != null }
+        .maxOfOrNull { it.toRoll ?: 0 } ?: 0
+    var nextAppended = maxUpRoll
+    for (i in updated.indices) {
+        val m = updated[i]
+        if (m.what != What.APPENDED) continue
+        if (overrides.containsKey(m.studentId)) {
+            updated[i] = m.copy(toRoll = overrides[m.studentId])
+        } else {
+            nextAppended += 1
+            updated[i] = m.copy(toRoll = nextAppended)
+        }
+    }
+
+    val seenRoll = mutableMapOf<Int, String>()
+    for (m in updated) {
+        if (m.what != What.UP && m.what != What.APPENDED) continue
+        val roll = m.toRoll
+        if (roll == null || roll < 1) {
+            return RollPlan(
+                moves = updated,
+                problem = "Enter a valid roll number (1 or higher) for ${m.fullName}.",
+            )
+        }
+        val prev = seenRoll[roll]
+        if (prev != null) {
+            return RollPlan(
+                moves = updated,
+                problem = "New roll $roll is assigned to both $prev and ${m.fullName}. Make every new roll unique.",
+            )
+        }
+        seenRoll[roll] = m.fullName
+    }
+
+    return RollPlan(moves = updated)
 }
 
 enum class PromotionSort { NEW_ROLL, ROLL }

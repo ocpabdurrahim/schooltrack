@@ -55,6 +55,7 @@ import io.github.ocpabdurrahim.schooltrack.data.sortMoves
 import io.github.ocpabdurrahim.schooltrack.data.standing
 import io.github.ocpabdurrahim.schooltrack.data.subjectRank
 import io.github.ocpabdurrahim.schooltrack.data.subjectsForClass
+import io.github.ocpabdurrahim.schooltrack.data.withCustomRolls
 import kotlinx.coroutines.launch
 
 /**
@@ -90,6 +91,8 @@ fun PromoteScreen(
     var examId by remember { mutableStateOf("") }
     var classId by remember { mutableStateOf("") }
     var takeAnyway by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var holdBack by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var customRolls by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var appendRemaining by remember { mutableStateOf(false) }
     var hideAbsent by remember { mutableStateOf(false) }
     var sortBy by remember { mutableStateOf(PromotionSort.NEW_ROLL) }
@@ -122,16 +125,18 @@ fun PromoteScreen(
     }
 
     LaunchedEffect(classId, examId, above?.classId) {
-        if (classId.isBlank() || examId.isBlank()) {
+        if (classId.isBlank()) {
             students = emptyList(); marks = emptyList(); into = emptyList()
             return@LaunchedEffect
         }
         busy = true
         try {
             students = people.findStudents(classId, "")
-            marks = exams0.marksForExam(examId, classId)
+            marks = if (examId.isNotBlank()) exams0.marksForExam(examId, classId) else emptyList()
             into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
             takeAnyway = emptySet()
+            holdBack = emptySet()
+            customRolls = emptyMap()
             appendRemaining = false
             problem = ""; note = ""
         } catch (_: Exception) {
@@ -140,42 +145,60 @@ fun PromoteScreen(
         busy = false
     }
 
-    val sheet = remember(students, subjects, marks, examId) {
-        if (students.isEmpty()) emptyList() else sheetFor(students, subjects, marks, examId)
+    val noExam = examId.isBlank()
+    val sheet = remember(students, subjects, marks, examId, noExam) {
+        if (students.isEmpty() || noExam) emptyList() else sheetFor(students, subjects, marks, examId)
     }
 
-    val candidates: List<Candidate> = remember(sheet) {
-        sheet.map { r ->
-            Candidate(
-                studentId = r.student.studentId,
-                fullName = r.student.fullName,
-                rollNo = r.student.rollNo.toInt(),
-                gpa = r.tabulation.gpa,
-                total = marksTotal(r.tabulation.subjects.map { it.mark }).first,
-                failed = r.tabulation.failed,
-                incomplete = r.tabulation.incomplete,
-                groupName = r.student.groupName,
-                letter = r.tabulation.letter,
-                meritGpa = r.merit.gpa,
-                meritTotal = r.merit.total,
-                failedCount = r.merit.failed,
-                firstPaper = r.merit.firstPaper,
-                meritPosition = r.position,
-                absentFromExam = isAbsentFromExam(r.tabulation),
-            )
+    val candidates: List<Candidate> = remember(noExam, students, sheet) {
+        if (noExam) {
+            students.sortedWith(compareBy<StudentDetail> { it.rollNo }.thenBy { it.fullName }).map { s ->
+                Candidate(
+                    studentId = s.studentId,
+                    fullName = s.fullName,
+                    rollNo = s.rollNo.toInt(),
+                    gpa = 5.0,
+                    total = null,
+                    failed = emptyList(),
+                    incomplete = false,
+                    groupName = s.groupName,
+                    absentFromExam = false,
+                )
+            }
+        } else {
+            sheet.map { r ->
+                Candidate(
+                    studentId = r.student.studentId,
+                    fullName = r.student.fullName,
+                    rollNo = r.student.rollNo.toInt(),
+                    gpa = r.tabulation.gpa,
+                    total = marksTotal(r.tabulation.subjects.map { it.mark }).first,
+                    failed = r.tabulation.failed,
+                    incomplete = r.tabulation.incomplete,
+                    groupName = r.student.groupName,
+                    letter = r.tabulation.letter,
+                    meritGpa = r.merit.gpa,
+                    meritTotal = r.merit.total,
+                    failedCount = r.merit.failed,
+                    firstPaper = r.merit.firstPaper,
+                    meritPosition = r.position,
+                    absentFromExam = isAbsentFromExam(r.tabulation),
+                )
+            }
         }
     }
 
     val className = here?.className ?: students.firstOrNull()?.className.orEmpty()
-    val tiePaper = remember(className, subjects) {
-        if (className.isBlank()) null
+    val tiePaper = remember(className, subjects, noExam) {
+        if (className.isBlank() || noExam) null
         else subjectsForClass(subjects, className).minByOrNull { subjectRank(it) }
     }
-    val streamed = remember(sheet) {
-        layout(sheet.map { it.tabulation }).groupSlots.any { it.size > 1 }
+    val streamed = remember(noExam, candidates, sheet) {
+        if (noExam) candidates.any { !it.groupName.isNullOrBlank() }
+        else layout(sheet.map { it.tabulation }).groupSlots.any { it.size > 1 }
     }
 
-    val plan = remember(classId, above?.classId, candidates, into, appendRemaining, takeAnyway) {
+    val basePlan = remember(classId, above?.classId, candidates, into, appendRemaining, takeAnyway, holdBack) {
         promotionPlan(
             fromClassId = classId,
             toClassId = above?.classId,
@@ -184,21 +207,42 @@ fun PromoteScreen(
             takeAnyway = takeAnyway,
             remainingInTarget = into.map { Occupant(it.studentId, it.rollNo.toInt(), it.fullName) },
             appendRemaining = appendRemaining,
+            holdBack = holdBack,
         )
     }
 
-    val byId = remember(candidates) { candidates.associateBy { it.studentId } }
-    val absentHiddenCount = remember(plan.moves, byId, takeAnyway) {
-        plan.moves.count { it.what != What.APPENDED && byId[it.studentId]?.absentFromExam == true && it.studentId !in takeAnyway }
+    val rollOverrides = remember(customRolls) {
+        customRolls.mapValues { (_, raw) -> raw.trim().toIntOrNull() }
     }
-    val visibleMoves = remember(hideAbsent, plan.moves, byId, takeAnyway, sortBy) {
-        val base = if (hideAbsent) {
+    val rollChecked = remember(basePlan, rollOverrides) {
+        if (basePlan.problem.isNotBlank()) {
+            io.github.ocpabdurrahim.schooltrack.data.RollPlan(basePlan.moves)
+        } else {
+            withCustomRolls(basePlan.moves, rollOverrides)
+        }
+    }
+    val plan = remember(basePlan, rollChecked) {
+        basePlan.copy(moves = rollChecked.moves)
+    }
+    val rollProblem = rollChecked.problem
+
+    val byId = remember(candidates) { candidates.associateBy { it.studentId } }
+    val absentHiddenCount = remember(noExam, plan.moves, byId, takeAnyway) {
+        if (noExam) 0
+        else plan.moves.count { it.what != What.APPENDED && byId[it.studentId]?.absentFromExam == true && it.studentId !in takeAnyway }
+    }
+    val visibleMoves = remember(hideAbsent, noExam, plan.moves, byId, takeAnyway, sortBy) {
+        val base = if (hideAbsent && !noExam) {
             plan.moves.filter { it.what == What.APPENDED || byId[it.studentId]?.absentFromExam != true || it.studentId in takeAnyway }
         } else {
             plan.moves
         }
         sortMoves(base, sortBy)
     }
+    val incomingIds = remember(visibleMoves) {
+        visibleMoves.filter { it.what != What.APPENDED }.map { it.studentId }.toSet()
+    }
+    val allManualMoving = incomingIds.isNotEmpty() && incomingIds.all { it !in holdBack }
     val eligibleIds = remember(visibleMoves, byId) {
         visibleMoves.filter { m ->
             if (m.what == What.APPENDED) return@filter false
@@ -236,7 +280,7 @@ fun PromoteScreen(
                     color = Muted,
                 )
 
-                if (finals.isEmpty()) {
+                if (finals.isEmpty() && !noExam) {
                     Problem(
                         "No exam is marked as the final exam of the year. Tick " +
                             "\"the final exam of the year\" on one, in Exams and subjects.",
@@ -244,8 +288,8 @@ fun PromoteScreen(
                 }
 
                 Picker(
-                    "Final exam",
-                    finals.map {
+                    "Exam (or Without exam)",
+                    listOf("" to "Without exam (move all & decide rolls)") + finals.map {
                         it.examId to (
                             it.examName + " " + it.examYear +
                                 if (it.published) "" else " (not published)"
@@ -358,18 +402,58 @@ fun PromoteScreen(
                         sortBy.name,
                     ) { sortBy = PromotionSort.valueOf(it) }
 
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = hideAbsent,
-                            onCheckedChange = { hideAbsent = it },
-                        )
-                        Text("Hide absent students (no marks in any subject)")
+                    if (!noExam) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = hideAbsent,
+                                onCheckedChange = { hideAbsent = it },
+                            )
+                            Text("Hide absent students (no marks in any subject)")
+                        }
                     }
 
-                    if (eligibleIds.isNotEmpty()) {
+                    if (above != null && (goingUp + appending) > 0) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    val next = mutableMapOf<String, String>()
+                                    for (m in basePlan.moves) {
+                                        if (m.what == What.UP) next[m.studentId] = m.fromRoll.toString()
+                                    }
+                                    customRolls = next
+                                },
+                            ) { Text("Keep current rolls") }
+
+                            if (customRolls.isNotEmpty()) {
+                                TextButton(onClick = { customRolls = emptyMap() }) {
+                                    Text("Auto 1–$goingUp")
+                                }
+                            }
+                        }
+                    }
+
+                    if (noExam && incomingIds.isNotEmpty()) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                holdBack = if (allManualMoving) incomingIds else emptySet()
+                            },
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Text(
+                                if (allManualMoving) {
+                                    "Untick all Move up (${incomingIds.size})"
+                                } else {
+                                    "Tick all Move up (${incomingIds.size})"
+                                },
+                            )
+                        }
+                    } else if (!noExam && eligibleIds.isNotEmpty()) {
                         androidx.compose.material3.OutlinedButton(
                             onClick = {
                                 takeAnyway = if (allEligibleTicked) {
@@ -393,31 +477,48 @@ fun PromoteScreen(
                     ) {
                         Column {
                             Row(Modifier.padding(vertical = 6.dp)) {
-                                Cell("Pos", 44, bold = true)
+                                if (!noExam) Cell("Pos", 44, bold = true)
                                 Cell("Roll", 48, bold = true)
                                 Cell("Name", 156, bold = true)
                                 if (streamed) Cell("Grp", 44, bold = true)
-                                Cell("GPA", 60, bold = true)
-                                Cell("Grd", 44, bold = true)
-                                Cell("Total", 56, bold = true)
-                                Cell("Fail", 44, bold = true)
-                                if (tiePaper != null) Cell(shortName(tiePaper.subjectName), 60, bold = true)
-                                Cell("Result", 160, bold = true)
-                                Cell("New roll", 72, bold = true)
+                                if (!noExam) {
+                                    Cell("GPA", 60, bold = true)
+                                    Cell("Grd", 44, bold = true)
+                                    Cell("Total", 56, bold = true)
+                                    Cell("Fail", 44, bold = true)
+                                    if (tiePaper != null) Cell(shortName(tiePaper.subjectName), 60, bold = true)
+                                    Cell("Result", 160, bold = true)
+                                }
+                                Cell("New roll", 84, bold = true)
                                 Row(Modifier.width(90.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(
-                                        checked = allEligibleTicked,
-                                        enabled = eligibleIds.isNotEmpty(),
-                                        onCheckedChange = { on ->
-                                            takeAnyway = if (on) takeAnyway + eligibleIds
-                                            else takeAnyway - eligibleIds
-                                        },
-                                    )
-                                    Text(
-                                        "Take up",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
+                                    if (noExam) {
+                                        Checkbox(
+                                            checked = allManualMoving,
+                                            enabled = incomingIds.isNotEmpty(),
+                                            onCheckedChange = { on ->
+                                                holdBack = if (on) emptySet() else incomingIds
+                                            },
+                                        )
+                                        Text(
+                                            "Move up",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    } else {
+                                        Checkbox(
+                                            checked = allEligibleTicked,
+                                            enabled = eligibleIds.isNotEmpty(),
+                                            onCheckedChange = { on ->
+                                                takeAnyway = if (on) takeAnyway + eligibleIds
+                                                else takeAnyway - eligibleIds
+                                            },
+                                        )
+                                        Text(
+                                            "Take up",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
                                 }
                             }
                             if (visibleMoves.isEmpty()) {
@@ -434,17 +535,24 @@ fun PromoteScreen(
                                         Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Cell("—", 44)
+                                        if (!noExam) Cell("—", 44)
                                         Cell("${m.fromRoll}", 48)
                                         Cell("${m.fullName} · remaining", 156)
                                         if (streamed) Cell("—", 44)
-                                        Cell("—", 60)
-                                        Cell("·", 44)
-                                        Cell("—", 56)
-                                        Cell("—", 44)
-                                        if (tiePaper != null) Cell("—", 60)
-                                        Cell("Remaining — appended", 160)
-                                        Cell("${m.toRoll}", 72, bold = true)
+                                        if (!noExam) {
+                                            Cell("—", 60)
+                                            Cell("·", 44)
+                                            Cell("—", 56)
+                                            Cell("—", 44)
+                                            if (tiePaper != null) Cell("—", 60)
+                                            Cell("Remaining — appended", 160)
+                                        }
+                                        OutlinedTextField(
+                                            value = customRolls[m.studentId] ?: (m.toRoll?.toString() ?: ""),
+                                            onValueChange = { v -> customRolls = customRolls + (m.studentId to v) },
+                                            singleLine = true,
+                                            modifier = Modifier.width(84.dp).padding(end = 6.dp),
+                                        )
                                         Row(Modifier.width(90.dp)) {}
                                     }
                                     return@forEach
@@ -460,6 +568,7 @@ fun PromoteScreen(
                                     gpaText(c?.gpa)
                                 }
                                 val nameLabel = m.fullName + when {
+                                    noExam -> ""
                                     c?.absentFromExam == true -> " · absent"
                                     c?.incomplete == true -> " · marks not all in"
                                     else -> ""
@@ -468,40 +577,61 @@ fun PromoteScreen(
                                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Cell(c?.meritPosition?.toString() ?: "—", 44, bold = true)
+                                    if (!noExam) Cell(c?.meritPosition?.toString() ?: "—", 44, bold = true)
                                     Cell("${m.fromRoll}", 48)
                                     Cell(nameLabel, 156)
                                     if (streamed) Cell(shortGroup(c?.groupName), 44)
-                                    Cell(gpaLabel, 60, bold = c?.incomplete == false)
-                                    Cell(if (c?.incomplete == true) "·" else (c?.letter ?: "—"), 44)
-                                    Cell(meritTotal?.let { fmtMark(it) } ?: "—", 56)
-                                    Cell(if (failedCount > 0) "$failedCount" else "—", 44)
-                                    if (tiePaper != null) {
-                                        Cell(c?.firstPaper?.let { fmtMark(it) } ?: "—", 60)
+                                    if (!noExam) {
+                                        Cell(gpaLabel, 60, bold = c?.incomplete == false)
+                                        Cell(if (c?.incomplete == true) "·" else (c?.letter ?: "—"), 44)
+                                        Cell(meritTotal?.let { fmtMark(it) } ?: "—", 56)
+                                        Cell(if (failedCount > 0) "$failedCount" else "—", 44)
+                                        if (tiePaper != null) {
+                                            Cell(c?.firstPaper?.let { fmtMark(it) } ?: "—", 60)
+                                        }
+                                        Cell(
+                                            when (how) {
+                                                Standing.PASSED -> "Passed"
+                                                Standing.FAILED ->
+                                                    "Failed " + c?.failed.orEmpty().joinToString(", ")
+                                                Standing.INCOMPLETE ->
+                                                    if (c?.absentFromExam == true) "Absent (no marks)"
+                                                    else "Marks not all in"
+                                            },
+                                            160,
+                                        )
                                     }
-                                    Cell(
-                                        when (how) {
-                                            Standing.PASSED -> "Passed"
-                                            Standing.FAILED ->
-                                                "Failed " + c?.failed.orEmpty().joinToString(", ")
-                                            Standing.INCOMPLETE ->
-                                                if (c?.absentFromExam == true) "Absent (no marks)"
-                                                else "Marks not all in"
-                                        },
-                                        160,
-                                    )
-                                    Cell(
-                                        when (m.what) {
-                                            What.UP -> "${m.toRoll}"
-                                            What.ARCHIVED -> "archived"
-                                            What.STAYS -> "stays"
-                                            What.APPENDED -> "${m.toRoll}"
-                                        },
-                                        72,
-                                        bold = true,
-                                    )
+                                    if (m.what == What.UP && above != null) {
+                                        OutlinedTextField(
+                                            value = customRolls[m.studentId] ?: (m.toRoll?.toString() ?: ""),
+                                            onValueChange = { v -> customRolls = customRolls + (m.studentId to v) },
+                                            singleLine = true,
+                                            modifier = Modifier.width(84.dp).padding(end = 6.dp),
+                                        )
+                                    } else {
+                                        Cell(
+                                            when (m.what) {
+                                                What.ARCHIVED -> "archived"
+                                                What.STAYS -> "stays"
+                                                else -> "${m.toRoll}"
+                                            },
+                                            84,
+                                            bold = true,
+                                        )
+                                    }
                                     Row(Modifier.width(90.dp)) {
-                                        if (how != Standing.PASSED) {
+                                        if (noExam) {
+                                            Checkbox(
+                                                checked = m.studentId !in holdBack,
+                                                onCheckedChange = { on ->
+                                                    holdBack = if (on) {
+                                                        holdBack - m.studentId
+                                                    } else {
+                                                        holdBack + m.studentId
+                                                    }
+                                                },
+                                            )
+                                        } else if (how != Standing.PASSED) {
                                             Checkbox(
                                                 checked = m.studentId in takeAnyway,
                                                 onCheckedChange = { on ->
@@ -519,9 +649,16 @@ fun PromoteScreen(
                         }
                     }
 
+                    Problem(rollProblem)
+
                     Text(
-                        "Follows Merit list order (GPA → fewer failed → total marks → " +
-                            "${tiePaper?.subjectName ?: "first paper"} → roll).",
+                        if (noExam) {
+                            "No exam selected: every student appears in current roll order. " +
+                                "Untick anyone staying down and edit any New roll number directly."
+                        } else {
+                            "Follows Merit list order (GPA → fewer failed → total marks → " +
+                                "${tiePaper?.subjectName ?: "first paper"} → roll). You can also edit New roll numbers directly."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         modifier = Modifier.padding(top = 8.dp),
@@ -532,8 +669,8 @@ fun PromoteScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Button(
-                            enabled = !working && (goingUp + archiving) > 0 &&
-                                exam?.published == true,
+                            enabled = !working && rollProblem.isEmpty() && (goingUp + archiving) > 0 &&
+                                (noExam || exam?.published == true),
                             onClick = {
                                 working = true; problem = ""; note = ""
                                 scope.launch {
@@ -547,6 +684,8 @@ fun PromoteScreen(
                                         students = people.findStudents(classId, "")
                                         into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
                                         takeAnyway = emptySet()
+                                        holdBack = emptySet()
+                                        customRolls = emptyMap()
                                         appendRemaining = false
                                     } catch (_: Exception) {
                                         problem = "That could not be saved. Nothing was changed."
