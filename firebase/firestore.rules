@@ -422,7 +422,7 @@ service cloud.firestore {
 
       match /staff/{staffId} {
         allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']) ||
-                       (isStaff(s) && resource.data.get('email', '') == myEmail());
+                       (isStaff(s) && resource.data.email == myEmail());
         allow create: if isAdmin(s) && stamped();
         allow update: if stamped() && (
           isAdmin(s) ||
