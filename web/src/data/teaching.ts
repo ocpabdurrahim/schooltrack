@@ -52,7 +52,7 @@ export function canEnterMarks(who: MarkWriter, classId: string, subjectId: strin
   if (who.kind !== 'staff') return false;
   const staff = who as { role: string; teaches?: readonly string[] };
   if (staff.role === 'ADMIN') return true;
-  if (staff.role !== 'TEACHER') return false;
+  if (staff.role !== 'TEACHER' && staff.role !== 'CLASS_TEACHER') return false;
   return teachesPaper(staff.teaches, classId, subjectId);
 }
 

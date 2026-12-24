@@ -2,6 +2,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type ClassRow, listAllClasses, saveStudent } from '../data/admin';
+import { canEditStudentInClass, managedClassesFor } from '../data/classteacher';
 import { groupOptions, normalGroup } from '../data/groups';
 import { normalReligion, religionOptions } from '../data/religions';
 import { explainPrivilege, normalPrivilege, privilegeOptions } from '../data/privileges';
@@ -59,6 +60,8 @@ export default function StudentEdit() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
 
+  const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+
   useEffect(() => {
     let live = true;
     (async () => {
@@ -75,6 +78,9 @@ export default function StudentEdit() {
           const s = await getStudent(studentId);
           if (!live) return;
           if (!s) { setProblem('No student with that number.'); return; }
+          if (isClassTeacherOnly && !canEditStudentInClass(access, s.classId, cs)) {
+            setProblem('As a Class Teacher you may add or edit students only in your assigned class.');
+          }
           getStudentPhoto(studentId).then((j) => { if (live) setPhoto(j); }).catch(() => {});
           setForm({
             fullName: s.fullName ?? '',
@@ -103,8 +109,11 @@ export default function StudentEdit() {
             status: s.status ?? 'A',
           });
         } else {
-          const first = cs.find((c) => c.active !== false);
-          if (first) setForm((f) => ({ ...f, classId: first.classId }));
+          const allowed = managedClassesFor(access, cs).filter((c) => c.active !== false);
+          if (allowed[0]) setForm((f) => ({ ...f, classId: allowed[0].classId }));
+          else if (isClassTeacherOnly) {
+            setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
+          }
         }
       } catch {
         if (live) setProblem('Could not load this page.');
@@ -140,6 +149,10 @@ export default function StudentEdit() {
   async function save() {
     if (!form.fullName.trim()) { setProblem('A student needs a name.'); return; }
     if (!form.classId) { setProblem('Pick a section. If there are none, add one first.'); return; }
+    if (isClassTeacherOnly && !canEditStudentInClass(access, form.classId, classes)) {
+      setProblem('You may add or edit students only in your assigned class.');
+      return;
+    }
 
     setBusy(true);
     setProblem('');
@@ -157,7 +170,7 @@ export default function StudentEdit() {
       navigate(`/students/${id}`);
     } catch {
       setProblem(
-        'That save was refused. Only the head or the office may add students.',
+        'That save was refused. Only the head, the office, or the assigned class teacher may save this student.',
       );
       setBusy(false);
     }
@@ -241,15 +254,17 @@ export default function StudentEdit() {
           <div style={{ flex: '2 1 200px' }}>
             <label htmlFor="cls">Section</label>
             <select id="cls" value={form.classId}
+                    disabled={isClassTeacherOnly && !isNew}
                     onChange={(e) => setForm({ ...form, classId: e.target.value })}>
               <option value="">— pick a section —</option>
-              {classes
-                .filter((c) => c.active !== false || c.classId === form.classId)
-                .map((c) => (
-                  <option key={c.classId} value={c.classId}>
-                    {c.displayName}{c.active === false ? ' (retired)' : ''}
-                  </option>
-                ))}
+              {(isClassTeacherOnly
+                ? managedClassesFor(access, classes).filter((c) => c.active !== false || c.classId === form.classId)
+                : classes.filter((c) => c.active !== false || c.classId === form.classId)
+              ).map((c) => (
+                <option key={c.classId} value={c.classId}>
+                  {c.displayName}{c.active === false ? ' (retired)' : ''}
+                </option>
+              ))}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
@@ -381,7 +396,12 @@ export default function StudentEdit() {
           <strong>Left on TC</strong> marks the student as left and counts them out of fee collection and daily registers.
         </p>
 
-        <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save student'}</button>
+        <button
+          onClick={save}
+          disabled={busy || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
+        >
+          {busy ? 'Saving…' : 'Save student'}
+        </button>
         <Link to={studentId ? `/students/${studentId}` : '/students'}
               style={{ marginLeft: 14, fontSize: 14 }}>
           cancel

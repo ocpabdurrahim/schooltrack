@@ -87,6 +87,7 @@ import io.github.ocpabdurrahim.schooltrack.data.longDate
 import io.github.ocpabdurrahim.schooltrack.data.longMonth
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.percentOf
+import io.github.ocpabdurrahim.schooltrack.data.roleLabel
 import io.github.ocpabdurrahim.schooltrack.data.trendSummary
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -260,6 +261,12 @@ fun HomeScreen(
                         Text("\u22EE", color = Muted, style = MaterialTheme.typography.titleMedium)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (staff) {
+                            DropdownMenuItem(
+                                text = { Text("My profile") },
+                                onClick = { menuOpen = false; onOpen(Screen.Profile) },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Sign out") },
                             onClick = { menuOpen = false; onSignOut() },
@@ -315,6 +322,7 @@ fun HomeScreen(
             SectionCard("GO STRAIGHT TO") {
                 ButtonGrid(
                     buildList {
+                        add("My profile" to { onOpen(Screen.Profile) })
                         add("Mark attendance" to onOpenRegister)
                         add("Scan ID cards" to onOpenScan)
                         add("Monthly sheet" to { onOpen(Screen.MonthlySheet) })
@@ -464,7 +472,7 @@ private fun Hero(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val label = when (access) {
-                    is Access.Staff -> access.role
+                    is Access.Staff -> roleLabel(access.role)
                     is Access.Guardian -> "Guardian · " + access.studentIds.size +
                         if (access.studentIds.size == 1) " student" else " students"
                     else -> "No access"

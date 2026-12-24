@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.GuardianRow
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequestRepository
@@ -48,6 +49,7 @@ import kotlinx.coroutines.launch
 
 private val ROLE_TEXT = mapOf(
     "ADMIN" to "Administrator — everything, including permissions",
+    "CLASS_TEACHER" to "Class Teacher — attendance, papers, plus add & edit students of their assigned class only",
     "TEACHER" to "Teacher — attendance and student lookup",
     "ACCOUNTS" to "Accounts — fees and expenses",
     "OFFICE" to "Office — student records and documents",
@@ -83,6 +85,8 @@ fun UsersScreen(
     var queue by remember { mutableStateOf<List<JoinRequest>>(emptyList()) }
     var asRole by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
+    var allClasses by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
+    var assignClassId by remember { mutableStateOf("") }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var pickClass by remember { mutableStateOf("") }
     var pickSubject by remember { mutableStateOf("") }
@@ -112,6 +116,7 @@ fun UsersScreen(
     // Only an administrator reaches this screen, so both lists are readable.
     LaunchedEffect(Unit) {
         classes = try { attendance.listClasses() } catch (_: Exception) { emptyList() }
+        allClasses = try { admin.listAllClasses() } catch (_: Exception) { emptyList() }
         subjects = try { exams.listSubjects() } catch (_: Exception) { emptyList() }
     }
 
@@ -504,7 +509,79 @@ fun UsersScreen(
                     m = m.copy(role = it)
                 }
 
-                if (m.role == "TEACHER") {
+                if (m.role == "TEACHER" || m.role == "CLASS_TEACHER") {
+                    if (m.role == "CLASS_TEACHER") {
+                        val memberEmail = m.email.trim().lowercase()
+                        val assigned = if (memberEmail.contains("@")) {
+                            allClasses.filter { it.classTeacher.trim().lowercase() == memberEmail }
+                        } else {
+                            emptyList()
+                        }
+                        Text(
+                            "Assigned class(es) as Class Teacher",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(top = 14.dp),
+                        )
+                        Text(
+                            "A Class Teacher can take attendance and add or edit students ONLY in their assigned class(es).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        assigned.forEach { c ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(c.displayName, style = MaterialTheme.typography.bodyMedium)
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = {
+                                        busy = true; problem = ""
+                                        scope.launch {
+                                            try {
+                                                admin.saveClass(c.copy(classTeacher = ""))
+                                                allClasses = admin.listAllClasses()
+                                            } catch (_: Exception) {
+                                                problem = refused
+                                            }
+                                            busy = false
+                                        }
+                                    },
+                                ) { Text("Unassign") }
+                            }
+                            HorizontalDivider()
+                        }
+                        if (memberEmail.contains("@")) {
+                            Picker(
+                                "Assign class",
+                                listOf("" to "Choose…") + allClasses.filter { it.active }.map {
+                                    it.classId to it.displayName +
+                                        if (it.classTeacher.isNotBlank()) " (${it.classTeacher})" else ""
+                                },
+                                assignClassId,
+                            ) { assignClassId = it }
+                            Button(
+                                enabled = !busy && assignClassId.isNotEmpty(),
+                                onClick = {
+                                    val target = allClasses.firstOrNull { it.classId == assignClassId } ?: return@Button
+                                    busy = true; problem = ""
+                                    scope.launch {
+                                        try {
+                                            admin.saveClass(target.copy(classTeacher = memberEmail))
+                                            allClasses = admin.listAllClasses()
+                                            assignClassId = ""
+                                        } catch (_: Exception) {
+                                            problem = refused
+                                        }
+                                        busy = false
+                                    }
+                                },
+                                modifier = Modifier.padding(top = 6.dp),
+                            ) { Text("Assign class") }
+                        }
+                    }
+
                     Text(
                         "Papers this teacher may enter marks for",
                         style = MaterialTheme.typography.titleSmall,

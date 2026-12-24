@@ -47,7 +47,7 @@ fun teachesPaper(teaches: List<String>?, classId: String, subjectId: String): Bo
 fun Access.canEnterMarks(classId: String, subjectId: String): Boolean {
     val staff = this as? Access.Staff ?: return false
     if (staff.role == "ADMIN") return true
-    if (staff.role != "TEACHER") return false
+    if (staff.role != "TEACHER" && staff.role != "CLASS_TEACHER") return false
     return teachesPaper(staff.teaches, classId, subjectId)
 }
 
@@ -56,7 +56,7 @@ val Access.hasPapers: Boolean
     get() = when {
         this !is Access.Staff -> false
         role == "ADMIN" -> true
-        role == "TEACHER" -> teaches.isNotEmpty()
+        role == "TEACHER" || role == "CLASS_TEACHER" -> teaches.isNotEmpty()
         else -> false
     }
 

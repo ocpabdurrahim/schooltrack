@@ -27,11 +27,16 @@ function same(a: string | undefined, b: string | undefined): boolean {
   return l !== '' && l === r;
 }
 
+/** Whether the role is a teaching role (Teacher or Class Teacher). */
+export function isTeachingRole(role: string): boolean {
+  return role === 'TEACHER' || role === 'CLASS_TEACHER';
+}
+
 /** Is this person the named class teacher of this section? */
 export function isClassTeacherOf(who: RegisterTaker, c: TaughtClass | undefined): boolean {
   if (!c || who.kind !== 'staff') return false;
   const staff = who as { role: string; email: string };
-  return staff.role === 'TEACHER' && same(staff.email, c.classTeacher);
+  return isTeachingRole(staff.role) && same(staff.email, c.classTeacher);
 }
 
 /**
@@ -41,16 +46,14 @@ export function isClassTeacherOf(who: RegisterTaker, c: TaughtClass | undefined)
  * register still has to be taken that morning, so there has to be somebody
  * who can always take it.
  *
- * A TEACHER may mark only the sections they are class teacher of -- and a
- * teacher who is nobody's class teacher may mark nothing, the safe way round.
- * No other role may mark attendance at all, which is what the rules have
- * always said.
+ * A TEACHER or CLASS_TEACHER may mark only the sections they are class
+ * teacher of -- and one who is nobody's class teacher may mark nothing.
  */
 export function canMarkAttendance(who: RegisterTaker, c: TaughtClass | undefined): boolean {
   if (who.kind !== 'staff') return false;
   const staff = who as { role: string; email: string };
   if (staff.role === 'ADMIN') return true;
-  if (staff.role !== 'TEACHER') return false;
+  if (!isTeachingRole(staff.role)) return false;
   return isClassTeacherOf(who, c);
 }
 
@@ -62,8 +65,38 @@ export function registersFor<T extends TaughtClass>(
   if (who.kind !== 'staff') return [];
   const staff = who as { role: string };
   if (staff.role === 'ADMIN') return [...classes];
-  if (staff.role !== 'TEACHER') return [];
+  if (!isTeachingRole(staff.role)) return [];
   return classes.filter((c) => isClassTeacherOf(who, c));
+}
+
+/**
+ * Sections whose students this person may add or edit.
+ * ADMIN and OFFICE manage all sections; CLASS_TEACHER manages only the
+ * sections where `c.classTeacher` matches their email.
+ */
+export function managedClassesFor<T extends TaughtClass>(
+  who: RegisterTaker,
+  classes: readonly T[],
+): T[] {
+  if (who.kind !== 'staff') return [];
+  const staff = who as { role: string; email: string };
+  if (staff.role === 'ADMIN' || staff.role === 'OFFICE') return [...classes];
+  if (staff.role === 'CLASS_TEACHER') return classes.filter((c) => same(staff.email, c.classTeacher));
+  return [];
+}
+
+/** Whether this person may add or edit a student in `classId`. */
+export function canEditStudentInClass(
+  who: RegisterTaker,
+  classId: string | undefined,
+  classes: readonly TaughtClass[],
+): boolean {
+  if (who.kind !== 'staff') return false;
+  const staff = who as { role: string; email: string };
+  if (staff.role === 'ADMIN' || staff.role === 'OFFICE') return true;
+  if (staff.role !== 'CLASS_TEACHER' || !classId) return false;
+  const cls = classes.find((c) => c.classId === classId);
+  return Boolean(cls && same(staff.email, cls.classTeacher));
 }
 
 /**

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../auth';
+import { roleLabel, useAuth } from '../auth';
 import { getSettings } from '../data/admin';
 import { activeItem, menuFor, shouldCollapse } from '../nav';
 import SoundSwitch from './SoundSwitch';
@@ -241,7 +241,15 @@ export default function Nav() {
       </div>
 
       <div className="nav-user">
-        {who && (
+        {who && access.kind === 'staff' ? (
+          <Link
+            className="nav-who"
+            to="/profile"
+            title="View or update your profile"
+          >
+            {who.name}
+          </Link>
+        ) : who && (
           <span
             className="nav-who"
             title={who.name === who.email ? who.email : `${who.name} · ${who.email}`}
@@ -249,7 +257,7 @@ export default function Nav() {
             {who.name}
           </span>
         )}
-        {access.kind === 'staff' && <span className="nav-role">{access.role}</span>}
+        {access.kind === 'staff' && <span className="nav-role">{roleLabel(access.role)}</span>}
         {access.kind === 'guardian' && <span className="nav-role">Guardian</span>}
         {/* Every screen, because the sounds are not all on one screen: the
             bell is the gate's and the buzz is mark entry's. */}

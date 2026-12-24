@@ -2,7 +2,7 @@ import { sendEmailVerification } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { type Role, useAuth } from '../auth';
+import { type Role, roleLabel, useAuth } from '../auth';
 import { SCHOOL_ID, db } from '../firebase';
 import { getSettings } from '../data/admin';
 import { todayInDhaka } from '../data/attendance';
@@ -83,6 +83,7 @@ export default function Home() {
   const role: Role | null = access.kind === 'staff' ? access.role : null;
   const money$ = role === 'ADMIN' || role === 'ACCOUNTS';
   const records = role === 'ADMIN' || role === 'OFFICE';
+  const classTeacher = role === 'CLASS_TEACHER';
   const admin = role === 'ADMIN';
 
   return (
@@ -97,7 +98,7 @@ export default function Home() {
             </p>
           </div>
           <div className="hero-me">
-            {access.kind === 'staff' && <span className="chip">{access.role}</span>}
+            {access.kind === 'staff' && <span className="chip">{roleLabel(access.role)}</span>}
             {access.kind === 'guardian' && (
               <span className="chip">
                 Guardian · {access.studentIds.length} student{access.studentIds.length === 1 ? '' : 's'}
@@ -107,6 +108,9 @@ export default function Home() {
             <span className="hero-who">
               {'name' in access ? access.name : 'email' in access ? access.email : ''}
             </span>
+            {access.kind === 'staff' && (
+              <Link className="panel-link" to="/profile">My profile →</Link>
+            )}
             {/* Sign out lives in the bar now, on every page rather than this one */}
           </div>
         </header>
@@ -120,7 +124,7 @@ export default function Home() {
               <section className="panel">
                 <div className="panel-head">
                   <h2>The school</h2>
-                  {records && <Link className="panel-link" to="/students/new">Add student →</Link>}
+                  {(records || classTeacher) && <Link className="panel-link" to="/students/new">Add student →</Link>}
                 </div>
                 <div className="stats">
                   <Stat label="Students" value={stats?.students ?? null} icon={<IconStudents />}
@@ -149,6 +153,7 @@ export default function Home() {
             <section className="panel">
               <div className="panel-head"><h2>Go straight to</h2></div>
               <nav className="actions">
+                <Action to="/profile" label="My profile" icon={<IconStaff />} />
                 <Action to="/attendance" label="Mark attendance" icon={<IconCheck />} />
                 <Action to="/scan" label="Scan ID cards" icon={<IconScan />} />
                 <Action to="/attendance/monthly" label="Monthly sheet" icon={<IconSheet />} />

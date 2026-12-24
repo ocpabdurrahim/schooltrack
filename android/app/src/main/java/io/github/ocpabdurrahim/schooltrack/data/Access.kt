@@ -64,10 +64,26 @@ sealed interface Access {
 val Access.isAdmin: Boolean
     get() = this is Access.Staff && role == "ADMIN"
 
+val Access.isClassTeacherRole: Boolean
+    get() = this is Access.Staff && role == "CLASS_TEACHER"
+
+fun roleLabel(role: String): String = when (role) {
+    "ADMIN" -> "Administrator"
+    "CLASS_TEACHER" -> "Class Teacher"
+    "TEACHER" -> "Teacher"
+    "ACCOUNTS" -> "Accounts"
+    "OFFICE" -> "Office"
+    else -> role
+}
+
 /** Student records are the office's work as much as the head's — the rules
- *  allow ADMIN and OFFICE to write them, and these screens follow. */
+ *  allow ADMIN and OFFICE to write them school-wide, while CLASS_TEACHER may
+ *  add and edit students in their assigned class only. */
 val Access.canEditStudents: Boolean
     get() = this is Access.Staff && (role == "ADMIN" || role == "OFFICE")
+
+val Access.canAddOrEditStudents: Boolean
+    get() = this is Access.Staff && (role == "ADMIN" || role == "OFFICE" || role == "CLASS_TEACHER")
 
 /** Money is the head's and the accounts user's. A teacher cannot read a
  *  payment at all, so showing them the screen would only produce a refusal. */

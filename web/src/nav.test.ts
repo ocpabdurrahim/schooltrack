@@ -77,6 +77,13 @@ describe('who sees which menus', () => {
     expect(found?.item.label).toBe('Staff ID cards');
   });
 
+  it('gives a class teacher add-student menus alongside teaching without money or setup', () => {
+    expect(labels(staffAs('CLASS_TEACHER')))
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results']);
+    expect(items(staffAs('CLASS_TEACHER'), 'Students'))
+      .toEqual(['All students', 'Add a student', 'Add many students']);
+  });
+
   it('gives a guardian and an unknown account no menus whatsoever', () => {
     expect(menuFor(GUARDIAN)).toEqual([]);
     expect(menuFor(NONE)).toEqual([]);

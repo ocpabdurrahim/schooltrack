@@ -127,7 +127,7 @@ data class GuardianRow(
     val active: Boolean,
 )
 
-val ROLES = listOf("ADMIN", "TEACHER", "ACCOUNTS", "OFFICE")
+val ROLES = listOf("ADMIN", "CLASS_TEACHER", "TEACHER", "ACCOUNTS", "OFFICE")
 
 val STAFF_STATUS = listOf("ACTIVE", "ON_LEAVE", "LEFT")
 val STAFF_TYPES = listOf("TEACHING", "NON_TEACHING")
@@ -608,6 +608,71 @@ class AdminRepository(
         return staffId
     }
 
+    suspend fun getMyStaffProfile(email: String): StaffRow? {
+        val addr = email.trim().lowercase()
+        if (addr.isEmpty()) return null
+        val doc = school().collection("staff")
+            .whereEqualTo("email", addr)
+            .limit(1)
+            .get().await().documents.firstOrNull() ?: return null
+        return StaffRow(
+            staffId = doc.id,
+            fullName = doc.getString("fullName").orEmpty(),
+            designation = doc.getString("designation"),
+            mobileNo = doc.getString("mobileNo"),
+            staffStatus = doc.getString("staffStatus") ?: "ACTIVE",
+            joinDate = doc.getString("joinDate"),
+            indexNo = doc.getString("indexNo"),
+            pdsId = doc.getString("pdsId"),
+            fullNameBn = doc.getString("fullNameBn"),
+            staffType = doc.getString("staffType"),
+            subjectName = doc.getString("subjectName"),
+            payGrade = doc.getString("payGrade"),
+            joinScale = doc.getString("joinScale"),
+            payScale = doc.getString("payScale"),
+            increments = doc.getLong("increments")?.toInt() ?: 0,
+            email = doc.getString("email"),
+            address = doc.getString("address"),
+            homeDistrict = doc.getString("homeDistrict"),
+            dob = doc.getString("dob"),
+            gender = doc.getString("gender"),
+            bloodGroup = doc.getString("bloodGroup"),
+            nid = doc.getString("nid"),
+            bankAccount = doc.getString("bankAccount"),
+        )
+    }
+
+    suspend fun saveMyStaffProfile(s: StaffRow) {
+        fun orClear(v: String?): Any =
+            if (v.isNullOrBlank()) FieldValue.delete() else v.trim()
+        school().collection("staff").document(s.staffId).set(
+            stamp(
+                mapOf(
+                    "fullName" to s.fullName.trim(),
+                    "fullNameBn" to orClear(s.fullNameBn),
+                    "mobileNo" to orClear(s.mobileNo),
+                    "address" to orClear(s.address),
+                    "homeDistrict" to orClear(s.homeDistrict),
+                    "dob" to orClear(s.dob),
+                    "gender" to orClear(s.gender),
+                    "bloodGroup" to orClear(s.bloodGroup),
+                    "nid" to orClear(s.nid),
+                    "bankAccount" to orClear(s.bankAccount),
+                    "subjectName" to orClear(s.subjectName),
+                ),
+            ),
+            SetOptions.merge(),
+        ).await()
+    }
+
+    suspend fun saveMyMemberName(email: String, name: String) {
+        val addr = email.trim().lowercase()
+        school().collection("members").document(addr).set(
+            stamp(mapOf("name" to name.trim())),
+            SetOptions.merge(),
+        ).await()
+    }
+
     // -----------------------------------------------------------------------
     // who may sign in
 
@@ -642,7 +707,7 @@ class AdminRepository(
                 // administrator's old papers lying on the record. An empty
                 // list must survive `stamp`, which drops empty strings but
                 // not empty lists.
-                "teaches" to if (m.role == "TEACHER") m.teaches else emptyList()
+                "teaches" to if (m.role == "TEACHER" || m.role == "CLASS_TEACHER") m.teaches else emptyList()
             ),
             SetOptions.merge(),
         ).await()

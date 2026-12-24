@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,12 +33,16 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.PhotosRepository
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
+import io.github.ocpabdurrahim.schooltrack.data.canEditStudentInClass
 import io.github.ocpabdurrahim.schooltrack.data.decodePhoto
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.managedClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.groupOptions
 import io.github.ocpabdurrahim.schooltrack.data.normalGroup
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
@@ -72,6 +77,7 @@ fun StudentEditScreen(
     onSaved: (String) -> Unit,
     onBack: () -> Unit,
     email: String = "",
+    access: Access? = null,
     admin: AdminRepository = remember { AdminRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     photos: PhotosRepository = remember { PhotosRepository() },
@@ -111,11 +117,10 @@ fun StudentEditScreen(
         }
     }
 
+    val isClassTeacherOnly = access?.isClassTeacherRole == true
+
     LaunchedEffect(studentId) {
         try {
-            // ALL classes, not only those in use: a student may sit in a section
-            // that has since been retired, and dropping it here would silently
-            // blank their section the next time anyone saved the record.
             classes = admin.listAllClasses()
             subjects = runCatching { exams.listSubjects() }.getOrDefault(emptyList())
             if (studentId.isNotEmpty()) {
@@ -124,21 +129,29 @@ fun StudentEditScreen(
                 if (s == null) {
                     problem = "No student with that number."
                 } else {
-                    // Through normalGroup, so a record written "commerce" by hand
-                    // or by an older import arrives as one of the picker's own
-                    // options. Left raw it would match none of them, the picker
-                    // would read as none, and the next save would wipe the group.
+                    if (isClassTeacherOnly) {
+                        val ct = classes.firstOrNull { it.classId == s.classId }?.classTeacher
+                        if (access?.canEditStudentInClass(s.classId, ct) != true) {
+                            problem = "As a Class Teacher you may add or edit students only in your assigned class."
+                        }
+                    }
                     form = s.copy(
                         groupName = normalGroup(s.groupName).ifEmpty { null },
                         religion = normalReligion(s.religion).ifEmpty { null },
-                        // Blank reads as Regular: what every record written
-                        // before this field existed means -- the full rate.
                         privilege = normalPrivilege(s.privilege),
                         optionalSubjectId = s.optionalSubjectId,
                     )
                 }
             } else {
-                classes.firstOrNull { it.active }?.let { form = form.copy(classId = it.classId) }
+                val allowed = if (isClassTeacherOnly && access != null) {
+                    access.managedClassesFor(classes) { it.classTeacher }.filter { it.active }
+                } else {
+                    classes.filter { it.active }
+                }
+                if (allowed.isNotEmpty()) form = form.copy(classId = allowed.first().classId)
+                else if (isClassTeacherOnly) {
+                    problem = "No class is assigned to you yet. Ask an administrator to assign your class."
+                }
             }
         } catch (_: Exception) {
             problem = "Could not load this screen."
@@ -223,13 +236,27 @@ fun StudentEditScreen(
                     numeric = true,
                 ) { form = form.copy(rollNo = it.toLongOrNull() ?: 0L) }
 
-                Picker(
-                    "Section",
-                    classes
+                val shownSections = if (isClassTeacherOnly && access != null) {
+                    access.managedClassesFor(classes) { it.classTeacher }
                         .filter { it.active || it.classId == form.classId }
-                        .map { it.classId to it.displayName + if (!it.active) " (retired)" else "" },
-                    form.classId,
-                ) { form = form.copy(classId = it) }
+                } else {
+                    classes.filter { it.active || it.classId == form.classId }
+                }
+                if (!isClassTeacherOnly || studentId.isEmpty()) {
+                    Picker(
+                        "Section",
+                        shownSections.map { it.classId to it.displayName + if (!it.active) " (retired)" else "" },
+                        form.classId,
+                    ) { form = form.copy(classId = it) }
+                } else {
+                    OutlinedTextField(
+                        value = classes.firstOrNull { it.classId == form.classId }?.displayName ?: form.classId,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Section") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
 
                 Field("Registration no.", form.regNo.orEmpty()) { form = form.copy(regNo = it) }
                 Picker(
@@ -310,8 +337,12 @@ fun StudentEditScreen(
                     modifier = Modifier.padding(top = 12.dp),
                 )
 
+                val selectedTeacher = classes.firstOrNull { it.classId == form.classId }?.classTeacher
+                val allowedToSave = !isClassTeacherOnly || (
+                    access?.canEditStudentInClass(form.classId, selectedTeacher) == true
+                    )
                 Button(
-                    enabled = !busy,
+                    enabled = !busy && allowedToSave,
                     onClick = {
                         if (form.fullName.isBlank()) {
                             problem = "A student needs a name."
@@ -319,6 +350,10 @@ fun StudentEditScreen(
                         }
                         if (form.classId.isBlank()) {
                             problem = "Pick a section. If there are none, add one first."
+                            return@Button
+                        }
+                        if (!allowedToSave) {
+                            problem = "You may add or edit students only in your assigned class."
                             return@Button
                         }
                         busy = true; problem = ""

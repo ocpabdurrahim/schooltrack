@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth';
 import { type ClassRow, listAllClasses, saveStudent } from '../data/admin';
+import { managedClassesFor } from '../data/classteacher';
 import {
   type StudentRow, parseStudentRows, prepareStudentRows, studentColumn,
 } from '../data/batch';
@@ -62,6 +64,7 @@ function intoColumns(text: string): Cells {
 }
 
 export default function StudentsBatch() {
+  const { access } = useAuth();
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [classId, setClassId] = useState('');
   const [cells, setCells] = useState<Cells>(() => blankGrid(8, COLUMNS.length));
@@ -76,13 +79,13 @@ export default function StudentsBatch() {
   useEffect(() => {
     listAllClasses()
       .then((cs) => {
-        setClasses(cs);
-        const first = cs.find((c) => c.active !== false);
-        if (first) setClassId(first.classId);
+        const visible = managedClassesFor(access, cs).filter((c) => c.active !== false);
+        setClasses(visible);
+        if (visible[0]) setClassId(visible[0].classId);
       })
       .catch(() => setProblem('Could not read the sections.'))
       .finally(() => setBusy(false));
-  }, []);
+  }, [access]);
 
   const section = classes.find((c) => c.classId === classId);
 

@@ -616,6 +616,63 @@ export async function saveStaff(s: Omit<StaffRow, 'staffId'> & { staffId?: strin
   return staffId;
 }
 
+export type StaffSelfProfileUpdate = Pick<
+  StaffRow,
+  | 'fullName'
+  | 'fullNameBn'
+  | 'mobileNo'
+  | 'address'
+  | 'homeDistrict'
+  | 'dob'
+  | 'gender'
+  | 'bloodGroup'
+  | 'nid'
+  | 'bankAccount'
+  | 'subjectName'
+>;
+
+export async function getMyStaffProfile(email: string): Promise<StaffRow | null> {
+  const addr = email.trim().toLowerCase();
+  if (!addr) return null;
+  const snap = await getDocs(query(collection(school(), 'staff'), where('email', '==', addr), limit(1)));
+  if (snap.empty) return null;
+  const d = snap.docs[0];
+  return { staffId: d.id, ...(d.data() as Omit<StaffRow, 'staffId'>) };
+}
+
+/** Allows any signed-in staff member to update personal fields on their own linked staff record. */
+export async function saveMyStaffProfile(staffId: string, s: StaffSelfProfileUpdate): Promise<void> {
+  const t = (v: string | undefined) =>
+    v === undefined ? undefined : v.trim() === '' ? deleteField() : v.trim();
+  await setDoc(
+    doc(school(), 'staff', staffId),
+    stamp(clean({
+      fullName: s.fullName.trim(),
+      fullNameBn: t(s.fullNameBn),
+      mobileNo: t(s.mobileNo),
+      address: t(s.address),
+      homeDistrict: t(s.homeDistrict),
+      dob: t(s.dob),
+      gender: t(s.gender),
+      bloodGroup: t(s.bloodGroup),
+      nid: t(s.nid),
+      bankAccount: t(s.bankAccount),
+      subjectName: t(s.subjectName),
+    })),
+    { merge: true },
+  );
+}
+
+/** Allows any signed-in staff member to update their own display name in `members/{email}`. */
+export async function saveMyMemberName(email: string, name: string): Promise<void> {
+  const addr = email.trim().toLowerCase();
+  await setDoc(
+    doc(school(), 'members', addr),
+    stamp({ name: name.trim() }),
+    { merge: true },
+  );
+}
+
 // ---------------------------------------------------------------------------
 // who may sign in
 //
@@ -626,12 +683,10 @@ export async function saveStaff(s: Omit<StaffRow, 'staffId'> & { staffId?: strin
 export type MemberRow = {
   email: string;
   name: string;
-  role: 'ADMIN' | 'TEACHER' | 'ACCOUNTS' | 'OFFICE';
+  role: 'ADMIN' | 'TEACHER' | 'CLASS_TEACHER' | 'ACCOUNTS' | 'OFFICE';
   active: boolean;
-  /** The papers a TEACHER may enter marks for: `classId|subjectId` keys, read
-   *  by the Firestore rule off this same document. Empty or absent means no
-   *  paper at all, which is the safe way round for a new account. Ignored for
-   *  every other role. */
+  /** The papers a TEACHER or CLASS_TEACHER may enter marks for: `classId|subjectId`
+   *  keys, read by the Firestore rule off this same document. */
   teaches?: string[];
   deleted?: boolean;
 };
@@ -657,9 +712,8 @@ export async function saveMember(m: MemberRow) {
     doc(school(), 'members', email),
     stamp({
       email, name: m.name.trim(), role: m.role, active: m.active, deleted: false,
-      // Only a teacher is given papers; carrying a stale list on a promoted
-      // administrator would be confusing to read and pointless to keep.
-      teaches: m.role === 'TEACHER' ? (m.teaches ?? []) : [],
+      // Teachers and Class Teachers may hold mark-entry papers; other roles stay empty.
+      teaches: (m.role === 'TEACHER' || m.role === 'CLASS_TEACHER') ? (m.teaches ?? []) : [],
     }),
     { merge: true },
   );

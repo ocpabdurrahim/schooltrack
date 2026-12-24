@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth';
 import {
+  type ClassRow,
   type GuardianRow,
   type MemberRow,
+  listAllClasses,
   listGuardians,
   listMembers,
   removeGuardian,
   removeMember,
+  saveClass,
   saveGuardian,
   saveMember,
 } from '../data/admin';
@@ -25,6 +28,7 @@ import { createStaffAccount, sendResetLink } from '../data/staffaccounts';
 
 const ROLES: Record<MemberRow['role'], string> = {
   ADMIN: 'Administrator — everything, including these permissions',
+  CLASS_TEACHER: 'Class Teacher — attendance, papers, plus add & edit students of their assigned class only',
   TEACHER: 'Teacher — attendance, student lookup, and marks for their own papers',
   ACCOUNTS: 'Accounts — fees and expenses',
   OFFICE: 'Office — student records and documents',
@@ -45,6 +49,8 @@ export default function Users() {
   const [children, setChildren] = useState<StudentDetail[]>([]);
   const [search, setSearch] = useState('');
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [allClasses, setAllClasses] = useState<ClassRow[]>([]);
+  const [assignClassId, setAssignClassId] = useState('');
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [pickClass, setPickClass] = useState('');
   const [pickSubject, setPickSubject] = useState('');
@@ -87,8 +93,12 @@ export default function Users() {
 
   // Only an administrator reaches this page, so both lists are readable.
   useEffect(() => {
-    Promise.all([listClasses().catch(() => []), listSubjects().catch(() => [])])
-      .then(([cs, ss]) => { setClasses(cs); setSubjects(ss); });
+    Promise.all([
+      listClasses().catch(() => []),
+      listAllClasses().catch(() => [] as ClassRow[]),
+      listSubjects().catch(() => []),
+    ])
+      .then(([cs, acs, ss]) => { setClasses(cs); setAllClasses(acs); setSubjects(ss); });
   }, []);
 
   const pickedClass = classes.find((c) => c.classId === pickClass);
@@ -111,6 +121,25 @@ export default function Users() {
 
   const removePaper = (key: string) =>
     setM({ ...m, teaches: (m.teaches ?? []).filter((k) => k !== key) });
+
+  const memberEmail = m.email.trim().toLowerCase();
+  const assignedClasses = memberEmail
+    ? allClasses.filter((c) => (c.classTeacher ?? '').trim().toLowerCase() === memberEmail)
+    : [];
+
+  async function assignAsClassTeacher(cls: ClassRow, teacherEmail: string) {
+    setBusy(true);
+    setProblem('');
+    try {
+      await saveClass({ ...cls, classTeacher: teacherEmail });
+      setAllClasses(await listAllClasses());
+      setAssignClassId('');
+    } catch {
+      setProblem('Could not update class assignment.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   // the child picker searches only when asked, so typing an email never costs reads
   useEffect(() => {
@@ -482,8 +511,70 @@ export default function Users() {
           {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
 
-        {m.role === 'TEACHER' && (
+        {(m.role === 'TEACHER' || m.role === 'CLASS_TEACHER') && (
           <div style={{ marginTop: 14 }}>
+            {m.role === 'CLASS_TEACHER' && (
+              <div style={{ marginBottom: 16 }}>
+                <label>Assigned class(es) as Class Teacher</label>
+                <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
+                  A Class Teacher can mark attendance and add or edit students ONLY in the class(es)
+                  assigned below (or on <a href="/classes">Classes and sections</a>).
+                </p>
+                {!memberEmail.includes('@') ? (
+                  <p style={{ color: 'var(--muted)', fontSize: 13 }}>Enter the staff member’s email above first.</p>
+                ) : (
+                  <>
+                    {assignedClasses.length === 0 ? (
+                      <p style={{ color: 'var(--muted)', fontSize: 13 }}>No class assigned yet.</p>
+                    ) : (
+                      assignedClasses.map((c) => (
+                        <div className="row" key={c.classId}>
+                          <span style={{ color: 'var(--ink)' }}>{c.displayName}</span>
+                          <button
+                            type="button"
+                            className="link"
+                            disabled={busy}
+                            onClick={() => void assignAsClassTeacher(c, '')}
+                          >
+                            unassign
+                          </button>
+                        </div>
+                      ))
+                    )}
+                    <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
+                      <div style={{ flex: '1 1 200px' }}>
+                        <label htmlFor="ac">Assign class</label>
+                        <select
+                          id="ac"
+                          value={assignClassId}
+                          onChange={(e) => setAssignClassId(e.target.value)}
+                        >
+                          <option value="">Choose…</option>
+                          {allClasses
+                            .filter((c) => c.active !== false)
+                            .map((c) => (
+                              <option key={c.classId} value={c.classId}>
+                                {c.displayName}{c.classTeacher ? ` (currently ${c.classTeacher})` : ''}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy || !assignClassId}
+                        onClick={() => {
+                          const target = allClasses.find((c) => c.classId === assignClassId);
+                          if (target) void assignAsClassTeacher(target, memberEmail);
+                        }}
+                      >
+                        Assign class
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             <label>Papers this teacher may enter marks for</label>
             <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
               Marks only. Attendance and student lookup come with the role. A

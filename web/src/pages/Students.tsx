@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
+import { managedClassesFor } from '../data/classteacher';
 import { type AttendanceTotal, attendanceTotals, marksBetween } from '../data/attendanceReports';
 import { type Subject, listSubjects } from '../data/exams';
 import { type Dues, currentYear, duesFor, money } from '../data/fees';
@@ -48,6 +49,9 @@ export default function Students() {
     && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const mayAddScoped = mayEdit
+    || (access.kind === 'staff' && access.role === 'CLASS_TEACHER'
+      && managedClassesFor(access, classes).length > 0);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classId, setClassId] = useState('');
   const [filters, setFilters] = useState<StudentFilters>(EMPTY_FILTERS);
@@ -314,13 +318,17 @@ export default function Students() {
           </button>
         </div>
 
-        {mayEdit && (
+        {(mayEdit || mayAddScoped) && (
           <p style={{ marginTop: 14, marginBottom: 0 }}>
             <Link to="/students/new">Add a student</Link>
             {' · '}
             <Link to="/students/batch">Add many at once</Link>
-            {' · '}
-            <Link to="/students/bulk">Edit multiple students</Link>
+            {mayEdit && (
+              <>
+                {' · '}
+                <Link to="/students/bulk">Edit multiple students</Link>
+              </>
+            )}
           </p>
         )}
       </div>

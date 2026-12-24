@@ -22,6 +22,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -42,6 +43,8 @@ const who = (email: string) =>
 
 const admin = () => who('admin@school.test').firestore();
 const teacher = () => who('teacher@school.test').firestore();
+const classTeacher = () => who('classteacher@school.test').firestore();
+const retiredClassTeacher = () => who('retiredct@school.test').firestore();
 const unassigned = () => who('newteacher@school.test').firestore();
 const accounts = () => who('accounts@school.test').firestore();
 const office = () => who('office@school.test').firestore();
@@ -87,6 +90,10 @@ beforeEach(async () => {
     });
     // A teacher who has been given nothing yet.
     await member('newteacher@school.test', 'TEACHER');
+    await member('classteacher@school.test', 'CLASS_TEACHER', {
+      teaches: ['63|BANGLA'],
+    });
+    await member('retiredct@school.test', 'CLASS_TEACHER', { active: false });
     await member('accounts@school.test', 'ACCOUNTS');
     await member('office@school.test', 'OFFICE');
     // left the school: still listed, but must have no access at all
@@ -108,6 +115,10 @@ beforeEach(async () => {
       className: 'Class 7', section: 'A', displayName: 'Class 7 - A',
       sortOrder: 2, active: true, classTeacher: '', updatedAt: now,
     });
+    await setDoc(doc(db, p('classes', '63')), {
+      className: 'Class 8', section: 'A', displayName: 'Class 8 - A',
+      sortOrder: 3, active: true, classTeacher: 'classteacher@school.test', updatedAt: now,
+    });
 
     for (const id of ['76', '77']) {
       await setDoc(doc(db, p('students', id)), {
@@ -115,6 +126,45 @@ beforeEach(async () => {
         className: 'Class 6', section: 'A', status: 'A', updatedAt: now,
       });
     }
+    await setDoc(doc(db, p('students', '81')), {
+      fullName: 'Student 81', rollNo: 81, classId: '63',
+      className: 'Class 8', section: 'A', status: 'A', updatedAt: now,
+    });
+
+    // Staff records & photos for self-profile tests (kept separate from
+    // staffPhotos/1 so the existing staffPhotos/1 denial test stays valid).
+    await setDoc(doc(db, p('staff', '10')), {
+      fullName: 'Abdul Karim', fullNameBn: 'আব্দুল করিম',
+      email: 'teacher@school.test', staffStatus: 'ACTIVE',
+      payScale: '16000-38640', payGrade: '10', increments: 2,
+      mobileNo: '01711111111', address: 'Matkhola', updatedAt: now,
+    });
+    await setDoc(doc(db, p('staff', '11')), {
+      fullName: 'Class Teacher Eight', email: 'classteacher@school.test',
+      staffStatus: 'ACTIVE', payScale: '22000-53060', payGrade: '9',
+      increments: 1, mobileNo: '01722222222', updatedAt: now,
+    });
+    await setDoc(doc(db, p('staff', '12')), {
+      fullName: 'Other Staff', email: 'otherstaff@school.test',
+      staffStatus: 'ACTIVE', payScale: '12500-30230', nid: '1234567890',
+      bankAccount: '999999', updatedAt: now,
+    });
+    await setDoc(doc(db, p('staff', '13')), {
+      fullName: 'Retired Teacher', email: 'retired@school.test',
+      staffStatus: 'LEFT', payScale: '12500-30230', updatedAt: now,
+    });
+    await setDoc(doc(db, p('staffPhotos', '10')), {
+      jpeg: 'data:image/jpeg;base64,AAAA', bytes: 3,
+      updatedBy: 'admin@school.test', updatedAt: now,
+    });
+    await setDoc(doc(db, p('staffPhotos', '11')), {
+      jpeg: 'data:image/jpeg;base64,BBBB', bytes: 3,
+      updatedBy: 'admin@school.test', updatedAt: now,
+    });
+    await setDoc(doc(db, p('staffPhotos', '12')), {
+      jpeg: 'data:image/jpeg;base64,CCCC', bytes: 3,
+      updatedBy: 'admin@school.test', updatedAt: now,
+    });
 
     for (const id of ['76', '77']) {
       await setDoc(doc(db, p('attendanceMarks', `2026-11-15_${id}`)), {
@@ -1555,5 +1605,470 @@ describe('the prospectus and the signup form', () => {
     await assertFails(deleteDoc(doc(stranger(), p('courseSignups', ID))));
     await assertFails(deleteDoc(doc(office(), p('courseSignups', ID))));
     await assertSucceeds(deleteDoc(doc(admin(), p('courseSignups', ID))));
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('CLASS_TEACHER role scoped to assigned class', () => {
+  const validPhoto = (bytes = 1000) => 'data:image/jpeg;base64,' + 'A'.repeat(bytes);
+
+  it('has general teaching permissions (integrations, attendance day, attendanceMarks, results)', async () => {
+    await assertSucceeds(getDoc(doc(classTeacher(), p('integrations', 'gemini'))));
+    await assertFails(
+      setDoc(doc(classTeacher(), p('integrations', 'gemini')), {
+        geminiApiKey: 'nope', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('attendance', '2026-11-16')), {
+        date: '2026-11-16', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Can mark attendance for their assigned class 63, not 61 or 62
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('attendanceMarks', '2026-11-16_81')), {
+        studentId: '81', classId: '63', rollNo: 81, date: '2026-11-16',
+        status: 'P', markedVia: 'MANUAL',
+        markedBy: 'classteacher@school.test', markedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('attendanceMarks', '2026-11-16_76')), {
+        studentId: '76', classId: '61', rollNo: 76, date: '2026-11-16',
+        status: 'P', markedVia: 'MANUAL',
+        markedBy: 'classteacher@school.test', markedAt: serverTimestamp(),
+      }),
+    );
+
+    // Can enter marks for assigned paper 63|BANGLA, not unassigned papers
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('results', 'HALF_YEARLY-2026__81__BANGLA__63')), {
+        examId: 'HALF_YEARLY-2026', studentId: '81', subjectId: 'BANGLA',
+        classId: '63', marks: 75, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('results', 'HALF_YEARLY-2026__81__MATHEMATICS__63')), {
+        examId: 'HALF_YEARLY-2026', studentId: '81', subjectId: 'MATHEMATICS',
+        classId: '63', marks: 75, updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('can create and update students ONLY in their assigned class', async () => {
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('students', '82')), {
+        fullName: 'New Class 8 Student', rollNo: 82, classId: '63',
+        className: 'Class 8', section: 'A', status: 'A', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(classTeacher(), p('students', '81')), {
+        fullName: 'Student 81 Updated', mobileNo: '01799999999',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Denied for another class's classId on create
+    await assertFails(
+      setDoc(doc(classTeacher(), p('students', '83')), {
+        fullName: 'Wrong Class Student', rollNo: 83, classId: '61',
+        className: 'Class 6', section: 'A', status: 'A', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('students', '84')), {
+        fullName: 'No Class Student', rollNo: 84, classId: '',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('students', '85')), {
+        fullName: 'Nonexistent Class Student', rollNo: 85, classId: '999',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Denied when updating a student in another class
+    await assertFails(
+      updateDoc(doc(classTeacher(), p('students', '76')), {
+        fullName: 'Hijacked', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Denied when trying to move a student out of their class or into another class
+    await assertFails(
+      updateDoc(doc(classTeacher(), p('students', '81')), {
+        classId: '61', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(classTeacher(), p('students', '81')), {
+        classId: '62', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Denied without stamp or with invalid fullName
+    await assertFails(
+      setDoc(doc(classTeacher(), p('students', '86')), {
+        fullName: 'Unstamped', rollNo: 86, classId: '63',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('students', '87')), {
+        fullName: '', rollNo: 87, classId: '63', updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('can create, update, and delete studentPhotos ONLY for students in their assigned class', async () => {
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('studentPhotos', '81')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'classteacher@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertSucceeds(deleteDoc(doc(classTeacher(), p('studentPhotos', '81'))));
+
+    // Denied for student in another class or nonexistent student
+    await assertFails(
+      setDoc(doc(classTeacher(), p('studentPhotos', '76')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'classteacher@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertFails(deleteDoc(doc(classTeacher(), p('studentPhotos', '76'))));
+    await assertFails(
+      setDoc(doc(classTeacher(), p('studentPhotos', '999')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'classteacher@school.test', updatedAt: new Date(),
+      }),
+    );
+
+    // Size & format guards still hold for CLASS_TEACHER
+    await assertFails(
+      setDoc(doc(classTeacher(), p('studentPhotos', '81')), {
+        jpeg: validPhoto(200_001), bytes: 150_001,
+        updatedBy: 'classteacher@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('studentPhotos', '81')), {
+        jpeg: 'https://example.test/photo.jpg',
+        updatedBy: 'classteacher@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+
+  it('plain TEACHER (even when named as classTeacher on classes/61) CANNOT create/update students or studentPhotos', async () => {
+    await assertFails(
+      setDoc(doc(teacher(), p('students', '78')), {
+        fullName: 'Plain Teacher Student', rollNo: 78, classId: '61',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('students', '76')), {
+        fullName: 'Modified by Plain Teacher', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(teacher(), p('studentPhotos', '76')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'teacher@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+
+  it('inactive CLASS_TEACHER cannot manage students or photos', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, p('classes', '64')), {
+        className: 'Class 9', section: 'A', displayName: 'Class 9 - A',
+        sortOrder: 4, active: true, classTeacher: 'retiredct@school.test', updatedAt: new Date(),
+      });
+      await setDoc(doc(db, p('students', '91')), {
+        fullName: 'Student 91', rollNo: 91, classId: '64', updatedAt: new Date(),
+      });
+    });
+
+    await assertFails(
+      setDoc(doc(retiredClassTeacher(), p('students', '92')), {
+        fullName: 'Should Fail', rollNo: 92, classId: '64', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(retiredClassTeacher(), p('students', '91')), {
+        fullName: 'Should Fail', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(retiredClassTeacher(), p('studentPhotos', '91')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'retiredct@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+});
+
+describe('staff self-profile view and update', () => {
+  const validPhoto = (bytes = 1000) => 'data:image/jpeg;base64,' + 'A'.repeat(bytes);
+
+  it('staff can update ONLY their own members/{email}.name, never role/active/deleted/teaches', async () => {
+    await assertSucceeds(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        name: 'Abdul Karim', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(classTeacher(), p('members', 'classteacher@school.test')), {
+        name: 'Class Teacher Name', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Cannot update someone else's member doc
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'classteacher@school.test')), {
+        name: 'Hijacked', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Cannot escalate role, toggle active/deleted, widen teaches, or add extra fields
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        name: 'Abdul Karim', role: 'ADMIN', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        role: 'CLASS_TEACHER', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        teaches: ['61|MATHEMATICS'], updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        active: false, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        deleted: true, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        name: 'Abdul Karim', extraField: 'x', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Name validation & timestamp checks
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        name: '', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        name: 'x'.repeat(121), updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        name: 123, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('members', 'teacher@school.test')), {
+        name: 'Unstamped',
+      }),
+    );
+
+    // Retired/inactive staff cannot update their member doc
+    await assertFails(
+      updateDoc(doc(retired(), p('members', 'retired@school.test')), {
+        name: 'Back In', updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it('staff can read their own staff/{id} doc (get & scoped query), not others', async () => {
+    await assertSucceeds(getDoc(doc(teacher(), p('staff', '10'))));
+    await assertSucceeds(getDoc(doc(classTeacher(), p('staff', '11'))));
+    await assertSucceeds(
+      getDocs(query(collection(teacher(), p('staff')), where('email', '==', 'teacher@school.test'))),
+    );
+
+    // Denied for other staff docs or whole-collection list
+    await assertFails(getDoc(doc(teacher(), p('staff', '11'))));
+    await assertFails(getDoc(doc(teacher(), p('staff', '12'))));
+    await assertFails(getDocs(collection(teacher(), p('staff'))));
+
+    // Denied for retired staff even on their own doc
+    await assertFails(getDoc(doc(retired(), p('staff', '13'))));
+  });
+
+  it('staff can update their own editable staff/{id} fields, and CANNOT alter payScale/staffStatus/etc.', async () => {
+    await assertSucceeds(
+      updateDoc(doc(teacher(), p('staff', '10')), {
+        fullName: 'Abdul Karim Mia',
+        fullNameBn: 'আব্দুল করিম মিয়া',
+        mobileNo: '01788888888',
+        address: 'Dhaka',
+        homeDistrict: 'Kishoreganj',
+        dob: '1985-01-01',
+        gender: 'Male',
+        bloodGroup: 'O+',
+        nid: '1985123456789',
+        bankAccount: '1122334455',
+        subjectName: 'English',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Can also clear an optional field via deleteField()
+    await assertSucceeds(
+      updateDoc(doc(teacher(), p('staff', '10')), {
+        address: deleteField(),
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    await assertSucceeds(
+      updateDoc(doc(classTeacher(), p('staff', '11')), {
+        mobileNo: '01811111111',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Cannot create a staff doc
+    await assertFails(
+      setDoc(doc(teacher(), p('staff', '99')), {
+        fullName: 'Self Created', email: 'teacher@school.test',
+        staffStatus: 'ACTIVE', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Cannot edit someone else's staff doc
+    await assertFails(
+      updateDoc(doc(teacher(), p('staff', '12')), {
+        fullName: 'Hijacked', updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // Cannot alter protected payroll, status, role/identity fields
+    for (const forbidden of [
+      { payScale: '99999-99999' },
+      { payGrade: '1' },
+      { joinScale: '99999-99999' },
+      { increments: 20 },
+      { staffStatus: 'LEFT' },
+      { indexNo: 'N0000001' },
+      { pdsId: 'PDS-1' },
+      { designation: 'Principal' },
+      { joinDate: '2000-01-01' },
+      { staffType: 'NON_TEACHING' },
+      { email: 'otherstaff@school.test' },
+      { extraArbitraryField: 'bad' },
+    ]) {
+      await assertFails(
+        updateDoc(doc(teacher(), p('staff', '10')), {
+          ...forbidden,
+          updatedAt: serverTimestamp(),
+        }),
+      );
+    }
+
+    // Cannot set invalid fullName, oversized optional strings, or missing stamp
+    await assertFails(
+      updateDoc(doc(teacher(), p('staff', '10')), {
+        fullName: '', updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('staff', '10')), {
+        fullName: 'x'.repeat(121), updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('staff', '10')), {
+        address: 'x'.repeat(301), updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('staff', '10')), {
+        mobileNo: 1711111111, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('staff', '10')), {
+        mobileNo: '01700000000',
+      }),
+    );
+  });
+
+  it('staff can read, update, and delete their own staffPhotos/{id}, not others', async () => {
+    await assertSucceeds(getDoc(doc(teacher(), p('staffPhotos', '10'))));
+    await assertSucceeds(getDoc(doc(classTeacher(), p('staffPhotos', '11'))));
+
+    await assertSucceeds(
+      setDoc(doc(teacher(), p('staffPhotos', '10')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'teacher@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('staffPhotos', '11')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'classteacher@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertSucceeds(deleteDoc(doc(teacher(), p('staffPhotos', '10'))));
+
+    // Denied for other staff photos or nonexistent staff docs
+    await assertFails(getDoc(doc(teacher(), p('staffPhotos', '11'))));
+    await assertFails(getDoc(doc(teacher(), p('staffPhotos', '12'))));
+    await assertFails(
+      setDoc(doc(teacher(), p('staffPhotos', '12')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'teacher@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertFails(deleteDoc(doc(teacher(), p('staffPhotos', '12'))));
+    await assertFails(
+      setDoc(doc(teacher(), p('staffPhotos', '999')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'teacher@school.test', updatedAt: new Date(),
+      }),
+    );
+
+    // Photo size & format checks still enforced
+    await assertFails(
+      setDoc(doc(teacher(), p('staffPhotos', '10')), {
+        jpeg: validPhoto(200_001), bytes: 150_001,
+        updatedBy: 'teacher@school.test', updatedAt: new Date(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(teacher(), p('staffPhotos', '10')), {
+        jpeg: 'https://example.test/photo.jpg',
+        updatedBy: 'teacher@school.test', updatedAt: new Date(),
+      }),
+    );
+
+    // Retired staff cannot read/write their own staffPhoto
+    await assertFails(getDoc(doc(retired(), p('staffPhotos', '13'))));
+    await assertFails(
+      setDoc(doc(retired(), p('staffPhotos', '13')), {
+        jpeg: validPhoto(), bytes: 750,
+        updatedBy: 'retired@school.test', updatedAt: new Date(),
+      }),
+    );
   });
 });

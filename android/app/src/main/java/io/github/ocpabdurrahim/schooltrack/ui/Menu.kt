@@ -1,6 +1,7 @@
 package io.github.ocpabdurrahim.schooltrack.ui
 
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.canAddOrEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
@@ -20,7 +21,7 @@ import io.github.ocpabdurrahim.schooltrack.data.isAdmin
  * how a teacher ends up with three sections rather than six, two of them empty.
  */
 
-enum class Need { STAFF, ADMIN, MONEY, RECORDS }
+enum class Need { STAFF, ADMIN, MONEY, RECORDS, CLASS_OR_RECORDS }
 
 data class MenuItem(
     val label: String,
@@ -37,9 +38,9 @@ private val ALL = listOf(
         "Students",
         listOf(
             MenuItem("All students", Screen.Students, Need.STAFF, "search by name, roll or class"),
-            MenuItem("Add a student", Screen.StudentEdit, Need.RECORDS),
+            MenuItem("Add a student", Screen.StudentEdit, Need.CLASS_OR_RECORDS),
             MenuItem(
-                "Add many students", Screen.StudentsBatch, Need.RECORDS,
+                "Add many students", Screen.StudentsBatch, Need.CLASS_OR_RECORDS,
                 "a form like a spreadsheet, a row each",
             ),
             // ID cards are per student on the phone: opened from the student,
@@ -139,8 +140,10 @@ fun allows(access: Access, needs: Need): Boolean = when (needs) {
     Need.ADMIN -> access.isAdmin
     // a teacher cannot read a payment at all, so the screen would only refuse
     Need.MONEY -> access.canCollectFees
-    // student records are the office's work as much as the head's
+    // student records are the office's work school-wide; a class teacher
+    // may add and edit students of their own assigned class
     Need.RECORDS -> access.canEditStudents
+    Need.CLASS_OR_RECORDS -> access.canAddOrEditStudents
 }
 
 fun menuFor(access: Access): List<MenuGroup> =

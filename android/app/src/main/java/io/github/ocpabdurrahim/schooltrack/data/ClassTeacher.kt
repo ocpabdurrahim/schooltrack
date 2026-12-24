@@ -28,10 +28,12 @@ private fun same(a: String?, b: String?): Boolean {
     return l.isNotEmpty() && l == r
 }
 
+fun isTeachingRole(role: String): Boolean = role == "TEACHER" || role == "CLASS_TEACHER"
+
 /** Is this person the named class teacher of this section? */
 fun Access.isClassTeacherOf(classTeacher: String?): Boolean {
     val staff = this as? Access.Staff ?: return false
-    return staff.role == "TEACHER" && same(staff.email, classTeacher)
+    return isTeachingRole(staff.role) && same(staff.email, classTeacher)
 }
 
 /**
@@ -49,7 +51,7 @@ fun Access.isClassTeacherOf(classTeacher: String?): Boolean {
 fun Access.canMarkRegister(classTeacher: String?): Boolean {
     val staff = this as? Access.Staff ?: return false
     if (staff.role == "ADMIN") return true
-    if (staff.role != "TEACHER") return false
+    if (!isTeachingRole(staff.role)) return false
     return isClassTeacherOf(classTeacher)
 }
 
@@ -57,8 +59,28 @@ fun Access.canMarkRegister(classTeacher: String?): Boolean {
 fun <T> Access.registersFor(classes: List<T>, classTeacherOf: (T) -> String?): List<T> {
     val staff = this as? Access.Staff ?: return emptyList()
     if (staff.role == "ADMIN") return classes
-    if (staff.role != "TEACHER") return emptyList()
+    if (!isTeachingRole(staff.role)) return emptyList()
     return classes.filter { isClassTeacherOf(classTeacherOf(it)) }
+}
+
+/**
+ * Sections whose students this person may add or edit.
+ * ADMIN and OFFICE manage all sections; CLASS_TEACHER manages only the
+ * sections where `classTeacher` matches their email.
+ */
+fun <T> Access.managedClassesFor(classes: List<T>, classTeacherOf: (T) -> String?): List<T> {
+    val staff = this as? Access.Staff ?: return emptyList()
+    if (staff.role == "ADMIN" || staff.role == "OFFICE") return classes
+    if (staff.role == "CLASS_TEACHER") return classes.filter { same(staff.email, classTeacherOf(it)) }
+    return emptyList()
+}
+
+/** Whether this person may add or edit a student in a section with [classTeacher]. */
+fun Access.canEditStudentInClass(classId: String?, classTeacher: String?): Boolean {
+    val staff = this as? Access.Staff ?: return false
+    if (staff.role == "ADMIN" || staff.role == "OFFICE") return true
+    if (staff.role != "CLASS_TEACHER" || classId.isNullOrBlank()) return false
+    return same(staff.email, classTeacher)
 }
 
 /**

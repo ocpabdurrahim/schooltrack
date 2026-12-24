@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceSummary
 import io.github.ocpabdurrahim.schooltrack.data.ClassAbove
@@ -41,6 +42,8 @@ import io.github.ocpabdurrahim.schooltrack.data.DocumentsRepository
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.IssuedDocument
 import io.github.ocpabdurrahim.schooltrack.data.Tabulation
+import io.github.ocpabdurrahim.schooltrack.data.canEditStudentInClass
+import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.nextClassBelow
@@ -64,6 +67,7 @@ fun StudentScreen(
     onOpenFees: () -> Unit,
     isGuardian: Boolean,
     onBack: () -> Unit,
+    access: Access? = null,
     people: PeopleRepository = remember { PeopleRepository() },
     examsRepo: ExamsRepository = remember { ExamsRepository() },
     docsRepo: DocumentsRepository = remember { DocumentsRepository() },
@@ -77,6 +81,7 @@ fun StudentScreen(
     var docs by remember { mutableStateOf<List<IssuedDocument>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    var studentClassTeacher by remember { mutableStateOf("") }
 
     var demoteOpen by remember { mutableStateOf(false) }
     var demoteClasses by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
@@ -91,8 +96,13 @@ fun StudentScreen(
         busy = true
         problem = ""
         try {
-            student = people.getStudent(studentId)
-            if (student == null) problem = "No student with that number."
+            val loaded = people.getStudent(studentId)
+            student = loaded
+            if (loaded == null) problem = "No student with that number."
+            else if (access != null && !access.canEditStudents) {
+                val cls = runCatching { adminRepo.listAllClasses().firstOrNull { it.classId == loaded.classId } }.getOrNull()
+                studentClassTeacher = cls?.classTeacher.orEmpty()
+            }
         } catch (_: Exception) {
             problem = "That student record could not be read."
         }
@@ -137,10 +147,14 @@ fun StudentScreen(
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        val canDemote = access?.canEditStudents ?: (onEdit != null)
+        val canEditThis = onEdit != null && (
+            access == null || access.canEditStudentInClass(student?.classId, studentClassTeacher)
+            )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Student", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            if (onEdit != null && student?.status == "A") {
+            if (canDemote && student?.status == "A") {
                 TextButton(
                     onClick = {
                         val s = student ?: return@TextButton
@@ -179,7 +193,7 @@ fun StudentScreen(
                     },
                 ) { Text(if (demoteOpen) "Close" else "Demote") }
             }
-            if (onEdit != null) TextButton(onClick = onEdit) { Text("Edit") }
+            if (canEditThis) TextButton(onClick = onEdit!!) { Text("Edit") }
             TextButton(onClick = onOpenCard) { Text("Card") }
             TextButton(onClick = onBack) { Text("Back") }
         }

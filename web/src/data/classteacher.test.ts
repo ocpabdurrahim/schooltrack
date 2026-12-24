@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  canMarkAttendance, classTeacherName, hasRegisters, isClassTeacherOf, registersFor,
+  canEditStudentInClass, canMarkAttendance, classTeacherName, hasRegisters,
+  isClassTeacherOf, managedClassesFor, registersFor,
 } from './classteacher';
 
 /**
@@ -137,5 +138,29 @@ describe('classTeacherName', () => {
       { classId: '1', classTeacher: 'x@school.bd' },
       [{ email: 'x@school.bd', name: '', active: true }],
     )).toBe('x@school.bd');
+  });
+});
+
+describe('CLASS_TEACHER scoped student management', () => {
+  const ct = { kind: 'staff' as const, role: 'CLASS_TEACHER', email: 'rahim@school.bd' };
+  const office = { kind: 'staff' as const, role: 'OFFICE', email: 'office@school.bd' };
+  const all = [six, seven, nine];
+
+  it('scopes CLASS_TEACHER to their assigned class(es) only', () => {
+    expect(isClassTeacherOf(ct, six)).toBe(true);
+    expect(canMarkAttendance(ct, six)).toBe(true);
+    expect(canMarkAttendance(ct, seven)).toBe(false);
+    expect(managedClassesFor(ct, all).map((c) => c.classId)).toEqual(['61']);
+    expect(canEditStudentInClass(ct, '61', all)).toBe(true);
+    expect(canEditStudentInClass(ct, '62', all)).toBe(false);
+    expect(canEditStudentInClass(ct, '91', all)).toBe(false);
+  });
+
+  it('denies student editing to plain TEACHER while keeping ADMIN and OFFICE school-wide', () => {
+    expect(managedClassesFor(teacher('rahim@school.bd'), all)).toEqual([]);
+    expect(canEditStudentInClass(teacher('rahim@school.bd'), '61', all)).toBe(false);
+    expect(managedClassesFor(office, all)).toHaveLength(3);
+    expect(canEditStudentInClass(office, '62', all)).toBe(true);
+    expect(canEditStudentInClass(admin, '91', all)).toBe(true);
   });
 });

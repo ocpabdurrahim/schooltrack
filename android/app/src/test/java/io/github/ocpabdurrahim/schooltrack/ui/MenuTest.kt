@@ -115,4 +115,16 @@ class MenuTest {
             }
         }
     }
+
+    @Test
+    fun `a class teacher can open add student screens without seeing office or money menus`() {
+        assertEquals(
+            listOf("Students", "Attendance", "Exams", "Results"),
+            groups(staff("CLASS_TEACHER")),
+        )
+        assertEquals(
+            listOf("All students", "Add a student", "Add many students"),
+            items(staff("CLASS_TEACHER"), "Students"),
+        )
+    }
 }

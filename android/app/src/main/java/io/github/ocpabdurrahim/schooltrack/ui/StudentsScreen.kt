@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceTotal
@@ -56,6 +57,8 @@ import io.github.ocpabdurrahim.schooltrack.data.activeFilterCount
 import io.github.ocpabdurrahim.schooltrack.data.attendanceTotals
 import io.github.ocpabdurrahim.schooltrack.data.filterOptionsFor
 import io.github.ocpabdurrahim.schooltrack.data.filterStudents
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.managedClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.normalGroup
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
@@ -70,6 +73,7 @@ fun StudentsScreen(
     onAdd: (() -> Unit)?,
     onBack: () -> Unit,
     canSeeMoney: Boolean = false,
+    access: Access? = null,
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
@@ -183,7 +187,11 @@ fun StudentsScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Students", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            if (onAdd != null) TextButton(onClick = onAdd) { Text("Add") }
+            val showAdd = onAdd != null && (
+                access == null || !access.isClassTeacherRole ||
+                    access.managedClassesFor(classes) { it.classTeacher }.isNotEmpty()
+                )
+            if (showAdd) TextButton(onClick = onAdd!!) { Text("Add") }
             TextButton(onClick = onBack) { Text("Back") }
         }
 

@@ -159,4 +159,24 @@ class ClassTeacherTest {
         val staff = listOf(rosterRow("x@school.bd", ""))
         assertEquals("x@school.bd", classTeacherName("x@school.bd", staff))
     }
+
+    @Test
+    fun `CLASS_TEACHER manages students only in assigned class while plain TEACHER cannot`() {
+        val all = listOf(six, seven, nine)
+        val roleCt = Access.Staff("CLASS_TEACHER", "Rahim", "rahim@school.bd")
+        val office = Access.Staff("OFFICE", "Office", "office@school.bd")
+
+        assertTrue(roleCt.isClassTeacherOf(six.classTeacher))
+        assertTrue(roleCt.canMarkRegister(six.classTeacher))
+        assertFalse(roleCt.canMarkRegister(seven.classTeacher))
+        assertEquals(listOf("61"), roleCt.managedClassesFor(all) { it.classTeacher }.map { it.classId })
+        assertTrue(roleCt.canEditStudentInClass(six.classId, six.classTeacher))
+        assertFalse(roleCt.canEditStudentInClass(seven.classId, seven.classTeacher))
+        assertFalse(roleCt.canEditStudentInClass(nine.classId, nine.classTeacher))
+
+        assertTrue(ct("rahim@school.bd").managedClassesFor(all) { it.classTeacher }.isEmpty())
+        assertFalse(ct("rahim@school.bd").canEditStudentInClass(six.classId, six.classTeacher))
+        assertEquals(3, office.managedClassesFor(all) { it.classTeacher }.size)
+        assertTrue(head().canEditStudentInClass(nine.classId, nine.classTeacher))
+    }
 }

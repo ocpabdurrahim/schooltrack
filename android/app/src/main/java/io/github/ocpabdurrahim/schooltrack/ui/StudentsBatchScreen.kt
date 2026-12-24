@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.Cells
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
@@ -42,6 +43,8 @@ import io.github.ocpabdurrahim.schooltrack.data.StudentRow
 import io.github.ocpabdurrahim.schooltrack.data.blankGrid
 import io.github.ocpabdurrahim.schooltrack.data.clipboardCells
 import io.github.ocpabdurrahim.schooltrack.data.gridToList
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.managedClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.parseStudentRows
 import io.github.ocpabdurrahim.schooltrack.data.pasteInto
 import io.github.ocpabdurrahim.schooltrack.data.prepareStudentRows
@@ -107,6 +110,7 @@ private val HEADINGS = COLUMNS.map { it.key }
 fun StudentsBatchScreen(
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
+    access: Access? = null,
     admin: AdminRepository = remember { AdminRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
 ) {
@@ -130,8 +134,14 @@ fun StudentsBatchScreen(
 
     LaunchedEffect(Unit) {
         try {
-            classes = admin.listAllClasses()
-            classId = classes.firstOrNull { it.active }?.classId.orEmpty()
+            val all = admin.listAllClasses()
+            val visible = if (access?.isClassTeacherRole == true) {
+                access.managedClassesFor(all) { it.classTeacher }
+            } else {
+                all
+            }
+            classes = visible
+            classId = visible.firstOrNull { it.active }?.classId.orEmpty()
         } catch (_: Exception) {
             problem = "Could not read the sections."
         }

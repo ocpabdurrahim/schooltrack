@@ -15,13 +15,14 @@ import io.github.ocpabdurrahim.schooltrack.data.SchoolEntry
 import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AccessRepository
+import io.github.ocpabdurrahim.schooltrack.data.canAddOrEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
 import kotlinx.coroutines.launch
 
 enum class Screen {
-    Home, Register, Scan, Students, Student, Children,
+    Home, Profile, Register, Scan, Students, Student, Children,
     Setup, NewSession, ResetSchool, Backup, Classes, StaffAdmin, Users, StudentEdit, StudentsBatch,
     ExamSetup, MarkEntry, QuickMarks, ScanMarks, Results, ReportCard, Promote, ProgressReport,
     Routine, SeatPlan, AdmitCards,
@@ -139,13 +140,14 @@ fun SchoolTrackApp(
 
                 screen == Screen.Students && isStaff -> StudentsScreen(
                     onOpen = { openStudent = it; go(Screen.Student) },
-                    onAdd = if (current.canEditStudents) {
+                    onAdd = if (current.canAddOrEditStudents) {
                         { editStudent = ""; go(Screen.StudentEdit) }
                     } else {
                         null
                     },
                     onBack = { back() },
                     canSeeMoney = current.canCollectFees,
+                    access = current,
                 )
 
                 screen == Screen.Children && current is Access.Guardian -> ChildrenScreen(
@@ -162,24 +164,32 @@ fun SchoolTrackApp(
                     onOpenFees = { go(Screen.StudentFees) },
                     isGuardian = current is Access.Guardian,
                     studentId = openStudent,
-                    onEdit = if (current.canEditStudents) {
+                    onEdit = if (current.canAddOrEditStudents) {
                         { editStudent = openStudent; go(Screen.StudentEdit) }
                     } else {
                         null
                     },
                     onBack = { back() },
+                    access = current,
                 )
 
-                screen == Screen.StudentsBatch && current.canEditStudents -> StudentsBatchScreen(
+                screen == Screen.StudentsBatch && current.canAddOrEditStudents -> StudentsBatchScreen(
                     onOpen = { openStudent = it; go(Screen.Student) },
                     onBack = { back() },
+                    access = current,
                 )
 
-                screen == Screen.StudentEdit && current.canEditStudents -> StudentEditScreen(
+                screen == Screen.StudentEdit && current.canAddOrEditStudents -> StudentEditScreen(
                     studentId = editStudent,
                     onSaved = { id -> openStudent = id; replaceWith(Screen.Student) },
                     onBack = { back() },
                     email = (current as? Access.Staff)?.email.orEmpty(),
+                    access = current,
+                )
+
+                screen == Screen.Profile && current is Access.Staff -> ProfileScreen(
+                    access = current,
+                    onBack = { back() },
                 )
 
                 screen == Screen.Collect && current is Access.Staff &&

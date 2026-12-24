@@ -48,6 +48,7 @@ import SalaryStructure from './pages/SalaryStructure';
 import Scan from './pages/Scan';
 import SeatPlan from './pages/SeatPlan';
 import Courses from './pages/Courses';
+import Profile from './pages/Profile';
 import Setup from './pages/Setup';
 import Staff from './pages/Staff';
 import Student from './pages/Student';
@@ -102,10 +103,17 @@ export default function App() {
   const adminOnly = (el: JSX.Element) =>
     access.kind === 'staff' && access.role === 'ADMIN' ? el : <Navigate to="/" replace />;
 
-  // Student records are the office's work as much as the head's, which is what
-  // the rules say too: students are writable by ADMIN and OFFICE.
+  // Student records are the office's work school-wide; a CLASS_TEACHER may
+  // add and edit students of their own assigned class only (enforced both
+  // here by section filter and in firestore.rules).
   const recordsOnly = (el: JSX.Element) =>
     access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE')
+      ? el
+      : <Navigate to="/" replace />;
+
+  const classOrRecordsOnly = (el: JSX.Element) =>
+    access.kind === 'staff'
+      && (access.role === 'ADMIN' || access.role === 'OFFICE' || access.role === 'CLASS_TEACHER')
       ? el
       : <Navigate to="/" replace />;
 
@@ -125,17 +133,18 @@ export default function App() {
       <UpdateBar />
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/profile" element={staffOnly(<Profile />)} />
         <Route path="/app" element={<GetApp />} />
         <Route path="/students" element={staffOnly(<Students />)} />
-        <Route path="/students/new" element={recordsOnly(<StudentEdit />)} />
-        <Route path="/students/batch" element={recordsOnly(<StudentsBatch />)} />
+        <Route path="/students/new" element={classOrRecordsOnly(<StudentEdit />)} />
+        <Route path="/students/batch" element={classOrRecordsOnly(<StudentsBatch />)} />
         <Route path="/students/bulk" element={recordsOnly(<StudentsBulk />)} />
         {/* "Update from a list" was removed. Without this the old address
             falls through to /students/:studentId and says "No student with
             id update", which reads as a fault rather than as a page that
             is gone. */}
         <Route path="/students/update" element={<Navigate to="/students" replace />} />
-        <Route path="/students/:studentId/edit" element={recordsOnly(<StudentEdit />)} />
+        <Route path="/students/:studentId/edit" element={classOrRecordsOnly(<StudentEdit />)} />
         {/* guardians reach these for their own children; the page and the
             rules both check that it is theirs */}
         <Route path="/students/:studentId" element={<Student />} />
