@@ -31,7 +31,7 @@ import {
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
-import { type TabulationSort, filterAndSortTabulation, layout, slot } from '../data/tabsheet';
+import { type TabulationSort, filterAndSortTabulation, isAbsentFromExam, layout, slot } from '../data/tabsheet';
 import { subjectRank } from '../data/subjectorder';
 import { findStudents } from '../data/people';
 
@@ -153,6 +153,7 @@ export default function Results() {
   const [classId, setClassId] = useState('');
   const [sortBy, setSortBy] = useState<TabulationSort>('roll');
   const [hideUnmarked, setHideUnmarked] = useState(false);
+  const [hideAbsent, setHideAbsent] = useState(false);
   const [rows, setRows] = useState<StudentResult[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
@@ -276,6 +277,7 @@ export default function Results() {
   const stats = subjectStats(rows, columns);
   const distribution = gradeDistribution(rows);
   const merit = meritOrder(rows);
+  const shownMerit = hideAbsent ? merit.filter((r) => !isAbsentFromExam(r.tabulation)) : merit;
 
   /**
    * A tabulation will not fit portrait, so while one is on screen the page
@@ -452,6 +454,22 @@ export default function Results() {
           </div>
         )}
 
+        {view === 'merit' && (
+          <div style={{ marginTop: 10 }}>
+            <label style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+            }}>
+              <input
+                type="checkbox"
+                checked={hideAbsent}
+                style={{ width: 'auto', margin: 0 }}
+                onChange={(e) => setHideAbsent(e.target.checked)}
+              />
+              <span>Hide absent students (no marks in any subject)</span>
+            </label>
+          </div>
+        )}
+
         <button onClick={() => print(view === 'tabulation')}>
           Print {view === 'tabulation' ? 'landscape' : 'portrait'}
         </button>
@@ -510,7 +528,9 @@ export default function Results() {
               {busy ? 'Working…'
                 : view === 'tabulation' && hideUnmarked
                   ? `${tabulationRows.length} of ${rows.length} student${rows.length === 1 ? '' : 's'} shown · ${complete} complete · ${passed} passed`
-                  : `${rows.length} student${rows.length === 1 ? '' : 's'} · ${complete} complete · ${passed} passed`}
+                  : view === 'merit' && hideAbsent
+                    ? `${shownMerit.length} of ${rows.length} student${rows.length === 1 ? '' : 's'} shown · ${complete} complete · ${passed} passed`
+                    : `${rows.length} student${rows.length === 1 ? '' : 's'} · ${complete} complete · ${passed} passed`}
             </h2>
             {!busy && noGroup.length > 0 && (
               <p style={{ color: 'var(--warn)', fontSize: 14, margin: '8px 0 0' }}>
@@ -705,7 +725,7 @@ export default function Results() {
                   </tr>
                 </thead>
                 <tbody>
-                  {merit.map((r) => (
+                  {shownMerit.map((r) => (
                     <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>
                       <td style={{ padding: '6px 4px' }}>{r.position ?? '—'}</td>
                       <td style={{ padding: '6px 4px' }}>{r.student.rollNo}</td>
@@ -797,7 +817,7 @@ export default function Results() {
                   </tr>
                 </thead>
                 <tbody>
-                  {merit.map((r) => (
+                  {shownMerit.map((r) => (
                     <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>
                       <td style={{ padding: '6px 4px', fontWeight: 700 }}>
                         {r.position ?? <span style={{ color: 'var(--muted)' }}>—</span>}

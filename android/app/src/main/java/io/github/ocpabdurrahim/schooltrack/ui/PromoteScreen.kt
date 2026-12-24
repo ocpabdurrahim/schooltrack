@@ -38,11 +38,19 @@ import io.github.ocpabdurrahim.schooltrack.data.Standing
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.What
+import io.github.ocpabdurrahim.schooltrack.data.fmtMark
+import io.github.ocpabdurrahim.schooltrack.data.gpaText
+import io.github.ocpabdurrahim.schooltrack.data.isAbsentFromExam
+import io.github.ocpabdurrahim.schooltrack.data.layout
 import io.github.ocpabdurrahim.schooltrack.data.marksTotal
 import io.github.ocpabdurrahim.schooltrack.data.nextClassAbove
 import io.github.ocpabdurrahim.schooltrack.data.promotionPlan
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
+import io.github.ocpabdurrahim.schooltrack.data.shortGroup
+import io.github.ocpabdurrahim.schooltrack.data.shortName
 import io.github.ocpabdurrahim.schooltrack.data.standing
+import io.github.ocpabdurrahim.schooltrack.data.subjectRank
+import io.github.ocpabdurrahim.schooltrack.data.subjectsForClass
 import kotlinx.coroutines.launch
 
 /**
@@ -78,6 +86,7 @@ fun PromoteScreen(
     var examId by remember { mutableStateOf("") }
     var classId by remember { mutableStateOf("") }
     var takeAnyway by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var hideAbsent by remember { mutableStateOf(false) }
 
     var busy by remember { mutableStateOf(true) }
     var working by remember { mutableStateOf(false) }
@@ -126,22 +135,39 @@ fun PromoteScreen(
         busy = false
     }
 
-    val candidates: List<Candidate> = remember(students, subjects, marks, examId) {
-        if (students.isEmpty()) {
-            emptyList()
-        } else {
-            sheetFor(students, subjects, marks, examId).map { r ->
-                Candidate(
-                    studentId = r.student.studentId,
-                    fullName = r.student.fullName,
-                    rollNo = r.student.rollNo.toInt(),
-                    gpa = r.tabulation.gpa,
-                    total = marksTotal(r.tabulation.subjects.map { it.mark }).first,
-                    failed = r.tabulation.failed,
-                    incomplete = r.tabulation.incomplete,
-                )
-            }
+    val sheet = remember(students, subjects, marks, examId) {
+        if (students.isEmpty()) emptyList() else sheetFor(students, subjects, marks, examId)
+    }
+
+    val candidates: List<Candidate> = remember(sheet) {
+        sheet.map { r ->
+            Candidate(
+                studentId = r.student.studentId,
+                fullName = r.student.fullName,
+                rollNo = r.student.rollNo.toInt(),
+                gpa = r.tabulation.gpa,
+                total = marksTotal(r.tabulation.subjects.map { it.mark }).first,
+                failed = r.tabulation.failed,
+                incomplete = r.tabulation.incomplete,
+                groupName = r.student.groupName,
+                letter = r.tabulation.letter,
+                meritGpa = r.merit.gpa,
+                meritTotal = r.merit.total,
+                failedCount = r.merit.failed,
+                firstPaper = r.merit.firstPaper,
+                meritPosition = r.position,
+                absentFromExam = isAbsentFromExam(r.tabulation),
+            )
         }
+    }
+
+    val className = here?.className ?: students.firstOrNull()?.className.orEmpty()
+    val tiePaper = remember(className, subjects) {
+        if (className.isBlank()) null
+        else subjectsForClass(subjects, className).minByOrNull { subjectRank(it) }
+    }
+    val streamed = remember(sheet) {
+        layout(sheet.map { it.tabulation }).groupSlots.any { it.size > 1 }
     }
 
     val plan = remember(classId, above?.classId, candidates, intoCount, takeAnyway) {
@@ -152,6 +178,18 @@ fun PromoteScreen(
             alreadyThere = intoCount,
             takeAnyway = takeAnyway,
         )
+    }
+
+    val byId = remember(candidates) { candidates.associateBy { it.studentId } }
+    val absentHiddenCount = remember(plan.moves, byId, takeAnyway) {
+        plan.moves.count { byId[it.studentId]?.absentFromExam == true && it.studentId !in takeAnyway }
+    }
+    val visibleMoves = remember(hideAbsent, plan.moves, byId, takeAnyway) {
+        if (hideAbsent) {
+            plan.moves.filter { byId[it.studentId]?.absentFromExam != true || it.studentId in takeAnyway }
+        } else {
+            plan.moves
+        }
     }
 
     val goingUp = plan.moves.count { it.what == What.UP }
@@ -264,6 +302,7 @@ fun PromoteScreen(
                             if (goingUp > 0) "$goingUp going up" else null,
                             if (archiving > 0) "$archiving archived" else null,
                             if (staying > 0) "$staying staying down" else null,
+                            if (hideAbsent && absentHiddenCount > 0) "$absentHiddenCount absent hidden" else null,
                         ).joinToString(" · ").ifEmpty { "Nothing to do" },
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -277,38 +316,84 @@ fun PromoteScreen(
                     }
 
                     Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = hideAbsent,
+                            onCheckedChange = { hideAbsent = it },
+                        )
+                        Text("Hide absent students (no marks in any subject)")
+                    }
+
+                    Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                             .padding(top = 10.dp),
                     ) {
                         Column {
                             Row(Modifier.padding(vertical = 6.dp)) {
-                                Cell("Merit", 56)
-                                Cell("Name", 160)
-                                Cell("Roll", 52)
-                                Cell("GPA", 56)
-                                Cell("Result", 170)
-                                Cell("New roll", 80)
-                                Cell("Take up", 70)
+                                Cell("Pos", 44, bold = true)
+                                Cell("Roll", 48, bold = true)
+                                Cell("Name", 156, bold = true)
+                                if (streamed) Cell("Grp", 44, bold = true)
+                                Cell("GPA", 60, bold = true)
+                                Cell("Grd", 44, bold = true)
+                                Cell("Total", 56, bold = true)
+                                Cell("Fail", 44, bold = true)
+                                if (tiePaper != null) Cell(shortName(tiePaper.subjectName), 60, bold = true)
+                                Cell("Result", 160, bold = true)
+                                Cell("New roll", 72, bold = true)
+                                Cell("Take up", 64, bold = true)
                             }
-                            plan.moves.forEachIndexed { i, m ->
-                                val c = candidates.firstOrNull { it.studentId == m.studentId }
+                            if (visibleMoves.isEmpty()) {
+                                Text(
+                                    "All students in this section are absent (no marks entered yet).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Muted,
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                )
+                            }
+                            visibleMoves.forEach { m ->
+                                val c = byId[m.studentId]
                                 val how = c?.let { standing(it) } ?: Standing.INCOMPLETE
+                                val failedCount = c?.failedCount ?: c?.failed?.size ?: 0
+                                val meritTotal = c?.meritTotal ?: c?.total
+                                val showBracketed = c?.incomplete == true && c.meritGpa != null
+                                val gpaLabel = if (showBracketed) {
+                                    "(${gpaText(c?.meritGpa)})"
+                                } else {
+                                    gpaText(c?.gpa)
+                                }
+                                val nameLabel = m.fullName + when {
+                                    c?.absentFromExam == true -> " · absent"
+                                    c?.incomplete == true -> " · marks not all in"
+                                    else -> ""
+                                }
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Cell(if (m.what == What.UP) "${i + 1}" else "—", 56)
-                                    Cell(m.fullName, 160)
-                                    Cell("${m.fromRoll}", 52)
-                                    Cell(c?.gpa?.let { "%.2f".format(it) } ?: "—", 56)
+                                    Cell(c?.meritPosition?.toString() ?: "—", 44, bold = true)
+                                    Cell("${m.fromRoll}", 48)
+                                    Cell(nameLabel, 156)
+                                    if (streamed) Cell(shortGroup(c?.groupName), 44)
+                                    Cell(gpaLabel, 60, bold = c?.incomplete == false)
+                                    Cell(if (c?.incomplete == true) "·" else (c?.letter ?: "—"), 44)
+                                    Cell(meritTotal?.let { fmtMark(it) } ?: "—", 56)
+                                    Cell(if (failedCount > 0) "$failedCount" else "—", 44)
+                                    if (tiePaper != null) {
+                                        Cell(c?.firstPaper?.let { fmtMark(it) } ?: "—", 60)
+                                    }
                                     Cell(
                                         when (how) {
                                             Standing.PASSED -> "Passed"
                                             Standing.FAILED ->
                                                 "Failed " + c?.failed.orEmpty().joinToString(", ")
-                                            Standing.INCOMPLETE -> "No full result yet"
+                                            Standing.INCOMPLETE ->
+                                                if (c?.absentFromExam == true) "Absent (no marks)"
+                                                else "Marks not all in"
                                         },
-                                        170,
+                                        160,
                                     )
                                     Cell(
                                         when (m.what) {
@@ -316,10 +401,10 @@ fun PromoteScreen(
                                             What.ARCHIVED -> "archived"
                                             What.STAYS -> "stays"
                                         },
-                                        80,
+                                        72,
                                         bold = true,
                                     )
-                                    Row(Modifier.width(70.dp)) {
+                                    Row(Modifier.width(64.dp)) {
                                         if (how != Standing.PASSED) {
                                             Checkbox(
                                                 checked = m.studentId in takeAnyway,
@@ -337,6 +422,14 @@ fun PromoteScreen(
                             }
                         }
                     }
+
+                    Text(
+                        "Follows Merit list order (GPA → fewer failed → total marks → " +
+                            "${tiePaper?.subjectName ?: "first paper"} → roll).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
 
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp),

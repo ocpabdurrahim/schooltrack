@@ -186,4 +186,17 @@ class PromotionTest {
         // is read rather than the position.
         assertNull(nextClassAbove(classes[3], classes))
     }
+
+    @Test
+    fun `breaks equal GPA and total ties on firstPaper and fewer failed subjects like Merit list`() {
+        val got = meritOrder(
+            listOf(
+                who(1, 5.0, 800.0).copy(firstPaper = 82.0),
+                who(2, 5.0, 800.0).copy(firstPaper = 90.0),
+                who(3, 0.0, 300.0, listOf("MATHS", "ENGLISH")).copy(failedCount = 2),
+                who(4, 0.0, 290.0, listOf("MATHS")).copy(failedCount = 1),
+            ),
+        )
+        assertEquals(listOf(2, 1, 4, 3), got.map { it.rollNo })
+    }
 }

@@ -198,4 +198,14 @@ describe('which class is above', () => {
     // read rather than the position.
     expect(nextClassAbove(classes[3], classes)).toBeNull();  // no Class 7 here
   });
+
+  it('breaks equal GPA and total ties on firstPaper and fewer failed subjects like Merit list', () => {
+    const got = meritOrder([
+      who(1, 5, 800, { firstPaper: 82 }),
+      who(2, 5, 800, { firstPaper: 90 }),
+      who(3, 0, 300, { failed: ['MATHS', 'ENGLISH'], failedCount: 2 }),
+      who(4, 0, 290, { failed: ['MATHS'], failedCount: 1 }),
+    ]);
+    expect(got.map((c) => c.rollNo)).toEqual([2, 1, 4, 3]);
+  });
 });

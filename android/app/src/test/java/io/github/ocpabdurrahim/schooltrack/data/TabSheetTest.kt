@@ -316,4 +316,29 @@ class TabSheetTest {
         assertNull(streamOf(slot(unstreamedTabulation("Islam")).group))
         assertNull(streamOf(emptyList()))
     }
+
+    @Test
+    fun detectsStudentsAbsentFromTheExam() {
+        val bangla = subject("BANGLA", 1)
+        val unmarked = tabulate(listOf(subjectMarkFor(bangla, null)))
+        val markedAbsent = tabulate(
+            listOf(
+                subjectMarkFor(
+                    bangla,
+                    ResultRow("e", "s", "BANGLA", "BANGLA", null, true, "c", 1, 100.0, false),
+                ),
+            ),
+        )
+        val scored = tabulate(
+            listOf(
+                subjectMarkFor(
+                    bangla,
+                    ResultRow("e", "s", "BANGLA", "BANGLA", 45.0, false, "c", 2, 100.0, false),
+                ),
+            ),
+        )
+        assertTrue(isAbsentFromExam(unmarked))
+        assertTrue(isAbsentFromExam(markedAbsent))
+        assertFalse(isAbsentFromExam(scored))
+    }
 }

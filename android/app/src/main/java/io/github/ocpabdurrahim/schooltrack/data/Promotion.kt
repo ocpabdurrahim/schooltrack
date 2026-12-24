@@ -33,6 +33,15 @@ data class Candidate(
     /** Compulsory subjects failed. Non-empty means the exam was failed. */
     val failed: List<String> = emptyList(),
     val incomplete: Boolean = false,
+    /** Optional Merit list fields used for tie-breaks, display, and filtering. */
+    val groupName: String? = null,
+    val letter: String = "—",
+    val meritGpa: Double? = null,
+    val meritTotal: Double? = null,
+    val failedCount: Int? = null,
+    val firstPaper: Double? = null,
+    val meritPosition: Int? = null,
+    val absentFromExam: Boolean = false,
 )
 
 enum class Standing { PASSED, FAILED, INCOMPLETE }
@@ -53,16 +62,17 @@ fun standing(c: Candidate): Standing = when {
 /**
  * The merit order: best first.
  *
- * GPA decides it, the total marks break a tie, and the roll number breaks
- * that. The last one is not arbitrary -- without it two children with
- * identical results would swap places every time the list was built, and the
- * roll numbers on offer would change between looking and pressing.
+ * Passing students sit above non-passing ones; within each tier, order matches
+ * the Merit list chain: GPA -> fewer subjects failed -> total marks -> first
+ * paper marks -> roll number.
  */
 fun meritOrder(candidates: List<Candidate>): List<Candidate> =
     candidates.sortedWith(
         compareBy<Candidate> { standing(it).ordinal }
-            .thenByDescending { it.gpa ?: -1.0 }
-            .thenByDescending { it.total ?: -1.0 }
+            .thenByDescending { it.gpa ?: it.meritGpa ?: -1.0 }
+            .thenBy { it.failedCount ?: it.failed.size }
+            .thenByDescending { it.meritTotal ?: it.total ?: -1.0 }
+            .thenByDescending { it.firstPaper ?: -1.0 }
             .thenBy { it.rollNo },
     )
 

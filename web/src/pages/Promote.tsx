@@ -7,11 +7,15 @@ import {
   listSubjects,
   marksForExam,
   sheetFor,
+  subjectsForClass,
 } from '../data/exams';
-import type { StudentDetail } from '../data/people';
+import { type StudentDetail, findStudents } from '../data/people';
 import { type ClassRow, carryOutPromotion, listAllClasses } from '../data/admin';
-import { listStudents } from '../data/attendance';
-import { marksTotal } from '../data/grading';
+import { shortGroup } from '../data/groups';
+import { gpaText, marksTotal } from '../data/grading';
+import { shortName } from '../data/shortnames';
+import { subjectRank } from '../data/subjectorder';
+import { isAbsentFromExam, layout } from '../data/tabsheet';
 import {
   type Candidate,
   type Move,
@@ -43,6 +47,7 @@ export default function Promote() {
   const [examId, setExamId] = useState('');
   const [classId, setClassId] = useState('');
   const [takeAnyway, setTakeAnyway] = useState<string[]>([]);
+  const [hideAbsent, setHideAbsent] = useState(false);
 
   const [busy, setBusy] = useState(true);
   const [working, setWorking] = useState(false);
@@ -79,14 +84,17 @@ export default function Promote() {
     setBusy(true);
     (async () => {
       try {
-        const roll = await listStudents(classId);
-        const marks = await marksForExam(examId, classId);
+        const [roll, examMarks, nextRoll] = await Promise.all([
+          findStudents(classId, ''),
+          marksForExam(examId, classId),
+          // Who is already sitting in the class above: promoting into an
+          // occupied class would hand out roll numbers somebody already has.
+          above ? findStudents(above.classId, '') : Promise.resolve([] as StudentDetail[]),
+        ]);
         if (!live) return;
-        setStudents(roll as unknown as StudentDetail[]);
-        // Who is already sitting in the class above: promoting into an
-        // occupied class would hand out roll numbers somebody already has.
-        setInto(above ? (await listStudents(above.classId)) as unknown as StudentDetail[] : []);
-        setMarks(marks);
+        setStudents(roll);
+        setInto(nextRoll);
+        setMarks(examMarks);
         setTakeAnyway([]);
         setNote('');
         setProblem('');
@@ -99,9 +107,13 @@ export default function Promote() {
     return () => { live = false; };
   }, [classId, examId, above]);
 
+  const sheet = useMemo(
+    () => (students.length ? sheetFor(students, subjects, marks, examId) : []),
+    [students, subjects, marks, examId],
+  );
+
   const candidates: Candidate[] = useMemo(() => {
-    if (!students.length) return [];
-    return sheetFor(students, subjects, marks, examId).map((r) => {
+    return sheet.map((r) => {
       const { obtained } = marksTotal(r.tabulation.subjects);
       return {
         studentId: r.student.studentId,
@@ -111,9 +123,29 @@ export default function Promote() {
         total: obtained,
         failed: r.tabulation.failed,
         incomplete: r.tabulation.incomplete,
+        groupName: r.student.groupName,
+        letter: r.tabulation.letter,
+        meritGpa: r.merit.gpa,
+        meritTotal: r.merit.total,
+        failedCount: r.merit.failed,
+        firstPaper: r.merit.firstPaper,
+        meritPosition: r.position,
+        absentFromExam: isAbsentFromExam(r.tabulation),
       };
     });
-  }, [students, subjects, marks, examId]);
+  }, [sheet]);
+
+  const className = here?.className ?? students[0]?.className ?? '';
+  const tiePaper = useMemo(
+    () => (className
+      ? [...subjectsForClass(subjects, className)].sort((a, b) => subjectRank(a) - subjectRank(b))[0] ?? null
+      : null),
+    [className, subjects],
+  );
+  const streamed = useMemo(
+    () => layout(sheet.map((r) => r.tabulation)).groupSlots.some((names) => names.length > 1),
+    [sheet],
+  );
 
   const plan = useMemo(() => promotionPlan({
     fromClassId: classId,
@@ -122,6 +154,21 @@ export default function Promote() {
     alreadyThere: into.map((s) => ({ rollNo: s.rollNo, fullName: s.fullName })),
     takeAnyway,
   }), [classId, above, candidates, into, takeAnyway]);
+
+  const byId = useMemo(
+    () => new Map(candidates.map((c) => [c.studentId, c])),
+    [candidates],
+  );
+  const absentHiddenCount = useMemo(
+    () => plan.moves.filter((m) => byId.get(m.studentId)?.absentFromExam && !takeAnyway.includes(m.studentId)).length,
+    [plan.moves, byId, takeAnyway],
+  );
+  const visibleMoves = useMemo(
+    () => (hideAbsent
+      ? plan.moves.filter((m) => !byId.get(m.studentId)?.absentFromExam || takeAnyway.includes(m.studentId))
+      : plan.moves),
+    [hideAbsent, plan.moves, byId, takeAnyway],
+  );
 
   const goingUp = plan.moves.filter((m) => m.what === 'UP').length;
   const archiving = plan.moves.filter((m) => m.what === 'ARCHIVED').length;
@@ -142,8 +189,8 @@ export default function Promote() {
         + '. Their results stay exactly where they were.',
       );
       // Reload: the class we were looking at has just changed underneath us.
-      const roll = await listStudents(classId);
-      setStudents(roll as unknown as StudentDetail[]);
+      const roll = await findStudents(classId, '');
+      setStudents(roll);
       setTakeAnyway([]);
     } catch {
       setProblem('That could not be saved. Nothing was changed.');
@@ -235,38 +282,118 @@ export default function Promote() {
               archiving > 0 ? `${archiving} archived` : '',
               staying > 0 ? `${staying} staying down` : '',
             ].filter(Boolean).join(' · ') || 'Nothing to do'}
+            {hideAbsent && absentHiddenCount > 0 ? ` · ${absentHiddenCount} absent hidden` : ''}
           </h2>
           {plan.warnings.map((w) => (
             <p key={w} className="warn" style={{ fontSize: 13 }}>{w}</p>
           ))}
 
+          <div style={{ margin: '10px 0' }}>
+            <label style={{
+              display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
+            }}>
+              <input
+                type="checkbox"
+                checked={hideAbsent}
+                style={{ width: 'auto', margin: 0 }}
+                onChange={(e) => setHideAbsent(e.target.checked)}
+              />
+              <span>Hide absent students (no marks in any subject)</span>
+            </label>
+          </div>
+
           <div className="scroll-x">
             <table className="grid">
               <thead>
                 <tr>
-                  <th>Merit</th>
+                  <th>Position</th>
+                  <th>Roll</th>
                   <th>Name</th>
-                  <th>Roll now</th>
-                  <th>GPA</th>
+                  {streamed && <th>Grp</th>}
+                  <th style={{ textAlign: 'right' }}>GPA</th>
+                  <th style={{ textAlign: 'center' }}>Grade</th>
+                  <th style={{ textAlign: 'right' }} title="The marks the merit position was worked out on.">
+                    Total
+                  </th>
+                  <th style={{ textAlign: 'right' }} title="Compulsory subjects failed, counting a blank as zero.">
+                    Failed
+                  </th>
+                  {tiePaper && (
+                    <th
+                      style={{ textAlign: 'right' }}
+                      title={`${tiePaper.subjectName} — the first paper of the school's order`}
+                    >
+                      {shortName(tiePaper.subjectName)}
+                    </th>
+                  )}
                   <th>Result</th>
                   <th>New roll</th>
                   <th>Take up anyway</th>
                 </tr>
               </thead>
               <tbody>
-                {plan.moves.map((m: Move, i: number) => {
-                  const c = candidates.find((x) => x.studentId === m.studentId);
+                {visibleMoves.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={9 + (streamed ? 1 : 0) + (tiePaper ? 1 : 0)}
+                      style={{ textAlign: 'center', color: 'var(--muted)', padding: '14px 8px' }}
+                    >
+                      All students in this section are absent (no marks entered yet). Uncheck &ldquo;Hide absent students&rdquo; to view them.
+                    </td>
+                  </tr>
+                )}
+                {visibleMoves.map((m: Move) => {
+                  const c = byId.get(m.studentId);
                   const how = standing(c ?? ({} as Candidate));
+                  const failedCount = c?.failedCount ?? c?.failed.length ?? 0;
+                  const meritTotal = c?.meritTotal ?? c?.total ?? null;
+                  const showBracketedGpa = Boolean(c?.incomplete && c?.meritGpa !== null && c?.meritGpa !== undefined);
                   return (
                     <tr key={m.studentId} className={m.what === 'STAYS' ? 'dim' : ''}>
-                      <td>{m.what === 'UP' ? i + 1 : '—'}</td>
-                      <td>{m.fullName}</td>
+                      <td><strong>{c?.meritPosition ?? '—'}</strong></td>
                       <td>{m.fromRoll}</td>
-                      <td>{c?.gpa === null || c?.gpa === undefined ? '—' : c.gpa.toFixed(2)}</td>
+                      <td>
+                        <Link to={`/students/${m.studentId}`}>{m.fullName}</Link>
+                        {c?.incomplete && (
+                          <span style={{ color: 'var(--muted)' }}>
+                            {c.absentFromExam ? ' · absent / no marks' : ' · marks not all in'}
+                          </span>
+                        )}
+                      </td>
+                      {streamed && (
+                        <td style={{ color: 'var(--muted)' }}>{shortGroup(c?.groupName)}</td>
+                      )}
+                      <td style={{
+                        textAlign: 'right',
+                        fontWeight: c?.incomplete ? 400 : 700,
+                        color: c?.incomplete
+                          ? 'var(--muted)'
+                          : c?.letter === 'F' ? 'var(--bad)' : undefined,
+                      }}>
+                        {showBracketedGpa ? `(${gpaText(c?.meritGpa ?? null)})` : gpaText(c?.gpa ?? null)}
+                      </td>
+                      <td style={{
+                        textAlign: 'center',
+                        color: c?.incomplete
+                          ? 'var(--muted)'
+                          : c?.letter === 'F' ? 'var(--bad)' : undefined,
+                      }}>
+                        {c?.incomplete ? '·' : (c?.letter || '—')}
+                      </td>
+                      <td style={{ textAlign: 'right' }}>{meritTotal ?? '—'}</td>
+                      <td style={{
+                        textAlign: 'right',
+                        color: failedCount > 0 ? 'var(--bad)' : 'var(--muted)',
+                      }}>
+                        {failedCount > 0 ? failedCount : '—'}
+                      </td>
+                      {tiePaper && (
+                        <td style={{ textAlign: 'right' }}>{c?.firstPaper ?? '—'}</td>
+                      )}
                       <td className={how === 'PASSED' ? '' : 'bad'}>
                         {how === 'PASSED' ? 'Passed'
                           : how === 'FAILED' ? `Failed ${c?.failed.join(', ')}`
-                            : 'No full result yet'}
+                            : c?.absentFromExam ? 'Absent (no marks)' : 'Marks not all in'}
                       </td>
                       <td>
                         <strong>
@@ -290,6 +417,13 @@ export default function Promote() {
               </tbody>
             </table>
           </div>
+
+          <p className="muted small" style={{ marginTop: 10 }}>
+            Follows the Merit list order (GPA &rarr; fewer subjects failed &rarr; total marks &rarr;{' '}
+            {tiePaper ? tiePaper.subjectName : 'first paper'} &rarr; roll). Passing students go up in
+            this order first; failed or incomplete students stay down unless ticked, and ticked ones
+            sit below passing students.
+          </p>
 
           <div className="actions">
             <button

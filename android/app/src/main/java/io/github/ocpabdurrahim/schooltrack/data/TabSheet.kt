@@ -161,3 +161,18 @@ fun layout(results: List<Tabulation>): Layout {
 
     return Layout(common, groupSlots.map { it.toList() }, religion, optional, religionAt)
 }
+
+/**
+ * True when a student has no non-absent mark recorded in any subject (either
+ * every subject was left unmarked or every marked subject is absent).
+ * The twin of isAbsentFromExam() in web/src/data/tabsheet.ts.
+ */
+fun isAbsentFromExam(t: Tabulation): Boolean {
+    if (t.subjects.isEmpty()) return true
+    return t.subjects.none { s ->
+        !s.mark.absent && (
+            s.grade.total != null ||
+                s.mark.parts.values.any { it != null && !it.isNaN() }
+            )
+    }
+}

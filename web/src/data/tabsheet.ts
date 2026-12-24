@@ -184,6 +184,21 @@ export function hasAnySubjectMarked(t: Tabulation): boolean {
 }
 
 /**
+ * True when a student has no non-absent mark recorded in any subject (either
+ * every subject was left unmarked or every marked subject is absent).
+ */
+export function isAbsentFromExam(t: Tabulation): boolean {
+  if (t.subjects.length === 0) return true;
+  return !t.subjects.some(
+    (s) =>
+      !s.absent && (
+        s.total !== null ||
+        (s.parts != null && Object.values(s.parts).some((v) => v !== null))
+      ),
+  );
+}
+
+/**
  * Filters and orders rows for display on the Tabulation sheet.
  */
 export function filterAndSortTabulation<

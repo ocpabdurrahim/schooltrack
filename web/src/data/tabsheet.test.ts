@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Subject } from './exams';
 import { subjectMarkFor } from './exams';
 import { tabulate } from './grading';
-import { filterAndSortTabulation, hasAnySubjectMarked, layout, slot, streamOf } from './tabsheet';
+import { filterAndSortTabulation, hasAnySubjectMarked, isAbsentFromExam, layout, slot, streamOf } from './tabsheet';
 
 /**
  * The SAME cases exist in android/.../data/TabSheetTest.kt, and the subjects
@@ -296,5 +296,24 @@ describe('hasAnySubjectMarked and filterAndSortTabulation', () => {
       hideUnmarked: true,
     });
     expect(byRoll.map((r) => r.student.rollNo)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('isAbsentFromExam', () => {
+  it('treats unmarked or all-absent rows as absent, and keeps rows with any scored mark', () => {
+    const bangla = subject({ subjectId: 'BANGLA' });
+    const unmarked = tabulate([subjectMarkFor(bangla, null)]);
+    const markedAbsent = tabulate([subjectMarkFor(bangla, {
+      examId: 'e', studentId: 's', subjectId: 'BANGLA', subjectName: 'BANGLA',
+      marks: null, absent: true, classId: 'c', rollNo: 1, fullMarks: 100, isOptional: false,
+    })]);
+    const scored = tabulate([subjectMarkFor(bangla, {
+      examId: 'e', studentId: 's', subjectId: 'BANGLA', subjectName: 'BANGLA',
+      marks: 45, absent: false, classId: 'c', rollNo: 2, fullMarks: 100, isOptional: false,
+    })]);
+
+    expect(isAbsentFromExam(unmarked)).toBe(true);
+    expect(isAbsentFromExam(markedAbsent)).toBe(true);
+    expect(isAbsentFromExam(scored)).toBe(false);
   });
 });

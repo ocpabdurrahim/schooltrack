@@ -33,6 +33,15 @@ export type Candidate = {
   failed: string[];
   /** A mark is still missing somewhere. */
   incomplete: boolean;
+  /** Optional Merit list fields used for tie-breaks, display, and filtering. */
+  groupName?: string | null;
+  letter?: string;
+  meritGpa?: number | null;
+  meritTotal?: number | null;
+  failedCount?: number;
+  firstPaper?: number | null;
+  meritPosition?: number | null;
+  absentFromExam?: boolean;
 };
 
 export type Standing = 'PASSED' | 'FAILED' | 'INCOMPLETE';
@@ -53,10 +62,9 @@ export function standing(c: Candidate): Standing {
 /**
  * The merit order: best first.
  *
- * GPA decides it, the total marks break a tie, and the roll number breaks
- * that. The last one is not arbitrary -- without it two children with
- * identical results would swap places every time the list was built, and the
- * roll numbers handed out would change between looking and pressing.
+ * Passing students sit above non-passing ones; within each tier, order matches
+ * the Merit list chain: GPA -> fewer subjects failed -> total marks -> first
+ * paper marks -> roll number.
  */
 export function meritOrder(candidates: Candidate[]): Candidate[] {
   return [...candidates].sort((a, b) => {
@@ -68,8 +76,18 @@ export function meritOrder(candidates: Candidate[]): Candidate[] {
       const rank = { PASSED: 0, FAILED: 1, INCOMPLETE: 2 };
       return rank[sa] - rank[sb];
     }
-    if ((b.gpa ?? -1) !== (a.gpa ?? -1)) return (b.gpa ?? -1) - (a.gpa ?? -1);
-    if ((b.total ?? -1) !== (a.total ?? -1)) return (b.total ?? -1) - (a.total ?? -1);
+    const ga = a.gpa ?? a.meritGpa ?? -1;
+    const gb = b.gpa ?? b.meritGpa ?? -1;
+    if (gb !== ga) return gb - ga;
+    const fa = a.failedCount ?? a.failed.length;
+    const fb = b.failedCount ?? b.failed.length;
+    if (fa !== fb) return fa - fb;
+    const ta = a.meritTotal ?? a.total ?? -1;
+    const tb = b.meritTotal ?? b.total ?? -1;
+    if (tb !== ta) return tb - ta;
+    const pa = a.firstPaper ?? -1;
+    const pb = b.firstPaper ?? -1;
+    if (pb !== pa) return pb - pa;
     return a.rollNo - b.rollNo;
   });
 }

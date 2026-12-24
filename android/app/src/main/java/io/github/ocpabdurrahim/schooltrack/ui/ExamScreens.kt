@@ -1120,6 +1120,7 @@ fun ResultsScreen(
     var examId by remember { mutableStateOf("") }
     var classId by remember { mutableStateOf("") }
     var view by remember { mutableStateOf("tabulation") }
+    var hideAbsent by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<List<StudentResult>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
@@ -1162,7 +1163,15 @@ fun ResultsScreen(
     val passed = rows.count { (it.tabulation.gpa ?: 0.0) > 0 }
     val stats = subjectStats(rows, columns)
     val distribution = gradeDistribution(rows)
-    val shown = if (view == "tabulation") rows else meritOrder(rows)
+    val shown = when (view) {
+        "tabulation" -> rows
+        "merit" -> {
+            val ordered = meritOrder(rows)
+            if (hideAbsent) ordered.filterNot { io.github.ocpabdurrahim.schooltrack.data.isAbsentFromExam(it.tabulation) }
+            else ordered
+        }
+        else -> meritOrder(rows)
+    }
     // The paper a tie is broken on: the first of the school's order, which is
     // Bangla 1st Paper here. Named on the merit list so the figure beside it
     // can be checked against the mark sheet.
@@ -1208,6 +1217,19 @@ fun ResultsScreen(
                     view,
                 ) { view = it }
 
+                if (view == "merit") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(
+                            checked = hideAbsent,
+                            onCheckedChange = { hideAbsent = it },
+                        )
+                        Text("Hide absent students (no marks in any subject)")
+                    }
+                }
+
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1241,7 +1263,7 @@ fun ResultsScreen(
                                     settings, exam, className, sectionLabel, rows,
                                 )
                                 "merit" -> io.github.ocpabdurrahim.schooltrack.data.meritListPrintHtml(
-                                    settings, exam, className, sectionLabel, rows,
+                                    settings, exam, className, sectionLabel, shown,
                                 )
                                 else -> io.github.ocpabdurrahim.schooltrack.data.tabulationPrintHtml(
                                     settings, exam, className, sectionLabel, rows, columns,
@@ -1264,6 +1286,9 @@ fun ResultsScreen(
             Column(Modifier.padding(16.dp)) {
                 Text(
                     if (busy) "Working…"
+                    else if (view == "merit" && hideAbsent)
+                        "${shown.size} of ${rows.size} student(s) shown  ·  " + complete +
+                            " complete  ·  " + passed + " passed"
                     else rows.size.toString() + " student(s)  ·  " + complete +
                         " complete  ·  " + passed + " passed",
                     style = MaterialTheme.typography.titleMedium,
