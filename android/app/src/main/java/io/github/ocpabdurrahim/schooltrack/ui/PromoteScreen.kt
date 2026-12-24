@@ -33,6 +33,8 @@ import io.github.ocpabdurrahim.schooltrack.data.ClassAbove
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
+import io.github.ocpabdurrahim.schooltrack.data.Move
+import io.github.ocpabdurrahim.schooltrack.data.Occupant
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.PromotionSort
 import io.github.ocpabdurrahim.schooltrack.data.Standing
@@ -82,12 +84,13 @@ fun PromoteScreen(
     var classes by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var students by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
-    var intoCount by remember { mutableStateOf(0) }
+    var into by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var marks by remember { mutableStateOf<List<io.github.ocpabdurrahim.schooltrack.data.ResultRow>>(emptyList()) }
 
     var examId by remember { mutableStateOf("") }
     var classId by remember { mutableStateOf("") }
     var takeAnyway by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var appendRemaining by remember { mutableStateOf(false) }
     var hideAbsent by remember { mutableStateOf(false) }
     var sortBy by remember { mutableStateOf(PromotionSort.NEW_ROLL) }
 
@@ -120,17 +123,16 @@ fun PromoteScreen(
 
     LaunchedEffect(classId, examId, above?.classId) {
         if (classId.isBlank() || examId.isBlank()) {
-            students = emptyList(); marks = emptyList(); intoCount = 0
+            students = emptyList(); marks = emptyList(); into = emptyList()
             return@LaunchedEffect
         }
         busy = true
         try {
             students = people.findStudents(classId, "")
             marks = exams0.marksForExam(examId, classId)
-            // Promoting into an occupied class would hand out roll numbers
-            // somebody already has.
-            intoCount = above?.let { people.findStudents(it.classId, "").size } ?: 0
+            into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
             takeAnyway = emptySet()
+            appendRemaining = false
             problem = ""; note = ""
         } catch (_: Exception) {
             problem = "Could not load that class."
@@ -173,23 +175,25 @@ fun PromoteScreen(
         layout(sheet.map { it.tabulation }).groupSlots.any { it.size > 1 }
     }
 
-    val plan = remember(classId, above?.classId, candidates, intoCount, takeAnyway) {
+    val plan = remember(classId, above?.classId, candidates, into, appendRemaining, takeAnyway) {
         promotionPlan(
             fromClassId = classId,
             toClassId = above?.classId,
             candidates = candidates,
-            alreadyThere = intoCount,
+            alreadyThere = into.size,
             takeAnyway = takeAnyway,
+            remainingInTarget = into.map { Occupant(it.studentId, it.rollNo.toInt(), it.fullName) },
+            appendRemaining = appendRemaining,
         )
     }
 
     val byId = remember(candidates) { candidates.associateBy { it.studentId } }
     val absentHiddenCount = remember(plan.moves, byId, takeAnyway) {
-        plan.moves.count { byId[it.studentId]?.absentFromExam == true && it.studentId !in takeAnyway }
+        plan.moves.count { it.what != What.APPENDED && byId[it.studentId]?.absentFromExam == true && it.studentId !in takeAnyway }
     }
     val visibleMoves = remember(hideAbsent, plan.moves, byId, takeAnyway, sortBy) {
         val base = if (hideAbsent) {
-            plan.moves.filter { byId[it.studentId]?.absentFromExam != true || it.studentId in takeAnyway }
+            plan.moves.filter { it.what == What.APPENDED || byId[it.studentId]?.absentFromExam != true || it.studentId in takeAnyway }
         } else {
             plan.moves
         }
@@ -197,6 +201,7 @@ fun PromoteScreen(
     }
     val eligibleIds = remember(visibleMoves, byId) {
         visibleMoves.filter { m ->
+            if (m.what == What.APPENDED) return@filter false
             val c = byId[m.studentId]
             c == null || standing(c) != Standing.PASSED
         }.map { it.studentId }.toSet()
@@ -204,6 +209,7 @@ fun PromoteScreen(
     val allEligibleTicked = eligibleIds.isNotEmpty() && eligibleIds.all { it in takeAnyway }
 
     val goingUp = plan.moves.count { it.what == What.UP }
+    val appending = plan.moves.count { it.what == What.APPENDED }
     val archiving = plan.moves.count { it.what == What.ARCHIVED }
     val staying = plan.moves.count { it.what == What.STAYS }
     val finals = exams.filter { it.isFinal }
@@ -282,6 +288,22 @@ fun PromoteScreen(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                if (above != null && into.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = appendRemaining,
+                            onCheckedChange = { appendRemaining = it },
+                        )
+                        Text(
+                            "Append ${into.size} remaining student(s) in ${above.className} - ${above.section} " +
+                                "after new merit rolls 1–$goingUp (remaining at ${goingUp + 1}+)",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
                 Problem(problem)
                 if (note.isNotEmpty()) {
                     Text(
@@ -311,6 +333,7 @@ fun PromoteScreen(
                     Text(
                         listOfNotNull(
                             if (goingUp > 0) "$goingUp going up" else null,
+                            if (appending > 0) "$appending remaining appended" else null,
                             if (archiving > 0) "$archiving archived" else null,
                             if (staying > 0) "$staying staying down" else null,
                             if (hideAbsent && absentHiddenCount > 0) "$absentHiddenCount absent hidden" else null,
@@ -406,6 +429,26 @@ fun PromoteScreen(
                                 )
                             }
                             visibleMoves.forEach { m ->
+                                if (m.what == What.APPENDED) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Cell("—", 44)
+                                        Cell("${m.fromRoll}", 48)
+                                        Cell("${m.fullName} · remaining", 156)
+                                        if (streamed) Cell("—", 44)
+                                        Cell("—", 60)
+                                        Cell("·", 44)
+                                        Cell("—", 56)
+                                        Cell("—", 44)
+                                        if (tiePaper != null) Cell("—", 60)
+                                        Cell("Remaining — appended", 160)
+                                        Cell("${m.toRoll}", 72, bold = true)
+                                        Row(Modifier.width(90.dp)) {}
+                                    }
+                                    return@forEach
+                                }
                                 val c = byId[m.studentId]
                                 val how = c?.let { standing(it) } ?: Standing.INCOMPLETE
                                 val failedCount = c?.failedCount ?: c?.failed?.size ?: 0
@@ -452,6 +495,7 @@ fun PromoteScreen(
                                             What.UP -> "${m.toRoll}"
                                             What.ARCHIVED -> "archived"
                                             What.STAYS -> "stays"
+                                            What.APPENDED -> "${m.toRoll}"
                                         },
                                         72,
                                         bold = true,
@@ -497,10 +541,13 @@ fun PromoteScreen(
                                         val (up, gone) =
                                             admin.carryOutPromotion(plan.moves, classes)
                                         note = "$up student(s) moved up" +
+                                            (if (appending > 0) ", $appending remaining appended after them" else "") +
                                             (if (gone > 0) " and $gone archived" else "") +
                                             ". Their results stay exactly where they were."
                                         students = people.findStudents(classId, "")
+                                        into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
                                         takeAnyway = emptySet()
+                                        appendRemaining = false
                                     } catch (_: Exception) {
                                         problem = "That could not be saved. Nothing was changed."
                                     }

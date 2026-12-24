@@ -221,4 +221,35 @@ class PromotionTest {
             sortMoves(plan.moves, PromotionSort.ROLL).map { it.fromRoll to it.toRoll },
         )
     }
+
+    @Test
+    fun `numbers incoming promoted students 1 to K from merit and appends remaining target students after them`() {
+        val plan = promotionPlan(
+            fromClassId = "class-8-a",
+            toClassId = "class-9-a",
+            candidates = listOf(
+                who(4, 4.2, 680.0),
+                who(2, 5.0, 810.0),
+                who(3, 0.0, 200.0, listOf("MATHS")),
+            ),
+            remainingInTarget = listOf(
+                Occupant("r9", 9, "Repeater B"),
+                Occupant("r2", 2, "Repeater A"),
+            ),
+            appendRemaining = true,
+        )
+        assertEquals("", plan.problem)
+        assertEquals(
+            listOf(
+                Triple("s2", What.UP, 1),
+                Triple("s4", What.UP, 2),
+                Triple("r2", What.APPENDED, 3),
+                Triple("r9", What.APPENDED, 4),
+                Triple("s3", What.STAYS, null),
+            ),
+            sortMoves(plan.moves, PromotionSort.NEW_ROLL).map {
+                Triple(it.studentId, it.what, it.toRoll)
+            },
+        )
+    }
 }

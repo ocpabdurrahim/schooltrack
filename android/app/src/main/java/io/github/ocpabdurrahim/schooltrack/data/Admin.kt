@@ -247,6 +247,18 @@ class AdminRepository(
                     )
                     promoted += 1
                 }
+                m.what == What.APPENDED && m.toRoll != null -> {
+                    batch.set(
+                        ref,
+                        stamp(
+                            mapOf(
+                                "rollNo" to m.toRoll.toLong(),
+                                "newAdmission" to false,
+                            ),
+                        ),
+                        SetOptions.merge(),
+                    )
+                }
             }
         }
 

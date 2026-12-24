@@ -232,4 +232,29 @@ describe('which class is above', () => {
       [5, null],
     ]);
   });
+
+  it('numbers incoming promoted students 1..K from merit and appends remaining target students after them', () => {
+    const plan = promotionPlan({
+      fromClassId: 'class-8-a',
+      toClassId: 'class-9-a',
+      candidates: [
+        who(4, 4.2, 680),
+        who(2, 5.0, 810),
+        who(3, 0, 200, { failed: ['MATHS'] }),
+      ],
+      alreadyThere: [
+        { studentId: 'r9', rollNo: 9, fullName: 'Repeater B' },
+        { studentId: 'r2', rollNo: 2, fullName: 'Repeater A' },
+      ],
+      appendRemaining: true,
+    });
+    expect(plan.problem).toBe('');
+    expect(sortMoves(plan.moves, 'new-roll').map((m) => [m.studentId, m.what, m.toRoll])).toEqual([
+      ['s2', 'UP', 1],
+      ['s4', 'UP', 2],
+      ['r2', 'APPENDED', 3],
+      ['r9', 'APPENDED', 4],
+      ['s3', 'STAYS', null],
+    ]);
+  });
 });

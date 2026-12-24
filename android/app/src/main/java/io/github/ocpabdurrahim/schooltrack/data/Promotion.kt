@@ -76,7 +76,13 @@ fun meritOrder(candidates: List<Candidate>): List<Candidate> =
             .thenBy { it.rollNo },
     )
 
-enum class What { UP, STAYS, ARCHIVED }
+enum class What { UP, STAYS, ARCHIVED, APPENDED }
+
+data class Occupant(
+    val studentId: String,
+    val rollNo: Int,
+    val fullName: String,
+)
 
 /** What happens to one student when the class moves up. */
 data class Move(
@@ -112,6 +118,8 @@ fun promotionPlan(
     candidates: List<Candidate>,
     alreadyThere: Int = 0,
     takeAnyway: Set<String> = emptySet(),
+    remainingInTarget: List<Occupant> = emptyList(),
+    appendRemaining: Boolean = false,
 ): Plan {
     if (fromClassId.isBlank()) {
         return Plan(problem = "No class was chosen to move up.")
@@ -121,9 +129,10 @@ fun promotionPlan(
     }
 
     val archiving = toClassId == null
-    if (!archiving && alreadyThere > 0) {
+    val occupantCount = maxOf(alreadyThere, remainingInTarget.size)
+    if (!archiving && occupantCount > 0 && !appendRemaining) {
         return Plan(
-            problem = "The next class already has $alreadyThere student(s) on its " +
+            problem = "The next class already has $occupantCount student(s) on its " +
                 "roll, so new roll numbers would collide with theirs. Move or " +
                 "archive them first.",
         )
@@ -169,6 +178,29 @@ fun promotionPlan(
                 )
             }
         }
+    }.toMutableList()
+
+    if (!archiving && appendRemaining && remainingInTarget.isNotEmpty()) {
+        val sortedRemaining = remainingInTarget.sortedWith(
+            compareBy<Occupant> { it.rollNo }.thenBy { it.fullName },
+        )
+        val startRoll = next + 1
+        for (r in sortedRemaining) {
+            next += 1
+            moves += Move(
+                studentId = r.studentId,
+                fullName = r.fullName,
+                fromRoll = r.rollNo,
+                standing = Standing.PASSED,
+                toClassId = toClassId,
+                toRoll = next,
+                what = What.APPENDED,
+            )
+        }
+        warnings.add(
+            "${sortedRemaining.size} remaining student(s) in the destination class " +
+                "will be appended after the new students (rolls $startRoll–$next).",
+        )
     }
 
     return Plan(moves = moves, warnings = warnings)
@@ -177,17 +209,27 @@ fun promotionPlan(
 enum class PromotionSort { NEW_ROLL, ROLL }
 
 /**
- * Orders promotion plan rows either by New roll (promoted students 1, 2, 3...
- * in Merit list order, then staying students) or by current roll number.
+ * Orders promotion plan rows either by New roll (promoted students 1..K in
+ * Merit list order, appended target-class remaining students K+1.., then stays)
+ * or by current roll number.
  * The twin of sortMoves() in web/src/data/promotion.ts.
  */
 fun sortMoves(moves: List<Move>, sortBy: PromotionSort): List<Move> {
     if (sortBy == PromotionSort.ROLL) {
-        return moves.sortedBy { it.fromRoll }
+        return moves.sortedWith(
+            compareBy<Move> { if (it.what == What.APPENDED) 1 else 0 }
+                .thenBy { it.fromRoll },
+        )
     }
     return moves.withIndex()
         .sortedWith(
-            compareBy<IndexedValue<Move>> { if (it.value.what == What.STAYS) 1 else 0 }
+            compareBy<IndexedValue<Move>> {
+                when (it.value.what) {
+                    What.STAYS -> 2
+                    What.APPENDED -> 1
+                    else -> 0
+                }
+            }
                 .thenBy { it.value.toRoll ?: Int.MAX_VALUE }
                 .thenBy { it.index },
         )

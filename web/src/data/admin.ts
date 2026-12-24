@@ -510,6 +510,12 @@ export async function carryOutPromotion(
         updatedAt: serverTimestamp(),
       }, { merge: true });
       promoted += 1;
+    } else if (m.what === 'APPENDED' && m.toRoll !== null) {
+      batch.set(ref, {
+        rollNo: m.toRoll,
+        newAdmission: false,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
     }
   }
 

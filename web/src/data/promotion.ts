@@ -102,9 +102,11 @@ export type Move = {
   toClassId: string | null;
   /** Their new roll, or null when they stay put or are archived. */
   toRoll: number | null;
-  /** 'UP' | 'STAYS' | 'ARCHIVED' */
-  what: 'UP' | 'STAYS' | 'ARCHIVED';
+  /** 'UP' | 'STAYS' | 'ARCHIVED' | 'APPENDED' */
+  what: 'UP' | 'STAYS' | 'ARCHIVED' | 'APPENDED';
 };
+
+export type Occupant = { studentId?: string; rollNo: number; fullName: string };
 
 export type Plan = {
   moves: Move[];
@@ -125,10 +127,16 @@ export type PlanInput = {
   toClassId: string | null;
   candidates: Candidate[];
   /**
-   * Students already sitting in the next class. Promoting into a class that
-   * is not empty would hand out roll numbers somebody else already has.
+   * Students already sitting in the next class. Unless `appendRemaining` is
+   * true, promoting into a non-empty class stops to avoid roll collisions.
    */
-  alreadyThere?: { rollNo: number; fullName: string }[];
+  alreadyThere?: Occupant[];
+  /**
+   * When true, incoming promoted students still receive merit rolls 1..K, and
+   * remaining students already in `toClassId` are appended right after them at
+   * rolls K+1, K+2, ...
+   */
+  appendRemaining?: boolean;
   /**
    * Students the person has ticked to take up anyway, by studentId. A failed
    * or incomplete result stays down unless it is ticked.
@@ -157,7 +165,8 @@ export function promotionPlan(input: PlanInput): Plan {
   }
 
   const archiving = toClassId === null;
-  if (!archiving && alreadyThere.length) {
+  const appendRemaining = Boolean(input.appendRemaining);
+  if (!archiving && alreadyThere.length && !appendRemaining) {
     return {
       moves: [],
       problem: `The next class already has ${alreadyThere.length} student(s) on `
@@ -226,20 +235,49 @@ export function promotionPlan(input: PlanInput): Plan {
     };
   });
 
+  if (!archiving && appendRemaining && alreadyThere.length) {
+    const sortedRemaining = [...alreadyThere]
+      .filter((r): r is Occupant & { studentId: string } => Boolean(r.studentId))
+      .sort((a, b) => a.rollNo - b.rollNo || a.fullName.localeCompare(b.fullName));
+    if (sortedRemaining.length) {
+      const startRoll = next + 1;
+      for (const r of sortedRemaining) {
+        next += 1;
+        moves.push({
+          studentId: r.studentId,
+          fullName: r.fullName,
+          fromRoll: r.rollNo,
+          standing: 'PASSED',
+          toClassId,
+          toRoll: next,
+          what: 'APPENDED',
+        });
+      }
+      warnings.push(
+        `${sortedRemaining.length} remaining student(s) in the destination class `
+        + `will be appended after the new students (rolls ${startRoll}–${next}).`,
+      );
+    }
+  }
+
   return { moves, problem: '', warnings };
 }
 
 export type PromotionSort = 'new-roll' | 'roll';
 
 /**
- * Orders promotion plan rows either by New roll (promoted students 1, 2, 3...
- * in Merit list order, then staying students) or by current roll number.
+ * Orders promotion plan rows either by New roll (promoted students 1..K in
+ * Merit list order, appended target-class remaining students K+1.., then stays)
+ * or by current roll number.
  */
 export function sortMoves(moves: readonly Move[], sortBy: PromotionSort): Move[] {
   if (sortBy === 'roll') {
-    return [...moves].sort((a, b) => a.fromRoll - b.fromRoll);
+    return [...moves].sort(
+      (a, b) => Number(a.what === 'APPENDED') - Number(b.what === 'APPENDED')
+        || a.fromRoll - b.fromRoll,
+    );
   }
-  const rank = (m: Move) => (m.what === 'STAYS' ? 1 : 0);
+  const rank = (m: Move) => (m.what === 'STAYS' ? 2 : m.what === 'APPENDED' ? 1 : 0);
   return [...moves].sort((a, b) => {
     const ra = rank(a);
     const rb = rank(b);

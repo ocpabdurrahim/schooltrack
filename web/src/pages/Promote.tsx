@@ -49,6 +49,7 @@ export default function Promote() {
   const [examId, setExamId] = useState('');
   const [classId, setClassId] = useState('');
   const [takeAnyway, setTakeAnyway] = useState<string[]>([]);
+  const [appendRemaining, setAppendRemaining] = useState(false);
   const [hideAbsent, setHideAbsent] = useState(false);
   const [sortBy, setSortBy] = useState<PromotionSort>('new-roll');
 
@@ -99,6 +100,7 @@ export default function Promote() {
         setInto(nextRoll);
         setMarks(examMarks);
         setTakeAnyway([]);
+        setAppendRemaining(false);
         setNote('');
         setProblem('');
       } catch {
@@ -154,21 +156,26 @@ export default function Promote() {
     fromClassId: classId,
     toClassId: above?.classId ?? null,
     candidates,
-    alreadyThere: into.map((s) => ({ rollNo: s.rollNo, fullName: s.fullName })),
+    alreadyThere: into.map((s) => ({
+      studentId: s.studentId,
+      rollNo: s.rollNo,
+      fullName: s.fullName,
+    })),
+    appendRemaining,
     takeAnyway,
-  }), [classId, above, candidates, into, takeAnyway]);
+  }), [classId, above, candidates, into, appendRemaining, takeAnyway]);
 
   const byId = useMemo(
     () => new Map(candidates.map((c) => [c.studentId, c])),
     [candidates],
   );
   const absentHiddenCount = useMemo(
-    () => plan.moves.filter((m) => byId.get(m.studentId)?.absentFromExam && !takeAnyway.includes(m.studentId)).length,
+    () => plan.moves.filter((m) => m.what !== 'APPENDED' && byId.get(m.studentId)?.absentFromExam && !takeAnyway.includes(m.studentId)).length,
     [plan.moves, byId, takeAnyway],
   );
   const visibleMoves = useMemo(() => {
     const base = hideAbsent
-      ? plan.moves.filter((m) => !byId.get(m.studentId)?.absentFromExam || takeAnyway.includes(m.studentId))
+      ? plan.moves.filter((m) => m.what === 'APPENDED' || !byId.get(m.studentId)?.absentFromExam || takeAnyway.includes(m.studentId))
       : plan.moves;
     return sortMoves(base, sortBy);
   }, [hideAbsent, plan.moves, byId, takeAnyway, sortBy]);
@@ -176,6 +183,7 @@ export default function Promote() {
   const eligibleIds = useMemo(
     () => visibleMoves
       .filter((m) => {
+        if (m.what === 'APPENDED') return false;
         const c = byId.get(m.studentId);
         return c ? standing(c) !== 'PASSED' : true;
       })
@@ -185,6 +193,7 @@ export default function Promote() {
   const allEligibleTicked = eligibleIds.length > 0 && eligibleIds.every((id) => takeAnyway.includes(id));
 
   const goingUp = plan.moves.filter((m) => m.what === 'UP').length;
+  const appending = plan.moves.filter((m) => m.what === 'APPENDED').length;
   const archiving = plan.moves.filter((m) => m.what === 'ARCHIVED').length;
   const staying = plan.moves.filter((m) => m.what === 'STAYS').length;
 
@@ -208,13 +217,19 @@ export default function Promote() {
       const done = await carryOutPromotion(plan.moves, classes);
       setNote(
         `${done.promoted} student(s) moved up`
+        + (appending ? `, ${appending} remaining appended after them` : '')
         + (done.archived ? ` and ${done.archived} archived` : '')
         + '. Their results stay exactly where they were.',
       );
-      // Reload: the class we were looking at has just changed underneath us.
-      const roll = await findStudents(classId, '');
+      // Reload: the class we were looking at (and target class) just changed.
+      const [roll, nextRoll] = await Promise.all([
+        findStudents(classId, ''),
+        above ? findStudents(above.classId, '') : Promise.resolve([] as StudentDetail[]),
+      ]);
       setStudents(roll);
+      setInto(nextRoll);
       setTakeAnyway([]);
+      setAppendRemaining(false);
     } catch {
       setProblem('That could not be saved. Nothing was changed.');
     }
@@ -286,6 +301,22 @@ export default function Promote() {
             results, and off every register, mark sheet and fee list.
           </p>
         )}
+        {above && into.length > 0 && (
+          <label style={{
+            display: 'flex', gap: 8, alignItems: 'center', marginTop: 10, cursor: 'pointer',
+          }}>
+            <input
+              type="checkbox"
+              checked={appendRemaining}
+              style={{ width: 'auto', margin: 0 }}
+              onChange={(e) => setAppendRemaining(e.target.checked)}
+            />
+            <span>
+              Append the {into.length} remaining student(s) in {above.className} - {above.section}{' '}
+              after the newly promoted students (new merit rolls 1–{goingUp}, remaining appended at {goingUp + 1}+)
+            </span>
+          </label>
+        )}
         {problem && <div className="err">{problem}</div>}
         {note && <div className="good">{note}</div>}
       </div>
@@ -304,6 +335,7 @@ export default function Promote() {
           <h2>
             {[
               goingUp > 0 ? `${goingUp} going up` : '',
+              appending > 0 ? `${appending} remaining appended` : '',
               archiving > 0 ? `${archiving} archived` : '',
               staying > 0 ? `${staying} staying down` : '',
             ].filter(Boolean).join(' · ') || 'Nothing to do'}
@@ -408,6 +440,29 @@ export default function Promote() {
                   </tr>
                 )}
                 {visibleMoves.map((m: Move) => {
+                  if (m.what === 'APPENDED') {
+                    return (
+                      <tr key={m.studentId} className="dim">
+                        <td>—</td>
+                        <td>{m.fromRoll}</td>
+                        <td>
+                          <Link to={`/students/${m.studentId}`}>{m.fullName}</Link>
+                          <span style={{ color: 'var(--muted)' }}>
+                            {' '}· remaining in {above?.className ?? 'next class'}
+                          </span>
+                        </td>
+                        {streamed && <td style={{ color: 'var(--muted)' }}>—</td>}
+                        <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
+                        <td style={{ textAlign: 'center', color: 'var(--muted)' }}>·</td>
+                        <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
+                        <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>
+                        {tiePaper && <td style={{ textAlign: 'right', color: 'var(--muted)' }}>—</td>}
+                        <td style={{ color: 'var(--muted)' }}>Remaining — appended</td>
+                        <td><strong>{m.toRoll}</strong></td>
+                        <td />
+                      </tr>
+                    );
+                  }
                   const c = byId.get(m.studentId);
                   const how = standing(c ?? ({} as Candidate));
                   const failedCount = c?.failedCount ?? c?.failed.length ?? 0;
