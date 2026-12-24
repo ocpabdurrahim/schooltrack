@@ -34,6 +34,7 @@ import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
+import io.github.ocpabdurrahim.schooltrack.data.PromotionSort
 import io.github.ocpabdurrahim.schooltrack.data.Standing
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.Subject
@@ -48,6 +49,7 @@ import io.github.ocpabdurrahim.schooltrack.data.promotionPlan
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.shortGroup
 import io.github.ocpabdurrahim.schooltrack.data.shortName
+import io.github.ocpabdurrahim.schooltrack.data.sortMoves
 import io.github.ocpabdurrahim.schooltrack.data.standing
 import io.github.ocpabdurrahim.schooltrack.data.subjectRank
 import io.github.ocpabdurrahim.schooltrack.data.subjectsForClass
@@ -87,6 +89,7 @@ fun PromoteScreen(
     var classId by remember { mutableStateOf("") }
     var takeAnyway by remember { mutableStateOf<Set<String>>(emptySet()) }
     var hideAbsent by remember { mutableStateOf(false) }
+    var sortBy by remember { mutableStateOf(PromotionSort.NEW_ROLL) }
 
     var busy by remember { mutableStateOf(true) }
     var working by remember { mutableStateOf(false) }
@@ -184,13 +187,21 @@ fun PromoteScreen(
     val absentHiddenCount = remember(plan.moves, byId, takeAnyway) {
         plan.moves.count { byId[it.studentId]?.absentFromExam == true && it.studentId !in takeAnyway }
     }
-    val visibleMoves = remember(hideAbsent, plan.moves, byId, takeAnyway) {
-        if (hideAbsent) {
+    val visibleMoves = remember(hideAbsent, plan.moves, byId, takeAnyway, sortBy) {
+        val base = if (hideAbsent) {
             plan.moves.filter { byId[it.studentId]?.absentFromExam != true || it.studentId in takeAnyway }
         } else {
             plan.moves
         }
+        sortMoves(base, sortBy)
     }
+    val eligibleIds = remember(visibleMoves, byId) {
+        visibleMoves.filter { m ->
+            val c = byId[m.studentId]
+            c == null || standing(c) != Standing.PASSED
+        }.map { it.studentId }.toSet()
+    }
+    val allEligibleTicked = eligibleIds.isNotEmpty() && eligibleIds.all { it in takeAnyway }
 
     val goingUp = plan.moves.count { it.what == What.UP }
     val archiving = plan.moves.count { it.what == What.ARCHIVED }
@@ -315,6 +326,15 @@ fun PromoteScreen(
                         )
                     }
 
+                    Picker(
+                        "Sort by",
+                        listOf(
+                            PromotionSort.NEW_ROLL.name to "New roll",
+                            PromotionSort.ROLL.name to "Current roll",
+                        ),
+                        sortBy.name,
+                    ) { sortBy = PromotionSort.valueOf(it) }
+
                     Row(
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -324,6 +344,24 @@ fun PromoteScreen(
                             onCheckedChange = { hideAbsent = it },
                         )
                         Text("Hide absent students (no marks in any subject)")
+                    }
+
+                    if (eligibleIds.isNotEmpty()) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                takeAnyway = if (allEligibleTicked) {
+                                    takeAnyway - eligibleIds
+                                } else {
+                                    takeAnyway + eligibleIds
+                                }
+                            },
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Text(
+                                if (allEligibleTicked) "Untick all Take up anyway (${eligibleIds.size})"
+                                else "Tick all Take up anyway (${eligibleIds.size})",
+                            )
+                        }
                     }
 
                     Row(
@@ -343,7 +381,21 @@ fun PromoteScreen(
                                 if (tiePaper != null) Cell(shortName(tiePaper.subjectName), 60, bold = true)
                                 Cell("Result", 160, bold = true)
                                 Cell("New roll", 72, bold = true)
-                                Cell("Take up", 64, bold = true)
+                                Row(Modifier.width(90.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = allEligibleTicked,
+                                        enabled = eligibleIds.isNotEmpty(),
+                                        onCheckedChange = { on ->
+                                            takeAnyway = if (on) takeAnyway + eligibleIds
+                                            else takeAnyway - eligibleIds
+                                        },
+                                    )
+                                    Text(
+                                        "Take up",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                             if (visibleMoves.isEmpty()) {
                                 Text(
@@ -404,7 +456,7 @@ fun PromoteScreen(
                                         72,
                                         bold = true,
                                     )
-                                    Row(Modifier.width(64.dp)) {
+                                    Row(Modifier.width(90.dp)) {
                                         if (how != Standing.PASSED) {
                                             Checkbox(
                                                 checked = m.studentId in takeAnyway,

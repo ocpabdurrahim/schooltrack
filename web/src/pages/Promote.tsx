@@ -19,8 +19,10 @@ import { isAbsentFromExam, layout } from '../data/tabsheet';
 import {
   type Candidate,
   type Move,
+  type PromotionSort,
   nextClassAbove,
   promotionPlan,
+  sortMoves,
   standing,
 } from '../data/promotion';
 
@@ -48,6 +50,7 @@ export default function Promote() {
   const [classId, setClassId] = useState('');
   const [takeAnyway, setTakeAnyway] = useState<string[]>([]);
   const [hideAbsent, setHideAbsent] = useState(false);
+  const [sortBy, setSortBy] = useState<PromotionSort>('new-roll');
 
   const [busy, setBusy] = useState(true);
   const [working, setWorking] = useState(false);
@@ -163,19 +166,39 @@ export default function Promote() {
     () => plan.moves.filter((m) => byId.get(m.studentId)?.absentFromExam && !takeAnyway.includes(m.studentId)).length,
     [plan.moves, byId, takeAnyway],
   );
-  const visibleMoves = useMemo(
-    () => (hideAbsent
+  const visibleMoves = useMemo(() => {
+    const base = hideAbsent
       ? plan.moves.filter((m) => !byId.get(m.studentId)?.absentFromExam || takeAnyway.includes(m.studentId))
-      : plan.moves),
-    [hideAbsent, plan.moves, byId, takeAnyway],
+      : plan.moves;
+    return sortMoves(base, sortBy);
+  }, [hideAbsent, plan.moves, byId, takeAnyway, sortBy]);
+
+  const eligibleIds = useMemo(
+    () => visibleMoves
+      .filter((m) => {
+        const c = byId.get(m.studentId);
+        return c ? standing(c) !== 'PASSED' : true;
+      })
+      .map((m) => m.studentId),
+    [visibleMoves, byId],
   );
+  const allEligibleTicked = eligibleIds.length > 0 && eligibleIds.every((id) => takeAnyway.includes(id));
 
   const goingUp = plan.moves.filter((m) => m.what === 'UP').length;
   const archiving = plan.moves.filter((m) => m.what === 'ARCHIVED').length;
   const staying = plan.moves.filter((m) => m.what === 'STAYS').length;
 
   function tick(studentId: string, on: boolean) {
-    setTakeAnyway((was) => (on ? [...was, studentId] : was.filter((id) => id !== studentId)));
+    setTakeAnyway((was) => (on ? (was.includes(studentId) ? was : [...was, studentId]) : was.filter((id) => id !== studentId)));
+  }
+
+  function tickAllEligible(on: boolean) {
+    const set = new Set(eligibleIds);
+    setTakeAnyway((was) => (
+      on
+        ? [...was.filter((id) => !set.has(id)), ...eligibleIds]
+        : was.filter((id) => !set.has(id))
+    ));
   }
 
   async function go() {
@@ -288,7 +311,9 @@ export default function Promote() {
             <p key={w} className="warn" style={{ fontSize: 13 }}>{w}</p>
           ))}
 
-          <div style={{ margin: '10px 0' }}>
+          <div style={{
+            display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', margin: '10px 0',
+          }}>
             <label style={{
               display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
             }}>
@@ -300,6 +325,30 @@ export default function Promote() {
               />
               <span>Hide absent students (no marks in any subject)</span>
             </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, margin: 0 }}>
+              <span>Sort by</span>
+              <select
+                aria-label="Sort by"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as PromotionSort)}
+                style={{ width: 'auto', margin: 0 }}
+              >
+                <option value="new-roll">New roll</option>
+                <option value="roll">Current roll</option>
+              </select>
+            </label>
+            {eligibleIds.length > 0 && (
+              <button
+                type="button"
+                className="ghost"
+                style={{ margin: 0 }}
+                onClick={() => tickAllEligible(!allEligibleTicked)}
+              >
+                {allEligibleTicked
+                  ? `Untick all Take up anyway (${eligibleIds.length})`
+                  : `Tick all Take up anyway (${eligibleIds.length})`}
+              </button>
+            )}
           </div>
 
           <div className="scroll-x">
@@ -328,7 +377,21 @@ export default function Promote() {
                   )}
                   <th>Result</th>
                   <th>New roll</th>
-                  <th>Take up anyway</th>
+                  <th>
+                    <label style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6, cursor: eligibleIds.length ? 'pointer' : 'default', margin: 0,
+                    }}>
+                      <input
+                        type="checkbox"
+                        checked={allEligibleTicked}
+                        disabled={eligibleIds.length === 0}
+                        onChange={(e) => tickAllEligible(e.target.checked)}
+                        style={{ width: 'auto', margin: 0 }}
+                        aria-label="Tick or untick all non-passing students for Take up anyway"
+                      />
+                      <span>Take up anyway</span>
+                    </label>
+                  </th>
                 </tr>
               </thead>
               <tbody>

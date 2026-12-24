@@ -174,6 +174,26 @@ fun promotionPlan(
     return Plan(moves = moves, warnings = warnings)
 }
 
+enum class PromotionSort { NEW_ROLL, ROLL }
+
+/**
+ * Orders promotion plan rows either by New roll (promoted students 1, 2, 3...
+ * in Merit list order, then staying students) or by current roll number.
+ * The twin of sortMoves() in web/src/data/promotion.ts.
+ */
+fun sortMoves(moves: List<Move>, sortBy: PromotionSort): List<Move> {
+    if (sortBy == PromotionSort.ROLL) {
+        return moves.sortedBy { it.fromRoll }
+    }
+    return moves.withIndex()
+        .sortedWith(
+            compareBy<IndexedValue<Move>> { if (it.value.what == What.STAYS) 1 else 0 }
+                .thenBy { it.value.toRoll ?: Int.MAX_VALUE }
+                .thenBy { it.index },
+        )
+        .map { it.value }
+}
+
 /**
  * The class above this one, by the NUMBER in its name.
  *

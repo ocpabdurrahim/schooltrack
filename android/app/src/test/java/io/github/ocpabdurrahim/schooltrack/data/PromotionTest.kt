@@ -199,4 +199,26 @@ class PromotionTest {
         )
         assertEquals(listOf(2, 1, 4, 3), got.map { it.rollNo })
     }
+
+    @Test
+    fun `sorts moves either by New roll (promoted 1, 2, 3 then stays) or Current roll`() {
+        val plan = promotionPlan(
+            "class-9-a",
+            "class-10-a",
+            listOf(
+                who(5, 0.0, 300.0, listOf("MATHS")),
+                who(3, 5.0, 800.0),
+                who(1, 0.0, 200.0, listOf("ENGLISH")),
+            ),
+            takeAnyway = setOf("s1"),
+        )
+        assertEquals(
+            listOf(3 to 1, 1 to 2, 5 to null),
+            sortMoves(plan.moves, PromotionSort.NEW_ROLL).map { it.fromRoll to it.toRoll },
+        )
+        assertEquals(
+            listOf(1 to 2, 3 to 1, 5 to null),
+            sortMoves(plan.moves, PromotionSort.ROLL).map { it.fromRoll to it.toRoll },
+        )
+    }
 }

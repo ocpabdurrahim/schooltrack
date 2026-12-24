@@ -5,6 +5,7 @@ import {
   meritOrder,
   nextClassAbove,
   promotionPlan,
+  sortMoves,
   standing,
 } from './promotion';
 
@@ -207,5 +208,28 @@ describe('which class is above', () => {
       who(4, 0, 290, { failed: ['MATHS'], failedCount: 1 }),
     ]);
     expect(got.map((c) => c.rollNo)).toEqual([2, 1, 4, 3]);
+  });
+
+  it('sorts moves either by New roll (promoted 1, 2, 3... then stays) or Current roll', () => {
+    const plan = promotionPlan({
+      fromClassId: 'class-9-a',
+      toClassId: 'class-10-a',
+      candidates: [
+        who(5, 0, 300, { failed: ['MATHS'] }),
+        who(3, 5, 800),
+        who(1, 0, 200, { failed: ['ENGLISH'] }),
+      ],
+      takeAnyway: ['s1'],
+    });
+    expect(sortMoves(plan.moves, 'new-roll').map((m) => [m.fromRoll, m.toRoll])).toEqual([
+      [3, 1],
+      [1, 2],
+      [5, null],
+    ]);
+    expect(sortMoves(plan.moves, 'roll').map((m) => [m.fromRoll, m.toRoll])).toEqual([
+      [1, 2],
+      [3, 1],
+      [5, null],
+    ]);
   });
 });

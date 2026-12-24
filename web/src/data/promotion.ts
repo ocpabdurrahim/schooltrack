@@ -229,6 +229,28 @@ export function promotionPlan(input: PlanInput): Plan {
   return { moves, problem: '', warnings };
 }
 
+export type PromotionSort = 'new-roll' | 'roll';
+
+/**
+ * Orders promotion plan rows either by New roll (promoted students 1, 2, 3...
+ * in Merit list order, then staying students) or by current roll number.
+ */
+export function sortMoves(moves: readonly Move[], sortBy: PromotionSort): Move[] {
+  if (sortBy === 'roll') {
+    return [...moves].sort((a, b) => a.fromRoll - b.fromRoll);
+  }
+  const rank = (m: Move) => (m.what === 'STAYS' ? 1 : 0);
+  return [...moves].sort((a, b) => {
+    const ra = rank(a);
+    const rb = rank(b);
+    if (ra !== rb) return ra - rb;
+    if (a.toRoll !== null && b.toRoll !== null && a.toRoll !== b.toRoll) {
+      return a.toRoll - b.toRoll;
+    }
+    return 0;
+  });
+}
+
 /**
  * The class above this one, by the number in its name.
  *
