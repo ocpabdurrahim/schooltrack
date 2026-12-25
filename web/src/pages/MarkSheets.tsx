@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useState } from 'react';
-import { type SchoolClass, listClasses } from '../data/attendance';
-import { type SchoolSettings, getSettings } from '../data/admin';
+import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import {
   type Exam,
   type StudentResult,
   type Subject,
   type ResultRow,
+  cohortForMarks,
   listExams,
   listSubjects,
   marksForExam,
@@ -34,7 +34,7 @@ type Shape = 'detailed' | 'brief';
 export default function MarkSheets() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classes, setClasses] = useState<ClassRow[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
 
   const [examId, setExamId] = useState('');
@@ -48,7 +48,7 @@ export default function MarkSheets() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    Promise.all([listExams(), listSubjects(), listClasses(), getSettings()])
+    Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, settings]) => {
         setExams(e);
         setSubjects(s);
@@ -65,17 +65,26 @@ export default function MarkSheets() {
     if (!examId || !classId) { setRows([]); return; }
     let live = true;
     setBusy(true);
-    Promise.all([findStudents(classId, ''), marksForExam(examId, classId)])
-      .then(([roll, got]) => {
+    (async () => {
+      try {
+        const [roll, got] = await Promise.all([
+          findStudents(classId, ''),
+          marksForExam(examId, classId),
+        ]);
+        const classInfo = classes.find((c) => c.classId === classId);
+        const cohort = classInfo ? await cohortForMarks(roll, got, classInfo) : roll;
         if (!live) return;
         setMarks(got);
-        setRows(sheetFor(roll, subjects, got, examId));
+        setRows(sheetFor(cohort, subjects, got, examId));
         setProblem('');
-      })
-      .catch(() => { if (live) setProblem('Could not read that section.'); })
-      .finally(() => { if (live) setBusy(false); });
+      } catch {
+        if (live) setProblem('Could not read that section.');
+      } finally {
+        if (live) setBusy(false);
+      }
+    })();
     return () => { live = false; };
-  }, [examId, classId, subjects]);
+  }, [examId, classId, subjects, classes]);
 
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);

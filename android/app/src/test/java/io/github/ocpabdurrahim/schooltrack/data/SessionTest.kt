@@ -145,4 +145,22 @@ class SessionTest {
             got.map { "${it.studentId}:${it.className}:${it.rollNo}" },
         )
     }
+
+    @Test
+    fun `restores a single student sitting class and roll from their exam marks`() {
+        val promoted = student("s1", 3, classId = "c9a", className = "Class 9").copy(section = "A")
+        val classes = listOf(
+            ClassRow("c8a", "Class 8", "A", "Class 8 - A", 8, true),
+            ClassRow("c9a", "Class 9", "A", "Class 9 - A", 9, true),
+        )
+        val sitter = studentAsSat(
+            promoted,
+            listOf(mark("s1", "c8a", 7)),
+            classes,
+        )
+        assertEquals("c8a", sitter.classId)
+        assertEquals("Class 8", sitter.className)
+        assertEquals("A", sitter.section)
+        assertEquals(7L, sitter.rollNo)
+    }
 }

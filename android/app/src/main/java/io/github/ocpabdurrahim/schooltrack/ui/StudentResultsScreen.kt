@@ -107,9 +107,10 @@ fun StudentResultsScreen(
                     val mine = marks.filter { it.examId == exam.examId }
                     if (mine.isEmpty()) return@mapNotNull null
                     if (isGuardian && !exam.published) return@mapNotNull null
+                    val sitter = io.github.ocpabdurrahim.schooltrack.data.studentAsSat(s, mine, classes)
                     SatExam(
                         exam,
-                        sheetFor(listOf(s), subjects, marks, exam.examId).first().tabulation,
+                        sheetFor(listOf(sitter), subjects, marks, exam.examId).first().tabulation,
                         satAs(mine),
                     )
                 }

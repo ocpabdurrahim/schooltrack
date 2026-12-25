@@ -51,7 +51,7 @@ export default function StudentResults() {
           listExams(), listSubjects(), listAllClasses().catch(() => []),
         ]);
         setClasses(cls);
-        const all = await resultsForStudent(s, exams, subjects);
+        const all = await resultsForStudent(s, exams, subjects, cls);
         setResults(guardian ? all.filter((r) => r.exam.published) : all);
         setState('ready');
       } catch {

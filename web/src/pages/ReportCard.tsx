@@ -16,6 +16,7 @@ import {
 import { normalGroup } from '../data/groups';
 import { highestByPaper, highestBySubject } from '../data/progress';
 import { buildPublicResult } from '../data/publicsite';
+import { studentAsSat } from '../data/session';
 import { type Sitting, satAs, sittingName } from '../data/sitting';
 import {
   type AttendanceSummary,
@@ -68,36 +69,27 @@ export default function ReportCard() {
         // A parent must not read a result that is still being entered.
         if (access.kind === 'guardian' && !e.published) { setState('forbidden'); return; }
 
-        const marks = await marksForStudent(s.studentId);
-        const own = sheetFor([s], subjects, marks, examId)[0];
+        const [marks, allClasses] = await Promise.all([
+          marksForStudent(s.studentId),
+          listAllClasses().catch(() => [] as ClassRow[]),
+        ]);
+        setClasses(allClasses);
+        // Where this exam was SAT, from its own marks — not where the student
+        // is now. Evaluate subjects and rank under that historical class.
+        const examMarks = marks.filter((m) => m.examId === examId);
+        const where = satAs(examMarks);
+        setSat(where);
+        const sitter = studentAsSat(s, examMarks, allClasses);
+        const own = sheetFor([sitter], subjects, marks, examId)[0];
         setResultRow(own);
 
-        // Where this exam was SAT, from its own marks — not where the student
-        // is now. Everything below that names a class uses this.
-        const where = satAs(marks.filter((m) => m.examId === examId));
-        setSat(where);
-        // listAllClasses, not the active ones: a class that has been moved up
-        // is archived, and its name is exactly what an older report needs.
-        setClasses(await listAllClasses().catch(() => []));
-
-        // The position belongs to the cohort that SAT it, so the classmates
-        // are read from the class on the marks. After a promotion that class
-        // holds different children, who have no marks for this exam —
-        // sheetFor refuses to rank an incomplete result, so they fall out of
-        // the ranking rather than flattering the position.
-        // The cohort comes from the MARKS, not from the class roster.
-        //
-        // A roster is who is in the class TODAY, which is the wrong question
-        // about an exam sat last year: a student who has been moved up is
-        // missing from it, and a new intake is in it. Both were visible —
-        // the promoted student lost their position entirely, and the
-        // classmates they beat were ranked "of 4" for an exam five of them
-        // sat. Everyone whose marks for this exam carry this class sat it,
-        // and nobody else did.
         const cohortMarks = await marksForExam(examId, where?.classId ?? s.classId);
         const ids = [...new Set(cohortMarks.map((m) => m.studentId))];
-        const classmates = (await Promise.all(ids.map((id) => getStudent(id))))
+        const classmatesRaw = (await Promise.all(ids.map((id) => getStudent(id))))
           .filter(Boolean) as StudentDetail[];
+        const classmates = classmatesRaw.map((cm) =>
+          studentAsSat(cm, cohortMarks.filter((m) => m.studentId === cm.studentId), allClasses),
+        );
 
         if (classmates.length > 0) {
           try {

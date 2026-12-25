@@ -126,10 +126,13 @@ fun StudentScreen(
                 val exams = examsRepo.listExams()
                 val subjects = examsRepo.listSubjects()
                 val marks = examsRepo.marksForStudent(studentId)
+                val allClasses = try { adminRepo.listAllClasses() } catch (_: Exception) { emptyList() }
                 exams.mapNotNull { exam ->
-                    if (marks.none { it.examId == exam.examId }) return@mapNotNull null
+                    val mine = marks.filter { it.examId == exam.examId }
+                    if (mine.isEmpty()) return@mapNotNull null
                     if (isGuardian && !exam.published) return@mapNotNull null
-                    val own = sheetFor(listOf(s), subjects, marks, exam.examId).first()
+                    val sitter = io.github.ocpabdurrahim.schooltrack.data.studentAsSat(s, mine, allClasses)
+                    val own = sheetFor(listOf(sitter), subjects, marks, exam.examId).first()
                     exam to own.tabulation
                 }
             } catch (_: Exception) {

@@ -164,3 +164,24 @@ fun historicalCohort(
 
     return result.sortedWith(compareBy<StudentDetail> { it.rollNo }.thenBy { it.fullName })
 }
+
+/**
+ * Returns a copy of [student] carrying the historical class and roll number
+ * where [marks] were sat (matched against [classes]), leaving [student]
+ * unchanged when the marks record no sitting class.
+ */
+fun studentAsSat(
+    student: StudentDetail,
+    marks: List<ResultRow>,
+    classes: List<ClassRow>,
+): StudentDetail {
+    val sat = satAs(marks) ?: return student
+    val cls = classes.firstOrNull { it.classId == sat.classId }
+        ?: return student.copy(classId = sat.classId, rollNo = sat.rollNo)
+    return student.copy(
+        classId = cls.classId,
+        className = cls.className,
+        section = cls.section,
+        rollNo = sat.rollNo,
+    )
+}

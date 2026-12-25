@@ -1131,7 +1131,9 @@ fun ResultsScreen(
         try {
             exams = repo.listExams()
             subjects = repo.listSubjects()
-            classes = attendance.listClasses()
+            classes = admin.listAllClasses().map {
+                SchoolClass(it.classId, it.displayName, it.className, it.section, it.classTeacher)
+            }
             examId = exams.firstOrNull()?.examId.orEmpty()
             classId = classes.firstOrNull()?.classId.orEmpty()
         } catch (_: Exception) {
@@ -1146,18 +1148,12 @@ fun ResultsScreen(
         try {
             val roster = people.findStudents(classId, "")
             val marks = repo.marksForExam(examId, classId)
-            val rosterIds = roster.mapTo(mutableSetOf()) { it.studentId }
-            val missingIds = marks.map { it.studentId }.filter { it !in rosterIds }.distinct()
-            val fetched = mutableMapOf<String, StudentDetail>()
-            for (id in missingIds) {
-                try { people.getStudent(id)?.let { fetched[id] = it } } catch (_: Exception) {}
-            }
             val classInfo = classes.firstOrNull { it.classId == classId }
             val students = if (classInfo != null) {
-                historicalCohort(
+                repo.cohortForMarks(
+                    people = people,
                     roster = roster,
                     marks = marks,
-                    fetched = fetched,
                     classId = classInfo.classId,
                     className = classInfo.className,
                     section = classInfo.section,

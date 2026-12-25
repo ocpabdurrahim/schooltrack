@@ -1,14 +1,14 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { type SchoolSettings, getSettings } from '../data/admin';
-import { type SchoolClass, listClasses } from '../data/attendance';
+import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import { shortGroup } from '../data/groups';
 import {
   type Exam,
   GRADE_LETTERS,
   type StudentResult,
   type Subject,
+  cohortForMarks,
   gradeDistribution,
   listExams,
   listSubjects,
@@ -31,8 +31,7 @@ import {
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
-import { type StudentDetail, findStudents, getStudent } from '../data/people';
-import { historicalCohort } from '../data/session';
+import { findStudents } from '../data/people';
 import { type TabulationSort, filterAndSortTabulation, isAbsentFromExam, layout, slot } from '../data/tabsheet';
 import { subjectRank } from '../data/subjectorder';
 
@@ -148,7 +147,7 @@ export default function Results() {
   const [view, setView] = useState<View>('tabulation');
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classes, setClasses] = useState<ClassRow[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [examId, setExamId] = useState('');
   const [classId, setClassId] = useState('');
@@ -162,7 +161,7 @@ export default function Results() {
   const [publicExams, setPublicExams] = useState<PublicExam[]>([]);
 
   useEffect(() => {
-    Promise.all([listExams(), listSubjects(), listClasses(), getSettings()])
+    Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, set]) => {
         setExams(e); setSubjects(s); setClasses(c); setSchool(set);
         setExamId(e[0]?.examId ?? '');
@@ -186,18 +185,8 @@ export default function Results() {
           findStudents(classId, ''),
           marksForExam(examId, classId),
         ]);
-        const rosterIds = new Set(roster.map((s) => s.studentId));
-        const missingIds = [...new Set(marks.map((m) => m.studentId).filter((id) => !rosterIds.has(id)))];
-        const fetchedList = await Promise.all(
-          missingIds.map((id) => getStudent(id).catch(() => null)),
-        );
-        const fetched = new Map(
-          fetchedList
-            .filter((s): s is StudentDetail => s !== null)
-            .map((s) => [s.studentId, s]),
-        );
         const classInfo = classes.find((c) => c.classId === classId);
-        const students = classInfo ? historicalCohort(roster, marks, fetched, classInfo) : roster;
+        const students = classInfo ? await cohortForMarks(roster, marks, classInfo) : roster;
         if (live) { setRows(sheetFor(students, subjects, marks, examId)); setProblem(''); }
       } catch {
         if (live) setProblem('Could not build the sheet.');

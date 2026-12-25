@@ -40,10 +40,12 @@ import {
   type PublicStaffFields,
   type PublicStaffMember,
 } from './publicfigures';
-import { type SchoolClass, listClasses } from './attendance';
+import { type SchoolClass } from './attendance';
+import { listAllClasses } from './admin';
 import type { RoutineEntry } from './examops';
 import {
   type StudentResult,
+  cohortForMarks,
   listSubjects,
   marksForExam,
   sheetFor,
@@ -549,14 +551,17 @@ export async function syncExamResultsToPublic(
   classesInput?: Pick<SchoolClass, 'classId' | 'displayName'>[],
   now?: PublicExam,
 ): Promise<ShareReport> {
-  const classes = classesInput ?? (await listClasses());
+  const allClasses = await listAllClasses().catch(() => []);
+  const classes = classesInput ?? allClasses;
   const subjects = await listSubjects();
   const sections: { classId: string; rows: StudentResult[] }[] = [];
   for (const c of classes) {
-    const [students, marks] = await Promise.all([
+    const [roster, marks] = await Promise.all([
       findStudents(c.classId, ''),
       marksForExam(exam.examId, c.classId),
     ]);
+    const classInfo = allClasses.find((x) => x.classId === c.classId);
+    const students = classInfo ? await cohortForMarks(roster, marks, classInfo) : roster;
     if (!students.length) continue;
     sections.push({
       classId: c.classId,

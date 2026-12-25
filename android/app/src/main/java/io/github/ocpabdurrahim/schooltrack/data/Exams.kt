@@ -467,6 +467,44 @@ class ExamsRepository(
             .get().await().documents.map(::toRow)
 
     /**
+     * Reconstructs the historical student cohort(s) for a class from one or
+     * more exam mark lists, fetching any moved-up or archived students absent
+     * from the current active roster once.
+     */
+    suspend fun cohortForMarkSets(
+        people: PeopleRepository,
+        roster: List<StudentDetail>,
+        markSets: List<List<ResultRow>>,
+        classId: String,
+        className: String,
+        section: String,
+    ): Pair<List<List<StudentDetail>>, List<StudentDetail>> {
+        val rosterIds = roster.mapTo(mutableSetOf()) { it.studentId }
+        val allMarks = markSets.flatten()
+        val missingIds = allMarks.map { it.studentId }.filter { it !in rosterIds }.distinct()
+        val fetched = mutableMapOf<String, StudentDetail>()
+        for (id in missingIds) {
+            try { people.getStudent(id)?.let { fetched[id] = it } } catch (_: Exception) {}
+        }
+        val cohorts = markSets.map { marks ->
+            historicalCohort(roster, marks, fetched, classId, className, section)
+        }
+        val union = historicalCohort(roster, allMarks, fetched, classId, className, section)
+        return cohorts to union
+    }
+
+    suspend fun cohortForMarks(
+        people: PeopleRepository,
+        roster: List<StudentDetail>,
+        marks: List<ResultRow>,
+        classId: String,
+        className: String,
+        section: String,
+    ): List<StudentDetail> =
+        cohortForMarkSets(people, roster, listOf(marks), classId, className, section).first.firstOrNull()
+            ?: roster
+
+    /**
      * One subject's marks for a whole section in a single batch — one round
      * trip for forty students, and all of it lands or none does.
      *

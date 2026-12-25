@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useState } from 'react';
-import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
+import { todayInDhaka } from '../data/attendance';
 import { type AttendanceStats, attendanceBreakdown, marksBetween } from '../data/attendanceReports';
-import { type SchoolSettings, getSettings } from '../data/admin';
+import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import {
   type Exam,
   type StudentResult,
   type Subject,
+  cohortForMarkSets,
   listExams,
   listSubjects,
   marksForExam,
@@ -34,7 +35,7 @@ import { findStudents } from '../data/people';
 export default function ProgressReport() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classes, setClasses] = useState<ClassRow[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
 
   const [beforeId, setBeforeId] = useState('');
@@ -62,7 +63,7 @@ export default function ProgressReport() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    Promise.all([listExams(), listSubjects(), listClasses(), getSettings()])
+    Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, settings]) => {
         setExams(e); setSubjects(s); setClasses(c); setSchool(settings);
         // listExams is newest first, so the later exam is the first of them
@@ -92,12 +93,16 @@ export default function ProgressReport() {
           marksForExam(afterId, classId),
           marksBetween(classId, `${year}-01-01`, `${year}-12-31`).catch(() => []),
         ]);
+        const classInfo = classes.find((c) => c.classId === classId);
+        const { cohorts, union } = classInfo
+          ? await cohortForMarkSets(roll, [wasMarks, nowMarks], classInfo)
+          : { cohorts: [roll, roll], union: roll };
         if (!live) return;
-        // Ranked within each exam separately — a position only means anything
-        // against the students who sat the same papers on the same day.
-        setBefore(sheetFor(roll, subjects, wasMarks, beforeId));
-        setAfter(sheetFor(roll, subjects, nowMarks, afterId));
-        setAttendanceByStudent(attendanceBreakdown(roll, attMarks));
+        // Ranked within each exam separately against the historical cohort
+        // that sat in this section — promoted/archived students stay included.
+        setBefore(sheetFor(cohorts[0] ?? roll, subjects, wasMarks, beforeId));
+        setAfter(sheetFor(union, subjects, nowMarks, afterId));
+        setAttendanceByStudent(attendanceBreakdown(union, attMarks));
         setProblem('');
       } catch {
         if (live) setProblem('Could not read that section.');
@@ -106,7 +111,7 @@ export default function ProgressReport() {
       }
     })();
     return () => { live = false; };
-  }, [beforeId, afterId, classId, subjects, exams]);
+  }, [beforeId, afterId, classId, subjects, exams, classes]);
 
   // LANDSCAPE, for the same reason p43 is: the subject table now carries the
   // component marks of two exams, and portrait clips them. Added while the

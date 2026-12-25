@@ -165,6 +165,29 @@ export function defaultSessionExams(
 }
 
 /**
+ * Returns a copy of `student` carrying the historical class and roll number
+ * where `marks` were sat (matched against `classes`), leaving `student`
+ * unchanged when the marks record no sitting class.
+ */
+export function studentAsSat(
+  student: StudentDetail,
+  marks: readonly Entered[],
+  classes: readonly { classId: string; className: string; section: string }[],
+): StudentDetail {
+  const sat = satAs(marks);
+  if (!sat) return student;
+  const cls = classes.find((c) => c.classId === sat.classId);
+  if (!cls) return { ...student, classId: sat.classId, rollNo: sat.rollNo };
+  return {
+    ...student,
+    classId: cls.classId,
+    className: cls.className,
+    section: cls.section,
+    rollNo: sat.rollNo,
+  };
+}
+
+/**
  * Reconstructs the student cohort who sat an exam in `classInfo`, preserving
  * their exam-time roll number and class label even after they promote or leave.
  *

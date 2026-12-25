@@ -83,7 +83,9 @@ fun ProgressScreen(
         try {
             exams = repo.listExams()
             subjects = repo.listSubjects()
-            classes = classesRepo.listClasses()
+            classes = admin.listAllClasses().map {
+                SchoolClass(it.classId, it.displayName, it.className, it.section, it.classTeacher)
+            }
             // listExams is newest first, so the later exam is the first of
             // them and the earlier one the next: the pair usually wanted.
             afterId = exams.firstOrNull()?.examId.orEmpty()
@@ -95,15 +97,30 @@ fun ProgressScreen(
         busy = false
     }
 
-    LaunchedEffect(beforeId, afterId, classId, subjects, exams) {
+    LaunchedEffect(beforeId, afterId, classId, subjects, exams, classes) {
         if (beforeId.isBlank() || afterId.isBlank() || classId.isBlank()) return@LaunchedEffect
         busy = true
         try {
             val roll = people.findStudents(classId, "")
-            // Ranked within each exam separately -- a position only means
-            // anything against the students who sat the same papers.
-            before = sheetFor(roll, subjects, repo.marksForExam(beforeId, classId), beforeId)
-            after = sheetFor(roll, subjects, repo.marksForExam(afterId, classId), afterId)
+            val wasMarks = repo.marksForExam(beforeId, classId)
+            val nowMarks = repo.marksForExam(afterId, classId)
+            val classInfo = classes.firstOrNull { it.classId == classId }
+            val (cohorts, unionCohort) = if (classInfo != null) {
+                repo.cohortForMarkSets(
+                    people = people,
+                    roster = roll,
+                    markSets = listOf(wasMarks, nowMarks),
+                    classId = classInfo.classId,
+                    className = classInfo.className,
+                    section = classInfo.section,
+                )
+            } else {
+                listOf(roll, roll) to roll
+            }
+            // Ranked within each exam separately against the historical cohort
+            // that sat in this section -- promoted/archived students stay included.
+            before = sheetFor(cohorts.firstOrNull() ?: roll, subjects, wasMarks, beforeId)
+            after = sheetFor(unionCohort, subjects, nowMarks, afterId)
             val year = exams.firstOrNull { it.examId == afterId }?.examYear?.takeIf { it.isNotBlank() }
                 ?: exams.firstOrNull { it.examId == beforeId }?.examYear?.takeIf { it.isNotBlank() }
                 ?: classesRepo.todayInDhaka().substring(0, 4)
@@ -113,7 +130,7 @@ fun ProgressScreen(
                 emptyList()
             }
             attendanceByStudent = attendanceBreakdown(
-                roll.map { it.studentId },
+                unionCohort.map { it.studentId },
                 attMarks.map { Triple(it.studentId, it.date, it.status) },
             )
             problem = ""

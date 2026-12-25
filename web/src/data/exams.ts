@@ -35,7 +35,8 @@ import { type MeritKey, compareMerit, meritPositions } from './merit';
 import { normalReligion } from './religions';
 import { type Sitting, satAs } from './sitting';
 import { sortSubjects, subjectRank } from './subjectorder';
-import type { StudentDetail } from './people';
+import { type StudentDetail, getStudent } from './people';
+import { historicalCohort, studentAsSat } from './session';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
 const stamp = <T extends object>(d: T) => ({ ...d, updatedAt: serverTimestamp() });
@@ -559,17 +560,58 @@ export type SatExam = { exam: Exam; tabulation: Tabulation; sat: Sitting | null 
  * class in its heading, and a promoted student's older results were printing
  * under their new one.
  */
+/**
+ * Reconstructs the historical student cohort(s) for a class from one or more
+ * exam mark lists, fetching any moved-up or archived students absent from the
+ * current active roster once.
+ */
+export async function cohortForMarkSets(
+  roster: readonly StudentDetail[],
+  markSets: readonly (readonly ResultRow[])[],
+  classInfo: { classId: string; className: string; section: string },
+): Promise<{ cohorts: StudentDetail[][]; union: StudentDetail[] }> {
+  const rosterIds = new Set(roster.map((s) => s.studentId));
+  const missingIds = [
+    ...new Set(
+      markSets.flat().map((m) => m.studentId).filter((id) => !rosterIds.has(id)),
+    ),
+  ];
+  const fetchedList = await Promise.all(
+    missingIds.map((id) => getStudent(id).catch(() => null)),
+  );
+  const fetched = new Map(
+    fetchedList
+      .filter((s): s is StudentDetail => s !== null)
+      .map((s) => [s.studentId, s]),
+  );
+  return {
+    cohorts: markSets.map((marks) => historicalCohort(roster, marks, fetched, classInfo)),
+    union: historicalCohort(roster, markSets.flat(), fetched, classInfo),
+  };
+}
+
+export async function cohortForMarks(
+  roster: readonly StudentDetail[],
+  marks: readonly ResultRow[],
+  classInfo: { classId: string; className: string; section: string },
+): Promise<StudentDetail[]> {
+  const { cohorts } = await cohortForMarkSets(roster, [marks], classInfo);
+  return cohorts[0] ?? [...roster];
+}
+
 export async function resultsForStudent(
   student: StudentDetail,
   exams: Exam[],
   subjects: Subject[],
+  classes: readonly { classId: string; className: string; section: string }[] = [],
 ): Promise<SatExam[]> {
   const marks = await marksForStudent(student.studentId);
   return exams
     .map((exam) => {
       const mine = marks.filter((m) => m.examId === exam.examId);
       if (!mine.length) return null;
-      const subjectMarks: SubjectMark[] = subjectsForStudent(subjects, student)
+      const sitter = studentAsSat(student, mine, classes);
+      const subjectMarks: SubjectMark[] = subjectsForStudent(subjects, sitter)
         .map((s) => subjectMarkFor(s, mine.find((m) => m.subjectId === s.subjectId)));
       return { exam, tabulation: tabulate(subjectMarks), sat: satAs(mine) };
     })

@@ -7,6 +7,7 @@ import {
   normalizeSessionYear,
   ratesToCopy,
   sessionPickYears,
+  studentAsSat,
   topDownPromotionOrder,
 } from './session';
 
@@ -132,5 +133,22 @@ describe('historical cohort reconstruction after promotion', () => {
       's1:Class 9:2',
       's2:Class 9:5',
     ]);
+  });
+
+  it('restores a single student sitting class and roll from their exam marks', () => {
+    const promoted = student('s1', 3, { classId: 'c9a', className: 'Class 9', section: 'A' });
+    const classes = [
+      { classId: 'c8a', className: 'Class 8', section: 'A' },
+      { classId: 'c9a', className: 'Class 9', section: 'A' },
+    ];
+    const sitter = studentAsSat(
+      promoted,
+      [{ classId: 'c8a', rollNo: 7 }, { classId: 'c8a', rollNo: 7 }],
+      classes,
+    );
+    expect(sitter.classId).toBe('c8a');
+    expect(sitter.className).toBe('Class 8');
+    expect(sitter.section).toBe('A');
+    expect(sitter.rollNo).toBe(7);
   });
 });

@@ -78,8 +78,12 @@ export default function Student() {
         // A PARENT SEES PUBLISHED RESULTS ONLY. Staff see everything, so a
         // teacher can check a sheet before it goes out; a parent reading a
         // half-entered result would be reading a number that is going to move.
-        const all = await Promise.all([listExams(), listSubjects()])
-          .then(([exams, subjects]) => resultsForStudent(s, exams, subjects))
+        const all = await Promise.all([
+          listExams(),
+          listSubjects(),
+          listAllClasses().catch(() => [] as ClassRow[]),
+        ])
+          .then(([exams, subjects, cls]) => resultsForStudent(s, exams, subjects, cls))
           .catch(() => null);
         setResults(
           all === null ? null

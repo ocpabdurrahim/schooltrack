@@ -90,33 +90,35 @@ fun ReportCardScreen(
 
             val subjects = exams.listSubjects()
             val mine = exams.marksForStudent(studentId)
-            val own = sheetFor(listOf(s), subjects, mine, examId).first()
-            tabulation = own.tabulation
-            // The same lines the printed mark sheet is built from, so the
-            // phone and the paper can never disagree.
-            lines = markSheet(subjects, s.asSitter(), mine.filter { it.examId == examId })
-
-            // Where this exam was SAT, from its own marks — not where the
-            // student is now. Everything below that names a class uses this.
-            val where = satAs(mine.filter { it.examId == examId })
-            sat = where
-            classes = try {
+            val allClasses = try {
                 AdminRepository().listAllClasses()
             } catch (_: Exception) {
                 emptyList()
             }
+            classes = allClasses
+            val examMarks = mine.filter { it.examId == examId }
+            val where = satAs(examMarks)
+            sat = where
+            val sitter = io.github.ocpabdurrahim.schooltrack.data.studentAsSat(s, examMarks, allClasses)
+            val own = sheetFor(listOf(sitter), subjects, mine, examId).first()
+            tabulation = own.tabulation
+            // The same lines the printed mark sheet is built from, so the
+            // phone and the paper can never disagree.
+            lines = markSheet(subjects, sitter.asSitter(), examMarks)
 
             try {
                 // The cohort comes from the MARKS, not from the class roster.
-                //
-                // A roster is who is in the class TODAY, which is the wrong
-                // question about an exam sat last year: a student who has been
-                // moved up is missing from it, and a new intake is in it.
-                // Everyone whose marks for this exam carry this class sat it,
-                // and nobody else did.
+                // Restore each classmate's sitting class so promoted students
+                // are evaluated under the exam's historical subjects.
                 val marks = exams.marksForExam(examId, where?.classId ?: s.classId)
                 val ids = marks.map { it.studentId }.distinct()
-                val classmates = ids.mapNotNull { people.getStudent(it) }
+                val classmates = ids.mapNotNull { people.getStudent(it) }.map { cm ->
+                    io.github.ocpabdurrahim.schooltrack.data.studentAsSat(
+                        cm,
+                        marks.filter { it.studentId == cm.studentId },
+                        allClasses,
+                    )
+                }
                 if (classmates.size > 1) {
                     val sheet = sheetFor(classmates, subjects, marks, examId)
                     // Out of everyone whose marks for this exam carry this
