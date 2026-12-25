@@ -14,7 +14,9 @@ const items = (access: Access, group: string) =>
 describe('who sees which menus', () => {
   it('gives an administrator everything', () => {
     expect(labels(staffAs('ADMIN')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Fees', 'Finance', 'Setup']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Fees', 'Finance', 'Setup']);
+    expect(items(staffAs('ADMIN'), 'Archive'))
+      .toEqual(['Students info', 'Results info', 'Attendance info', 'Fee info']);
   });
 
   it('lets only an administrator move a class up', () => {
@@ -28,7 +30,9 @@ describe('who sees which menus', () => {
     // Not an empty Fees menu — no Fees menu. A teacher cannot read a payment,
     // so every item in it would refuse.
     expect(labels(staffAs('TEACHER')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive']);
+    expect(items(staffAs('TEACHER'), 'Archive'))
+      .toEqual(['Students info', 'Results info', 'Attendance info']);
     expect(items(staffAs('TEACHER'), 'Students')).toEqual(['All students']);
     expect(items(staffAs('TEACHER'), 'Attendance')).not.toContain('Holidays');
     expect(items(staffAs('TEACHER'), 'Exams'))
@@ -39,7 +43,9 @@ describe('who sees which menus', () => {
 
   it('gives the accounts user the money screens but not the records', () => {
     expect(labels(staffAs('ACCOUNTS')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Fees', 'Finance']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Fees', 'Finance']);
+    expect(items(staffAs('ACCOUNTS'), 'Archive'))
+      .toEqual(['Students info', 'Results info', 'Attendance info', 'Fee info']);
     expect(items(staffAs('ACCOUNTS'), 'Fees')).toEqual(['Collect a fee', 'Receipts', 'Dues', 'Category report', 'Student report']);
     expect(items(staffAs('ACCOUNTS'), 'Finance')).toEqual(['Expenses', 'Income and expense']);
     expect(items(staffAs('ACCOUNTS'), 'Students')).toEqual(['All students']);
@@ -57,7 +63,9 @@ describe('who sees which menus', () => {
     // courseSignups rule allows. It still cannot edit the staff register,
     // change a class, touch a salary, or alter the courses themselves.
     expect(labels(staffAs('OFFICE')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Setup']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Setup']);
+    expect(items(staffAs('OFFICE'), 'Archive'))
+      .toEqual(['Students info', 'Results info', 'Attendance info']);
     expect(items(staffAs('OFFICE'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students',
         'Edit multiple students', 'ID cards', 'Certificates']);
@@ -79,7 +87,7 @@ describe('who sees which menus', () => {
 
   it('gives a class teacher add-student menus alongside teaching without money or setup', () => {
     expect(labels(staffAs('CLASS_TEACHER')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive']);
     expect(items(staffAs('CLASS_TEACHER'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students']);
   });

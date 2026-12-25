@@ -3,6 +3,7 @@ import Nav from './components/Nav';
 import UpdateBar from './components/UpdateBar';
 import { useAuth } from './auth';
 import AdmitCards from './pages/AdmitCards';
+import Archive from './pages/Archive';
 import Attendance from './pages/Attendance';
 import AttendanceMonthly from './pages/AttendanceMonthly';
 import Certificate from './pages/Certificate';
@@ -188,6 +189,11 @@ export default function App() {
             the first match, and /results would otherwise swallow this. */}
         <Route path="/results/progress" element={staffOnly(<ProgressReport />)} />
         <Route path="/results" element={staffOnly(<Results />)} />
+        <Route path="/archive" element={staffOnly(<Archive initialTab="students" />)} />
+        <Route path="/archive/students" element={staffOnly(<Archive initialTab="students" />)} />
+        <Route path="/archive/results" element={staffOnly(<Archive initialTab="results" />)} />
+        <Route path="/archive/attendance" element={staffOnly(<Archive initialTab="attendance" />)} />
+        <Route path="/archive/fees" element={moneyOnly(<Archive initialTab="fees" />)} />
         <Route path="/marks/sheets" element={staffOnly(<MarkSheets />)} />
         <Route path="/marks/form" element={staffOnly(<MarkForms />)} />
         {/* a guardian may open their own child's published report */}

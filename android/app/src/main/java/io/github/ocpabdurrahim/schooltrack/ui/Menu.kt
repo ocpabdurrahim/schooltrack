@@ -92,6 +92,19 @@ private val ALL = listOf(
         ),
     ),
     MenuGroup(
+        "Archive",
+        listOf(
+            MenuItem("Students info", Screen.ArchiveStudents, Need.STAFF,
+                "rosters, rolls and status for that session only"),
+            MenuItem("Results info", Screen.ArchiveResults, Need.STAFF,
+                "tabulation, merit list and result sheets for that session"),
+            MenuItem("Attendance info", Screen.ArchiveAttendance, Need.STAFF,
+                "presence and absence for that session year"),
+            MenuItem("Fee info", Screen.ArchiveFees, Need.MONEY,
+                "collection, categories, dues and receipts for that session"),
+        ),
+    ),
+    MenuGroup(
         "Fees",
         listOf(
             MenuItem("Collect a fee", Screen.Collect, Need.MONEY),

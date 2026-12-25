@@ -19,8 +19,12 @@ class MenuTest {
     @Test
     fun `an administrator gets every menu`() {
         assertEquals(
-            listOf("Students", "Attendance", "Exams", "Results", "Fees", "Finance", "Setup"),
+            listOf("Students", "Attendance", "Exams", "Results", "Archive", "Fees", "Finance", "Setup"),
             groups(staff("ADMIN")),
+        )
+        assertEquals(
+            listOf("Students info", "Results info", "Attendance info", "Fee info"),
+            items(staff("ADMIN"), "Archive"),
         )
     }
 
@@ -51,8 +55,12 @@ class MenuTest {
         // Not an empty Fees section — no Fees section. A teacher cannot read a
         // payment, so every item in it would refuse.
         assertEquals(
-            listOf("Students", "Attendance", "Exams", "Results"),
+            listOf("Students", "Attendance", "Exams", "Results", "Archive"),
             groups(staff("TEACHER")),
+        )
+        assertEquals(
+            listOf("Students info", "Results info", "Attendance info"),
+            items(staff("TEACHER"), "Archive"),
         )
         assertEquals(listOf("All students"), items(staff("TEACHER"), "Students"))
         assertTrue("Holidays" !in items(staff("TEACHER"), "Attendance"))
@@ -69,8 +77,12 @@ class MenuTest {
     @Test
     fun `the accounts user gets the money screens but not the records`() {
         assertEquals(
-            listOf("Students", "Attendance", "Exams", "Results", "Fees", "Finance"),
+            listOf("Students", "Attendance", "Exams", "Results", "Archive", "Fees", "Finance"),
             groups(staff("ACCOUNTS")),
+        )
+        assertEquals(
+            listOf("Students info", "Results info", "Attendance info", "Fee info"),
+            items(staff("ACCOUNTS"), "Archive"),
         )
         assertEquals(listOf("Collect a fee", "Receipts", "Dues"), items(staff("ACCOUNTS"), "Fees"))
         assertEquals(listOf("Expenses", "Income and expense"), items(staff("ACCOUNTS"), "Finance"))
@@ -85,8 +97,12 @@ class MenuTest {
         // the same group also holds "Staff ID cards"; this app prints an ID
         // card from the student instead, so there it is a group of one.
         assertEquals(
-            listOf("Students", "Attendance", "Exams", "Results", "Setup"),
+            listOf("Students", "Attendance", "Exams", "Results", "Archive", "Setup"),
             groups(staff("OFFICE")),
+        )
+        assertEquals(
+            listOf("Students info", "Results info", "Attendance info"),
+            items(staff("OFFICE"), "Archive"),
         )
         assertEquals(
             listOf(
@@ -119,7 +135,7 @@ class MenuTest {
     @Test
     fun `a class teacher can open add student screens without seeing office or money menus`() {
         assertEquals(
-            listOf("Students", "Attendance", "Exams", "Results"),
+            listOf("Students", "Attendance", "Exams", "Results", "Archive"),
             groups(staff("CLASS_TEACHER")),
         )
         assertEquals(

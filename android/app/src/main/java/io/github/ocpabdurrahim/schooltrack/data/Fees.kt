@@ -510,6 +510,9 @@ class FeesRepository(
             .orderBy("paymentDate", Query.Direction.DESCENDING)
             .get().await().documents.map(::toPayment)
 
+    suspend fun listAllPayments(): List<Payment> =
+        school().collection("payments").get().await().documents.map(::toPayment)
+
     /** The months of the session counted so far: all twelve for a past year. */
     fun monthsCountedFor(sessionYear: String): Int =
         (if (sessionYear == currentYear()) currentMonthIndex() else 11) + 1

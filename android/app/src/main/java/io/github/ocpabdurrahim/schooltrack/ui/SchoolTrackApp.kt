@@ -25,6 +25,7 @@ enum class Screen {
     Home, Profile, Register, Scan, Students, Student, Children,
     Setup, NewSession, ResetSchool, Backup, Classes, StaffAdmin, Users, StudentEdit, StudentsBatch,
     ExamSetup, MarkEntry, QuickMarks, ScanMarks, Results, ReportCard, Promote, ProgressReport,
+    ArchiveStudents, ArchiveResults, ArchiveAttendance, ArchiveFees,
     Routine, SeatPlan, AdmitCards,
     MonthlySheet, LowAttendance, HolidayCalendar, StudentAttendance, StudentResults, StudentFees,
     Certificates, Certificate, IdCard,
@@ -238,6 +239,42 @@ fun SchoolTrackApp(
 
                 screen == Screen.ProgressReport && isStaff -> ProgressScreen(
                     onOpenStudent = { openStudent = it; go(Screen.Student) },
+                    onBack = { back() },
+                )
+
+                screen == Screen.ArchiveStudents && isStaff -> ArchiveScreen(
+                    initialTab = ArchiveTab.STUDENTS,
+                    access = current,
+                    onOpenStudent = { openStudent = it; go(Screen.Student) },
+                    onOpenReport = { ex, sid -> openExam = ex; openStudent = sid; go(Screen.ReportCard) },
+                    onOpenReceipt = { openReceipt = it; go(Screen.Receipt) },
+                    onBack = { back() },
+                )
+
+                screen == Screen.ArchiveResults && isStaff -> ArchiveScreen(
+                    initialTab = ArchiveTab.RESULTS,
+                    access = current,
+                    onOpenStudent = { openStudent = it; go(Screen.Student) },
+                    onOpenReport = { ex, sid -> openExam = ex; openStudent = sid; go(Screen.ReportCard) },
+                    onOpenReceipt = { openReceipt = it; go(Screen.Receipt) },
+                    onBack = { back() },
+                )
+
+                screen == Screen.ArchiveAttendance && isStaff -> ArchiveScreen(
+                    initialTab = ArchiveTab.ATTENDANCE,
+                    access = current,
+                    onOpenStudent = { openStudent = it; go(Screen.Student) },
+                    onOpenReport = { ex, sid -> openExam = ex; openStudent = sid; go(Screen.ReportCard) },
+                    onOpenReceipt = { openReceipt = it; go(Screen.Receipt) },
+                    onBack = { back() },
+                )
+
+                screen == Screen.ArchiveFees && current.canCollectFees -> ArchiveScreen(
+                    initialTab = ArchiveTab.FEES,
+                    access = current,
+                    onOpenStudent = { openStudent = it; go(Screen.Student) },
+                    onOpenReport = { ex, sid -> openExam = ex; openStudent = sid; go(Screen.ReportCard) },
+                    onOpenReceipt = { openReceipt = it; go(Screen.Receipt) },
                     onBack = { back() },
                 )
 
