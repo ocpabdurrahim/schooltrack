@@ -208,10 +208,57 @@ class AppUpdater(
             return when (val code = conn.responseCode) {
                 200 -> ReleaseParser.parse(conn.inputStream.bufferedReader().readText())
                 404 -> null // no releases yet, which is not a fault
+                // api.github.com caps unauthenticated requests at 60/hour per public IP,
+                // which shared school Wi-Fi / mobile CGNAT IPs hit easily. Fall back to
+                // the non-API github.com releases redirect + expanded_assets fragment.
+                403, 429 -> fetchLatestFromWeb(code)
                 else -> error("GitHub answered $code")
             }
         } finally {
             conn.disconnect()
+        }
+    }
+
+    private fun fetchLatestFromWeb(apiCode: Int): ReleaseInfo? {
+        val base = ReleaseParser.webReleasesBase(BuildConfig.UPDATE_API_URL)
+            ?: error("GitHub answered $apiCode")
+        val latestConn = (URL("$base/releases/latest").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "SchoolTrack-Android/" + currentVersion)
+        }
+        val tag = try {
+            val code = latestConn.responseCode
+            when (code) {
+                in 300..399 -> ReleaseParser.tagFromReleaseLocation(latestConn.getHeaderField("Location"))
+                200 -> ReleaseParser.tagFromReleaseLocation(latestConn.url.toString())
+                404 -> null
+                else -> error("GitHub answered $apiCode (web $code)")
+            }
+        } finally {
+            latestConn.disconnect()
+        } ?: return null
+
+        val encodedTag = java.net.URLEncoder.encode(tag, "UTF-8").replace("+", "%20")
+        val assetsConn = (URL("$base/releases/expanded_assets/$encodedTag")
+            .openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 15_000
+            setRequestProperty("Accept", "text/html")
+            setRequestProperty("User-Agent", "SchoolTrack-Android/" + currentVersion)
+        }
+        try {
+            return when (val code = assetsConn.responseCode) {
+                200 -> ReleaseParser.parseExpandedAssets(
+                    tag,
+                    assetsConn.inputStream.bufferedReader().readText(),
+                )
+                404 -> null
+                else -> error("GitHub answered $apiCode (assets $code)")
+            }
+        } finally {
+            assetsConn.disconnect()
         }
     }
 

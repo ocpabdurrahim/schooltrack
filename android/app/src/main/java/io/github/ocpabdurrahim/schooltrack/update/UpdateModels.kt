@@ -2,6 +2,8 @@ package io.github.ocpabdurrahim.schooltrack.update
 
 import org.json.JSONObject
 import java.io.File
+import java.net.URI
+import java.net.URLDecoder
 
 /**
  * Keeping the phone's copy up to date.
@@ -95,5 +97,73 @@ object ReleaseParser {
             )
         }
         return null
+    }
+
+    /**
+     * Converts a GitHub Releases API URL
+     * (`https://api.github.com/repos/<owner>/<repo>/releases/latest`) into the
+     * matching web repository URL (`https://github.com/<owner>/<repo>`), or null
+     * if [apiUrl] is some other endpoint.
+     */
+    fun webReleasesBase(apiUrl: String): String? {
+        val uri = runCatching { URI(apiUrl) }.getOrNull() ?: return null
+        if (!uri.host.equals("api.github.com", ignoreCase = true)) return null
+        val path = uri.path.orEmpty()
+        val match = Regex("^/repos/([^/]+/[^/]+)/releases/latest/?$").matchEntire(path)
+            ?: return null
+        return "https://github.com/" + match.groupValues[1]
+    }
+
+    /**
+     * Pulls the release tag out of the `Location` header returned by
+     * `https://github.com/<owner>/<repo>/releases/latest`.
+     */
+    fun tagFromReleaseLocation(location: String?): String? {
+        if (location.isNullOrBlank()) return null
+        val marker = "/releases/tag/"
+        val idx = location.indexOf(marker)
+        if (idx < 0) return null
+        val raw = location.substring(idx + marker.length)
+            .substringBefore('?')
+            .substringBefore('#')
+            .trimEnd('/')
+        if (raw.isEmpty()) return null
+        return runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw)
+    }
+
+    private val expandedApkLink = Regex("""href="([^"]+/releases/download/[^"]+\.apk)"""")
+    private val expandedSha256 = Regex("""sha256:([0-9a-fA-F]{64})""")
+
+    /**
+     * Parses GitHub's `/releases/expanded_assets/<tag>` HTML fragment when the
+     * JSON API returned 403/429 (unauthenticated IP rate limit).
+     */
+    fun parseExpandedAssets(
+        tag: String,
+        html: String,
+        webHost: String = "https://github.com",
+    ): ReleaseInfo? {
+        val cleanTag = tag.trim()
+        if (cleanTag.isEmpty()) return null
+        val match = expandedApkLink.find(html) ?: return null
+        val href = match.groupValues[1]
+        val apkUrl = if (href.startsWith("http://") || href.startsWith("https://")) {
+            href
+        } else {
+            webHost.trimEnd('/') + "/" + href.trimStart('/')
+        }
+        val blockEnd = html.indexOf("</li>", match.range.last).let {
+            if (it >= 0) it else minOf(html.length, match.range.last + 2_000)
+        }
+        val sha256 = expandedSha256.find(html.substring(match.range.last, blockEnd))
+            ?.groupValues?.get(1)
+            ?.lowercase()
+        return ReleaseInfo(
+            version = cleanTag.removePrefix("v"),
+            apkUrl = apkUrl,
+            size = -1L,
+            sha256 = sha256,
+            notes = "",
+        )
     }
 }

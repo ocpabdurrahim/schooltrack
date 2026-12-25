@@ -113,4 +113,61 @@ class UpdateModelsTest {
         """.trimIndent()
         assertNull(ReleaseParser.parse(release("v1.5.2", noDigest))!!.sha256)
     }
+
+    // --- web fallback when api.github.com answers 403/429 -------------------
+
+    @Test
+    fun `derives web repo base from GitHub releases API URL`() {
+        assertEquals(
+            "https://github.com/ocpabdurrahim/schooltrack",
+            ReleaseParser.webReleasesBase(
+                "https://api.github.com/repos/ocpabdurrahim/schooltrack/releases/latest",
+            ),
+        )
+        assertNull(ReleaseParser.webReleasesBase("https://example.test/releases/latest"))
+    }
+
+    @Test
+    fun `extracts release tag from redirect location`() {
+        assertEquals(
+            "v1.10.2",
+            ReleaseParser.tagFromReleaseLocation(
+                "https://github.com/ocpabdurrahim/schooltrack/releases/tag/v1.10.2",
+            ),
+        )
+        assertNull(
+            ReleaseParser.tagFromReleaseLocation(
+                "https://github.com/ocpabdurrahim/schooltrack/releases",
+            ),
+        )
+        assertNull(ReleaseParser.tagFromReleaseLocation(null))
+    }
+
+    @Test
+    fun `parses APK url and sha256 from expanded_assets HTML`() {
+        val html = """
+            <ul>
+              <li>
+                <a href="/ocpabdurrahim/schooltrack/releases/download/v1.10.2/SchoolTrack-1.10.2.apk" rel="nofollow">
+                  <span>SchoolTrack-1.10.2.apk</span>
+                </a>
+                <clipboard-copy value="sha256:5418342A84778A3B4A679CD8CD4DA94ED75E62F16AF3575920B49A357660850E"></clipboard-copy>
+              </li>
+            </ul>
+        """.trimIndent()
+        val got = ReleaseParser.parseExpandedAssets("v1.10.2", html)!!
+        assertEquals("1.10.2", got.version)
+        assertEquals(
+            "https://github.com/ocpabdurrahim/schooltrack/releases/download/v1.10.2/SchoolTrack-1.10.2.apk",
+            got.apkUrl,
+        )
+        assertEquals(-1L, got.size)
+        assertEquals("5418342a84778a3b4a679cd8cd4da94ed75e62f16af3575920b49a357660850e", got.sha256)
+    }
+
+    @Test
+    fun `returns null from expanded_assets when no APK is listed`() {
+        val html = """<ul><li><a href="/o/r/releases/download/v1.10.2/notes.txt">notes.txt</a></li></ul>"""
+        assertNull(ReleaseParser.parseExpandedAssets("v1.10.2", html))
+    }
 }
