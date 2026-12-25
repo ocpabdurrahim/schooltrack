@@ -154,6 +154,9 @@ export default function Home() {
               <div className="panel-head"><h2>Go straight to</h2></div>
               <nav className="actions">
                 <Action to="/profile" label="My profile" icon={<IconStaff />} />
+                {(records || classTeacher) && (
+                  <Action to="/students/new" label="Add student" icon={<IconStudents />} />
+                )}
                 <Action to="/attendance" label="Mark attendance" icon={<IconCheck />} />
                 <Action to="/scan" label="Scan ID cards" icon={<IconScan />} />
                 <Action to="/attendance/monthly" label="Monthly sheet" icon={<IconSheet />} />

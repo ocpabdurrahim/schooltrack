@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import {
   type ClassRow,
@@ -131,9 +132,13 @@ export default function Users() {
     setBusy(true);
     setProblem('');
     try {
+      if (teacherEmail && m.email.trim()) {
+        await saveMember({ ...m, email: teacherEmail, name: m.name.trim() || teacherEmail, role: 'CLASS_TEACHER' });
+      }
       await saveClass({ ...cls, classTeacher: teacherEmail });
       setAllClasses(await listAllClasses());
       setAssignClassId('');
+      await load();
     } catch {
       setProblem('Could not update class assignment.');
     } finally {
@@ -215,10 +220,19 @@ export default function Users() {
   }
 
   async function saveM() {
-    if (!m.email.includes('@')) { setProblem('A member needs the email they sign in with.'); return; }
+    const email = m.email.trim().toLowerCase();
+    if (!email.includes('@')) { setProblem('A member needs the email they sign in with.'); return; }
     setBusy(true); setProblem('');
     try {
       await saveMember(m);
+      if (m.role === 'CLASS_TEACHER' && assignClassId) {
+        const target = allClasses.find((c) => c.classId === assignClassId);
+        if (target) {
+          await saveClass({ ...target, classTeacher: email });
+          setAllClasses(await listAllClasses());
+          setAssignClassId('');
+        }
+      }
       setM({ ...blankMember });
       await load();
     } catch { setProblem(refused); setBusy(false); }
@@ -483,7 +497,7 @@ export default function Users() {
                 {row.active ? row.role : 'off'}
               </span>
               <button className="link"
-                      onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setProblem(''); setStaffErr(''); }}>edit</button>
+                      onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setAssignClassId(''); setProblem(''); setStaffErr(''); }}>edit</button>
               <button className="link" style={{ marginLeft: 10 }} disabled={busy}
                       onClick={() => resetFor(row.email)}>reset link</button>
               <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
@@ -518,7 +532,7 @@ export default function Users() {
                 <label>Assigned class(es) as Class Teacher</label>
                 <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
                   A Class Teacher can mark attendance and add or edit students ONLY in the class(es)
-                  assigned below (or on <a href="/classes">Classes and sections</a>).
+                  assigned below (or on <Link to="/classes">Classes and sections</Link>).
                 </p>
                 {!memberEmail.includes('@') ? (
                   <p style={{ color: 'var(--muted)', fontSize: 13 }}>Enter the staff member’s email above first.</p>

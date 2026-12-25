@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
-import { managedClassesFor } from '../data/classteacher';
+import { canEditStudentInClass, managedClassesFor } from '../data/classteacher';
 import { type AttendanceTotal, attendanceTotals, marksBetween } from '../data/attendanceReports';
 import { type Subject, listSubjects } from '../data/exams';
 import { type Dues, currentYear, duesFor, money } from '../data/fees';
@@ -49,9 +49,12 @@ export default function Students() {
     && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const myManagedClasses = access.kind === 'staff' && access.role === 'CLASS_TEACHER'
+    ? managedClassesFor(access, classes)
+    : [];
   const mayAddScoped = mayEdit
     || (access.kind === 'staff' && access.role === 'CLASS_TEACHER'
-      && managedClassesFor(access, classes).length > 0);
+      && myManagedClasses.length > 0);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classId, setClassId] = useState('');
   const [filters, setFilters] = useState<StudentFilters>(EMPTY_FILTERS);
@@ -318,6 +321,23 @@ export default function Students() {
           </button>
         </div>
 
+        {access.kind === 'staff' && access.role === 'CLASS_TEACHER' && (
+          <p className="muted small" style={{ marginTop: 12, marginBottom: 0 }}>
+            {myManagedClasses.length > 0 ? (
+              <>
+                Class teacher for <strong>{myManagedClasses.map((c) => c.displayName).join(', ')}</strong>
+                {' — '}you can add students and edit anyone in your assigned class.
+              </>
+            ) : (
+              <>
+                You have the <strong>Class Teacher</strong> role, but no class is assigned to your
+                email yet. Ask an administrator to assign your class on <em>Who can sign in</em> or{' '}
+                <em>Classes and sections</em>.
+              </>
+            )}
+          </p>
+        )}
+
         {(mayEdit || mayAddScoped) && (
           <p style={{ marginTop: 14, marginBottom: 0 }}>
             <Link to="/students/new">Add a student</Link>
@@ -401,6 +421,15 @@ export default function Students() {
                     <td data-label="Roll" className="num stu-roll">{s.rollNo}</td>
                     <td data-label="Name" className="stu-head">
                       <Link to={`/students/${s.studentId}`}>{s.fullName}</Link>
+                      {(mayEdit || canEditStudentInClass(access, s.classId, classes)) && (
+                        <Link
+                          to={`/students/${s.studentId}/edit`}
+                          className="muted"
+                          style={{ marginLeft: 8, fontSize: 12 }}
+                        >
+                          edit
+                        </Link>
+                      )}
                       {details.length > 0 && (
                         <span className="of">{details.join(' · ')}</span>
                       )}

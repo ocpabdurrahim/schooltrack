@@ -568,13 +568,23 @@ fun UsersScreen(
                                     busy = true; problem = ""
                                     scope.launch {
                                         try {
+                                            if (m.email.contains("@")) {
+                                                admin.saveMember(
+                                                    m.copy(
+                                                        email = memberEmail,
+                                                        name = m.name.trim().ifEmpty { memberEmail },
+                                                        role = "CLASS_TEACHER",
+                                                    ),
+                                                )
+                                            }
                                             admin.saveClass(target.copy(classTeacher = memberEmail))
                                             allClasses = admin.listAllClasses()
                                             assignClassId = ""
+                                            load()
                                         } catch (_: Exception) {
                                             problem = refused
+                                            busy = false
                                         }
-                                        busy = false
                                     }
                                 },
                                 modifier = Modifier.padding(top = 6.dp),
@@ -674,7 +684,8 @@ fun UsersScreen(
                 Button(
                     enabled = !busy,
                     onClick = {
-                        if (!m.email.contains("@")) {
+                        val addr = m.email.trim().lowercase()
+                        if (!addr.contains("@")) {
                             problem = "A member needs the email they sign in with."
                             return@Button
                         }
@@ -682,6 +693,14 @@ fun UsersScreen(
                         scope.launch {
                             try {
                                 admin.saveMember(m)
+                                if (m.role == "CLASS_TEACHER" && assignClassId.isNotEmpty()) {
+                                    val target = allClasses.firstOrNull { it.classId == assignClassId }
+                                    if (target != null) {
+                                        admin.saveClass(target.copy(classTeacher = addr))
+                                        allClasses = admin.listAllClasses()
+                                        assignClassId = ""
+                                    }
+                                }
                                 m = MemberRow("", "", "TEACHER", true)
                                 load()
                             } catch (_: Exception) { problem = refused; busy = false }

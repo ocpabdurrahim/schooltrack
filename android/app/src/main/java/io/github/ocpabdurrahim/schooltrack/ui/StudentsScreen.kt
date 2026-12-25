@@ -55,6 +55,7 @@ import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.UNSET_FILTER
 import io.github.ocpabdurrahim.schooltrack.data.activeFilterCount
 import io.github.ocpabdurrahim.schooltrack.data.attendanceTotals
+import io.github.ocpabdurrahim.schooltrack.data.canEditStudentInClass
 import io.github.ocpabdurrahim.schooltrack.data.filterOptionsFor
 import io.github.ocpabdurrahim.schooltrack.data.filterStudents
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
@@ -71,6 +72,7 @@ import io.github.ocpabdurrahim.schooltrack.data.sexLabel
 fun StudentsScreen(
     onOpen: (String) -> Unit,
     onAdd: (() -> Unit)?,
+    onEdit: ((String) -> Unit)? = null,
     onBack: () -> Unit,
     canSeeMoney: Boolean = false,
     access: Access? = null,
@@ -419,6 +421,13 @@ fun StudentsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
+                    }
+                    val rowTeacher = classes.firstOrNull { it.classId == s.classId }?.classTeacher
+                    val canEditThis = onEdit != null && (
+                        access == null || access.canEditStudentInClass(s.classId, rowTeacher)
+                        )
+                    if (canEditThis) {
+                        TextButton(onClick = { onEdit!!(s.studentId) }) { Text("Edit") }
                     }
                     Text("›", style = MaterialTheme.typography.titleLarge)
                 }

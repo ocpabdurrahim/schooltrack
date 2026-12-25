@@ -83,6 +83,7 @@ import io.github.ocpabdurrahim.schooltrack.data.TrendDay
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.longDate
 import io.github.ocpabdurrahim.schooltrack.data.longMonth
 import io.github.ocpabdurrahim.schooltrack.data.money
@@ -323,6 +324,9 @@ fun HomeScreen(
                 ButtonGrid(
                     buildList {
                         add("My profile" to { onOpen(Screen.Profile) })
+                        if (records || access.isClassTeacherRole) {
+                            add("Add student" to { onOpen(Screen.StudentEdit) })
+                        }
                         add("Mark attendance" to onOpenRegister)
                         add("Scan ID cards" to onOpenScan)
                         add("Monthly sheet" to { onOpen(Screen.MonthlySheet) })

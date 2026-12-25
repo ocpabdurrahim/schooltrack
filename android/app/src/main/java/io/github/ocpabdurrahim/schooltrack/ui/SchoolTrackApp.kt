@@ -145,6 +145,11 @@ fun SchoolTrackApp(
                     } else {
                         null
                     },
+                    onEdit = if (current.canAddOrEditStudents) {
+                        { id -> editStudent = id; go(Screen.StudentEdit) }
+                    } else {
+                        null
+                    },
                     onBack = { back() },
                     canSeeMoney = current.canCollectFees,
                     access = current,
