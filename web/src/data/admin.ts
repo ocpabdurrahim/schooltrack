@@ -29,7 +29,7 @@ import type { StudentDetail } from './people';
 import { normalPrivilege } from './privileges';
 import { legacyStatusFor, normalStudentStatus, parseStudentStatus } from './studentstatus';
 import type { ClassUse } from './classuse';
-import type { Move } from './promotion';
+import type { Move, PendingMove } from './promotion';
 import { canonicalScale, cleanIndexNo } from './staffscale';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
@@ -524,6 +524,47 @@ export async function carryOutPromotion(
 
   await batch.commit();
   return { promoted, archived };
+}
+
+/**
+ * Resolves Pending students in one atomic batch: either promoting them up to
+ * the next class as Regular (`Running`) or setting them Regular (`Running`) in
+ * their same class, with the administrator's chosen roll numbers.
+ */
+export async function resolvePendingStudents(
+  moves: readonly PendingMove[],
+  classes: readonly ClassRow[],
+): Promise<{ promoted: number; restored: number }> {
+  const activeMoves = moves.filter((m) => m.action !== 'KEEP' && m.toClassId && m.toRoll !== null);
+  if (!activeMoves.length) return { promoted: 0, restored: 0 };
+
+  const batch = writeBatch(db);
+  let promoted = 0;
+  let restored = 0;
+
+  for (const m of activeMoves) {
+    const into = classes.find((c) => c.classId === m.toClassId);
+    if (!into || m.toRoll === null) continue;
+    batch.set(
+      doc(school(), 'students', m.studentId),
+      {
+        classId: into.classId,
+        className: into.className,
+        section: into.section,
+        rollNo: m.toRoll,
+        status: 'A',
+        studentStatus: 'Running',
+        newAdmission: false,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    if (m.action === 'PROMOTE') promoted += 1;
+    else restored += 1;
+  }
+
+  await batch.commit();
+  return { promoted, restored };
 }
 
 /**

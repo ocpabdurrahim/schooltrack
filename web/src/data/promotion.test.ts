@@ -6,6 +6,7 @@ import {
   nextClassAbove,
   nextClassBelow,
   nextFreeRoll,
+  pendingResolutionPlan,
   promotionPlan,
   sortMoves,
   standing,
@@ -327,5 +328,37 @@ describe('which class is above', () => {
       ['s2', 'ARCHIVED', 'Pending', null],
     ]);
     expect(plan.warnings.some((w) => /set to Pending/i.test(w))).toBe(true);
+  });
+
+  it('plans Pending student promotion or Regular restoration with custom roll validation', () => {
+    const ok = pendingResolutionPlan({
+      fromClassId: 'c8a',
+      toClassId: 'c9a',
+      pendingStudents: [
+        { studentId: 'p1', fullName: 'Pending One', rollNo: 4 },
+        { studentId: 'p2', fullName: 'Pending Two', rollNo: 9 },
+        { studentId: 'p3', fullName: 'Pending Three', rollNo: 12 },
+      ],
+      sameClassOccupants: [{ studentId: 'a1', rollNo: 1, fullName: 'Active Eight' }],
+      nextClassOccupants: [{ studentId: 'n1', rollNo: 2, fullName: 'Active Nine' }],
+      actions: { p1: 'PROMOTE', p2: 'SAME_CLASS', p3: 'KEEP' },
+      customRolls: { p2: 5 },
+    });
+    expect(ok.problem).toBe('');
+    expect(ok.moves.map((m) => [m.studentId, m.action, m.toClassId, m.toRoll])).toEqual([
+      ['p1', 'PROMOTE', 'c9a', 3],
+      ['p2', 'SAME_CLASS', 'c8a', 5],
+      ['p3', 'KEEP', null, null],
+    ]);
+
+    const conflict = pendingResolutionPlan({
+      fromClassId: 'c8a',
+      toClassId: 'c9a',
+      pendingStudents: [{ studentId: 'p1', fullName: 'Pending One', rollNo: 4 }],
+      nextClassOccupants: [{ studentId: 'n1', rollNo: 2, fullName: 'Active Nine' }],
+      actions: { p1: 'PROMOTE' },
+      customRolls: { p1: 2 },
+    });
+    expect(conflict.problem).toMatch(/already taken by Active Nine/i);
   });
 });

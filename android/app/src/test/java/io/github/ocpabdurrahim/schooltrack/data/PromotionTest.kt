@@ -335,4 +335,46 @@ class PromotionTest {
         )
         assertTrue(plan.warnings.any { it.contains("set to Pending") })
     }
+
+    @Test
+    fun `plans Pending student promotion or Regular restoration with custom roll validation`() {
+        val ok = pendingResolutionPlan(
+            fromClassId = "c8a",
+            toClassId = "c9a",
+            pendingStudents = listOf(
+                StudentDetail("p1", "Pending One", 4, null, "c8a", "Class 8", "A", null, null, null, null, null, null, null, null, "I", studentStatus = "Pending"),
+                StudentDetail("p2", "Pending Two", 9, null, "c8a", "Class 8", "A", null, null, null, null, null, null, null, null, "I", studentStatus = "Pending"),
+                StudentDetail("p3", "Pending Three", 12, null, "c8a", "Class 8", "A", null, null, null, null, null, null, null, null, "I", studentStatus = "Pending"),
+            ),
+            sameClassOccupants = listOf(Occupant("a1", 1, "Active Eight")),
+            nextClassOccupants = listOf(Occupant("n1", 2, "Active Nine")),
+            actions = mapOf(
+                "p1" to PendingDecision.PROMOTE,
+                "p2" to PendingDecision.SAME_CLASS,
+                "p3" to PendingDecision.KEEP,
+            ),
+            customRolls = mapOf("p2" to 5),
+        )
+        assertEquals("", ok.problem)
+        assertEquals(
+            listOf(
+                listOf("p1", PendingDecision.PROMOTE, "c9a", 3),
+                listOf("p2", PendingDecision.SAME_CLASS, "c8a", 5),
+                listOf("p3", PendingDecision.KEEP, null, null),
+            ),
+            ok.moves.map { listOf(it.studentId, it.action, it.toClassId, it.toRoll) },
+        )
+
+        val conflict = pendingResolutionPlan(
+            fromClassId = "c8a",
+            toClassId = "c9a",
+            pendingStudents = listOf(
+                StudentDetail("p1", "Pending One", 4, null, "c8a", "Class 8", "A", null, null, null, null, null, null, null, null, "I", studentStatus = "Pending"),
+            ),
+            nextClassOccupants = listOf(Occupant("n1", 2, "Active Nine")),
+            actions = mapOf("p1" to PendingDecision.PROMOTE),
+            customRolls = mapOf("p1" to 2),
+        )
+        assertTrue(conflict.problem.contains("already taken by Active Nine"))
+    }
 }

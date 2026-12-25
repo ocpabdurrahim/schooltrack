@@ -10,7 +10,13 @@ import {
   subjectsForClass,
 } from '../data/exams';
 import { type StudentDetail, findStudents } from '../data/people';
-import { type ClassRow, carryOutPromotion, listAllClasses } from '../data/admin';
+import {
+  type ClassRow,
+  carryOutPromotion,
+  listAllClasses,
+  resolvePendingStudents,
+} from '../data/admin';
+import { normalStudentStatus } from '../data/studentstatus';
 import { shortGroup } from '../data/groups';
 import { gpaText, marksTotal } from '../data/grading';
 import { shortName } from '../data/shortnames';
@@ -19,8 +25,10 @@ import { isAbsentFromExam, layout } from '../data/tabsheet';
 import {
   type Candidate,
   type Move,
+  type PendingDecision,
   type PromotionSort,
   nextClassAbove,
+  pendingResolutionPlan,
   promotionPlan,
   sortMoves,
   standing,
@@ -44,6 +52,8 @@ export default function Promote() {
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [students, setStudents] = useState<StudentDetail[]>([]);
+  const [pendingList, setPendingList] = useState<StudentDetail[]>([]);
+  const [allPendingByClass, setAllPendingByClass] = useState<Record<string, number>>({});
   const [into, setInto] = useState<StudentDetail[]>([]);
   const [marks, setMarks] = useState<Awaited<ReturnType<typeof marksForExam>>>([]);
 
@@ -53,6 +63,11 @@ export default function Promote() {
   const [holdBack, setHoldBack] = useState<string[]>([]);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [customRolls, setCustomRolls] = useState<Record<string, string>>({});
+  const [pendingActions, setPendingActions] = useState<Record<string, PendingDecision>>({});
+  const [pendingCustomRolls, setPendingCustomRolls] = useState<Record<string, string>>({});
+  const [pendingWorking, setPendingWorking] = useState(false);
+  const [pendingProblem, setPendingProblem] = useState('');
+  const [pendingNote, setPendingNote] = useState('');
   const [appendRemaining, setAppendRemaining] = useState(false);
   const [hideAbsent, setHideAbsent] = useState(false);
   const [sortBy, setSortBy] = useState<PromotionSort>('new-roll');
@@ -61,6 +76,18 @@ export default function Promote() {
   const [working, setWorking] = useState(false);
   const [problem, setProblem] = useState('');
   const [note, setNote] = useState('');
+
+  async function refreshPendingCounts() {
+    try {
+      const all = await findStudents(null, '', true);
+      const counts: Record<string, number> = {};
+      for (const s of all) {
+        if (normalStudentStatus(s) !== 'Pending') continue;
+        counts[s.classId] = (counts[s.classId] ?? 0) + 1;
+      }
+      setAllPendingByClass(counts);
+    } catch { /* ignore */ }
+  }
 
   useEffect(() => {
     Promise.all([listExams(), listAllClasses(), listSubjects()])
@@ -74,6 +101,7 @@ export default function Promote() {
       })
       .catch(() => setProblem('Could not load the exams.'))
       .finally(() => setBusy(false));
+    void refreshPendingCounts();
   }, []);
 
   const exam = exams.find((e) => e.examId === examId);
@@ -88,25 +116,34 @@ export default function Promote() {
 
   useEffect(() => {
     let live = true;
-    if (!classId) { setStudents([]); setInto([]); setMarks([]); return () => { live = false; }; }
+    if (!classId) {
+      setStudents([]); setPendingList([]); setInto([]); setMarks([]);
+      setPendingActions({}); setPendingCustomRolls({}); setPendingProblem(''); setPendingNote('');
+      return () => { live = false; };
+    }
     setBusy(true);
     (async () => {
       try {
-        const [roll, examMarks, nextRoll] = await Promise.all([
-          findStudents(classId, ''),
+        const [allInClass, examMarks, nextRoll] = await Promise.all([
+          findStudents(classId, '', true),
           examId ? marksForExam(examId, classId) : Promise.resolve([] as Awaited<ReturnType<typeof marksForExam>>),
           // Who is already sitting in the class above: promoting into an
           // occupied class would hand out roll numbers somebody already has.
           above ? findStudents(above.classId, '') : Promise.resolve([] as StudentDetail[]),
         ]);
         if (!live) return;
-        setStudents(roll);
+        setStudents(allInClass.filter((s) => s.status === 'A'));
+        setPendingList(allInClass.filter((s) => normalStudentStatus(s) === 'Pending'));
         setInto(nextRoll);
         setMarks(examMarks);
         setTakeAnyway([]);
         setHoldBack([]);
         setPendingIds([]);
         setCustomRolls({});
+        setPendingActions({});
+        setPendingCustomRolls({});
+        setPendingProblem('');
+        setPendingNote('');
         setAppendRemaining(false);
         setNote('');
         setProblem('');
@@ -326,6 +363,82 @@ export default function Promote() {
     }
   }
 
+  const pendingRollOverrides = useMemo(() => {
+    const out: Record<string, number | null> = {};
+    for (const [id, raw] of Object.entries(pendingCustomRolls)) {
+      const trimmed = raw.trim();
+      if (trimmed === '') continue;
+      out[id] = /^\d+$/.test(trimmed) ? Number(trimmed) : null;
+    }
+    return out;
+  }, [pendingCustomRolls]);
+
+  const pendingPlan = useMemo(() => pendingResolutionPlan({
+    fromClassId: classId,
+    toClassId: above?.classId ?? null,
+    pendingStudents: pendingList,
+    sameClassOccupants: students.map((s) => ({
+      studentId: s.studentId,
+      rollNo: s.rollNo,
+      fullName: s.fullName,
+    })),
+    nextClassOccupants: into.map((s) => ({
+      studentId: s.studentId,
+      rollNo: s.rollNo,
+      fullName: s.fullName,
+    })),
+    actions: pendingActions,
+    customRolls: pendingRollOverrides,
+  }), [classId, above, pendingList, students, into, pendingActions, pendingRollOverrides]);
+
+  const pendingApplyingCount = pendingPlan.moves.filter((m) => m.action !== 'KEEP').length;
+
+  function setAllPendingDecision(decision: PendingDecision) {
+    const next: Record<string, PendingDecision> = {};
+    for (const s of pendingList) next[s.studentId] = decision;
+    setPendingActions(next);
+  }
+
+  function keepOldRollsForPending() {
+    const next: Record<string, string> = {};
+    for (const s of pendingList) {
+      if ((pendingActions[s.studentId] ?? 'KEEP') !== 'KEEP') {
+        next[s.studentId] = String(s.rollNo);
+      }
+    }
+    setPendingCustomRolls(next);
+  }
+
+  async function applyPending() {
+    if (!pendingApplyingCount || pendingPlan.problem) return;
+    setPendingWorking(true);
+    setPendingProblem('');
+    setPendingNote('');
+    try {
+      const done = await resolvePendingStudents(pendingPlan.moves, classes);
+      setPendingNote(
+        [
+          done.promoted > 0 ? `${done.promoted} promoted to ${above?.className ?? 'next class'} as Running` : '',
+          done.restored > 0 ? `${done.restored} set Regular (Running) in ${here?.displayName ?? 'same class'}` : '',
+        ].filter(Boolean).join(', ') + '.',
+      );
+      const [allInClass, nextRoll] = await Promise.all([
+        findStudents(classId, '', true),
+        above ? findStudents(above.classId, '') : Promise.resolve([] as StudentDetail[]),
+      ]);
+      setStudents(allInClass.filter((s) => s.status === 'A'));
+      setPendingList(allInClass.filter((s) => normalStudentStatus(s) === 'Pending'));
+      setInto(nextRoll);
+      setPendingActions({});
+      setPendingCustomRolls({});
+      void refreshPendingCounts();
+    } catch {
+      setPendingProblem('Could not update pending students. Nothing was changed.');
+    } finally {
+      setPendingWorking(false);
+    }
+  }
+
   async function go() {
     if (!plan.moves.length || plan.problem || rollProblem) return;
     setWorking(true); setProblem(''); setNote('');
@@ -341,17 +454,19 @@ export default function Promote() {
         + '. Their results stay exactly where they were.',
       );
       // Reload: the class we were looking at (and target class) just changed.
-      const [roll, nextRoll] = await Promise.all([
-        findStudents(classId, ''),
+      const [allInClass, nextRoll] = await Promise.all([
+        findStudents(classId, '', true),
         above ? findStudents(above.classId, '') : Promise.resolve([] as StudentDetail[]),
       ]);
-      setStudents(roll);
+      setStudents(allInClass.filter((s) => s.status === 'A'));
+      setPendingList(allInClass.filter((s) => normalStudentStatus(s) === 'Pending'));
       setInto(nextRoll);
       setTakeAnyway([]);
       setHoldBack([]);
       setPendingIds([]);
       setCustomRolls({});
       setAppendRemaining(false);
+      void refreshPendingCounts();
     } catch {
       setProblem('That could not be saved. Nothing was changed.');
     }
@@ -441,12 +556,28 @@ export default function Promote() {
         )}
         {problem && <div className="err">{problem}</div>}
         {note && <div className="good">{note}</div>}
+        {Object.keys(allPendingByClass).length > 0 && (
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
+            <span className="muted small">Pending students waiting decision:</span>
+            {classes
+              .filter((c) => (allPendingByClass[c.classId] ?? 0) > 0)
+              .map((c) => (
+                <button
+                  key={c.classId}
+                  type="button"
+                  className={c.classId === classId ? '' : 'ghost'}
+                  style={{ margin: 0, padding: '4px 10px', fontSize: 12 }}
+                  onClick={() => setClassId(c.classId)}
+                >
+                  {c.displayName} ({allPendingByClass[c.classId]})
+                </button>
+              ))}
+          </div>
+        )}
       </div>
 
-      {/* Not an error on the back of a success. Once a class has been moved
-          up it IS empty, and "that class has no students on the roll" in red
-          underneath "4 student(s) moved up" reads like the write failed. */}
-      {plan.problem && !note && (
+      {/* Not an error on the back of a success, or when only Pending students remain in the class. */}
+      {plan.problem && !note && !(students.length === 0 && pendingList.length > 0) && (
         <div className="card"><div className="err">{plan.problem}</div></div>
       )}
 
@@ -799,6 +930,152 @@ export default function Promote() {
             </button>
             <Link className="btn ghost" to="/results">See the result sheet first</Link>
           </div>
+        </div>
+      )}
+
+      {!busy && classId && (pendingList.length > 0 || pendingNote) && (
+        <div className="card">
+          <h2>Pending students in {here?.displayName ?? 'this class'} ({pendingList.length})</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            Decide whether each <strong>Pending</strong> student is promoted to{' '}
+            <strong>{above ? `${above.className} - ${above.section}` : 'next class (none)'}</strong>{' '}
+            or restored as <strong>Regular (Running)</strong> in{' '}
+            <strong>{here?.displayName}</strong>, and enter their <strong>New roll</strong> number
+            (auto-filled with the next free roll if left blank).
+          </p>
+
+          {pendingNote && <div className="good" style={{ marginBottom: 10 }}>{pendingNote}</div>}
+
+          {pendingList.length > 0 && (
+            <>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+                {above && (
+                  <button
+                    type="button"
+                    className="ghost"
+                    style={{ margin: 0 }}
+                    onClick={() => setAllPendingDecision('PROMOTE')}
+                  >
+                    Promote all to {above.className}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ghost"
+                  style={{ margin: 0 }}
+                  onClick={() => setAllPendingDecision('SAME_CLASS')}
+                >
+                  Set all Regular in {here?.className ?? 'same class'}
+                </button>
+                <button
+                  type="button"
+                  className="ghost"
+                  style={{ margin: 0 }}
+                  onClick={() => setAllPendingDecision('KEEP')}
+                >
+                  Keep all Pending
+                </button>
+                {pendingApplyingCount > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="ghost"
+                      style={{ margin: 0 }}
+                      onClick={keepOldRollsForPending}
+                    >
+                      Keep old rolls
+                    </button>
+                    {Object.keys(pendingCustomRolls).length > 0 && (
+                      <button
+                        type="button"
+                        className="ghost"
+                        style={{ margin: 0 }}
+                        onClick={() => setPendingCustomRolls({})}
+                      >
+                        Auto free rolls
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="scroll-x">
+                <table className="grid">
+                  <thead>
+                    <tr>
+                      <th>Old roll</th>
+                      <th>Name</th>
+                      <th>Decision</th>
+                      <th>New roll</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingPlan.moves.map((m) => (
+                      <tr key={m.studentId} className={m.action === 'KEEP' ? 'dim' : ''}>
+                        <td>{m.fromRoll}</td>
+                        <td>
+                          <Link to={`/students/${m.studentId}`}>{m.fullName}</Link>
+                        </td>
+                        <td>
+                          <select
+                            aria-label={`Decision for ${m.fullName}`}
+                            value={m.action}
+                            onChange={(e) => setPendingActions((prev) => ({
+                              ...prev,
+                              [m.studentId]: e.target.value as PendingDecision,
+                            }))}
+                            style={{ width: 'auto', minWidth: 220, margin: 0 }}
+                          >
+                            <option value="KEEP">Keep Pending</option>
+                            {above && (
+                              <option value="PROMOTE">
+                                Promote to {above.className} - {above.section} (Regular)
+                              </option>
+                            )}
+                            <option value="SAME_CLASS">
+                              Set Regular in {here?.displayName ?? 'same class'}
+                            </option>
+                          </select>
+                        </td>
+                        <td>
+                          {m.action === 'KEEP' ? (
+                            <span className="muted">pending</span>
+                          ) : (
+                            <input
+                              type="number"
+                              min={1}
+                              value={pendingCustomRolls[m.studentId] ?? (m.toRoll !== null ? String(m.toRoll) : '')}
+                              onChange={(e) => setPendingCustomRolls((prev) => ({
+                                ...prev,
+                                [m.studentId]: e.target.value,
+                              }))}
+                              aria-label={`New roll for ${m.fullName}`}
+                              style={{ width: 76, padding: '4px 6px', margin: 0 }}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {pendingPlan.problem && <div className="err" style={{ marginTop: 10 }}>{pendingPlan.problem}</div>}
+              {pendingProblem && <div className="err" style={{ marginTop: 10 }}>{pendingProblem}</div>}
+
+              <div className="actions" style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={applyPending}
+                  disabled={pendingWorking || pendingApplyingCount === 0 || !!pendingPlan.problem}
+                >
+                  {pendingWorking
+                    ? 'Saving…'
+                    : `Apply to ${pendingApplyingCount} pending student${pendingApplyingCount === 1 ? '' : 's'}`}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

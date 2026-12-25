@@ -437,3 +437,143 @@ export function nextClassBelow<T extends { classId: string; className: string; s
 export function nextFreeRoll(students: readonly { rollNo: number }[]): number {
   return students.reduce((max, s) => (s.rollNo > max ? s.rollNo : max), 0) + 1;
 }
+
+export type PendingDecision = 'KEEP' | 'PROMOTE' | 'SAME_CLASS';
+
+export type PendingMove = {
+  studentId: string;
+  fullName: string;
+  fromRoll: number;
+  action: PendingDecision;
+  toClassId: string | null;
+  toRoll: number | null;
+};
+
+export type PendingPlanInput = {
+  fromClassId: string;
+  toClassId: string | null;
+  pendingStudents: readonly { studentId: string; fullName: string; rollNo: number }[];
+  sameClassOccupants?: readonly Occupant[];
+  nextClassOccupants?: readonly Occupant[];
+  actions?: Readonly<Record<string, PendingDecision>>;
+  customRolls?: Readonly<Record<string, number | null | undefined>>;
+};
+
+export function pendingResolutionPlan(input: PendingPlanInput): {
+  moves: PendingMove[];
+  problem: string;
+} {
+  const {
+    fromClassId,
+    toClassId,
+    pendingStudents,
+    sameClassOccupants = [],
+    nextClassOccupants = [],
+    actions = {},
+    customRolls = {},
+  } = input;
+
+  const sorted = [...pendingStudents].sort(
+    (a, b) => a.rollNo - b.rollNo || a.fullName.localeCompare(b.fullName),
+  );
+
+  const sameOccupantByRoll = new Map(sameClassOccupants.map((o) => [o.rollNo, o.fullName]));
+  const nextOccupantByRoll = new Map(nextClassOccupants.map((o) => [o.rollNo, o.fullName]));
+
+  const sameReserved = new Set<number>(sameClassOccupants.map((o) => o.rollNo));
+  const nextReserved = new Set<number>(nextClassOccupants.map((o) => o.rollNo));
+  for (const s of sorted) {
+    const act = actions[s.studentId] ?? 'KEEP';
+    const over = customRolls[s.studentId];
+    if (typeof over === 'number' && Number.isInteger(over) && over >= 1) {
+      if (act === 'SAME_CLASS') sameReserved.add(over);
+      else if (act === 'PROMOTE') nextReserved.add(over);
+    }
+  }
+
+  let sameNext = nextFreeRoll(sameClassOccupants);
+  let nextNext = nextFreeRoll(nextClassOccupants);
+  const takeNextRoll = (start: number, used: Set<number>): number => {
+    let n = start;
+    while (used.has(n)) n += 1;
+    used.add(n);
+    return n;
+  };
+
+  const moves: PendingMove[] = sorted.map((s) => {
+    const action = actions[s.studentId] ?? 'KEEP';
+    if (action === 'KEEP') {
+      return {
+        studentId: s.studentId,
+        fullName: s.fullName,
+        fromRoll: s.rollNo,
+        action,
+        toClassId: null,
+        toRoll: null,
+      };
+    }
+    const over = customRolls[s.studentId];
+    if (action === 'PROMOTE') {
+      const roll = over !== undefined ? over : takeNextRoll(nextNext, nextReserved);
+      if (over === undefined && roll !== null) nextNext = roll + 1;
+      return {
+        studentId: s.studentId,
+        fullName: s.fullName,
+        fromRoll: s.rollNo,
+        action,
+        toClassId,
+        toRoll: roll,
+      };
+    }
+    const roll = over !== undefined ? over : takeNextRoll(sameNext, sameReserved);
+    if (over === undefined && roll !== null) sameNext = roll + 1;
+    return {
+      studentId: s.studentId,
+      fullName: s.fullName,
+      fromRoll: s.rollNo,
+      action,
+      toClassId: fromClassId,
+      toRoll: roll,
+    };
+  });
+
+  const seenByClass = new Map<string, Map<number, string>>();
+  for (const m of moves) {
+    if (m.action === 'KEEP') continue;
+    if (m.action === 'PROMOTE' && !m.toClassId) {
+      return {
+        moves,
+        problem: `There is no higher class above this section to promote ${m.fullName} into.`,
+      };
+    }
+    if (!m.toClassId || m.toRoll === null || !Number.isInteger(m.toRoll) || m.toRoll < 1) {
+      return {
+        moves,
+        problem: `Enter a valid roll number (1 or higher) for ${m.fullName}.`,
+      };
+    }
+    const occMap = m.action === 'PROMOTE' ? nextOccupantByRoll : sameOccupantByRoll;
+    const activeHolder = occMap.get(m.toRoll);
+    if (activeHolder) {
+      return {
+        moves,
+        problem: `Roll ${m.toRoll} is already taken by ${activeHolder}. Choose a different roll for ${m.fullName}.`,
+      };
+    }
+    let classSeen = seenByClass.get(m.toClassId);
+    if (!classSeen) {
+      classSeen = new Map<number, string>();
+      seenByClass.set(m.toClassId, classSeen);
+    }
+    const prev = classSeen.get(m.toRoll);
+    if (prev) {
+      return {
+        moves,
+        problem: `New roll ${m.toRoll} is assigned to both ${prev} and ${m.fullName}. Make every new roll unique.`,
+      };
+    }
+    classSeen.set(m.toRoll, m.fullName);
+  }
+
+  return { moves, problem: '' };
+}

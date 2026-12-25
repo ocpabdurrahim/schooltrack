@@ -35,6 +35,7 @@ import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.Move
 import io.github.ocpabdurrahim.schooltrack.data.Occupant
+import io.github.ocpabdurrahim.schooltrack.data.PendingDecision
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.PromotionSort
 import io.github.ocpabdurrahim.schooltrack.data.Standing
@@ -47,6 +48,8 @@ import io.github.ocpabdurrahim.schooltrack.data.isAbsentFromExam
 import io.github.ocpabdurrahim.schooltrack.data.layout
 import io.github.ocpabdurrahim.schooltrack.data.marksTotal
 import io.github.ocpabdurrahim.schooltrack.data.nextClassAbove
+import io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus
+import io.github.ocpabdurrahim.schooltrack.data.pendingResolutionPlan
 import io.github.ocpabdurrahim.schooltrack.data.promotionPlan
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.shortGroup
@@ -85,6 +88,8 @@ fun PromoteScreen(
     var classes by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var students by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var pendingList by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var allPendingByClass by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var into by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var marks by remember { mutableStateOf<List<io.github.ocpabdurrahim.schooltrack.data.ResultRow>>(emptyList()) }
 
@@ -94,6 +99,11 @@ fun PromoteScreen(
     var holdBack by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var customRolls by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingActions by remember { mutableStateOf<Map<String, PendingDecision>>(emptyMap()) }
+    var pendingCustomRolls by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pendingWorking by remember { mutableStateOf(false) }
+    var pendingProblem by remember { mutableStateOf("") }
+    var pendingNote by remember { mutableStateOf("") }
     var appendRemaining by remember { mutableStateOf(false) }
     var hideAbsent by remember { mutableStateOf(false) }
     var sortBy by remember { mutableStateOf(PromotionSort.NEW_ROLL) }
@@ -103,6 +113,18 @@ fun PromoteScreen(
     var problem by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 
+    suspend fun refreshPendingCounts() {
+        try {
+            val all = people.findStudents(null, "", includeLeft = true)
+            val counts = mutableMapOf<String, Int>()
+            for (s in all) {
+                if (normalStudentStatus(s.status, s.studentStatus) != "Pending") continue
+                counts[s.classId] = (counts[s.classId] ?: 0) + 1
+            }
+            allPendingByClass = counts
+        } catch (_: Exception) {}
+    }
+
     LaunchedEffect(Unit) {
         try {
             exams = exams0.listExams()
@@ -110,6 +132,7 @@ fun PromoteScreen(
             subjects = exams0.listSubjects()
             // Only a final exam can move a class up, and only once published.
             examId = exams.firstOrNull { it.isFinal && it.published }?.examId.orEmpty()
+            refreshPendingCounts()
         } catch (_: Exception) {
             problem = "Could not load the exams."
         }
@@ -127,20 +150,28 @@ fun PromoteScreen(
 
     LaunchedEffect(classId, examId, above?.classId) {
         if (classId.isBlank()) {
-            students = emptyList(); marks = emptyList(); into = emptyList()
+            students = emptyList(); pendingList = emptyList(); marks = emptyList(); into = emptyList()
+            pendingActions = emptyMap(); pendingCustomRolls = emptyMap(); pendingProblem = ""; pendingNote = ""
             return@LaunchedEffect
         }
         busy = true
         try {
-            students = people.findStudents(classId, "")
+            val allInClass = people.findStudents(classId, "", includeLeft = true)
+            students = allInClass.filter { it.status == "A" }
+            pendingList = allInClass.filter { normalStudentStatus(it.status, it.studentStatus) == "Pending" }
             marks = if (examId.isNotBlank()) exams0.marksForExam(examId, classId) else emptyList()
             into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
             takeAnyway = emptySet()
             holdBack = emptySet()
             pendingIds = emptySet()
             customRolls = emptyMap()
+            pendingActions = emptyMap()
+            pendingCustomRolls = emptyMap()
+            pendingProblem = ""
+            pendingNote = ""
             appendRemaining = false
-            problem = ""; note = ""
+            note = ""
+            problem = ""
         } catch (_: Exception) {
             problem = "Could not load that class."
         }
@@ -267,6 +298,30 @@ fun PromoteScreen(
         }.map { it.studentId }.toSet()
     }
     val allNonMovingPending = nonMovingIds.isNotEmpty() && nonMovingIds.all { it in pendingIds }
+
+    val pendingRollOverrides = remember(pendingCustomRolls) {
+        buildMap<String, Int?> {
+            for ((id, raw) in pendingCustomRolls) {
+                val trimmed = raw.trim()
+                if (trimmed.isNotEmpty()) put(id, trimmed.toIntOrNull())
+            }
+        }
+    }
+    val pendingPlan = remember(
+        classId, above?.classId, pendingList, students, into, pendingActions, pendingRollOverrides,
+    ) {
+        pendingResolutionPlan(
+            fromClassId = classId,
+            toClassId = above?.classId,
+            pendingStudents = pendingList,
+            sameClassOccupants = students.map { Occupant(it.studentId, it.rollNo.toInt(), it.fullName) },
+            nextClassOccupants = into.map { Occupant(it.studentId, it.rollNo.toInt(), it.fullName) },
+            actions = pendingActions,
+            customRolls = pendingRollOverrides,
+        )
+    }
+    val pendingApplyingCount = pendingPlan.moves.count { it.action != PendingDecision.KEEP }
+
     val finals = exams.filter { it.isFinal }
 
     AdminScaffold(
@@ -368,13 +423,30 @@ fun PromoteScreen(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                if (allPendingByClass.isNotEmpty()) {
+                    Text(
+                        "Pending students waiting decision:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        classes.filter { (allPendingByClass[it.classId] ?: 0) > 0 }.forEach { c ->
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { classId = c.classId },
+                            ) { Text("${c.displayName} (${allPendingByClass[c.classId]})") }
+                        }
+                    }
+                }
             }
         }
 
-        // Not an error on the back of a success. Once a class has been moved
-        // up it IS empty, and "that class has no students on the roll" shown
-        // under "4 student(s) moved up" reads like the write failed.
-        if (plan.problem.isNotEmpty() && note.isEmpty()) {
+        // Not an error on the back of a success or when only Pending students remain.
+        if (plan.problem.isNotEmpty() && note.isEmpty() && !(students.isEmpty() && pendingList.isNotEmpty())) {
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) { Problem(plan.problem) }
             }
@@ -746,13 +818,18 @@ fun PromoteScreen(
                                             (if (pendingArchived > 0) ", $pendingArchived set to Pending (archived)" else "") +
                                             (if (gone > pendingArchived) " and ${gone - pendingArchived} graduated & archived" else "") +
                                             ". Their results stay exactly where they were."
-                                        students = people.findStudents(classId, "")
+                                        val allInClass = people.findStudents(classId, "", includeLeft = true)
+                                        students = allInClass.filter { it.status == "A" }
+                                        pendingList = allInClass.filter {
+                                            normalStudentStatus(it.status, it.studentStatus) == "Pending"
+                                        }
                                         into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
                                         takeAnyway = emptySet()
                                         holdBack = emptySet()
                                         pendingIds = emptySet()
                                         customRolls = emptyMap()
                                         appendRemaining = false
+                                        refreshPendingCounts()
                                     } catch (_: Exception) {
                                         problem = "That could not be saved. Nothing was changed."
                                     }
@@ -774,6 +851,172 @@ fun PromoteScreen(
                             )
                         }
                         TextButton(onClick = onBack) { Text("Not now") }
+                    }
+                }
+            }
+        }
+
+        if (!busy && classId.isNotBlank() && (pendingList.isNotEmpty() || pendingNote.isNotEmpty())) {
+            Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "Pending students in ${here?.displayName ?: "this class"} (${pendingList.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "Promote to ${above?.let { "${it.className} - ${it.section}" } ?: "next class"} " +
+                            "or set Regular (Running) in ${here?.displayName ?: "this class"} with a chosen New roll.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    if (pendingNote.isNotEmpty()) {
+                        Text(
+                            pendingNote,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Green,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    if (pendingList.isNotEmpty()) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                .padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (above != null) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = {
+                                        pendingActions = pendingList.associate {
+                                            it.studentId to PendingDecision.PROMOTE
+                                        }
+                                    },
+                                ) { Text("Promote all to ${above.className}") }
+                            }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    pendingActions = pendingList.associate {
+                                        it.studentId to PendingDecision.SAME_CLASS
+                                    }
+                                },
+                            ) { Text("Set all Regular in ${here?.className ?: "same class"}") }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    pendingActions = pendingList.associate {
+                                        it.studentId to PendingDecision.KEEP
+                                    }
+                                },
+                            ) { Text("Keep all Pending") }
+                            if (pendingApplyingCount > 0) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = {
+                                        val next = mutableMapOf<String, String>()
+                                        for (s in pendingList) {
+                                            if ((pendingActions[s.studentId] ?: PendingDecision.KEEP) != PendingDecision.KEEP) {
+                                                next[s.studentId] = s.rollNo.toString()
+                                            }
+                                        }
+                                        pendingCustomRolls = next
+                                    },
+                                ) { Text("Keep old rolls") }
+                                if (pendingCustomRolls.isNotEmpty()) {
+                                    TextButton(onClick = { pendingCustomRolls = emptyMap() }) {
+                                        Text("Auto free rolls")
+                                    }
+                                }
+                            }
+                        }
+
+                        val decisionChoices = buildList {
+                            add(PendingDecision.KEEP.name to "Keep Pending")
+                            if (above != null) {
+                                add(
+                                    PendingDecision.PROMOTE.name to
+                                        "Promote to ${above.className} - ${above.section} (Regular)",
+                                )
+                            }
+                            add(
+                                PendingDecision.SAME_CLASS.name to
+                                    "Set Regular in ${here?.displayName ?: "same class"}",
+                            )
+                        }
+
+                        pendingPlan.moves.forEach { m ->
+                            Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(
+                                        "${m.fullName} (Old roll ${m.fromRoll})",
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Picker("Decision", decisionChoices, m.action.name) { picked ->
+                                        pendingActions = pendingActions +
+                                            (m.studentId to PendingDecision.valueOf(picked))
+                                    }
+                                    if (m.action != PendingDecision.KEEP) {
+                                        OutlinedTextField(
+                                            value = pendingCustomRolls[m.studentId]
+                                                ?: (m.toRoll?.toString() ?: ""),
+                                            onValueChange = { v ->
+                                                pendingCustomRolls =
+                                                    pendingCustomRolls + (m.studentId to v)
+                                            },
+                                            label = { Text("New roll") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Problem(pendingPlan.problem)
+                        Problem(pendingProblem)
+
+                        Button(
+                            enabled = !pendingWorking && pendingApplyingCount > 0 &&
+                                pendingPlan.problem.isEmpty(),
+                            onClick = {
+                                pendingWorking = true
+                                pendingProblem = ""
+                                pendingNote = ""
+                                scope.launch {
+                                    try {
+                                        val (promotedCount, restoredCount) =
+                                            admin.resolvePendingStudents(pendingPlan.moves, classes)
+                                        pendingNote = listOfNotNull(
+                                            if (promotedCount > 0) {
+                                                "$promotedCount promoted to ${above?.className ?: "next class"} as Running"
+                                            } else null,
+                                            if (restoredCount > 0) {
+                                                "$restoredCount set Regular (Running) in ${here?.displayName ?: "same class"}"
+                                            } else null,
+                                        ).joinToString(", ") + "."
+                                        val allInClass = people.findStudents(
+                                            classId, "", includeLeft = true,
+                                        )
+                                        students = allInClass.filter { it.status == "A" }
+                                        pendingList = allInClass.filter {
+                                            normalStudentStatus(it.status, it.studentStatus) == "Pending"
+                                        }
+                                        into = above?.let { people.findStudents(it.classId, "") }
+                                            ?: emptyList()
+                                        pendingActions = emptyMap()
+                                        pendingCustomRolls = emptyMap()
+                                        refreshPendingCounts()
+                                    } catch (_: Exception) {
+                                        pendingProblem =
+                                            "Could not update pending students. Nothing was changed."
+                                    }
+                                    pendingWorking = false
+                                }
+                            },
+                            modifier = Modifier.padding(top = 12.dp),
+                        ) {
+                            Text(
+                                if (pendingWorking) "Saving…"
+                                else "Apply to $pendingApplyingCount pending student(s)",
+                            )
+                        }
                     }
                 }
             }

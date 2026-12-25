@@ -181,6 +181,7 @@ fun HomeScreen(
             MenuSheet(
                 groups = groups,
                 school = schoolName,
+                session = session,
                 onPick = { target ->
                     scope.launch { drawer.close() }
                     onOpen(target)
@@ -218,9 +219,13 @@ fun HomeScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (who.isNotEmpty()) {
+                        val sub = listOfNotNull(
+                            session.trim().takeIf { it.isNotEmpty() }?.let { "Session $it" },
+                            who.takeIf { it.isNotEmpty() },
+                        ).joinToString(" · ")
+                        if (sub.isNotEmpty()) {
                             Text(
-                                who,
+                                sub,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Muted,
                                 maxLines = 1,
@@ -937,7 +942,12 @@ private fun MoneyLine(label: String, amount: Double, scale: Double, colour: Colo
  * the scrim behave the way every other app on the handset behaves.
  */
 @Composable
-private fun MenuSheet(groups: List<MenuGroup>, school: String, onPick: (Screen) -> Unit) {
+private fun MenuSheet(
+    groups: List<MenuGroup>,
+    school: String,
+    session: String = "",
+    onPick: (Screen) -> Unit,
+) {
     var open by remember { mutableStateOf<String?>(null) }
 
     ModalDrawerSheet(drawerContainerColor = Color.White) {
@@ -959,8 +969,12 @@ private fun MenuSheet(groups: List<MenuGroup>, school: String, onPick: (Screen) 
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (school.isNotEmpty()) {
-                        Text(school, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    val meta = listOfNotNull(
+                        school.takeIf { it.isNotEmpty() },
+                        session.trim().takeIf { it.isNotEmpty() }?.let { "Session $it" },
+                    ).joinToString(" · ")
+                    if (meta.isNotEmpty()) {
+                        Text(meta, style = MaterialTheme.typography.bodySmall, color = Muted)
                     }
                 }
             }

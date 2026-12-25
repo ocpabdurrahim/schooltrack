@@ -355,3 +355,121 @@ fun nextClassBelow(here: ClassAbove, classes: List<ClassAbove>): ClassAbove? {
 /** Next unused roll number after everyone currently sitting in a class. */
 fun nextFreeRoll(students: List<StudentDetail>): Int =
     (students.maxOfOrNull { it.rollNo.toInt() } ?: 0) + 1
+
+enum class PendingDecision { KEEP, PROMOTE, SAME_CLASS }
+
+data class PendingMove(
+    val studentId: String,
+    val fullName: String,
+    val fromRoll: Int,
+    val action: PendingDecision,
+    val toClassId: String?,
+    val toRoll: Int?,
+)
+
+data class PendingPlan(
+    val moves: List<PendingMove> = emptyList(),
+    val problem: String = "",
+)
+
+fun pendingResolutionPlan(
+    fromClassId: String,
+    toClassId: String?,
+    pendingStudents: List<StudentDetail>,
+    sameClassOccupants: List<Occupant> = emptyList(),
+    nextClassOccupants: List<Occupant> = emptyList(),
+    actions: Map<String, PendingDecision> = emptyMap(),
+    customRolls: Map<String, Int?> = emptyMap(),
+): PendingPlan {
+    val sorted = pendingStudents.sortedWith(
+        compareBy<StudentDetail> { it.rollNo }.thenBy { it.fullName },
+    )
+    val sameOccupantByRoll = sameClassOccupants.associate { it.rollNo to it.fullName }
+    val nextOccupantByRoll = nextClassOccupants.associate { it.rollNo to it.fullName }
+
+    val sameReserved = sameClassOccupants.mapTo(mutableSetOf()) { it.rollNo }
+    val nextReserved = nextClassOccupants.mapTo(mutableSetOf()) { it.rollNo }
+    for (s in sorted) {
+        val act = actions[s.studentId] ?: PendingDecision.KEEP
+        val over = customRolls[s.studentId]
+        if (over != null && over >= 1) {
+            if (act == PendingDecision.SAME_CLASS) sameReserved += over
+            else if (act == PendingDecision.PROMOTE) nextReserved += over
+        }
+    }
+
+    var sameNext = (sameClassOccupants.maxOfOrNull { it.rollNo } ?: 0) + 1
+    var nextNext = (nextClassOccupants.maxOfOrNull { it.rollNo } ?: 0) + 1
+    fun takeNextRoll(start: Int, used: MutableSet<Int>): Int {
+        var n = start
+        while (n in used) n += 1
+        used += n
+        return n
+    }
+
+    val moves = sorted.map { s ->
+        val action = actions[s.studentId] ?: PendingDecision.KEEP
+        when (action) {
+            PendingDecision.KEEP -> PendingMove(
+                s.studentId, s.fullName, s.rollNo.toInt(), action, null, null,
+            )
+            PendingDecision.PROMOTE -> {
+                val hasCustom = customRolls.containsKey(s.studentId)
+                val roll = if (hasCustom) {
+                    customRolls[s.studentId]
+                } else {
+                    val assigned = takeNextRoll(nextNext, nextReserved)
+                    nextNext = assigned + 1
+                    assigned
+                }
+                PendingMove(s.studentId, s.fullName, s.rollNo.toInt(), action, toClassId, roll)
+            }
+            PendingDecision.SAME_CLASS -> {
+                val hasCustom = customRolls.containsKey(s.studentId)
+                val roll = if (hasCustom) {
+                    customRolls[s.studentId]
+                } else {
+                    val assigned = takeNextRoll(sameNext, sameReserved)
+                    sameNext = assigned + 1
+                    assigned
+                }
+                PendingMove(s.studentId, s.fullName, s.rollNo.toInt(), action, fromClassId, roll)
+            }
+        }
+    }
+
+    val seenByClass = mutableMapOf<String, MutableMap<Int, String>>()
+    for (m in moves) {
+        if (m.action == PendingDecision.KEEP) continue
+        if (m.action == PendingDecision.PROMOTE && m.toClassId.isNullOrBlank()) {
+            return PendingPlan(
+                moves,
+                "There is no higher class above this section to promote ${m.fullName} into.",
+            )
+        }
+        val cls = m.toClassId
+        val roll = m.toRoll
+        if (cls.isNullOrBlank() || roll == null || roll < 1) {
+            return PendingPlan(moves, "Enter a valid roll number (1 or higher) for ${m.fullName}.")
+        }
+        val occMap = if (m.action == PendingDecision.PROMOTE) nextOccupantByRoll else sameOccupantByRoll
+        val activeHolder = occMap[roll]
+        if (activeHolder != null) {
+            return PendingPlan(
+                moves,
+                "Roll $roll is already taken by $activeHolder. Choose a different roll for ${m.fullName}.",
+            )
+        }
+        val classSeen = seenByClass.getOrPut(cls) { mutableMapOf() }
+        val prev = classSeen[roll]
+        if (prev != null) {
+            return PendingPlan(
+                moves,
+                "New roll $roll is assigned to both $prev and ${m.fullName}. Make every new roll unique.",
+            )
+        }
+        classSeen[roll] = m.fullName
+    }
+
+    return PendingPlan(moves)
+}

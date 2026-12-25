@@ -271,6 +271,44 @@ class AdminRepository(
         return promoted to archived
     }
 
+    suspend fun resolvePendingStudents(
+        moves: List<PendingMove>,
+        classes: List<ClassRow>,
+    ): Pair<Int, Int> {
+        val activeMoves = moves.filter {
+            it.action != PendingDecision.KEEP && !it.toClassId.isNullOrBlank() && it.toRoll != null
+        }
+        if (activeMoves.isEmpty()) return 0 to 0
+
+        val batch = db.batch()
+        var promoted = 0
+        var restored = 0
+
+        for (m in activeMoves) {
+            val into = classes.firstOrNull { it.classId == m.toClassId } ?: continue
+            val roll = m.toRoll ?: continue
+            batch.set(
+                school().collection("students").document(m.studentId),
+                stamp(
+                    mapOf(
+                        "classId" to into.classId,
+                        "className" to into.className,
+                        "section" to into.section,
+                        "rollNo" to roll.toLong(),
+                        "status" to "A",
+                        "studentStatus" to "Running",
+                        "newAdmission" to false,
+                    ),
+                ),
+                SetOptions.merge(),
+            )
+            if (m.action == PendingDecision.PROMOTE) promoted += 1 else restored += 1
+        }
+
+        batch.commit().await()
+        return promoted to restored
+    }
+
     /**
      * Moves or demotes one student into a chosen class and roll number
      * mid-year, marking them as continuing (`newAdmission = false`) without

@@ -27,6 +27,7 @@ export default function Nav() {
   const [tight, setTight] = useState(false);           // too narrow for one line?
   const bar = useRef<HTMLElement | null>(null);
   const [schoolName, setSchoolName] = useState('');
+  const [sessionLabel, setSessionLabel] = useState('');
 
   const groups = menuFor(access);
   const active = activeItem(groups, pathname);
@@ -51,7 +52,9 @@ export default function Nav() {
     let alive = true;
     getSettings()
       .then((s) => {
-        if (alive && s?.instituteName?.trim()) setSchoolName(s.instituteName.trim());
+        if (!alive || !s) return;
+        if (s.instituteName?.trim()) setSchoolName(s.instituteName.trim());
+        setSessionLabel(s.sessionLabel?.trim() ?? '');
       })
       .catch(() => {});   // denied or offline: the fallback below is fine
     return () => { alive = false; };
@@ -123,7 +126,7 @@ export default function Nav() {
    * signing in as somebody else swaps both the menus and the name, and the
    * bar itself never changes size, so a width observer alone would miss it.
    */
-  const shape = `${groups.map((g) => g.label).join('|')}|${who?.name ?? ''}`;
+  const shape = `${groups.map((g) => g.label).join('|')}|${who?.name ?? ''}|${sessionLabel}`;
 
   useLayoutEffect(() => {
     fit();
@@ -179,6 +182,24 @@ export default function Nav() {
             aria-label={`${schoolName || 'SchoolTrack'} home`}>
         <i aria-hidden="true" />{schoolName || 'SchoolTrack'}
       </Link>
+      {sessionLabel && (
+        access.kind === 'staff' && access.role === 'ADMIN' ? (
+          <Link
+            className="nav-session"
+            to="/setup/new-session"
+            title={`Current academic session: ${sessionLabel}`}
+          >
+            Session {sessionLabel}
+          </Link>
+        ) : (
+          <span
+            className="nav-session"
+            title={`Current academic session: ${sessionLabel}`}
+          >
+            Session {sessionLabel}
+          </span>
+        )
+      )}
 
       {/* Outside the collapsible part on purpose: a guardian has no menus, so
           no Menu button either, and Home inside it would be unreachable. */}
