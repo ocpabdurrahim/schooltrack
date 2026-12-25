@@ -49,12 +49,12 @@ export default function Students() {
     && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
-  const myManagedClasses = access.kind === 'staff' && access.role === 'CLASS_TEACHER'
-    ? managedClassesFor(access, classes)
-    : [];
+  const [classesLoaded, setClassesLoaded] = useState(false);
+  const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+  const myManagedClasses = isClassTeacherOnly ? managedClassesFor(access, classes) : [];
+  const visibleClasses = isClassTeacherOnly ? myManagedClasses : classes;
   const mayAddScoped = mayEdit
-    || (access.kind === 'staff' && access.role === 'CLASS_TEACHER'
-      && myManagedClasses.length > 0);
+    || (isClassTeacherOnly && myManagedClasses.length > 0);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classId, setClassId] = useState('');
   const [filters, setFilters] = useState<StudentFilters>(EMPTY_FILTERS);
@@ -68,19 +68,36 @@ export default function Students() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    listClasses().then(setClasses).catch(() => {});
+    listClasses()
+      .then((cs) => {
+        setClasses(cs);
+        if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
+          const mine = managedClassesFor(access, cs);
+          setClassId((prev) => (mine.some((c) => c.classId === prev) ? prev : (mine[0]?.classId ?? '')));
+        }
+      })
+      .catch(() => {})
+      .finally(() => setClassesLoaded(true));
     listSubjects().then(setSubjects).catch(() => {});
-  }, []);
+  }, [access]);
 
   useEffect(() => {
+    if (isClassTeacherOnly && !classesLoaded) return;
     let live = true;
     setBusy(true);
-    findStudents(classId || null, '', includeLeft)
+    const loadStudents = isClassTeacherOnly
+      ? (classId
+        ? findStudents(classId, '', includeLeft)
+        : myManagedClasses.length > 0
+          ? Promise.all(myManagedClasses.map((c) => findStudents(c.classId, '', includeLeft))).then((lots) => lots.flat())
+          : Promise.resolve([] as StudentDetail[]))
+      : findStudents(classId || null, '', includeLeft);
+    loadStudents
       .then((r) => { if (live) { setAllRows(r); setProblem(''); } })
       .catch(() => { if (live) setProblem('Could not read the student list.'); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [classId, includeLeft]);
+  }, [classId, includeLeft, isClassTeacherOnly, classesLoaded, classes]);
 
   const options = useMemo(() => filterOptionsFor(allRows), [allRows]);
   const rows = useMemo(() => filterStudents(allRows, filters), [allRows, filters]);
@@ -176,8 +193,10 @@ export default function Students() {
           <div style={{ flex: '1 1 180px' }}>
             <label htmlFor="cls">Section</label>
             <select id="cls" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              <option value="">All sections</option>
-              {classes.map((c) => (
+              {(!isClassTeacherOnly || visibleClasses.length > 1) && (
+                <option value="">{isClassTeacherOnly ? 'All my sections' : 'All sections'}</option>
+              )}
+              {visibleClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.displayName}</option>
               ))}
             </select>

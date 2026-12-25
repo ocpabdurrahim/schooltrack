@@ -450,16 +450,28 @@ fun UsersScreen(
                 }
 
                 members.forEach { row ->
+                    val rowClasses = if (row.role == "CLASS_TEACHER") {
+                        allClasses
+                            .filter { it.classTeacher.trim().lowercase() == row.email.lowercase() }
+                            .map { it.displayName }
+                    } else {
+                        emptyList()
+                    }
+                    val roleDisplay = if (row.active) {
+                        if (rowClasses.isNotEmpty()) "${row.role} · ${rowClasses.joinToString(", ")}" else row.role
+                    } else {
+                        "no access"
+                    }
                     Row(
                         Modifier.fillMaxWidth()
-                            .clickable { m = row; problem = ""; pickSubject = "" }
+                            .clickable { m = row; assignClassId = ""; problem = ""; pickSubject = "" }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(row.name, style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                row.email + "  ·  " + (if (row.active) row.role else "no access"),
+                                "${row.email}  ·  $roleDisplay",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

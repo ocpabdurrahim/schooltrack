@@ -83,6 +83,7 @@ fun StudentsScreen(
     exams: ExamsRepository = remember { ExamsRepository() },
 ) {
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
+    var classesLoaded by remember { mutableStateOf(false) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var selected by remember { mutableStateOf<SchoolClass?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -96,22 +97,46 @@ fun StudentsScreen(
     var totals by remember { mutableStateOf<Map<String, AttendanceTotal>>(emptyMap()) }
     var owed by remember { mutableStateOf<Map<String, Dues>>(emptyMap()) }
 
+    val isClassTeacherOnly = access?.isClassTeacherRole == true
+    val managedClasses = if (isClassTeacherOnly && access != null) {
+        access.managedClassesFor(classes) { it.classTeacher }
+    } else {
+        classes
+    }
+
     LaunchedEffect(Unit) {
         try {
-            classes = attendance.listClasses()
+            val loaded = attendance.listClasses()
+            classes = loaded
+            if (isClassTeacherOnly && access != null) {
+                selected = access.managedClassesFor(loaded) { it.classTeacher }.firstOrNull()
+            }
         } catch (_: Exception) {
             problem = "Could not read the class list."
         }
+        classesLoaded = true
         subjects = try { exams.listSubjects() } catch (_: Exception) { emptyList() }
     }
 
     // Fetch once per section / active-toggle; typing and attribute filters run
     // in memory over the loaded list so narrowing costs zero extra reads.
-    LaunchedEffect(selected, includeLeft) {
+    LaunchedEffect(selected, includeLeft, classesLoaded, isClassTeacherOnly) {
+        if (isClassTeacherOnly && !classesLoaded) return@LaunchedEffect
         busy = true
         problem = ""
         try {
-            allRows = people.findStudents(selected?.classId, "", includeLeft)
+            allRows = if (isClassTeacherOnly) {
+                val pick = selected
+                when {
+                    pick != null -> people.findStudents(pick.classId, "", includeLeft)
+                    managedClasses.isNotEmpty() -> managedClasses.flatMap {
+                        people.findStudents(it.classId, "", includeLeft)
+                    }
+                    else -> emptyList()
+                }
+            } else {
+                people.findStudents(selected?.classId, "", includeLeft)
+            }
         } catch (_: Exception) {
             problem = "Could not search the students."
         }
@@ -215,7 +240,7 @@ fun StudentsScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
             OutlinedTextField(
-                value = selected?.displayName ?: "All sections",
+                value = selected?.displayName ?: if (isClassTeacherOnly) "All my sections" else "All sections",
                 onValueChange = {},
                 readOnly = true,
                 label = { Text("Section") },
@@ -223,11 +248,13 @@ fun StudentsScreen(
                 modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                DropdownMenuItem(
-                    text = { Text("All sections") },
-                    onClick = { selected = null; expanded = false },
-                )
-                classes.forEach { c ->
+                if (!isClassTeacherOnly || managedClasses.size > 1) {
+                    DropdownMenuItem(
+                        text = { Text(if (isClassTeacherOnly) "All my sections" else "All sections") },
+                        onClick = { selected = null; expanded = false },
+                    )
+                }
+                managedClasses.forEach { c ->
                     DropdownMenuItem(
                         text = { Text(c.displayName) },
                         onClick = { selected = c; expanded = false },

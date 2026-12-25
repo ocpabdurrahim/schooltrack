@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type ClassRow, listAllClasses, moveStudentClass } from '../data/admin';
-import { STATUS_LABEL, type Status } from '../data/attendance';
+import { STATUS_LABEL, type SchoolClass, type Status, listClasses } from '../data/attendance';
+import { canEditStudentInClass } from '../data/classteacher';
 import {
   type AttendanceSummary, type StudentDetail,
   attendanceFor, findStudents, getStudent, startOfMonth, startOfYear,
@@ -31,6 +32,7 @@ export default function Student() {
   const [student, setStudent] = useState<StudentDetail | null>(null);
   const [year, setYear] = useState<AttendanceSummary | null>(null);
   const [month, setMonth] = useState<AttendanceSummary | null>(null);
+  const [schoolClasses, setSchoolClasses] = useState<SchoolClass[]>([]);
   const [fees, setFees] = useState<StudentFees | null>(null);
   const [results, setResults] = useState<{ exam: Exam; tabulation: Tabulation }[] | null>(null);
   const [docs, setDocs] = useState<IssuedDocument[] | null>(null);
@@ -52,6 +54,14 @@ export default function Student() {
       try {
         const s = await getStudent(studentId);
         if (!s) { setState('missing'); return; }
+        if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
+          const cs = await listClasses().catch(() => [] as SchoolClass[]);
+          setSchoolClasses(cs);
+          if (!canEditStudentInClass(access, s.classId, cs)) {
+            setState('forbidden');
+            return;
+          }
+        }
         setStudent(s);
         const [y, m] = await Promise.all([
           attendanceFor(studentId, startOfYear()),
@@ -92,8 +102,10 @@ export default function Student() {
     <div className="wrap"><div className="card">
       <h1>Not your student</h1>
       <p style={{ margin: 0 }}>
-        This account is linked only to its own children. If that is wrong, the
-        school office can correct it. <Link to="/">Back</Link>
+        {access.kind === 'staff' && access.role === 'CLASS_TEACHER'
+          ? 'As a Class Teacher, you only have access to students in your assigned class.'
+          : 'This account is linked only to its own children. If that is wrong, the school office can correct it.'}{' '}
+        <Link to="/students">Back</Link>
       </p>
     </div></div>
   );
@@ -108,7 +120,8 @@ export default function Student() {
 
   const privilege = normalPrivilege(student.privilege);
   const enrollmentStatus = normalStudentStatus(student);
-  const canEdit = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE');
+  const canMoveAny = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE');
+  const canEdit = canMoveAny || canEditStudentInClass(access, student.classId, schoolClasses);
 
   async function openDemote() {
     if (!student) return;
@@ -218,7 +231,7 @@ export default function Student() {
           {canEdit && (
             <>
               {' · '}<Link to={`/students/${student.studentId}/edit`}>edit</Link>
-              {student.status === 'A' && (
+              {canMoveAny && student.status === 'A' && (
                 <>
                   {' · '}
                   <button type="button" className="link" onClick={openDemote}>
@@ -235,7 +248,7 @@ export default function Student() {
         ))}
       </div>
 
-      {demoteOpen && canEdit && student.status === 'A' && (
+      {demoteOpen && canMoveAny && student.status === 'A' && (
         <div className="card">
           <h2>Demote or change class</h2>
           <p className="muted small" style={{ marginTop: 0 }}>

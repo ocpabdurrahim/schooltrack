@@ -97,11 +97,20 @@ fun StudentScreen(
         problem = ""
         try {
             val loaded = people.getStudent(studentId)
-            student = loaded
-            if (loaded == null) problem = "No student with that number."
-            else if (access != null && !access.canEditStudents) {
+            if (loaded == null) {
+                student = null
+                problem = "No student with that number."
+            } else if (access != null && !access.canEditStudents) {
                 val cls = runCatching { adminRepo.listAllClasses().firstOrNull { it.classId == loaded.classId } }.getOrNull()
                 studentClassTeacher = cls?.classTeacher.orEmpty()
+                if ((access as? Access.Staff)?.role == "CLASS_TEACHER" && !access.canEditStudentInClass(loaded.classId, studentClassTeacher)) {
+                    student = null
+                    problem = "As a Class Teacher, you only have access to students in your assigned class."
+                } else {
+                    student = loaded
+                }
+            } else {
+                student = loaded
             }
         } catch (_: Exception) {
             problem = "That student record could not be read."

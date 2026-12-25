@@ -486,25 +486,34 @@ export default function Users() {
           </p>
         )}
 
-        {members.map((row) => (
-          <div className="row" key={row.email}>
-            <span style={{ color: 'var(--ink)' }}>
-              {row.name}
-              <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{row.email}</span>
-            </span>
-            <span>
-              <span className={row.active ? 'pill' : 'pill none'} style={{ marginRight: 10 }}>
-                {row.active ? row.role : 'off'}
+        {members.map((row) => {
+          const rowClasses = row.role === 'CLASS_TEACHER'
+            ? allClasses
+              .filter((c) => (c.classTeacher ?? '').trim().toLowerCase() === row.email.toLowerCase())
+              .map((c) => c.displayName)
+            : [];
+          return (
+            <div className="row" key={row.email}>
+              <span style={{ color: 'var(--ink)' }}>
+                {row.name}
+                <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{row.email}</span>
               </span>
-              <button className="link"
-                      onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setAssignClassId(''); setProblem(''); setStaffErr(''); }}>edit</button>
-              <button className="link" style={{ marginLeft: 10 }} disabled={busy}
-                      onClick={() => resetFor(row.email)}>reset link</button>
-              <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
-                      onClick={() => removeStaffAccess(row)}>remove</button>
-            </span>
-          </div>
-        ))}
+              <span>
+                <span className={row.active ? 'pill' : 'pill none'} style={{ marginRight: 10 }}>
+                  {row.active
+                    ? (rowClasses.length ? `${row.role} · ${rowClasses.join(', ')}` : row.role)
+                    : 'off'}
+                </span>
+                <button className="link"
+                        onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setAssignClassId(''); setProblem(''); setStaffErr(''); }}>edit</button>
+                <button className="link" style={{ marginLeft: 10 }} disabled={busy}
+                        onClick={() => resetFor(row.email)}>reset link</button>
+                <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
+                        onClick={() => removeStaffAccess(row)}>remove</button>
+              </span>
+            </div>
+          );
+        })}
         {staffErr && <div className="err" style={{ marginTop: 8 }}>{staffErr}</div>}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
