@@ -95,6 +95,7 @@ data class Move(
     /** Their new roll, or null when they stay put or are archived. */
     val toRoll: Int?,
     val what: What,
+    val archiveStatus: String? = null,
 )
 
 data class Plan(
@@ -121,6 +122,7 @@ fun promotionPlan(
     remainingInTarget: List<Occupant> = emptyList(),
     appendRemaining: Boolean = false,
     holdBack: Set<String> = emptySet(),
+    setPending: Set<String> = emptySet(),
 ): Plan {
     if (fromClassId.isBlank()) {
         return Plan(problem = "No class was chosen to move up.")
@@ -142,15 +144,23 @@ fun promotionPlan(
     val ranked = meritOrder(candidates)
     val going = ranked.filter {
         it.studentId !in holdBack &&
+            it.studentId !in setPending &&
             (standing(it) == Standing.PASSED || it.studentId in takeAnyway)
     }.toSet()
 
     val warnings = mutableListOf<String>()
-    val held = ranked.size - going.size
+    val pendingArchived = ranked.count { it !in going && it.studentId in setPending }
+    val held = ranked.size - going.size - pendingArchived
     if (held > 0) {
         warnings.add(
             "$held student(s) are staying down: they keep their class and roll " +
                 "number and will sit the year again.",
+        )
+    }
+    if (pendingArchived > 0) {
+        warnings.add(
+            "$pendingArchived student(s) are set to Pending (archived off active registers, " +
+                "marks and fee lists while keeping all past records).",
         )
     }
     val unranked = going.count { standing(it) != Standing.PASSED }
@@ -164,6 +174,10 @@ fun promotionPlan(
     var next = 0
     val moves = ranked.map { c ->
         when {
+            c !in going && c.studentId in setPending -> Move(
+                c.studentId, c.fullName, c.rollNo, standing(c),
+                toClassId = null, toRoll = null, what = What.ARCHIVED, archiveStatus = "Pending",
+            )
             c !in going -> Move(
                 c.studentId, c.fullName, c.rollNo, standing(c),
                 toClassId = fromClassId, toRoll = null, what = What.STAYS,

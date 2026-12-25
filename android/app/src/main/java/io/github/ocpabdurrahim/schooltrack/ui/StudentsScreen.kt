@@ -342,7 +342,7 @@ fun StudentsScreen(
                 FilterChip(
                     selected = includeLeft,
                     onClick = { includeLeft = !includeLeft },
-                    label = { Text("Include students who have left") },
+                    label = { Text("Include Pending / Left on TC students") },
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -378,8 +378,9 @@ fun StudentsScreen(
                         modifier = Modifier.padding(end = 12.dp),
                     )
                     Column(Modifier.weight(1f)) {
+                        val enrollStatus = io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus(s.status, s.studentStatus)
                         Text(
-                            s.fullName + if (s.status == "I") "  (left)" else "",
+                            s.fullName + if (enrollStatus != "Running") "  ($enrollStatus)" else "",
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         val grp = normalGroup(s.groupName)

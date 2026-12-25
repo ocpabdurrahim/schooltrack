@@ -78,7 +78,7 @@ export const COLUMNS: EditColumn[] = [
     key: 'status',
     field: 'studentStatus',
     size: 11,
-    hint: 'Running, Irregular, Left on TC — Irregular and Left on TC are counted out of fee collection',
+    hint: 'Running, Irregular, Pending, Left on TC — only Running is counted in fee collection',
   },
   {
     key: '4th subject',
@@ -251,7 +251,7 @@ function readCell(
     case 'studentStatus': {
       const parsed = parseStudentStatus(typed);
       return parsed === ''
-        ? { value: '', problem: `"${typed}" is not Running, Irregular or Left on TC` }
+        ? { value: '', problem: `"${typed}" is not Running, Irregular, Pending or Left on TC` }
         : { value: parsed, problem: '' };
     }
     case 'optionalSubjectId': {

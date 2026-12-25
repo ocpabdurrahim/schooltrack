@@ -227,7 +227,12 @@ class AdminRepository(
                     // archived student drops out of registers, mark entry and
                     // fee collection without anything else having to know
                     // about leaving.
-                    batch.set(ref, stamp(mapOf("status" to "I")), SetOptions.merge())
+                    val fields = if (m.archiveStatus == "Pending") {
+                        mapOf("status" to "I", "studentStatus" to "Pending")
+                    } else {
+                        mapOf("status" to "I")
+                    }
+                    batch.set(ref, stamp(fields), SetOptions.merge())
                     archived += 1
                 }
                 m.what == What.UP && m.toClassId != null && m.toRoll != null -> {
@@ -489,6 +494,7 @@ class AdminRepository(
     suspend fun saveStudent(s: StudentDetail, classes: List<ClassRow>): String {
         val cls = classes.firstOrNull { it.classId == s.classId }
         val studentId = s.studentId.ifBlank { nextNumber("students") }
+        val resolvedStatus = normalStudentStatus(s.status, s.studentStatus)
 
         school().collection("students").document(studentId).set(
             stamp(
@@ -509,7 +515,8 @@ class AdminRepository(
                     "motherName" to s.motherName,
                     "bloodGroup" to s.bloodGroup,
                     "mobileNo" to s.mobileNo,
-                    "status" to s.status.ifBlank { "A" },
+                    "studentStatus" to resolvedStatus,
+                    "status" to legacyStatusFor(resolvedStatus),
                 ),
             ),
             SetOptions.merge(),

@@ -80,6 +80,7 @@ export default function NewSession() {
   const [doPromote, setDoPromote] = useState(true);
   const [appendRemaining, setAppendRemaining] = useState(true);
   const [takeNonPassing, setTakeNonPassing] = useState(false);
+  const [archivePending, setArchivePending] = useState(false);
 
   const [busy, setBusy] = useState(true);
   const [loadingMarks, setLoadingMarks] = useState(false);
@@ -255,6 +256,9 @@ export default function NewSession() {
       const takeAnyway = takeNonPassing || !promoExamId
         ? candidates.filter((c) => standing(c) !== 'PASSED').map((c) => c.studentId)
         : [];
+      const setPending = archivePending && !takeNonPassing && promoExamId
+        ? candidates.filter((c) => standing(c) !== 'PASSED').map((c) => c.studentId)
+        : [];
 
       const alreadyThere = above ? (remaining.get(above.classId) ?? []) : [];
       const plan = promotionPlan({
@@ -268,6 +272,7 @@ export default function NewSession() {
         })),
         appendRemaining,
         takeAnyway,
+        setPending,
       });
 
       if (!plan.problem) {
@@ -289,7 +294,7 @@ export default function NewSession() {
         problem: plan.problem,
       };
     });
-  }, [activeClasses, studentsByClass, promoExamId, subjects, marksByClass, appendRemaining, takeNonPassing]);
+  }, [activeClasses, studentsByClass, promoExamId, subjects, marksByClass, appendRemaining, takeNonPassing, archivePending]);
 
   const blocked = classPlans.filter((p) => p.problem);
   const totals = useMemo(() => ({
@@ -489,16 +494,33 @@ export default function NewSession() {
               )}
 
               {doPromote && promoExamId && (
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 24 }}>
-                  <input
-                    type="checkbox"
-                    checked={takeNonPassing}
-                    onChange={(e) => setTakeNonPassing(e.target.checked)}
-                  />
-                  <span className="small">
-                    Take non-passing / incomplete students up too (otherwise they stay down and block classes below unless handled individually)
-                  </span>
-                </label>
+                <>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 24 }}>
+                    <input
+                      type="checkbox"
+                      checked={takeNonPassing}
+                      onChange={(e) => {
+                        setTakeNonPassing(e.target.checked);
+                        if (e.target.checked) setArchivePending(false);
+                      }}
+                    />
+                    <span className="small">
+                      Take non-passing / incomplete students up too (otherwise they stay down unless set to Pending)
+                    </span>
+                  </label>
+                  {!takeNonPassing && (
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 24 }}>
+                      <input
+                        type="checkbox"
+                        checked={archivePending}
+                        onChange={(e) => setArchivePending(e.target.checked)}
+                      />
+                      <span className="small">
+                        Set non-moving / undecided students to Pending (archived off active registers and fees, keeping past records — unblocks classes below)
+                      </span>
+                    </label>
+                  )}
+                </>
               )}
             </div>
           </>

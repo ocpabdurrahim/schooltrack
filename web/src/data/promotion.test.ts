@@ -308,4 +308,24 @@ describe('which class is above', () => {
     expect(nextFreeRoll([])).toBe(1);
     expect(nextFreeRoll([{ rollNo: 3 }, { rollNo: 14 }, { rollNo: 9 }])).toBe(15);
   });
+
+  it('archives undecided or held students as Pending without assigning destination rolls', () => {
+    const plan = promotionPlan({
+      fromClassId: 'class-8-a',
+      toClassId: 'class-9-a',
+      candidates: [
+        who(1, 5, 800),
+        who(2, 0, 300, { failed: ['Bangla'] }),
+        who(3, 4.5, 700),
+      ],
+      setPending: ['s2'],
+    });
+    expect(plan.problem).toBe('');
+    expect(plan.moves.map((m) => [m.studentId, m.what, m.archiveStatus ?? null, m.toRoll])).toEqual([
+      ['s1', 'UP', null, 1],
+      ['s3', 'UP', null, 2],
+      ['s2', 'ARCHIVED', 'Pending', null],
+    ]);
+    expect(plan.warnings.some((w) => /set to Pending/i.test(w))).toBe(true);
+  });
 });

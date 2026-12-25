@@ -104,6 +104,8 @@ export type Move = {
   toRoll: number | null;
   /** 'UP' | 'STAYS' | 'ARCHIVED' | 'APPENDED' */
   what: 'UP' | 'STAYS' | 'ARCHIVED' | 'APPENDED';
+  /** When ARCHIVED, distinguishes Pending (authority hold) from graduation. */
+  archiveStatus?: 'Pending';
 };
 
 export type Occupant = { studentId?: string; rollNo: number; fullName: string };
@@ -147,6 +149,11 @@ export type PlanInput = {
    * would otherwise move up (e.g. moving without an exam).
    */
   holdBack?: string[];
+  /**
+   * Students explicitly set to Pending (archived off active registers, fees,
+   * and class rosters until the authority decides, keeping all past history).
+   */
+  setPending?: string[];
 };
 
 /**
@@ -160,6 +167,7 @@ export function promotionPlan(input: PlanInput): Plan {
   const { fromClassId, toClassId, candidates } = input;
   const takeAnyway = new Set(input.takeAnyway ?? []);
   const holdBack = new Set(input.holdBack ?? []);
+  const setPending = new Set(input.setPending ?? []);
   const alreadyThere = input.alreadyThere ?? [];
   const warnings: string[] = [];
 
@@ -185,14 +193,24 @@ export function promotionPlan(input: PlanInput): Plan {
   const ranked = meritOrder(candidates);
   const going = ranked.filter(
     (c) => !holdBack.has(c.studentId)
+      && !setPending.has(c.studentId)
       && (standing(c) === 'PASSED' || takeAnyway.has(c.studentId)),
   );
 
-  const held = ranked.length - going.length;
+  const pendingArchived = ranked.filter(
+    (c) => !going.includes(c) && setPending.has(c.studentId),
+  ).length;
+  const held = ranked.length - going.length - pendingArchived;
   if (held) {
     warnings.push(
       `${held} student(s) are staying down: they keep their class and roll `
       + 'number and will sit the year again.',
+    );
+  }
+  if (pendingArchived) {
+    warnings.push(
+      `${pendingArchived} student(s) are set to Pending (archived off active registers, `
+      + 'marks and fee lists while keeping all past records).',
     );
   }
   const unranked = going.filter((c) => standing(c) !== 'PASSED').length;
@@ -207,6 +225,18 @@ export function promotionPlan(input: PlanInput): Plan {
   const moves: Move[] = ranked.map((c) => {
     const takes = going.includes(c);
     if (!takes) {
+      if (setPending.has(c.studentId)) {
+        return {
+          studentId: c.studentId,
+          fullName: c.fullName,
+          fromRoll: c.rollNo,
+          standing: standing(c),
+          toClassId: null,
+          toRoll: null,
+          what: 'ARCHIVED' as const,
+          archiveStatus: 'Pending' as const,
+        };
+      }
       return {
         studentId: c.studentId,
         fullName: c.fullName,

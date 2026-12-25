@@ -294,14 +294,16 @@ describe('category (fee privilege) and status', () => {
       .toEqual({ privilege: 'Trustee ward' });
   });
 
-  it('accepts Running, Irregular, Left on TC in status column and refuses rubbish', () => {
+  it('accepts Running, Irregular, Pending, Left on TC in status column and refuses rubbish', () => {
     const s = student();
     expect(changesIn(s, rowWith(s, 'status', 'Irregular')).changes)
       .toEqual({ studentStatus: 'Irregular' });
+    expect(changesIn(s, rowWith(s, 'status', 'Pending')).changes)
+      .toEqual({ studentStatus: 'Pending' });
     expect(changesIn(s, rowWith(s, 'status', 'Left on TC')).changes)
       .toEqual({ studentStatus: 'Left on TC' });
     const bad = changesIn(s, rowWith(s, 'status', 'Stopped'));
-    expect(bad.problems[0]).toContain('Running, Irregular or Left on TC');
+    expect(bad.problems[0]).toContain('Running, Irregular, Pending or Left on TC');
     expect(bad.changes).toEqual({});
   });
 });
@@ -630,7 +632,7 @@ describe('optionsFor', () => {
     expect(optionsFor(column('category'), NO_CHOICES)?.map((o) => o.value))
       .toEqual(['General', 'Scholarship', 'Donor family', 'Half fee']);
     expect(optionsFor(column('status'), NO_CHOICES)?.map((o) => o.value))
-      .toEqual(['Running', 'Irregular', 'Left on TC']);
+      .toEqual(['Running', 'Irregular', 'Pending', 'Left on TC']);
   });
 
   it('shows a 4th subject by NAME and stores it by id', () => {

@@ -51,6 +51,7 @@ export default function Promote() {
   const [classId, setClassId] = useState('');
   const [takeAnyway, setTakeAnyway] = useState<string[]>([]);
   const [holdBack, setHoldBack] = useState<string[]>([]);
+  const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [customRolls, setCustomRolls] = useState<Record<string, string>>({});
   const [appendRemaining, setAppendRemaining] = useState(false);
   const [hideAbsent, setHideAbsent] = useState(false);
@@ -104,6 +105,7 @@ export default function Promote() {
         setMarks(examMarks);
         setTakeAnyway([]);
         setHoldBack([]);
+        setPendingIds([]);
         setCustomRolls({});
         setAppendRemaining(false);
         setNote('');
@@ -187,7 +189,8 @@ export default function Promote() {
     appendRemaining,
     takeAnyway,
     holdBack,
-  }), [classId, above, candidates, into, appendRemaining, takeAnyway, holdBack]);
+    setPending: pendingIds,
+  }), [classId, above, candidates, into, appendRemaining, takeAnyway, holdBack, pendingIds]);
 
   const rollOverrides = useMemo(() => {
     const out: Record<string, number | null> = {};
@@ -243,20 +246,54 @@ export default function Promote() {
 
   const goingUp = plan.moves.filter((m) => m.what === 'UP').length;
   const appending = plan.moves.filter((m) => m.what === 'APPENDED').length;
+  const pendingArchived = plan.moves.filter(
+    (m) => m.what === 'ARCHIVED' && m.archiveStatus === 'Pending',
+  ).length;
   const archiving = plan.moves.filter((m) => m.what === 'ARCHIVED').length;
+  const graduated = archiving - pendingArchived;
   const staying = plan.moves.filter((m) => m.what === 'STAYS').length;
 
+  const nonMovingIds = useMemo(
+    () => visibleMoves
+      .filter((m) => m.what === 'STAYS' || (m.what === 'ARCHIVED' && m.archiveStatus === 'Pending'))
+      .map((m) => m.studentId),
+    [visibleMoves],
+  );
+  const allNonMovingPending = nonMovingIds.length > 0
+    && nonMovingIds.every((id) => pendingIds.includes(id));
+
   function tick(studentId: string, on: boolean) {
+    if (on) setPendingIds((was) => was.filter((id) => id !== studentId));
     setTakeAnyway((was) => (on ? (was.includes(studentId) ? was : [...was, studentId]) : was.filter((id) => id !== studentId)));
   }
 
   function tickAllEligible(on: boolean) {
     const set = new Set(eligibleIds);
+    if (on) setPendingIds((was) => was.filter((id) => !set.has(id)));
     setTakeAnyway((was) => (
       on
         ? [...was.filter((id) => !set.has(id)), ...eligibleIds]
         : was.filter((id) => !set.has(id))
     ));
+  }
+
+  function togglePending(studentId: string, on: boolean) {
+    if (on) {
+      setTakeAnyway((was) => was.filter((id) => id !== studentId));
+      setPendingIds((was) => (was.includes(studentId) ? was : [...was, studentId]));
+    } else {
+      setPendingIds((was) => was.filter((id) => id !== studentId));
+    }
+  }
+
+  function toggleAllNonMovingPending(on: boolean) {
+    const set = new Set(nonMovingIds);
+    if (on) {
+      setTakeAnyway((was) => was.filter((id) => !set.has(id)));
+      setPendingIds((was) => [...was.filter((id) => !set.has(id)), ...nonMovingIds]);
+    } else {
+      setPendingIds((was) => was.filter((id) => !set.has(id)));
+    }
   }
 
   function setRollOverride(studentId: string, val: string) {
@@ -272,6 +309,7 @@ export default function Promote() {
   }
 
   function toggleHold(studentId: string, moveUp: boolean) {
+    if (moveUp) setPendingIds((was) => was.filter((id) => id !== studentId));
     setHoldBack((was) => (
       moveUp ? was.filter((id) => id !== studentId)
         : (was.includes(studentId) ? was : [...was, studentId])
@@ -279,8 +317,13 @@ export default function Promote() {
   }
 
   function toggleAllManual(moveAllUp: boolean) {
-    if (moveAllUp) setHoldBack([]);
-    else setHoldBack(incomingIds);
+    if (moveAllUp) {
+      setHoldBack([]);
+      const set = new Set(incomingIds);
+      setPendingIds((was) => was.filter((id) => !set.has(id)));
+    } else {
+      setHoldBack(incomingIds);
+    }
   }
 
   async function go() {
@@ -291,7 +334,10 @@ export default function Promote() {
       setNote(
         `${done.promoted} student(s) moved up`
         + (appending ? `, ${appending} remaining appended after them` : '')
-        + (done.archived ? ` and ${done.archived} archived` : '')
+        + (pendingArchived ? `, ${pendingArchived} set to Pending (archived)` : '')
+        + (done.archived > pendingArchived
+          ? ` and ${done.archived - pendingArchived} graduated & archived`
+          : '')
         + '. Their results stay exactly where they were.',
       );
       // Reload: the class we were looking at (and target class) just changed.
@@ -303,6 +349,7 @@ export default function Promote() {
       setInto(nextRoll);
       setTakeAnyway([]);
       setHoldBack([]);
+      setPendingIds([]);
       setCustomRolls({});
       setAppendRemaining(false);
     } catch {
@@ -411,7 +458,8 @@ export default function Promote() {
             {[
               goingUp > 0 ? `${goingUp} going up` : '',
               appending > 0 ? `${appending} remaining appended` : '',
-              archiving > 0 ? `${archiving} archived` : '',
+              pendingArchived > 0 ? `${pendingArchived} pending (archived)` : '',
+              graduated > 0 ? `${graduated} archived` : '',
               staying > 0 ? `${staying} staying down` : '',
             ].filter(Boolean).join(' · ') || 'Nothing to do'}
             {hideAbsent && absentHiddenCount > 0 ? ` · ${absentHiddenCount} absent hidden` : ''}
@@ -482,6 +530,18 @@ export default function Promote() {
                   : `Tick all Take up anyway (${eligibleIds.length})`}
               </button>
             )}
+            {nonMovingIds.length > 0 && (
+              <button
+                type="button"
+                className="ghost"
+                style={{ margin: 0 }}
+                onClick={() => toggleAllNonMovingPending(!allNonMovingPending)}
+              >
+                {allNonMovingPending
+                  ? `Clear Pending (${nonMovingIds.length})`
+                  : `Set non-moving Pending (${nonMovingIds.length})`}
+              </button>
+            )}
           </div>
 
           <div className="scroll-x">
@@ -545,13 +605,14 @@ export default function Promote() {
                       </label>
                     )}
                   </th>
+                  <th>Pending</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleMoves.length === 0 && (
                   <tr>
                     <td
-                      colSpan={(noExam ? 4 : 9) + (streamed ? 1 : 0) + (tiePaper ? 1 : 0)}
+                      colSpan={(noExam ? 5 : 10) + (streamed ? 1 : 0) + (tiePaper ? 1 : 0)}
                       style={{ textAlign: 'center', color: 'var(--muted)', padding: '14px 8px' }}
                     >
                       All students in this section are absent (no marks entered yet). Uncheck &ldquo;Hide absent students&rdquo; to view them.
@@ -591,6 +652,7 @@ export default function Promote() {
                             style={{ width: 68, padding: '4px 6px', margin: 0 }}
                           />
                         </td>
+                        <td />
                         <td />
                       </tr>
                     );
@@ -664,7 +726,9 @@ export default function Promote() {
                           />
                         ) : (
                           <strong>
-                            {m.what === 'ARCHIVED' ? 'archived' : 'stays'}
+                            {m.what === 'ARCHIVED'
+                              ? (m.archiveStatus === 'Pending' ? 'pending (archived)' : 'archived')
+                              : 'stays'}
                           </strong>
                         )}
                       </td>
@@ -672,18 +736,26 @@ export default function Promote() {
                         {noExam || how === 'PASSED' ? (
                           <input
                             type="checkbox"
-                            checked={!holdBack.includes(m.studentId)}
+                            checked={!holdBack.includes(m.studentId) && !pendingIds.includes(m.studentId)}
                             onChange={(e) => toggleHold(m.studentId, e.target.checked)}
                             aria-label={`Move ${m.fullName} up`}
                           />
                         ) : (
                           <input
                             type="checkbox"
-                            checked={takeAnyway.includes(m.studentId)}
+                            checked={takeAnyway.includes(m.studentId) && !pendingIds.includes(m.studentId)}
                             onChange={(e) => tick(m.studentId, e.target.checked)}
                             aria-label={`Take ${m.fullName} up anyway`}
                           />
                         )}
+                      </td>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={pendingIds.includes(m.studentId)}
+                          onChange={(e) => togglePending(m.studentId, e.target.checked)}
+                          aria-label={`Set ${m.fullName} Pending (archive)`}
+                        />
                       </td>
                     </tr>
                   );
@@ -719,7 +791,10 @@ export default function Promote() {
                 || (!noExam && exam ? !exam.published : false)}
             >
               {working ? 'Working…'
-                : archiving > 0 && goingUp === 0 ? `Archive ${archiving} student${archiving === 1 ? '' : 's'}`
+                : archiving > 0 && goingUp === 0
+                  ? (pendingArchived === archiving
+                    ? `Set ${pendingArchived} student${pendingArchived === 1 ? '' : 's'} Pending (archive)`
+                    : `Archive ${archiving} student${archiving === 1 ? '' : 's'}`)
                   : `Move ${goingUp} student${goingUp === 1 ? '' : 's'} up`}
             </button>
             <Link className="btn ghost" to="/results">See the result sheet first</Link>

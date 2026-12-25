@@ -311,4 +311,28 @@ class PromotionTest {
             ),
         )
     }
+
+    @Test
+    fun `archives undecided or held students as Pending without assigning destination rolls`() {
+        val plan = promotionPlan(
+            fromClassId = "class-8-a",
+            toClassId = "class-9-a",
+            candidates = listOf(
+                who(1, 5.0, 800.0),
+                who(2, null, null, listOf("Bangla")),
+                who(3, 4.5, 700.0),
+            ),
+            setPending = setOf("s2"),
+        )
+        assertEquals("", plan.problem)
+        assertEquals(
+            listOf(
+                listOf("s1", What.UP, null, 1),
+                listOf("s3", What.UP, null, 2),
+                listOf("s2", What.ARCHIVED, "Pending", null),
+            ),
+            plan.moves.map { listOf(it.studentId, it.what, it.archiveStatus, it.toRoll) },
+        )
+        assertTrue(plan.warnings.any { it.contains("set to Pending") })
+    }
 }

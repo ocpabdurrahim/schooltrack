@@ -92,6 +92,7 @@ fun PromoteScreen(
     var classId by remember { mutableStateOf("") }
     var takeAnyway by remember { mutableStateOf<Set<String>>(emptySet()) }
     var holdBack by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var customRolls by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var appendRemaining by remember { mutableStateOf(false) }
     var hideAbsent by remember { mutableStateOf(false) }
@@ -136,6 +137,7 @@ fun PromoteScreen(
             into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
             takeAnyway = emptySet()
             holdBack = emptySet()
+            pendingIds = emptySet()
             customRolls = emptyMap()
             appendRemaining = false
             problem = ""; note = ""
@@ -198,7 +200,7 @@ fun PromoteScreen(
         else layout(sheet.map { it.tabulation }).groupSlots.any { it.size > 1 }
     }
 
-    val basePlan = remember(classId, above?.classId, candidates, into, appendRemaining, takeAnyway, holdBack) {
+    val basePlan = remember(classId, above?.classId, candidates, into, appendRemaining, takeAnyway, holdBack, pendingIds) {
         promotionPlan(
             fromClassId = classId,
             toClassId = above?.classId,
@@ -208,6 +210,7 @@ fun PromoteScreen(
             remainingInTarget = into.map { Occupant(it.studentId, it.rollNo.toInt(), it.fullName) },
             appendRemaining = appendRemaining,
             holdBack = holdBack,
+            setPending = pendingIds,
         )
     }
 
@@ -254,8 +257,16 @@ fun PromoteScreen(
 
     val goingUp = plan.moves.count { it.what == What.UP }
     val appending = plan.moves.count { it.what == What.APPENDED }
+    val pendingArchived = plan.moves.count { it.what == What.ARCHIVED && it.archiveStatus == "Pending" }
     val archiving = plan.moves.count { it.what == What.ARCHIVED }
+    val graduated = archiving - pendingArchived
     val staying = plan.moves.count { it.what == What.STAYS }
+    val nonMovingIds = remember(visibleMoves) {
+        visibleMoves.filter {
+            it.what == What.STAYS || (it.what == What.ARCHIVED && it.archiveStatus == "Pending")
+        }.map { it.studentId }.toSet()
+    }
+    val allNonMovingPending = nonMovingIds.isNotEmpty() && nonMovingIds.all { it in pendingIds }
     val finals = exams.filter { it.isFinal }
 
     AdminScaffold(
@@ -378,7 +389,8 @@ fun PromoteScreen(
                         listOfNotNull(
                             if (goingUp > 0) "$goingUp going up" else null,
                             if (appending > 0) "$appending remaining appended" else null,
-                            if (archiving > 0) "$archiving archived" else null,
+                            if (pendingArchived > 0) "$pendingArchived pending (archived)" else null,
+                            if (graduated > 0) "$graduated archived" else null,
                             if (staying > 0) "$staying staying down" else null,
                             if (hideAbsent && absentHiddenCount > 0) "$absentHiddenCount absent hidden" else null,
                         ).joinToString(" · ").ifEmpty { "Nothing to do" },
@@ -441,7 +453,12 @@ fun PromoteScreen(
                     if (noExam && incomingIds.isNotEmpty()) {
                         androidx.compose.material3.OutlinedButton(
                             onClick = {
-                                holdBack = if (allManualMoving) incomingIds else emptySet()
+                                if (allManualMoving) {
+                                    holdBack = incomingIds
+                                } else {
+                                    holdBack = emptySet()
+                                    pendingIds = pendingIds - incomingIds
+                                }
                             },
                             modifier = Modifier.padding(top = 8.dp),
                         ) {
@@ -456,10 +473,11 @@ fun PromoteScreen(
                     } else if (!noExam && eligibleIds.isNotEmpty()) {
                         androidx.compose.material3.OutlinedButton(
                             onClick = {
-                                takeAnyway = if (allEligibleTicked) {
-                                    takeAnyway - eligibleIds
+                                if (allEligibleTicked) {
+                                    takeAnyway = takeAnyway - eligibleIds
                                 } else {
-                                    takeAnyway + eligibleIds
+                                    takeAnyway = takeAnyway + eligibleIds
+                                    pendingIds = pendingIds - eligibleIds
                                 }
                             },
                             modifier = Modifier.padding(top = 8.dp),
@@ -467,6 +485,25 @@ fun PromoteScreen(
                             Text(
                                 if (allEligibleTicked) "Untick all Take up anyway (${eligibleIds.size})"
                                 else "Tick all Take up anyway (${eligibleIds.size})",
+                            )
+                        }
+                    }
+
+                    if (nonMovingIds.isNotEmpty()) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = {
+                                if (allNonMovingPending) {
+                                    pendingIds = pendingIds - nonMovingIds
+                                } else {
+                                    takeAnyway = takeAnyway - nonMovingIds
+                                    pendingIds = pendingIds + nonMovingIds
+                                }
+                            },
+                            modifier = Modifier.padding(top = 8.dp),
+                        ) {
+                            Text(
+                                if (allNonMovingPending) "Clear Pending (${nonMovingIds.size})"
+                                else "Set non-moving Pending (${nonMovingIds.size})",
                             )
                         }
                     }
@@ -496,7 +533,12 @@ fun PromoteScreen(
                                             checked = allManualMoving,
                                             enabled = incomingIds.isNotEmpty(),
                                             onCheckedChange = { on ->
-                                                holdBack = if (on) emptySet() else incomingIds
+                                                if (on) {
+                                                    holdBack = emptySet()
+                                                    pendingIds = pendingIds - incomingIds
+                                                } else {
+                                                    holdBack = incomingIds
+                                                }
                                             },
                                         )
                                         Text(
@@ -509,8 +551,12 @@ fun PromoteScreen(
                                             checked = allEligibleTicked,
                                             enabled = eligibleIds.isNotEmpty(),
                                             onCheckedChange = { on ->
-                                                takeAnyway = if (on) takeAnyway + eligibleIds
-                                                else takeAnyway - eligibleIds
+                                                if (on) {
+                                                    takeAnyway = takeAnyway + eligibleIds
+                                                    pendingIds = pendingIds - eligibleIds
+                                                } else {
+                                                    takeAnyway = takeAnyway - eligibleIds
+                                                }
                                             },
                                         )
                                         Text(
@@ -520,6 +566,7 @@ fun PromoteScreen(
                                         )
                                     }
                                 }
+                                Cell("Pending", 72, bold = true)
                             }
                             if (visibleMoves.isEmpty()) {
                                 Text(
@@ -554,6 +601,7 @@ fun PromoteScreen(
                                             modifier = Modifier.width(84.dp).padding(end = 6.dp),
                                         )
                                         Row(Modifier.width(90.dp)) {}
+                                        Row(Modifier.width(72.dp)) {}
                                     }
                                     return@forEach
                                 }
@@ -611,7 +659,8 @@ fun PromoteScreen(
                                     } else {
                                         Cell(
                                             when (m.what) {
-                                                What.ARCHIVED -> "archived"
+                                                What.ARCHIVED ->
+                                                    if (m.archiveStatus == "Pending") "pending" else "archived"
                                                 What.STAYS -> "stays"
                                                 else -> "${m.toRoll}"
                                             },
@@ -622,27 +671,42 @@ fun PromoteScreen(
                                     Row(Modifier.width(90.dp)) {
                                         if (noExam || how == Standing.PASSED) {
                                             Checkbox(
-                                                checked = m.studentId !in holdBack,
+                                                checked = m.studentId !in holdBack && m.studentId !in pendingIds,
                                                 onCheckedChange = { on ->
-                                                    holdBack = if (on) {
-                                                        holdBack - m.studentId
+                                                    if (on) {
+                                                        holdBack = holdBack - m.studentId
+                                                        pendingIds = pendingIds - m.studentId
                                                     } else {
-                                                        holdBack + m.studentId
+                                                        holdBack = holdBack + m.studentId
                                                     }
                                                 },
                                             )
                                         } else {
                                             Checkbox(
-                                                checked = m.studentId in takeAnyway,
+                                                checked = m.studentId in takeAnyway && m.studentId !in pendingIds,
                                                 onCheckedChange = { on ->
-                                                    takeAnyway = if (on) {
-                                                        takeAnyway + m.studentId
+                                                    if (on) {
+                                                        takeAnyway = takeAnyway + m.studentId
+                                                        pendingIds = pendingIds - m.studentId
                                                     } else {
-                                                        takeAnyway - m.studentId
+                                                        takeAnyway = takeAnyway - m.studentId
                                                     }
                                                 },
                                             )
                                         }
+                                    }
+                                    Row(Modifier.width(72.dp)) {
+                                        Checkbox(
+                                            checked = m.studentId in pendingIds,
+                                            onCheckedChange = { on ->
+                                                if (on) {
+                                                    takeAnyway = takeAnyway - m.studentId
+                                                    pendingIds = pendingIds + m.studentId
+                                                } else {
+                                                    pendingIds = pendingIds - m.studentId
+                                                }
+                                            },
+                                        )
                                     }
                                 }
                             }
@@ -679,12 +743,14 @@ fun PromoteScreen(
                                             admin.carryOutPromotion(plan.moves, classes)
                                         note = "$up student(s) moved up" +
                                             (if (appending > 0) ", $appending remaining appended after them" else "") +
-                                            (if (gone > 0) " and $gone archived" else "") +
+                                            (if (pendingArchived > 0) ", $pendingArchived set to Pending (archived)" else "") +
+                                            (if (gone > pendingArchived) " and ${gone - pendingArchived} graduated & archived" else "") +
                                             ". Their results stay exactly where they were."
                                         students = people.findStudents(classId, "")
                                         into = above?.let { people.findStudents(it.classId, "") } ?: emptyList()
                                         takeAnyway = emptySet()
                                         holdBack = emptySet()
+                                        pendingIds = emptySet()
                                         customRolls = emptyMap()
                                         appendRemaining = false
                                     } catch (_: Exception) {
@@ -697,7 +763,12 @@ fun PromoteScreen(
                             Text(
                                 when {
                                     working -> "Working…"
-                                    archiving > 0 && goingUp == 0 -> "Archive $archiving student(s)"
+                                    archiving > 0 && goingUp == 0 ->
+                                        if (pendingArchived == archiving) {
+                                            "Set $pendingArchived student(s) Pending"
+                                        } else {
+                                            "Archive $archiving student(s)"
+                                        }
                                     else -> "Move $goingUp student(s) up"
                                 },
                             )

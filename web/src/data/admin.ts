@@ -496,7 +496,10 @@ export async function carryOutPromotion(
       // 'I' is the status every listing already filters on, so an archived
       // student drops out of registers, mark entry and fee collection without
       // anything else having to know about leaving.
-      batch.set(ref, { status: 'I', updatedAt: serverTimestamp() }, { merge: true });
+      const patch = m.archiveStatus === 'Pending'
+        ? { status: 'I', studentStatus: 'Pending', updatedAt: serverTimestamp() }
+        : { status: 'I', updatedAt: serverTimestamp() };
+      batch.set(ref, patch, { merge: true });
       archived += 1;
     } else if (m.what === 'UP' && m.toClassId && m.toRoll !== null) {
       const into = classes.find((c) => c.classId === m.toClassId);

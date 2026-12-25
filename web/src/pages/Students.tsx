@@ -321,7 +321,7 @@ export default function Students() {
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
             <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft}
                    onChange={(e) => setIncludeLeft(e.target.checked)} />
-            Include Left on TC students
+            Include Pending / Left on TC students
           </label>
           {narrowed && (
             <button type="button" className="link"
@@ -422,7 +422,7 @@ export default function Students() {
                 const enrollStatus = normalStudentStatus(s);
                 const statusClass = enrollStatus === 'Left on TC'
                   ? 'pill none'
-                  : enrollStatus === 'Irregular'
+                  : enrollStatus === 'Irregular' || enrollStatus === 'Pending'
                     ? 'pill warn'
                     : 'pill';
                 const opt = s.optionalSubjectId

@@ -258,7 +258,7 @@ function assign(row: StudentRow, field: Field | undefined, cell: string) {
     case 'studentStatus': {
       const parsed = parseStudentStatus(v);
       if (parsed) row.studentStatus = parsed;
-      else row.note = also(row.note, `"${v}" is not Running, Irregular or Left on TC, so Running was kept`);
+      else row.note = also(row.note, `"${v}" is not Running, Irregular, Pending or Left on TC, so Running was kept`);
       break;
     }
     default:

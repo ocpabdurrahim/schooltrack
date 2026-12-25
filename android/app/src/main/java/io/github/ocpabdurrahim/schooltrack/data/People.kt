@@ -40,6 +40,7 @@ data class StudentDetail(
      * beside the group and the religion rather than among the details.
      */
     override val optionalSubjectId: String? = null,
+    val studentStatus: String? = null,
 ) : SearchableStudent
 
 data class DayMark(val date: String, val status: Status, val markedVia: String?)
@@ -87,6 +88,7 @@ class PeopleRepository(
         status = d["status"] as? String ?: "A",
         privilege = d["privilege"] as? String,
         optionalSubjectId = d["optionalSubjectId"] as? String,
+        studentStatus = d["studentStatus"] as? String,
     )
 
     suspend fun getStudent(studentId: String): StudentDetail? {

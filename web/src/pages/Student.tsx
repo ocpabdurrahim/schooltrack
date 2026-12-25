@@ -226,6 +226,7 @@ export default function Student() {
         <h2>
           {student.className} - {student.section} · Roll {student.rollNo}
           {enrollmentStatus === 'Left on TC' && <> · <span className="pill none">Left on TC</span></>}
+          {enrollmentStatus === 'Pending' && <> · <span className="pill warn">Pending</span></>}
           {enrollmentStatus === 'Irregular' && <> · <span className="pill warn">Irregular</span></>}
           {' · '}<Link to="/students">all students</Link>
           {canEdit && (

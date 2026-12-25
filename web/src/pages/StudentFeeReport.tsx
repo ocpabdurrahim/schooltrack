@@ -142,7 +142,7 @@ export default function StudentFeeReport() {
         : status === 'CLEAR'
           ? 'Fully Paid'
           : status === 'INACTIVE_PAID'
-            ? 'Irregular / Left (Paid)'
+            ? 'Irregular / Pending / Left (Paid)'
             : 'All Students';
 
   const scopeParts = [
@@ -335,7 +335,7 @@ export default function StudentFeeReport() {
               <option value="COLLECTED">With Collection</option>
               <option value="DUE">With Remaining Due</option>
               <option value="CLEAR">Fully Paid (Clear)</option>
-              <option value="INACTIVE_PAID">Irregular / Left (Paid)</option>
+              <option value="INACTIVE_PAID">Irregular / Pending / Left (Paid)</option>
             </select>
           </div>
           <div className="collect-field">
@@ -369,7 +369,7 @@ export default function StudentFeeReport() {
             Base ৳{money(report.totalBasePaid)} + Fine ৳{money(report.totalFinePaid)} ({report.totalReceipts} receipt{report.totalReceipts === 1 ? '' : 's'})
             {report.inactivePaidAmount > 0 && (
               <div>
-                Incl. ৳{money(report.inactivePaidAmount)} from {report.inactivePaidStudents} Irregular/Left
+                Incl. ৳{money(report.inactivePaidAmount)} from {report.inactivePaidStudents} Irregular/Pending/Left
               </div>
             )}
           </div>

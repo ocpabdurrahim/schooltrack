@@ -1,19 +1,21 @@
 /**
- * A student's enrollment status: Running, Irregular, or Left on TC.
+ * A student's enrollment status: Running, Irregular, Pending, or Left on TC.
  *
- * Legacy records only carry `status: 'A' | 'I'` (Active vs Left). Keeping
+ * Legacy records only carry `status: 'A' | 'I'` (Active vs Inactive). Keeping
  * `studentStatus` alongside `status` preserves every existing Firestore query
  * (`where('status', '==', 'A')`) while distinguishing:
  *   - Running    ('A') — attending and counted in fee collection
  *   - Irregular  ('A') — kept on the roll, counted out of fee collection
+ *   - Pending    ('I') — archived pending authority decision; off active registers and fees, history kept
  *   - Left on TC ('I') — left the school, counted out of fee collection
  */
 
-export type StudentEnrollmentStatus = 'Running' | 'Irregular' | 'Left on TC';
+export type StudentEnrollmentStatus = 'Running' | 'Irregular' | 'Pending' | 'Left on TC';
 
 export const STUDENT_STATUSES: StudentEnrollmentStatus[] = [
   'Running',
   'Irregular',
+  'Pending',
   'Left on TC',
 ];
 
@@ -24,6 +26,12 @@ const ALIASES: Record<string, StudentEnrollmentStatus> = {
   a: 'Running',
   irregular: 'Irregular',
   irreg: 'Irregular',
+  pending: 'Pending',
+  hold: 'Pending',
+  onhold: 'Pending',
+  undecided: 'Pending',
+  archived: 'Pending',
+  archive: 'Pending',
   leftontc: 'Left on TC',
   lefttc: 'Left on TC',
   left: 'Left on TC',
@@ -57,7 +65,7 @@ export function normalStudentStatus(
 
 /** Maps enrollment status back onto the legacy Firestore `status` field. */
 export const legacyStatusFor = (st: StudentEnrollmentStatus): 'A' | 'I' =>
-  st === 'Left on TC' ? 'I' : 'A';
+  st === 'Left on TC' || st === 'Pending' ? 'I' : 'A';
 
 /** True only when the student should be billed / counted in fee collection. */
 export const isFeeEligibleStudent = (

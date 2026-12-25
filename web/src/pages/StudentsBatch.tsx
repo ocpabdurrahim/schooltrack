@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type ClassRow, listAllClasses, saveStudent } from '../data/admin';
 import { managedClassesFor } from '../data/classteacher';
+import { legacyStatusFor } from '../data/studentstatus';
 import {
   type StudentRow, parseStudentRows, prepareStudentRows, studentColumn,
 } from '../data/batch';
@@ -164,7 +165,7 @@ export default function StudentsBatch() {
           bloodGroup: r.bloodGroup,
           mobileNo: r.mobileNo,
           studentStatus: r.studentStatus,
-          status: r.studentStatus === 'Left on TC' ? 'I' : 'A',
+          status: legacyStatusFor(r.studentStatus),
         }, classes);
         out[i] = { ...r, state: 'saved', studentId: id };
       } catch {

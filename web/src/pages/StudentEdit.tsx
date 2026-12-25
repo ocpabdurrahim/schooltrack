@@ -393,6 +393,7 @@ export default function StudentEdit() {
         <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 14 }}>
           <strong>Running</strong> students are counted in fee collection.{' '}
           <strong>Irregular</strong> students stay on the roll but are counted out of fee collection.{' '}
+          <strong>Pending</strong> archives undecided students off active lists, registers, and fees while keeping past records.{' '}
           <strong>Left on TC</strong> marks the student as left and counts them out of fee collection and daily registers.
         </p>
 

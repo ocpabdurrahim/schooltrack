@@ -50,6 +50,9 @@ import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalReligion
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.Subject
+import io.github.ocpabdurrahim.schooltrack.data.STUDENT_STATUSES
+import io.github.ocpabdurrahim.schooltrack.data.legacyStatusFor
+import io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus
 import io.github.ocpabdurrahim.schooltrack.data.privilegeOptions
 import io.github.ocpabdurrahim.schooltrack.data.religionOptions
 import io.github.ocpabdurrahim.schooltrack.data.uriToCardPhoto
@@ -325,13 +328,19 @@ fun StudentEditScreen(
 
                 Picker(
                     "Status",
-                    listOf("A" to "Studying", "I" to "Left"),
-                    form.status,
-                ) { form = form.copy(status = it) }
+                    STUDENT_STATUSES.map { it to it },
+                    normalStudentStatus(form.status, form.studentStatus),
+                ) {
+                    form = form.copy(
+                        studentStatus = it,
+                        status = legacyStatusFor(it),
+                    )
+                }
 
                 Text(
-                    "A student who leaves is marked Left rather than removed: their " +
-                        "attendance and documents all point at this record.",
+                    "Running students count in fees; Irregular stay on the roll without fees; " +
+                        "Pending archives undecided students off active registers and fees while keeping past records; " +
+                        "Left on TC marks the student as left.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),

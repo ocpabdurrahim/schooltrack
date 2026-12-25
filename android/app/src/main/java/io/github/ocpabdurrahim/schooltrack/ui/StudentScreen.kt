@@ -320,9 +320,14 @@ fun StudentScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (s.status != "A") {
+                    val enrollStatus = io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus(s.status, s.studentStatus)
+                    if (enrollStatus != "Running") {
                         Text(
-                            "This student is no longer active (status " + s.status + ").",
+                            when (enrollStatus) {
+                                "Pending" -> "Status: Pending (archived off active registers and fees; history kept)."
+                                "Irregular" -> "Status: Irregular (on roll, counted out of fees)."
+                                else -> "This student is no longer active ($enrollStatus)."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(top = 8.dp),

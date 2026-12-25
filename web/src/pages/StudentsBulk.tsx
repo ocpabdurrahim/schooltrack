@@ -319,7 +319,7 @@ export default function StudentsBulk() {
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft} disabled={busy}
                  onChange={(e) => setIncludeLeft(e.target.checked)} />
-          Include Left on TC students when loading
+          Include Pending / Left on TC students when loading
         </label>
 
         <button onClick={load} disabled={busy || !className}>
@@ -497,8 +497,8 @@ export default function StudentsBulk() {
           )}
           {showing('status') && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-              <strong>Status</strong> is a list: Running, Irregular or Left on TC.
-              Irregular and Left on TC students are counted out of fee collection.
+              <strong>Status</strong> is a list: Running, Irregular, Pending or Left on TC.
+              Only Running students are counted in fee collection; Pending and Left on TC are archived off active registers.
             </p>
           )}
           {showing('4th subject') && (

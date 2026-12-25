@@ -97,6 +97,7 @@ fun NewSessionScreen(
     var doPromote by remember { mutableStateOf(true) }
     var appendRemaining by remember { mutableStateOf(true) }
     var takeNonPassing by remember { mutableStateOf(false) }
+    var archivePending by remember { mutableStateOf(false) }
 
     var busy by remember { mutableStateOf(true) }
     var loadingMarks by remember { mutableStateOf(false) }
@@ -187,6 +188,7 @@ fun NewSessionScreen(
         marksByClass,
         appendRemaining,
         takeNonPassing,
+        archivePending,
     ) {
         val classList = activeClasses.map { ClassAbove(it.classId, it.className, it.section) }
         val remaining = mutableMapOf<String, List<StudentDetail>>()
@@ -240,6 +242,11 @@ fun NewSessionScreen(
             } else {
                 emptySet()
             }
+            val setPending = if (archivePending && !takeNonPassing && promoExamId.isNotBlank()) {
+                candidates.filter { standing(it) != Standing.PASSED }.map { it.studentId }.toSet()
+            } else {
+                emptySet()
+            }
 
             val targetOccupants = above?.let { remaining[it.classId].orEmpty() }.orEmpty()
             val plan = promotionPlan(
@@ -252,6 +259,7 @@ fun NewSessionScreen(
                     Occupant(it.studentId, it.rollNo.toInt(), it.fullName)
                 },
                 appendRemaining = appendRemaining,
+                setPending = setPending,
             )
 
             if (plan.problem.isBlank()) {
@@ -351,9 +359,19 @@ fun NewSessionScreen(
                     if (doPromote && promoExamId.isNotBlank()) {
                         CheckLine(
                             checked = takeNonPassing,
-                            onCheckedChange = { takeNonPassing = it },
+                            onCheckedChange = {
+                                takeNonPassing = it
+                                if (it) archivePending = false
+                            },
                             label = "Take non-passing / incomplete students up too",
                         )
+                        if (!takeNonPassing) {
+                            CheckLine(
+                                checked = archivePending,
+                                onCheckedChange = { archivePending = it },
+                                label = "Set non-moving / undecided students to Pending (archived off active registers & fees; unblocks classes below)",
+                            )
+                        }
                     }
                 }
 
