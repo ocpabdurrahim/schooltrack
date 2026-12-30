@@ -52,8 +52,8 @@ class ArchiveTest {
     fun `excludes future-session 2027 students from 2026 archive even if currentSession is 2026 or attendance exists`() {
         val classes = listOf(cls("c6a", "Class 6", "A", 6))
         val y2026 = stu("s26", 1, "c6a", "Class 6").copy(session = "2026")
-        val explicit2027 = stu("s27a", 2, "c6a", "Class 6").copy(session = "2027", newAdmission = true)
-        val admitted2027 = stu("s27b", 3, "c6a", "Class 6").copy(admissionDate = "2027-01-05", newAdmission = true)
+        val explicit2027 = stu("s27a", 2, "c6a", "Class 6").copy(session = "2027", newAdmission = false)
+        val admitted2027 = stu("s27b", 3, "c6a", "Class 6").copy(admissionDate = "2027-01-05", newAdmission = false)
 
         val in2026 = archiveStudentsForSession(
             sessionYear = "2026",
@@ -61,6 +61,7 @@ class ArchiveTest {
             allStudents = listOf(y2026, explicit2027, admitted2027),
             classes = classes,
             attendanceClassByStudent = mapOf("s27a" to "c6a"),
+            sessionMarks = listOf(mark("s27a", "c6a", 2).copy(marks = null, absent = false)),
         )
         assertEquals(listOf("s26"), in2026.map { it.studentId })
 

@@ -125,8 +125,13 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
           students: stus,
           currentYear: currentYear(),
         });
-        setSessionYear((was) => was || defaultArchiveSession(years, curYear));
-        setMoveSessionTo((was) => was || String((Number(curYear) || Number(currentYear())) + 1));
+        const initialSession = defaultArchiveSession(years, curYear);
+        setSessionYear((was) => was || initialSession);
+        setMoveSessionTo((was) => {
+          if (was) return was;
+          if (curYear && curYear !== initialSession) return curYear;
+          return String((Number(initialSession) || Number(currentYear())) + 1);
+        });
         setProblem('');
       } catch {
         if (live) setProblem('Could not load archive data.');
@@ -341,7 +346,13 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
   useEffect(() => {
     setSelectedIds(new Set());
     setMoveNote('');
-  }, [sessionYear, classId]);
+    if (sessionYear) {
+      const fallback = String((Number(sessionYear) || Number(currentYear())) + 1);
+      setMoveSessionTo(
+        currentSessionYear && currentSessionYear !== sessionYear ? currentSessionYear : fallback,
+      );
+    }
+  }, [sessionYear, classId, currentSessionYear]);
 
   async function applySessionMove() {
     const target = moveSessionTo.trim();

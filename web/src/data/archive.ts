@@ -110,6 +110,9 @@ export function archiveStudentsForSession(input: {
   const classById = new Map(classes.map((c) => [c.classId, c]));
   const marksByStudent = new Map<string, ResultRow[]>();
   for (const m of sessionMarks) {
+    // Ignore unmarked blank placeholder docs (marks: null, absent: false)
+    // created when a mark-entry screen is opened without entering results.
+    if (m.marks === null && !m.absent) continue;
     const list = marksByStudent.get(m.studentId);
     if (list) list.push(m);
     else marksByStudent.set(m.studentId, [m]);
@@ -147,20 +150,24 @@ export function archiveStudentsForSession(input: {
     if (!base) continue;
 
     const studentMarks = marksByStudent.get(studentId) ?? [];
-    if (studentMarks.length === 0) {
-      const exp = (base.session ?? '').trim();
-      const admY = (base.admissionDate ?? '').trim().slice(0, 4);
-      if (
-        /^\d{4}$/.test(exp) &&
-        Number.isFinite(targetYearNum) &&
-        Number(exp) > targetYearNum &&
-        base.newAdmission !== false
-      ) {
-        continue;
-      }
-      if (/^\d{4}$/.test(admY) && Number.isFinite(targetYearNum) && Number(admY) > targetYearNum) {
-        continue;
-      }
+    const hasScoredMark = studentMarks.some((m) => m.marks !== null);
+    const exp = (base.session ?? '').trim();
+    const admY = (base.admissionDate ?? '').trim().slice(0, 4);
+    if (
+      /^\d{4}$/.test(exp) &&
+      Number.isFinite(targetYearNum) &&
+      Number(exp) > targetYearNum &&
+      !hasScoredMark
+    ) {
+      continue;
+    }
+    if (
+      /^\d{4}$/.test(admY) &&
+      Number.isFinite(targetYearNum) &&
+      Number(admY) > targetYearNum &&
+      !hasScoredMark
+    ) {
+      continue;
     }
     const sat = studentMarks.length > 0 ? satAs(studentMarks) : null;
     const attClassId = attendanceClassByStudent.get(studentId);

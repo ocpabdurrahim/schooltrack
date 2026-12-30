@@ -83,7 +83,10 @@ fun archiveStudentsForSession(
 ): List<StudentDetail> {
     val byId = allStudents.associateBy { it.studentId }
     val classById = classes.associateBy { it.classId }
-    val marksByStudent = sessionMarks.groupBy { it.studentId }
+    // Ignore unmarked blank placeholder docs (marks == null && !absent)
+    val marksByStudent = sessionMarks
+        .filter { it.marks != null || it.absent }
+        .groupBy { it.studentId }
 
     val paymentByStudent = linkedMapOf<String, Payment>()
     for (p in sessionPayments) {
@@ -115,17 +118,16 @@ fun archiveStudentsForSession(
     for (studentId in included) {
         val base = byId[studentId] ?: continue
         val studentMarks = marksByStudent[studentId].orEmpty()
-        if (studentMarks.isEmpty()) {
-            val exp = base.session.orEmpty().trim()
-            val expNum = if (yearRegex.matches(exp)) exp.toIntOrNull() else null
-            val admY = base.admissionDate.orEmpty().trim().take(4)
-            val admNum = if (admY.length == 4) admY.toIntOrNull() else null
-            if (expNum != null && targetYearNum != null && expNum > targetYearNum && base.newAdmission != false) {
-                continue
-            }
-            if (admNum != null && targetYearNum != null && admNum > targetYearNum) {
-                continue
-            }
+        val hasScoredMark = studentMarks.any { it.marks != null }
+        val exp = base.session.orEmpty().trim()
+        val expNum = if (yearRegex.matches(exp)) exp.toIntOrNull() else null
+        val admY = base.admissionDate.orEmpty().trim().take(4)
+        val admNum = if (admY.length == 4) admY.toIntOrNull() else null
+        if (expNum != null && targetYearNum != null && expNum > targetYearNum && !hasScoredMark) {
+            continue
+        }
+        if (admNum != null && targetYearNum != null && admNum > targetYearNum && !hasScoredMark) {
+            continue
         }
         val sat = if (studentMarks.isNotEmpty()) satAs(studentMarks) else null
         val attClassId = attendanceClassByStudent[studentId]

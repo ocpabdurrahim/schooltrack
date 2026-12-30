@@ -119,12 +119,12 @@ describe('session archive helpers', () => {
     const explicit2027: StudentDetail = {
       ...stu('s27a', 2, 'c6a', 'Class 6', 'A'),
       session: '2027',
-      newAdmission: true,
+      newAdmission: false,
     };
     const admitted2027: StudentDetail = {
       ...stu('s27b', 3, 'c6a', 'Class 6', 'A'),
       admissionDate: '2027-01-05',
-      newAdmission: true,
+      newAdmission: false,
     };
 
     const in2026 = archiveStudentsForSession({
@@ -133,6 +133,7 @@ describe('session archive helpers', () => {
       allStudents: [y2026, explicit2027, admitted2027],
       classes,
       attendanceClassByStudent: new Map([['s27a', 'c6a']]),
+      sessionMarks: [{ ...mark('s27a', 'c6a', 2), marks: null, absent: false }],
     });
     expect(in2026.map((s) => s.studentId)).toEqual(['s26']);
 
