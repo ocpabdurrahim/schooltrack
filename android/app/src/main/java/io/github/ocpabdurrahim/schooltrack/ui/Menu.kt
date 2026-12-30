@@ -46,6 +46,8 @@ private val ALL = listOf(
             // ID cards are per student on the phone: opened from the student,
             // because a printed sheet is a thing you do at a desk.
             MenuItem("Certificates", Screen.Certificates, Need.RECORDS, "testimonial, transfer, character"),
+            MenuItem("Subjects", Screen.Subjects, Need.STAFF, "syllabus, codes, mark parts and teachers"),
+            MenuItem("Class routine", Screen.ClassRoutine, Need.STAFF, "weekly period timetable by section and teacher"),
         ),
     ),
     MenuGroup(

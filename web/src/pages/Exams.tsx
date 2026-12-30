@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { type ClassRow, listAllClasses } from '../data/admin';
 import {
   type Exam,
@@ -13,6 +14,7 @@ import { currentYear } from '../data/fees';
 import { GROUPS } from '../data/groups';
 import { RELIGIONS } from '../data/religions';
 import type { Component } from '../data/grading';
+import { SUBJECT_PART_PATTERNS } from '../data/subjectcatalog';
 
 const blankExam = {
   examName: '', examYear: currentYear(), published: false, sortOrder: 0, isFinal: false,
@@ -23,36 +25,6 @@ const blankSubject = {
   components: [] as Component[], combineGroup: '', groupNames: [] as string[],
   religions: [] as string[],
 };
-
-/**
- * The patterns a Bangladeshi secondary school actually uses, so setting up
- * twenty subjects is four clicks each rather than typing nine numbers.
- *
- * The pass mark on each part is its own, not a share of the subject's: a
- * paper can total 68 out of 100 and still be F because the MCQ pass is 10.
- * English carries pass 0 because those papers have no part-level pass — the
- * subject's own 33% is the only bar.
- */
-const PART_PATTERNS: { label: string; components: Component[] }[] = [
-  { label: 'One mark, no parts', components: [] },
-  {
-    label: 'CQ 70 + MCQ 30',
-    components: [{ name: 'CQ', max: 70, pass: 23 }, { name: 'MCQ', max: 30, pass: 10 }],
-  },
-  {
-    label: 'CQ 50 + MCQ 25 + Practical 25',
-    components: [
-      { name: 'CQ', max: 50, pass: 17 },
-      { name: 'MCQ', max: 25, pass: 8 },
-      { name: 'PRACTICAL', max: 25, pass: 8 },
-    ],
-  },
-  {
-    label: 'CQ 25 + MCQ 25 (out of 50)',
-    components: [{ name: 'CQ', max: 25, pass: 8 }, { name: 'MCQ', max: 25, pass: 8 }],
-  },
-  { label: 'Written 100', components: [{ name: 'WRITTEN', max: 100, pass: 0 }] },
-];
 
 export default function Exams() {
   const [exams, setExams] = useState<Exam[]>([]);
@@ -237,7 +209,10 @@ export default function Exams() {
       </div>
 
       <div className="card">
-        <h2>Subjects</h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <h2 style={{ margin: 0 }}>Subjects</h2>
+          <Link to="/subjects" style={{ fontSize: 13 }}>Open Subjects Module →</Link>
+        </div>
         {subjects.map((s) => (
           <div className="row" key={s.subjectId}>
             <span style={{ color: 'var(--ink)' }}>
@@ -346,10 +321,10 @@ export default function Exams() {
             });
           }}
         >
-          {PART_PATTERNS.map((pt) => (
+          {SUBJECT_PART_PATTERNS.map((pt) => (
             <option key={pt.label} value={JSON.stringify(pt.components)}>{pt.label}</option>
           ))}
-          {!PART_PATTERNS.some(
+          {!SUBJECT_PART_PATTERNS.some(
             (pt) => JSON.stringify(pt.components) === JSON.stringify(subject.components ?? []),
           ) && (
             <option value={JSON.stringify(subject.components ?? [])}>

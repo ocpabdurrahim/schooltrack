@@ -62,7 +62,7 @@ class MenuTest {
             listOf("Students info", "Results info", "Attendance info"),
             items(staff("TEACHER"), "Archive"),
         )
-        assertEquals(listOf("All students"), items(staff("TEACHER"), "Students"))
+        assertEquals(listOf("All students", "Subjects", "Class routine"), items(staff("TEACHER"), "Students"))
         assertTrue("Holidays" !in items(staff("TEACHER"), "Attendance"))
         assertEquals(
             listOf("Enter marks", "Quick entry", "Scan a mark sheet", "Seat plan"),
@@ -86,7 +86,7 @@ class MenuTest {
         )
         assertEquals(listOf("Collect a fee", "Receipts", "Dues"), items(staff("ACCOUNTS"), "Fees"))
         assertEquals(listOf("Expenses", "Income and expense"), items(staff("ACCOUNTS"), "Finance"))
-        assertEquals(listOf("All students"), items(staff("ACCOUNTS"), "Students"))
+        assertEquals(listOf("All students", "Subjects", "Class routine"), items(staff("ACCOUNTS"), "Students"))
     }
 
     @Test
@@ -107,7 +107,7 @@ class MenuTest {
         assertEquals(
             listOf(
                 "All students", "Add a student", "Add many students",
-                "Certificates",
+                "Certificates", "Subjects", "Class routine",
             ),
             items(staff("OFFICE"), "Students"),
         )
@@ -139,7 +139,7 @@ class MenuTest {
             groups(staff("CLASS_TEACHER")),
         )
         assertEquals(
-            listOf("All students", "Add a student", "Add many students"),
+            listOf("All students", "Add a student", "Add many students", "Subjects", "Class routine"),
             items(staff("CLASS_TEACHER"), "Students"),
         )
     }

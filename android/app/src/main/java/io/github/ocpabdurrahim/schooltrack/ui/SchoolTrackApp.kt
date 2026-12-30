@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 
 enum class Screen {
     Home, Profile, Updates, Register, Scan, Students, Student, Children,
+    Subjects, ClassRoutine,
     Setup, NewSession, ResetSchool, Backup, Classes, StaffAdmin, Users, StudentEdit, StudentsBatch,
     ExamSetup, MarkEntry, QuickMarks, ScanMarks, Results, ReportCard, Promote, ProgressReport,
     ArchiveStudents, ArchiveResults, ArchiveAttendance, ArchiveFees,
@@ -63,6 +64,7 @@ fun SchoolTrackApp(
     fun back() { if (history.size > 1) history.removeAt(history.lastIndex) }
     fun home() { history.clear(); history.add(Screen.Home) }
     var openStudent by remember { mutableStateOf("") }
+    var routineClassId by remember { mutableStateOf("") }
     var editStudent by remember { mutableStateOf("") }
     var openReceipt by remember { mutableStateOf("") }
     var openExam by remember { mutableStateOf("") }
@@ -200,6 +202,18 @@ fun SchoolTrackApp(
 
                 screen == Screen.Profile && current is Access.Staff -> ProfileScreen(
                     access = current,
+                    onBack = { back() },
+                )
+
+                screen == Screen.Subjects && isStaff -> SubjectsScreen(
+                    access = current,
+                    onOpenRoutine = { routineClassId = ""; go(Screen.ClassRoutine) },
+                    onBack = { back() },
+                )
+
+                screen == Screen.ClassRoutine && (isStaff || current is Access.Guardian) -> ClassRoutineScreen(
+                    access = current,
+                    initialClassId = routineClassId,
                     onBack = { back() },
                 )
 
@@ -434,6 +448,7 @@ fun SchoolTrackApp(
                         // "Add a student" in the menu is always a NEW one: without
                         // this it would reopen whoever was edited last.
                         if (target == Screen.StudentEdit) editStudent = ""
+                        if (target == Screen.ClassRoutine) routineClassId = ""
                         go(target)
                     },
                     // the dashboard opens a child straight from its card
@@ -441,6 +456,7 @@ fun SchoolTrackApp(
                     onOpenAttendance = { openStudent = it; go(Screen.StudentAttendance) },
                     onOpenResults = { openStudent = it; go(Screen.StudentResults) },
                     onOpenFees = { openStudent = it; go(Screen.StudentFees) },
+                    onOpenRoutine = { cid -> routineClassId = cid; go(Screen.ClassRoutine) },
                     onSignOut = {
                         repo.signOut()
                         home()

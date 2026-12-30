@@ -120,6 +120,7 @@ fun HomeScreen(
     onOpenAttendance: (String) -> Unit,
     onOpenResults: (String) -> Unit,
     onOpenFees: (String) -> Unit,
+    onOpenRoutine: (String) -> Unit = {},
     onSignOut: () -> Unit,
     people: PeopleRepository = remember { PeopleRepository() },
     admin: AdminRepository = remember { AdminRepository() },
@@ -409,6 +410,8 @@ fun HomeScreen(
                         if (money) add("Collect fee" to { onOpen(Screen.Collect) })
                         if (money) add("Dues" to { onOpen(Screen.Dues) })
                         add("Enter marks" to { onOpen(Screen.MarkEntry) })
+                        add("Subjects" to { onOpen(Screen.Subjects) })
+                        add("Class routine" to { onOpen(Screen.ClassRoutine) })
                         add("Results" to { onOpen(Screen.Results) })
                         if (records) add("Certificates" to { onOpen(Screen.Certificates) })
                         if (admins) add("Pay salary" to { onOpen(Screen.PaySalary) })
@@ -468,6 +471,10 @@ fun HomeScreen(
                             onClick = { onOpenFees(student.studentId) },
                             contentPadding = PaddingValues(0.dp),
                         ) { Text("Fees") }
+                        TextButton(
+                            onClick = { onOpenRoutine(student.classId) },
+                            contentPadding = PaddingValues(0.dp),
+                        ) { Text("Routine") }
                         TextButton(
                             onClick = { onOpenStudent(student.studentId) },
                             contentPadding = PaddingValues(0.dp),

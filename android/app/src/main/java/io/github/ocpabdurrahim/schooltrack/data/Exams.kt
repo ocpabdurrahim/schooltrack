@@ -432,6 +432,10 @@ class ExamsRepository(
         return subjectId
     }
 
+    suspend fun deleteSubject(subjectId: String) {
+        school().collection("subjects").document(subjectId).delete().await()
+    }
+
     // -----------------------------------------------------------------------
     // marks
 

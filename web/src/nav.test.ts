@@ -33,7 +33,7 @@ describe('who sees which menus', () => {
       .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive']);
     expect(items(staffAs('TEACHER'), 'Archive'))
       .toEqual(['Students info', 'Results info', 'Attendance info']);
-    expect(items(staffAs('TEACHER'), 'Students')).toEqual(['All students']);
+    expect(items(staffAs('TEACHER'), 'Students')).toEqual(['All students', 'Subjects', 'Class routine']);
     expect(items(staffAs('TEACHER'), 'Attendance')).not.toContain('Holidays');
     expect(items(staffAs('TEACHER'), 'Exams'))
       .toEqual(['Enter marks', 'Quick entry', 'Scan a mark sheet', 'Mark form', 'Seat plan']);
@@ -48,7 +48,7 @@ describe('who sees which menus', () => {
       .toEqual(['Students info', 'Results info', 'Attendance info', 'Fee info']);
     expect(items(staffAs('ACCOUNTS'), 'Fees')).toEqual(['Collect a fee', 'Receipts', 'Dues', 'Category report', 'Student report']);
     expect(items(staffAs('ACCOUNTS'), 'Finance')).toEqual(['Expenses', 'Income and expense']);
-    expect(items(staffAs('ACCOUNTS'), 'Students')).toEqual(['All students']);
+    expect(items(staffAs('ACCOUNTS'), 'Students')).toEqual(['All students', 'Subjects', 'Class routine']);
     // Correcting a whole section is a records job, and /students is closed to
     // writing for ACCOUNTS: offering the page would only earn a refusal.
     expect(items(staffAs('ACCOUNTS'), 'Students')).not.toContain('Edit multiple students');
@@ -68,7 +68,7 @@ describe('who sees which menus', () => {
       .toEqual(['Students info', 'Results info', 'Attendance info']);
     expect(items(staffAs('OFFICE'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students',
-        'Edit multiple students', 'ID cards', 'Certificates']);
+        'Edit multiple students', 'ID cards', 'Certificates', 'Subjects', 'Class routine']);
     expect(items(staffAs('OFFICE'), 'Setup')).toEqual(['Staff ID cards', 'Course signups']);
     expect(items(staffAs('OFFICE'), 'Finance')).toEqual([]);
   });
@@ -89,7 +89,7 @@ describe('who sees which menus', () => {
     expect(labels(staffAs('CLASS_TEACHER')))
       .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive']);
     expect(items(staffAs('CLASS_TEACHER'), 'Students'))
-      .toEqual(['All students', 'Add a student', 'Add many students']);
+      .toEqual(['All students', 'Add a student', 'Add many students', 'Subjects', 'Class routine']);
   });
 
   it('gives a guardian and an unknown account no menus whatsoever', () => {

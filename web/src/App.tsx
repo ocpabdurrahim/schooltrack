@@ -49,7 +49,9 @@ import SalaryStructure from './pages/SalaryStructure';
 import Scan from './pages/Scan';
 import SeatPlan from './pages/SeatPlan';
 import Courses from './pages/Courses';
+import ClassRoutine from './pages/ClassRoutine';
 import Profile from './pages/Profile';
+import Subjects from './pages/Subjects';
 import Setup from './pages/Setup';
 import Staff from './pages/Staff';
 import Student from './pages/Student';
@@ -152,6 +154,15 @@ export default function App() {
         <Route path="/students/:studentId/attendance" element={<StudentAttendance />} />
         <Route path="/students/:studentId/results" element={<StudentResults />} />
         <Route path="/students/:studentId/fees" element={<StudentFees />} />
+        <Route path="/subjects" element={staffOnly(<Subjects />)} />
+        <Route
+          path="/routine"
+          element={
+            access.kind === 'staff' || access.kind === 'guardian'
+              ? <ClassRoutine />
+              : <Navigate to="/" replace />
+          }
+        />
         <Route path="/attendance" element={staffOnly(<Attendance />)} />
         <Route path="/attendance/monthly" element={staffOnly(<AttendanceMonthly />)} />
         <Route path="/attendance/low" element={staffOnly(<LowAttendance />)} />

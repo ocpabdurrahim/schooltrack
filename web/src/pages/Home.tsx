@@ -163,6 +163,8 @@ export default function Home() {
                 {money$ && <Action to="/fees/collect" label="Collect fee" icon={<IconMoney />} />}
                 {money$ && <Action to="/fees/dues" label="Dues" icon={<IconDues />} />}
                 <Action to="/marks" label="Enter marks" icon={<IconMarks />} />
+                <Action to="/subjects" label="Subjects" icon={<IconSheet />} />
+                <Action to="/routine" label="Class routine" icon={<IconSheet />} />
                 <Action to="/results" label="Results" icon={<IconResults />} />
                 {records && <Action to="/certificates" label="Certificates" icon={<IconCert />} />}
                 {admin && <Action to="/payroll/pay" label="Pay salary" icon={<IconPayroll />} />}
@@ -206,6 +208,8 @@ export default function Home() {
                       <Link to={`/students/${student.studentId}/results`}>Results report →</Link>
                       <br />
                       <Link to={`/students/${student.studentId}/fees`}>Fees report →</Link>
+                      <br />
+                      <Link to={`/routine?classId=${encodeURIComponent(student.classId)}`}>Class routine →</Link>
                       <br />
                       <Link to={`/students/${student.studentId}`}>Student details →</Link>
                     </p>

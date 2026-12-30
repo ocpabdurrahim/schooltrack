@@ -460,7 +460,7 @@ service cloud.firestore {
       match /subjects/{subjectId} {
         allow read: if isStaff(s) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();
-        allow delete: if clearing(s);
+        allow delete: if isAdmin(s) || clearing(s);
       }
 
       // A holiday is the one record here that may be DELETED: a day marked by

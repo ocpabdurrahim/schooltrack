@@ -2072,3 +2072,83 @@ describe('staff self-profile view and update', () => {
     );
   });
 });
+
+describe('subjects and settings/classRoutine', () => {
+  const appAdmin = () => who('ocpabdurrahim@gmail.com').firestore();
+
+  it('staff and guardians read subjects; only ADMIN creates, updates, or deletes them', async () => {
+    await assertSucceeds(
+      setDoc(doc(admin(), p('subjects', 'BANGLA')), {
+        subjectId: 'BANGLA',
+        subjectName: 'Bangla',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(getDoc(doc(teacher(), p('subjects', 'BANGLA'))));
+    await assertSucceeds(getDoc(doc(parent(), p('subjects', 'BANGLA'))));
+
+    await assertFails(
+      setDoc(doc(teacher(), p('subjects', 'BANGLA')), {
+        subjectId: 'BANGLA',
+        subjectName: 'Edited',
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(deleteDoc(doc(teacher(), p('subjects', 'BANGLA'))));
+    await assertFails(deleteDoc(doc(office(), p('subjects', 'BANGLA'))));
+    await assertFails(deleteDoc(doc(parent(), p('subjects', 'BANGLA'))));
+    await assertFails(deleteDoc(doc(stranger(), p('subjects', 'BANGLA'))));
+
+    // Admin can delete directly (without settings/reset armed)
+    await assertSucceeds(deleteDoc(doc(admin(), p('subjects', 'BANGLA'))));
+
+    // And admin can also delete during an armed school reset (clearing(s))
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, p('subjects', 'ENGLISH')), {
+        subjectId: 'ENGLISH',
+        subjectName: 'English',
+        updatedAt: new Date(),
+      });
+      await setDoc(doc(db, p('settings', 'reset')), {
+        armed: true,
+        armedAt: new Date(),
+        updatedAt: new Date(),
+      });
+    });
+    await assertSucceeds(deleteDoc(doc(admin(), p('subjects', 'ENGLISH'))));
+  });
+
+  it('allows staff and guardians to read settings/classRoutine, and only stamped ADMIN or appAdmin to write', async () => {
+    const routinePayload = {
+      periods: [{ period: 1, label: '1st', startTime: '09:30', endTime: '10:15' }],
+      slots: [],
+      updatedAt: serverTimestamp(),
+    };
+
+    // Unstamped write rejected even for ADMIN
+    await assertFails(
+      setDoc(doc(admin(), p('settings', 'classRoutine')), {
+        periods: [],
+        slots: [],
+      }),
+    );
+
+    // Non-admins rejected
+    await assertFails(setDoc(doc(teacher(), p('settings', 'classRoutine')), routinePayload));
+    await assertFails(setDoc(doc(office(), p('settings', 'classRoutine')), routinePayload));
+    await assertFails(setDoc(doc(accounts(), p('settings', 'classRoutine')), routinePayload));
+    await assertFails(setDoc(doc(parent(), p('settings', 'classRoutine')), routinePayload));
+    await assertFails(setDoc(doc(stranger(), p('settings', 'classRoutine')), routinePayload));
+
+    // ADMIN and appAdmin succeed when stamped
+    await assertSucceeds(setDoc(doc(admin(), p('settings', 'classRoutine')), routinePayload));
+    await assertSucceeds(setDoc(doc(appAdmin(), p('settings', 'classRoutine')), routinePayload));
+
+    // Staff and guardians can read; stranger and unassigned authenticated user cannot
+    await assertSucceeds(getDoc(doc(teacher(), p('settings', 'classRoutine'))));
+    await assertSucceeds(getDoc(doc(parent(), p('settings', 'classRoutine'))));
+    await assertFails(getDoc(doc(stranger(), p('settings', 'classRoutine'))));
+    await assertFails(getDoc(doc(nobody(), p('settings', 'classRoutine'))));
+  });
+});

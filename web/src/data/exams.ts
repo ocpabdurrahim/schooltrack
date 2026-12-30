@@ -9,6 +9,7 @@
  */
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -248,6 +249,10 @@ export async function saveSubject(s: Omit<Subject, 'subjectId'> & { subjectId?: 
     { merge: true },
   );
   return subjectId;
+}
+
+export async function deleteSubject(subjectId: string): Promise<void> {
+  await deleteDoc(doc(school(), 'subjects', subjectId));
 }
 
 /**

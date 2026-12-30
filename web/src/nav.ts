@@ -38,6 +38,8 @@ const ALL: NavGroup[] = [
         hint: 'the stored records in a form, with the columns you pick' },
       { label: 'ID cards', to: '/id-cards', needs: 'records', hint: 'printed sheet, with the QR code' },
       { label: 'Certificates', to: '/certificates', needs: 'records', hint: 'testimonial, transfer, character' },
+      { label: 'Subjects', to: '/subjects', needs: 'staff', hint: 'syllabus, codes, mark parts and teachers' },
+      { label: 'Class routine', to: '/routine', needs: 'staff', hint: 'weekly period timetable by section and teacher' },
     ],
   },
   {
