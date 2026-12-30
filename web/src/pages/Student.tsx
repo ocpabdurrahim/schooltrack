@@ -236,6 +236,7 @@ export default function Student() {
           {canEdit && (
             <>
               {' · '}<Link to={`/students/${student.studentId}/edit`}>edit</Link>
+              {' · '}<Link to="/students/new">add another</Link>
               {canMoveAny && student.status === 'A' && (
                 <>
                   {' · '}

@@ -67,6 +67,7 @@ fun StudentScreen(
     onOpenFees: () -> Unit,
     isGuardian: Boolean,
     onBack: () -> Unit,
+    onAddAnother: (() -> Unit)? = null,
     access: Access? = null,
     people: PeopleRepository = remember { PeopleRepository() },
     examsRepo: ExamsRepository = remember { ExamsRepository() },
@@ -206,6 +207,7 @@ fun StudentScreen(
                 ) { Text(if (demoteOpen) "Close" else "Demote") }
             }
             if (canEditThis) TextButton(onClick = onEdit!!) { Text("Edit") }
+            if (canEditThis && onAddAnother != null) TextButton(onClick = onAddAnother) { Text("Add new") }
             TextButton(onClick = onOpenCard) { Text("Card") }
             TextButton(onClick = onBack) { Text("Back") }
         }

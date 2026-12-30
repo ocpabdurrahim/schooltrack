@@ -93,6 +93,7 @@ fun StudentEditScreen(
     val exams = remember { ExamsRepository() }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    var savedNote by remember { mutableStateOf("") }
 
     // The photo is held here until the record is saved, so backing out of a
     // half-finished form leaves nothing behind -- and so a NEW student gets
@@ -350,44 +351,74 @@ fun StudentEditScreen(
                 val allowedToSave = !isClassTeacherOnly || (
                     access?.canEditStudentInClass(form.classId, selectedTeacher) == true
                     )
+
+                fun submit(addAnother: Boolean) {
+                    val trimmedName = form.fullName.trim()
+                    if (trimmedName.isEmpty()) {
+                        problem = "A student needs a name."
+                        return
+                    }
+                    if (form.classId.isBlank()) {
+                        problem = "Pick a section. If there are none, add one first."
+                        return
+                    }
+                    if (!allowedToSave) {
+                        problem = "You may add or edit students only in your assigned class."
+                        return
+                    }
+                    busy = true; problem = ""; savedNote = ""
+                    scope.launch {
+                        try {
+                            val id = admin.saveStudent(form, classes)
+
+                            // After the record, never before: a new
+                            // student has no number to file a photo under
+                            // until the save has handed one back.
+                            if (photoChanged) {
+                                val jpeg = photo
+                                if (jpeg != null) photos.save(id, jpeg, email)
+                                else photos.remove(id)
+                            }
+
+                            if (addAnother && studentId.isEmpty()) {
+                                val rollText = if (form.rollNo > 0) " (Roll ${form.rollNo})" else ""
+                                savedNote = "Saved $trimmedName$rollText — Student #$id. Ready for next student."
+                                form = blank().copy(classId = form.classId)
+                                photo = null
+                                photoChanged = false
+                                busy = false
+                            } else {
+                                onSaved(id)
+                            }
+                        } catch (_: Exception) {
+                            problem = REFUSED
+                            busy = false
+                        }
+                    }
+                }
+
+                if (savedNote.isNotEmpty()) {
+                    Text(
+                        savedNote,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+
                 Button(
                     enabled = !busy && allowedToSave,
-                    onClick = {
-                        if (form.fullName.isBlank()) {
-                            problem = "A student needs a name."
-                            return@Button
-                        }
-                        if (form.classId.isBlank()) {
-                            problem = "Pick a section. If there are none, add one first."
-                            return@Button
-                        }
-                        if (!allowedToSave) {
-                            problem = "You may add or edit students only in your assigned class."
-                            return@Button
-                        }
-                        busy = true; problem = ""
-                        scope.launch {
-                            try {
-                                val id = admin.saveStudent(form, classes)
-
-                                // After the record, never before: a new
-                                // student has no number to file a photo under
-                                // until the save has handed one back.
-                                if (photoChanged) {
-                                    val jpeg = photo
-                                    if (jpeg != null) photos.save(id, jpeg, email)
-                                    else photos.remove(id)
-                                }
-
-                                onSaved(id)
-                            } catch (_: Exception) {
-                                problem = REFUSED
-                                busy = false
-                            }
-                        }
-                    },
+                    onClick = { submit(addAnother = false) },
                     modifier = Modifier.padding(top = 12.dp),
                 ) { Text(if (busy) "Saving…" else "Save student") }
+
+                if (studentId.isEmpty()) {
+                    androidx.compose.material3.OutlinedButton(
+                        enabled = !busy && allowedToSave,
+                        onClick = { submit(addAnother = true) },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text(if (busy) "Saving…" else "Save & add another") }
+                }
 
                 TextButton(onClick = onBack) { Text("cancel") }
                 Problem(problem)

@@ -51,6 +51,7 @@ export default function StudentEdit() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
+  const [savedBanner, setSavedBanner] = useState<{ id: string; name: string; rollNo: number } | null>(null);
 
   // The photo is held here until the record is saved, so that backing out of
   // a half-finished form leaves nothing behind -- and so that a NEW student
@@ -59,6 +60,7 @@ export default function StudentEdit() {
   const [photoChanged, setPhotoChanged] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const pick = useRef<HTMLInputElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
 
@@ -146,8 +148,9 @@ export default function StudentEdit() {
     }
   }
 
-  async function save() {
-    if (!form.fullName.trim()) { setProblem('A student needs a name.'); return; }
+  async function save(addAnother = false) {
+    const trimmedName = form.fullName.trim();
+    if (!trimmedName) { setProblem('A student needs a name.'); return; }
     if (!form.classId) { setProblem('Pick a section. If there are none, add one first.'); return; }
     if (isClassTeacherOnly && !canEditStudentInClass(access, form.classId, classes)) {
       setProblem('You may add or edit students only in your assigned class.');
@@ -156,6 +159,7 @@ export default function StudentEdit() {
 
     setBusy(true);
     setProblem('');
+    setSavedBanner(null);
     try {
       const id = await saveStudent({ ...form, studentId, className: '', section: '' }, classes);
 
@@ -165,6 +169,22 @@ export default function StudentEdit() {
         const who = access.kind === 'staff' ? access.email : '';
         if (photo) await saveStudentPhoto(id, photo, who);
         else await deleteStudentPhoto(id);
+      }
+
+      if (addAnother && isNew) {
+        setSavedBanner({ id, name: trimmedName, rollNo: form.rollNo });
+        setForm({
+          ...blank,
+          classId: form.classId,
+          admissionDate: form.admissionDate,
+        });
+        setPhoto(null);
+        setPhotoChanged(false);
+        if (pick.current) pick.current.value = '';
+        setBusy(false);
+        window.scrollTo?.({ top: 0, behavior: 'smooth' });
+        setTimeout(() => nameRef.current?.focus(), 0);
+        return;
       }
 
       navigate(`/students/${id}`);
@@ -197,6 +217,13 @@ export default function StudentEdit() {
             ? 'The student number is given automatically, and becomes the QR code on the ID card'
             : `Card code SMS-STU-${studentId}`}
         </h2>
+        {savedBanner && (
+          <div className="good" style={{ marginBottom: 12 }}>
+            Saved <strong>{savedBanner.name}</strong>
+            {savedBanner.rollNo > 0 ? ` (Roll ${savedBanner.rollNo})` : ''} — Student #{savedBanner.id}.{' '}
+            <Link to={`/students/${savedBanner.id}`}>View student</Link>
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div>
@@ -232,7 +259,7 @@ export default function StudentEdit() {
 
           <div style={{ flex: '3 1 260px' }}>
             <label htmlFor="fn">Full name</label>
-            <input id="fn" {...text('fullName')} />
+            <input id="fn" ref={nameRef} {...text('fullName')} />
           </div>
           <div style={{ flex: '1 1 100px' }}>
             <label htmlFor="roll">Roll</label>
@@ -397,16 +424,29 @@ export default function StudentEdit() {
           <strong>Left on TC</strong> marks the student as left and counts them out of fee collection and daily registers.
         </p>
 
-        <button
-          onClick={save}
-          disabled={busy || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
-        >
-          {busy ? 'Saving…' : 'Save student'}
-        </button>
-        <Link to={studentId ? `/students/${studentId}` : '/students'}
-              style={{ marginLeft: 14, fontSize: 14 }}>
-          cancel
-        </Link>
+        <div className="btn-row" style={{ alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={() => void save(false)}
+            disabled={busy || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
+          >
+            {busy ? 'Saving…' : 'Save student'}
+          </button>
+          {isNew && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => void save(true)}
+              disabled={busy || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
+            >
+              {busy ? 'Saving…' : 'Save & add another'}
+            </button>
+          )}
+          <Link to={studentId ? `/students/${studentId}` : '/students'}
+                style={{ fontSize: 14 }}>
+            cancel
+          </Link>
+        </div>
         {problem && <div className="err">{problem}</div>}
       </div>
     </div>

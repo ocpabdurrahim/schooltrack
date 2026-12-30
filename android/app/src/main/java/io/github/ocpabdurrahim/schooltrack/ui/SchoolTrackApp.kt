@@ -175,6 +175,11 @@ fun SchoolTrackApp(
                     } else {
                         null
                     },
+                    onAddAnother = if (current.canAddOrEditStudents) {
+                        { editStudent = ""; replaceWith(Screen.StudentEdit) }
+                    } else {
+                        null
+                    },
                     onBack = { back() },
                     access = current,
                 )
