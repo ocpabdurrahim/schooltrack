@@ -423,7 +423,18 @@ fun SchoolSetupScreen(
  * which version is on the screen.
  */
 @Composable
-private fun UpdateCard() {
+fun AppUpdateScreen(onBack: () -> Unit) {
+    AdminScaffold(
+        title = "App update",
+        subtitle = "Keep SchoolTrack up to date automatically on this phone",
+        onBack = onBack,
+    ) {
+        UpdateCard()
+    }
+}
+
+@Composable
+fun UpdateCard() {
     val context = LocalContext.current
     val app = context.applicationContext as SchoolTrackApp
     val updater = app.updater
@@ -495,12 +506,15 @@ private fun UpdateCard() {
                 // Android refuses an install from an app the user has not
                 // allowed to install things, and says nothing about why.
                 Text(
-                    "Android has not been allowed to install updates from SchoolTrack. " +
-                        "Settings → Apps → SchoolTrack → Install unknown apps.",
+                    "Android needs permission once so SchoolTrack can install updates automatically.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 6.dp),
                 )
+                OutlinedButton(
+                    onClick = { updater.openInstallPermissionSettings() },
+                    modifier = Modifier.padding(top = 8.dp),
+                ) { Text("Allow updates in Settings") }
             }
         }
     }

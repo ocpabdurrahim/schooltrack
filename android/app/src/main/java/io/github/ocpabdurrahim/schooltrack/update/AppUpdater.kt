@@ -3,6 +3,8 @@ package io.github.ocpabdurrahim.schooltrack.update
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -73,6 +75,29 @@ class AppUpdater(
     /** Whether Android lets this app install APKs ("Install unknown apps"). */
     fun canInstall(): Boolean =
         Build.VERSION.SDK_INT < 26 || context.packageManager.canRequestPackageInstalls()
+
+    /** Opens Android's "Install unknown apps" toggle for SchoolTrack. */
+    fun openInstallPermissionSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + context.packageName),
+            )
+        } else {
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + context.packageName),
+            )
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(intent) }.isFailure && Build.VERSION.SDK_INT >= 26) {
+            val fallback = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + context.packageName),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(fallback) }
+        }
+    }
 
     /**
      * Whether this app may put an update on WITHOUT asking.
@@ -482,7 +507,7 @@ class AppUpdater(
         private const val PREFIX = "SchoolTrack-"
         private const val KEY_LAST_CHECK = "lastCheck"
         private const val KEY_AUTO = "autoUpdate"
-        private const val MIN_CHECK_INTERVAL = 6 * 60 * 60 * 1000L
+        private const val MIN_CHECK_INTERVAL = 30 * 60 * 1000L
 
         /**
          * How long a waiting update sits before it goes on, once the app is

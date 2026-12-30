@@ -22,7 +22,7 @@ import io.github.ocpabdurrahim.schooltrack.data.isAdmin
 import kotlinx.coroutines.launch
 
 enum class Screen {
-    Home, Profile, Register, Scan, Students, Student, Children,
+    Home, Profile, Updates, Register, Scan, Students, Student, Children,
     Setup, NewSession, ResetSchool, Backup, Classes, StaffAdmin, Users, StudentEdit, StudentsBatch,
     ExamSetup, MarkEntry, QuickMarks, ScanMarks, Results, ReportCard, Promote, ProgressReport,
     ArchiveStudents, ArchiveResults, ArchiveAttendance, ArchiveFees,
@@ -200,6 +200,10 @@ fun SchoolTrackApp(
 
                 screen == Screen.Profile && current is Access.Staff -> ProfileScreen(
                     access = current,
+                    onBack = { back() },
+                )
+
+                screen == Screen.Updates -> AppUpdateScreen(
                     onBack = { back() },
                 )
 

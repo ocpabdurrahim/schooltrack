@@ -47,6 +47,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,11 +63,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.SchoolTrackApp
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.update.UpdateState
 import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequestRepository
@@ -165,6 +169,9 @@ fun HomeScreen(
     val groups = menuFor(access)
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val updater = (context.applicationContext as? SchoolTrackApp)?.updater
+    val updateState by (updater?.state?.collectAsState() ?: remember { mutableStateOf(UpdateState.Idle) })
 
     // Back closes the drawer. This version of ModalNavigationDrawer does not do
     // it for us, so Back with the menu open left the app instead -- from the
@@ -274,6 +281,10 @@ fun HomeScreen(
                             )
                         }
                         DropdownMenuItem(
+                            text = { Text("App update") },
+                            onClick = { menuOpen = false; onOpen(Screen.Updates) },
+                        )
+                        DropdownMenuItem(
                             text = { Text("Sign out") },
                             onClick = { menuOpen = false; onSignOut() },
                         )
@@ -300,6 +311,65 @@ fun HomeScreen(
             today = today,
             access = access,
         )
+
+        if (updater != null && (
+                updateState is UpdateState.Downloading ||
+                    updateState is UpdateState.Ready ||
+                    updateState is UpdateState.Installing
+                )
+        ) {
+            SectionCard("APP UPDATE") {
+                when (val st = updateState) {
+                    is UpdateState.Downloading -> {
+                        Text(
+                            "Downloading SchoolTrack ${st.release.version} (${(st.progress * 100).toInt()}%)…",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    is UpdateState.Installing -> {
+                        Text(
+                            "Installing SchoolTrack ${st.release.version}…",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    is UpdateState.Ready -> {
+                        Text(
+                            "SchoolTrack ${st.release.version} is ready",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (!updater.canInstall()) {
+                            Text(
+                                "Allow SchoolTrack to install updates once so updates can install automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            Button(
+                                onClick = { updater.openInstallPermissionSettings() },
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) { Text("Allow updates in Settings") }
+                        } else {
+                            Text(
+                                if (updater.mayInstallSilently()) {
+                                    "Will install automatically in the background when you leave the app."
+                                } else {
+                                    "Tap Install now once — after that, future updates install automatically."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            Button(
+                                onClick = { updater.installNow() },
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) { Text("Install now") }
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
 
         if (access is Access.None) {
             AskForAccess(access.email)
@@ -329,6 +399,7 @@ fun HomeScreen(
                 ButtonGrid(
                     buildList {
                         add("My profile" to { onOpen(Screen.Profile) })
+                        add("App update" to { onOpen(Screen.Updates) })
                         if (records || access.isClassTeacherRole) {
                             add("Add student" to { onOpen(Screen.StudentEdit) })
                         }

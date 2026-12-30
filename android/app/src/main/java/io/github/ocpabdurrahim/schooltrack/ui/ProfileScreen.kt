@@ -313,6 +313,8 @@ fun ProfileScreen(
                     Text(note, color = Green, modifier = Modifier.padding(top = 8.dp))
                 }
                 Problem(problem)
+
+                UpdateCard()
             }
         }
     }
