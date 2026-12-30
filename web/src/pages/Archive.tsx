@@ -324,11 +324,12 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
   function exportStudentsExcel() {
     if (!filteredStudents.length) return;
     const rows: (string | number)[][] = [
-      ['Roll', 'Student Name', 'Class', 'Group', 'Category', 'Status', 'Reg No', 'Mobile'],
+      ['Roll', 'Student Name', 'Class', 'Session', 'Group', 'Category', 'Status', 'Reg No', 'Mobile'],
       ...filteredStudents.map((s) => [
         s.rollNo,
         s.fullName,
         `${s.className} - ${s.section}`,
+        s.session || sessionYear,
         normalGroup(s.groupName) || '',
         normalPrivilege(s.privilege),
         normalStudentStatus(s),
@@ -514,6 +515,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                     <th>Roll</th>
                     <th>Name</th>
                     <th>Class (in {sessionYear})</th>
+                    <th>Session</th>
                     <th>Group</th>
                     <th>Category</th>
                     <th>Status</th>
@@ -529,6 +531,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                         <td>{s.rollNo}</td>
                         <td><Link to={`/students/${s.studentId}`}>{s.fullName}</Link></td>
                         <td>{s.className} - {s.section}</td>
+                        <td>{s.session || sessionYear}</td>
                         <td>{normalGroup(s.groupName) || '—'}</td>
                         <td>{normalPrivilege(s.privilege)}</td>
                         <td><span className={clsPill}>{st}</span></td>

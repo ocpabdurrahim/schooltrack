@@ -107,6 +107,7 @@ describe('session archive helpers', () => {
       's2:Class 8:12',
       's3:Class 9:8',
     ]);
+    expect(got.every((s) => s.session === '2026')).toBe(true);
   });
 
   it('filters multi-session receipts strictly to the selected session year lines', () => {

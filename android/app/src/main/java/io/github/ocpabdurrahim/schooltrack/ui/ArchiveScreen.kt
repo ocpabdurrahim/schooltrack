@@ -416,6 +416,7 @@ fun ArchiveScreen(
                                         Text(
                                             listOfNotNull(
                                                 "${s.className} - ${s.section}",
+                                                "Session ${s.session?.ifBlank { null } ?: sessionYear}",
                                                 normalGroup(s.groupName).ifEmpty { null },
                                                 normalPrivilege(s.privilege),
                                                 st,

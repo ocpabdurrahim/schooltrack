@@ -53,9 +53,11 @@ import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.STUDENT_STATUSES
 import io.github.ocpabdurrahim.schooltrack.data.legacyStatusFor
 import io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.privilegeOptions
 import io.github.ocpabdurrahim.schooltrack.data.religionOptions
 import io.github.ocpabdurrahim.schooltrack.data.uriToCardPhoto
+import io.github.ocpabdurrahim.schooltrack.data.validateRollInSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,6 +92,11 @@ fun StudentEditScreen(
     var form by remember { mutableStateOf(blank()) }
     var classes by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
+    var sectionStudents by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var activeSession by remember {
+        mutableStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString())
+    }
+    var rollTouched by remember { mutableStateOf(false) }
     val exams = remember { ExamsRepository() }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
@@ -127,6 +134,12 @@ fun StudentEditScreen(
         try {
             classes = admin.listAllClasses()
             subjects = runCatching { exams.listSubjects() }.getOrDefault(emptyList())
+            val settings = runCatching { admin.getSettings() }.getOrNull()
+            val resolvedSession = normalizeSessionYear(
+                settings?.sessionLabel,
+                java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString(),
+            )
+            activeSession = resolvedSession
             if (studentId.isNotEmpty()) {
                 photo = runCatching { photos.get(studentId) }.getOrNull()
                 val s = people.getStudent(studentId)
@@ -145,6 +158,7 @@ fun StudentEditScreen(
                         privilege = normalPrivilege(s.privilege),
                         optionalSubjectId = s.optionalSubjectId,
                     )
+                    rollTouched = false
                 }
             } else {
                 val allowed = if (isClassTeacherOnly && access != null) {
@@ -152,15 +166,35 @@ fun StudentEditScreen(
                 } else {
                     classes.filter { it.active }
                 }
-                if (allowed.isNotEmpty()) form = form.copy(classId = allowed.first().classId)
-                else if (isClassTeacherOnly) {
-                    problem = "No class is assigned to you yet. Ask an administrator to assign your class."
+                if (allowed.isNotEmpty()) {
+                    form = form.copy(classId = allowed.first().classId, session = resolvedSession)
+                } else {
+                    form = form.copy(session = resolvedSession)
+                    if (isClassTeacherOnly) {
+                        problem = "No class is assigned to you yet. Ask an administrator to assign your class."
+                    }
                 }
             }
         } catch (_: Exception) {
             problem = "Could not load this screen."
         }
         busy = false
+    }
+
+    LaunchedEffect(form.classId) {
+        sectionStudents = if (form.classId.isBlank()) {
+            emptyList()
+        } else {
+            runCatching { people.findStudents(form.classId, "") }.getOrDefault(emptyList())
+        }
+    }
+
+    val liveRollError = remember(form.status, form.rollNo, rollTouched, sectionStudents, studentId) {
+        when {
+            form.status == "I" -> ""
+            form.rollNo == 0L && !rollTouched -> ""
+            else -> validateRollInSection(form.rollNo, sectionStudents, studentId)
+        }
     }
 
     AdminScaffold(
@@ -238,7 +272,18 @@ fun StudentEditScreen(
                     "Roll",
                     if (form.rollNo == 0L) "" else form.rollNo.toString(),
                     numeric = true,
-                ) { form = form.copy(rollNo = it.toLongOrNull() ?: 0L) }
+                ) {
+                    rollTouched = true
+                    form = form.copy(rollNo = it.toLongOrNull() ?: 0L)
+                }
+                if (liveRollError.isNotEmpty()) {
+                    Text(
+                        liveRollError,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
 
                 val shownSections = if (isClassTeacherOnly && access != null) {
                     access.managedClassesFor(classes) { it.classTeacher }
@@ -262,6 +307,9 @@ fun StudentEditScreen(
                     )
                 }
 
+                Field("Session (e.g. $activeSession)", form.session.orEmpty()) {
+                    form = form.copy(session = it)
+                }
                 Field("Registration no.", form.regNo.orEmpty()) { form = form.copy(regNo = it) }
                 Picker(
                     "Group",
@@ -369,6 +417,18 @@ fun StudentEditScreen(
                     busy = true; problem = ""; savedNote = ""
                     scope.launch {
                         try {
+                            val liveSection = people.findStudents(form.classId, "")
+                            sectionStudents = liveSection
+                            if (form.status != "I") {
+                                val rollIssue = validateRollInSection(form.rollNo, liveSection, studentId)
+                                if (rollIssue.isNotEmpty()) {
+                                    rollTouched = true
+                                    problem = rollIssue
+                                    busy = false
+                                    return@launch
+                                }
+                            }
+
                             val id = admin.saveStudent(form, classes)
 
                             // After the record, never before: a new
@@ -381,9 +441,17 @@ fun StudentEditScreen(
                             }
 
                             if (addAnother && studentId.isEmpty()) {
+                                if (form.status != "I") {
+                                    sectionStudents = liveSection.filterNot { it.studentId == id } +
+                                        form.copy(studentId = id)
+                                }
                                 val rollText = if (form.rollNo > 0) " (Roll ${form.rollNo})" else ""
                                 savedNote = "Saved $trimmedName$rollText — Student #$id. Ready for next student."
-                                form = blank().copy(classId = form.classId)
+                                form = blank().copy(
+                                    classId = form.classId,
+                                    session = form.session?.ifBlank { activeSession } ?: activeSession,
+                                )
+                                rollTouched = false
                                 photo = null
                                 photoChanged = false
                                 busy = false
@@ -407,14 +475,14 @@ fun StudentEditScreen(
                 }
 
                 Button(
-                    enabled = !busy && allowedToSave,
+                    enabled = !busy && allowedToSave && liveRollError.isEmpty(),
                     onClick = { submit(addAnother = false) },
                     modifier = Modifier.padding(top = 12.dp),
                 ) { Text(if (busy) "Saving…" else "Save student") }
 
                 if (studentId.isEmpty()) {
                     androidx.compose.material3.OutlinedButton(
-                        enabled = !busy && allowedToSave,
+                        enabled = !busy && allowedToSave && liveRollError.isEmpty(),
                         onClick = { submit(addAnother = true) },
                         modifier = Modifier.padding(top = 8.dp),
                     ) { Text(if (busy) "Saving…" else "Save & add another") }

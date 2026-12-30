@@ -13,9 +13,11 @@ import { type StudentDetail, findStudents } from '../data/people';
 import {
   type ClassRow,
   carryOutPromotion,
+  getSettings,
   listAllClasses,
   resolvePendingStudents,
 } from '../data/admin';
+import { normalizeSessionYear } from '../data/session';
 import { normalStudentStatus } from '../data/studentstatus';
 import { shortGroup } from '../data/groups';
 import { gpaText, marksTotal } from '../data/grading';
@@ -51,6 +53,7 @@ export default function Promote() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [activeSession, setActiveSession] = useState('');
   const [students, setStudents] = useState<StudentDetail[]>([]);
   const [pendingList, setPendingList] = useState<StudentDetail[]>([]);
   const [allPendingByClass, setAllPendingByClass] = useState<Record<string, number>>({});
@@ -90,11 +93,12 @@ export default function Promote() {
   }
 
   useEffect(() => {
-    Promise.all([listExams(), listAllClasses(), listSubjects()])
-      .then(([e, c, s]) => {
+    Promise.all([listExams(), listAllClasses(), listSubjects(), getSettings().catch(() => null)])
+      .then(([e, c, s, settings]) => {
         setExams(e);
         setClasses(c);
         setSubjects(s);
+        setActiveSession(normalizeSessionYear(settings?.sessionLabel, ''));
         // Only a final exam can move a class up, and only once published.
         const usable = e.find((x) => x.isFinal && x.published);
         setExamId(usable?.examId ?? '');
@@ -415,7 +419,7 @@ export default function Promote() {
     setPendingProblem('');
     setPendingNote('');
     try {
-      const done = await resolvePendingStudents(pendingPlan.moves, classes);
+      const done = await resolvePendingStudents(pendingPlan.moves, classes, activeSession);
       setPendingNote(
         [
           done.promoted > 0 ? `${done.promoted} promoted to ${above?.className ?? 'next class'} as Running` : '',
@@ -443,7 +447,7 @@ export default function Promote() {
     if (!plan.moves.length || plan.problem || rollProblem) return;
     setWorking(true); setProblem(''); setNote('');
     try {
-      const done = await carryOutPromotion(plan.moves, classes);
+      const done = await carryOutPromotion(plan.moves, classes, activeSession);
       setNote(
         `${done.promoted} student(s) moved up`
         + (appending ? `, ${appending} remaining appended after them` : '')

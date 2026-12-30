@@ -1,6 +1,7 @@
 package io.github.ocpabdurrahim.schooltrack.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArchiveTest {
@@ -44,6 +45,7 @@ class ArchiveTest {
             listOf("s1:Class 8:5", "s2:Class 8:12"),
             got.map { "${it.studentId}:${it.className}:${it.rollNo}" },
         )
+        assertTrue(got.all { it.session == "2026" })
     }
 
     @Test

@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { type ClassRow, listAllClasses, saveStudent } from '../data/admin';
+import { type ClassRow, getSettings, listAllClasses, saveStudent } from '../data/admin';
 import { managedClassesFor } from '../data/classteacher';
 import { legacyStatusFor } from '../data/studentstatus';
+import { normalizeSessionYear } from '../data/session';
 import {
   type StudentRow, parseStudentRows, prepareStudentRows, studentColumn,
 } from '../data/batch';
 import { SHEET_ACCEPT, readSheetFile } from '../data/sheet';
-import { findStudents } from '../data/people';
+import { type StudentDetail, findStudents } from '../data/people';
 import SheetGrid, { type Column } from '../components/SheetGrid';
 import {
   type Cells, blankGrid, clipboardCells, gridToList, underColumns, withSpareRows,
@@ -28,6 +29,7 @@ const COLUMNS: Column[] = [
   { key: 'mobile', label: 'Mobile', size: 12 },
   { key: 'dob', label: 'Date of birth', size: 10, hint: '05/03/2012 is read as 5 March' },
   { key: 'admission date', label: 'Admission date', size: 10, hint: 'YYYY-MM-DD or DD/MM/YYYY — counts monthly tuition from this month' },
+  { key: 'session', label: 'Session', size: 8, hint: 'Academic session year (defaults to current session)' },
   { key: 'reg no', label: 'Reg no', size: 10 },
   { key: 'group', label: 'Group', size: 10, hint: 'Science, Humanities, Business Studies' },
   { key: 'religion', label: 'Religion', size: 8 },
@@ -71,6 +73,8 @@ export default function StudentsBatch() {
   const [cells, setCells] = useState<Cells>(() => blankGrid(8, COLUMNS.length));
   const [rows, setRows] = useState<Shown[] | null>(null);
   const [taken, setTaken] = useState<number[] | null>(null);
+  const [sectionStudents, setSectionStudents] = useState<StudentDetail[]>([]);
+  const [activeSession, setActiveSession] = useState(() => String(new Date().getFullYear()));
   const [fromFile, setFromFile] = useState('');
   const [busy, setBusy] = useState(true);
   const [reading, setReading] = useState(false);
@@ -78,8 +82,12 @@ export default function StudentsBatch() {
   const [done, setDone] = useState(false);
 
   useEffect(() => {
-    listAllClasses()
-      .then((cs) => {
+    Promise.all([
+      listAllClasses(),
+      getSettings().catch(() => null),
+    ])
+      .then(([cs, settings]) => {
+        setActiveSession(normalizeSessionYear(settings?.sessionLabel, String(new Date().getFullYear())));
         const visible = managedClassesFor(access, cs).filter((c) => c.active !== false);
         setClasses(visible);
         if (visible[0]) setClassId(visible[0].classId);
@@ -87,6 +95,45 @@ export default function StudentsBatch() {
       .catch(() => setProblem('Could not read the sections.'))
       .finally(() => setBusy(false));
   }, [access]);
+
+  useEffect(() => {
+    let live = true;
+    if (!classId) {
+      setSectionStudents([]);
+      return;
+    }
+    findStudents(classId, '')
+      .then((list) => { if (live) setSectionStudents(list); })
+      .catch(() => { if (live) setSectionStudents([]); });
+    return () => { live = false; };
+  }, [classId]);
+
+  const liveRollWarnings = useMemo(() => {
+    const byRollExisting = new Map(sectionStudents.map((s) => [s.rollNo, s.fullName]));
+    const seen = new Map<number, number>();
+    const errs: string[] = [];
+    cells.forEach((row, idx) => {
+      if (row.every((c) => !c.trim())) return;
+      const rawRoll = (row[0] ?? '').trim();
+      if (!rawRoll) return;
+      if (!/^\d+$/.test(rawRoll) || Number(rawRoll) < 1) {
+        errs.push(`Line ${idx + 1}: "${rawRoll}" is not a valid roll number.`);
+        return;
+      }
+      const n = Number(rawRoll);
+      const prevLine = seen.get(n);
+      if (prevLine !== undefined) {
+        errs.push(`Line ${idx + 1}: roll ${n} is already entered on line ${prevLine}.`);
+      } else {
+        seen.set(n, idx + 1);
+        const owner = byRollExisting.get(n);
+        if (owner) {
+          errs.push(`Line ${idx + 1}: roll ${n} is already taken by ${owner} in this section.`);
+        }
+      }
+    });
+    return errs;
+  }, [cells, sectionStudents]);
 
   const section = classes.find((c) => c.classId === classId);
 
@@ -160,6 +207,7 @@ export default function StudentsBatch() {
           gender: r.gender,
           dob: r.dob,
           admissionDate: r.admissionDate,
+          session: r.session || activeSession,
           fatherName: r.fatherName,
           motherName: r.motherName,
           bloodGroup: r.bloodGroup,
@@ -247,6 +295,12 @@ export default function StudentsBatch() {
         <button onClick={read} disabled={reading || busy}>
           {reading ? 'Reading…' : 'Read the list'}
         </button>
+        {liveRollWarnings.length > 0 && (
+          <div className="err" style={{ marginTop: 10 }}>
+            {liveRollWarnings.slice(0, 5).map((msg, i) => <div key={i}>{msg}</div>)}
+            {liveRollWarnings.length > 5 && <div>…and {liveRollWarnings.length - 5} more roll issue(s).</div>}
+          </div>
+        )}
         {problem && <div className="err">{problem}</div>}
       </div>
 

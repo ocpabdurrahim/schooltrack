@@ -206,6 +206,7 @@ export default function Student() {
   const bio: [string, string | undefined][] = [
     ['Roll', String(student.rollNo)],
     ['Class', `${student.className} - ${student.section}`],
+    ['Session', student.session?.trim() ?? ''],
     ['Registration', student.regNo],
     ['Group', student.groupName],
     ['Religion', student.religion],

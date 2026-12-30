@@ -43,6 +43,7 @@ export type StudentRow = {
   gender: string;
   dob: string;
   admissionDate: string;
+  session: string;
   fatherName: string;
   motherName: string;
   bloodGroup: string;
@@ -68,6 +69,7 @@ const HEADERS: Record<string, Field> = {
   dob: 'dob', dateofbirth: 'dob', birth: 'dob', birthdate: 'dob', birthday: 'dob',
   admission: 'admissionDate', admissiondate: 'admissionDate', dateofadmission: 'admissionDate',
   admitted: 'admissionDate', joined: 'admissionDate', joindate: 'admissionDate',
+  session: 'session', sessionyear: 'session', academicsession: 'session', year: 'session',
   gender: 'gender', sex: 'gender',
   blood: 'bloodGroup', bloodgroup: 'bloodGroup',
   reg: 'regNo', regno: 'regNo', registration: 'regNo', registrationno: 'regNo',
@@ -191,6 +193,7 @@ function blankRow(line: number): StudentRow {
     gender: '',
     dob: '',
     admissionDate: '',
+    session: '',
     fatherName: '',
     motherName: '',
     bloodGroup: '',
@@ -337,13 +340,17 @@ export function prepareStudentRows(rows: StudentRow[], takenRolls: number[]): St
 
   for (const r of out) {
     if (r.problem || r.rollNo === null) continue;
+    if (r.rollNo < 1) {
+      r.problem = 'Roll number must be 1 or greater.';
+      continue;
+    }
     if (used.has(r.rollNo)) {
       r.problem = `Roll ${r.rollNo} is on more than one line of this list.`;
       continue;
     }
     used.add(r.rollNo);
     if (taken.has(r.rollNo)) {
-      r.note = also(r.note, `roll ${r.rollNo} is already used in this section`);
+      r.problem = `Roll ${r.rollNo} is already used in this section.`;
     }
   }
 

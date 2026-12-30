@@ -333,6 +333,8 @@ export async function saveStudent(input: StudentInput, classes: ClassRow[]): Pro
       mobileNo: input.mobileNo,
       admissionDate: input.admissionDate,
       ...(input.studentId && input.admissionDate === '' ? { admissionDate: deleteField() } : {}),
+      session: input.session?.trim() ?? '',
+      ...(input.studentId && (input.session ?? '').trim() === '' ? { session: deleteField() } : {}),
       newAdmission: input.newAdmission,
       studentStatus: normalStudentStatus({ status: input.status, studentStatus: input.studentStatus }),
       status: legacyStatusFor(normalStudentStatus({ status: input.status, studentStatus: input.studentStatus })),
@@ -485,8 +487,10 @@ export const STAFF_TYPES = ['TEACHING', 'NON_TEACHING'] as const;
 export async function carryOutPromotion(
   moves: Move[],
   classes: ClassRow[],
+  targetSession?: string,
 ): Promise<{ promoted: number; archived: number }> {
   const batch = writeBatch(db);
+  const nextSession = targetSession?.trim();
   let promoted = 0;
   let archived = 0;
 
@@ -510,6 +514,7 @@ export async function carryOutPromotion(
         section: into.section,
         rollNo: m.toRoll,
         newAdmission: false,
+        ...(nextSession ? { session: nextSession } : {}),
         updatedAt: serverTimestamp(),
       }, { merge: true });
       promoted += 1;
@@ -517,6 +522,7 @@ export async function carryOutPromotion(
       batch.set(ref, {
         rollNo: m.toRoll,
         newAdmission: false,
+        ...(nextSession ? { session: nextSession } : {}),
         updatedAt: serverTimestamp(),
       }, { merge: true });
     }
@@ -534,11 +540,13 @@ export async function carryOutPromotion(
 export async function resolvePendingStudents(
   moves: readonly PendingMove[],
   classes: readonly ClassRow[],
+  targetSession?: string,
 ): Promise<{ promoted: number; restored: number }> {
   const activeMoves = moves.filter((m) => m.action !== 'KEEP' && m.toClassId && m.toRoll !== null);
   if (!activeMoves.length) return { promoted: 0, restored: 0 };
 
   const batch = writeBatch(db);
+  const nextSession = targetSession?.trim();
   let promoted = 0;
   let restored = 0;
 
@@ -555,6 +563,7 @@ export async function resolvePendingStudents(
         status: 'A',
         studentStatus: 'Running',
         newAdmission: false,
+        ...(nextSession ? { session: nextSession } : {}),
         updatedAt: serverTimestamp(),
       },
       { merge: true },

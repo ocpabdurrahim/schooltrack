@@ -214,8 +214,10 @@ class AdminRepository(
     suspend fun carryOutPromotion(
         moves: List<Move>,
         classes: List<ClassRow>,
+        targetSession: String? = null,
     ): Pair<Int, Int> {
         val batch = db.batch()
+        val nextSession = targetSession?.trim().orEmpty()
         var promoted = 0
         var archived = 0
 
@@ -237,32 +239,24 @@ class AdminRepository(
                 }
                 m.what == What.UP && m.toClassId != null && m.toRoll != null -> {
                     val into = classes.firstOrNull { it.classId == m.toClassId } ?: continue
-                    batch.set(
-                        ref,
-                        stamp(
-                            mapOf(
-                                "classId" to into.classId,
-                                "className" to into.className,
-                                "section" to into.section,
-                                "rollNo" to m.toRoll.toLong(),
-                                "newAdmission" to false,
-                            ),
-                        ),
-                        SetOptions.merge(),
-                    )
+                    val fields = buildMap<String, Any> {
+                        put("classId", into.classId)
+                        put("className", into.className)
+                        put("section", into.section)
+                        put("rollNo", m.toRoll.toLong())
+                        put("newAdmission", false)
+                        if (nextSession.isNotEmpty()) put("session", nextSession)
+                    }
+                    batch.set(ref, stamp(fields), SetOptions.merge())
                     promoted += 1
                 }
                 m.what == What.APPENDED && m.toRoll != null -> {
-                    batch.set(
-                        ref,
-                        stamp(
-                            mapOf(
-                                "rollNo" to m.toRoll.toLong(),
-                                "newAdmission" to false,
-                            ),
-                        ),
-                        SetOptions.merge(),
-                    )
+                    val fields = buildMap<String, Any> {
+                        put("rollNo", m.toRoll.toLong())
+                        put("newAdmission", false)
+                        if (nextSession.isNotEmpty()) put("session", nextSession)
+                    }
+                    batch.set(ref, stamp(fields), SetOptions.merge())
                 }
             }
         }
@@ -274,6 +268,7 @@ class AdminRepository(
     suspend fun resolvePendingStudents(
         moves: List<PendingMove>,
         classes: List<ClassRow>,
+        targetSession: String? = null,
     ): Pair<Int, Int> {
         val activeMoves = moves.filter {
             it.action != PendingDecision.KEEP && !it.toClassId.isNullOrBlank() && it.toRoll != null
@@ -281,25 +276,26 @@ class AdminRepository(
         if (activeMoves.isEmpty()) return 0 to 0
 
         val batch = db.batch()
+        val nextSession = targetSession?.trim().orEmpty()
         var promoted = 0
         var restored = 0
 
         for (m in activeMoves) {
             val into = classes.firstOrNull { it.classId == m.toClassId } ?: continue
             val roll = m.toRoll ?: continue
+            val fields = buildMap<String, Any> {
+                put("classId", into.classId)
+                put("className", into.className)
+                put("section", into.section)
+                put("rollNo", roll.toLong())
+                put("status", "A")
+                put("studentStatus", "Running")
+                put("newAdmission", false)
+                if (nextSession.isNotEmpty()) put("session", nextSession)
+            }
             batch.set(
                 school().collection("students").document(m.studentId),
-                stamp(
-                    mapOf(
-                        "classId" to into.classId,
-                        "className" to into.className,
-                        "section" to into.section,
-                        "rollNo" to roll.toLong(),
-                        "status" to "A",
-                        "studentStatus" to "Running",
-                        "newAdmission" to false,
-                    ),
-                ),
+                stamp(fields),
                 SetOptions.merge(),
             )
             if (m.action == PendingDecision.PROMOTE) promoted += 1 else restored += 1
@@ -553,6 +549,10 @@ class AdminRepository(
                     "motherName" to s.motherName,
                     "bloodGroup" to s.bloodGroup,
                     "mobileNo" to s.mobileNo,
+                    "session" to (
+                        if (s.studentId.isNotEmpty() && s.session.isNullOrBlank()) FieldValue.delete()
+                        else s.session?.trim().orEmpty()
+                        ),
                     "studentStatus" to resolvedStatus,
                     "status" to legacyStatusFor(resolvedStatus),
                 ),

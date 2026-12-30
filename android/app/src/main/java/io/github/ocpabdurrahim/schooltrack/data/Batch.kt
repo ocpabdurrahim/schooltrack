@@ -35,6 +35,7 @@ data class StudentRow(
     val privilege: String = "Regular",
     val gender: String = "",
     val dob: String = "",
+    val session: String = "",
     val fatherName: String = "",
     val motherName: String = "",
     val bloodGroup: String = "",
@@ -46,7 +47,7 @@ data class StudentRow(
 )
 
 private enum class Field {
-    ROLL, NAME, FATHER, MOTHER, MOBILE, DOB, GENDER, BLOOD, REG, GROUP, RELIGION,
+    ROLL, NAME, FATHER, MOTHER, MOBILE, DOB, SESSION, GENDER, BLOOD, REG, GROUP, RELIGION,
     PRIVILEGE,
 }
 
@@ -62,6 +63,8 @@ private val HEADERS: Map<String, Field> = mapOf(
     "guardianmobile" to Field.MOBILE, "guardiansmobile" to Field.MOBILE,
     "dob" to Field.DOB, "dateofbirth" to Field.DOB, "birth" to Field.DOB,
     "birthdate" to Field.DOB, "birthday" to Field.DOB,
+    "session" to Field.SESSION, "sessionyear" to Field.SESSION,
+    "academicsession" to Field.SESSION, "year" to Field.SESSION,
     "gender" to Field.GENDER, "sex" to Field.GENDER,
     "blood" to Field.BLOOD, "bloodgroup" to Field.BLOOD,
     "reg" to Field.REG, "regno" to Field.REG, "registration" to Field.REG,
@@ -214,6 +217,7 @@ private fun assign(row: StudentRow, field: Field?, cell: String): StudentRow {
             }
         }
         Field.NAME -> row.copy(fullName = v)
+        Field.SESSION -> row.copy(session = v)
         Field.FATHER -> row.copy(fatherName = v)
         Field.MOTHER -> row.copy(motherName = v)
         Field.MOBILE -> row.copy(mobileNo = v)
@@ -333,13 +337,17 @@ fun prepareStudentRows(rows: List<StudentRow>, takenRolls: List<Long>): List<Stu
     for (i in out.indices) {
         val r = out[i]
         if (r.problem.isNotEmpty() || r.rollNo == null) continue
+        if (r.rollNo < 1L) {
+            out[i] = r.copy(problem = "Roll number must be 1 or greater.")
+            continue
+        }
         if (used.contains(r.rollNo)) {
             out[i] = r.copy(problem = "Roll ${r.rollNo} is on more than one line of this list.")
             continue
         }
         used.add(r.rollNo)
         if (taken.contains(r.rollNo)) {
-            out[i] = r.copy(note = also(r.note, "roll ${r.rollNo} is already used in this section"))
+            out[i] = r.copy(problem = "Roll ${r.rollNo} is already used in this section.")
         }
     }
 

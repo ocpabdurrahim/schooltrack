@@ -390,8 +390,10 @@ fun StudentsScreen(
                         val opt = s.optionalSubjectId?.trim().orEmpty()
                             .let { id -> if (id.isNotEmpty()) subjectNames[id] ?: id else "" }
                         val bg = s.bloodGroup?.trim()?.uppercase().orEmpty()
+                        val sess = s.session?.trim().orEmpty()
                         val meta = listOfNotNull(
                             s.className + " " + s.section,
+                            sess.ifEmpty { null }?.let { "Session $it" },
                             grp.ifEmpty { null },
                             sex.ifEmpty { null }?.let { sexLabel(it) },
                             rel.ifEmpty { null },

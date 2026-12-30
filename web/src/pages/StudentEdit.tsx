@@ -1,16 +1,17 @@
-﻿import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { type ClassRow, listAllClasses, saveStudent } from '../data/admin';
+import { type ClassRow, getSettings, listAllClasses, saveStudent } from '../data/admin';
 import { canEditStudentInClass, managedClassesFor } from '../data/classteacher';
 import { groupOptions, normalGroup } from '../data/groups';
 import { normalReligion, religionOptions } from '../data/religions';
 import { explainPrivilege, normalPrivilege, privilegeOptions } from '../data/privileges';
 import { STUDENT_STATUSES, type StudentEnrollmentStatus, legacyStatusFor, normalStudentStatus } from '../data/studentstatus';
 import { type Subject, listSubjects } from '../data/exams';
-import { getStudent } from '../data/people';
+import { type StudentDetail, findStudents, getStudent, validateRollInSection } from '../data/people';
 import { fileToCardPhoto } from '../data/photoFile';
 import { deleteStudentPhoto, getStudentPhoto, saveStudentPhoto } from '../data/photos';
+import { normalizeSessionYear } from '../data/session';
 
 type Form = {
   fullName: string;
@@ -24,6 +25,7 @@ type Form = {
   gender: string;
   dob: string;
   admissionDate: string;
+  session: string;
   newAdmission: boolean;
   fatherName: string;
   motherName: string;
@@ -36,7 +38,7 @@ type Form = {
 const blank: Form = {
   fullName: '', rollNo: 0, classId: '', regNo: '', groupName: '', religion: '',
   privilege: 'General', optionalSubjectId: '', gender: '',
-  dob: '', admissionDate: '', newAdmission: true, fatherName: '', motherName: '', bloodGroup: '', mobileNo: '',
+  dob: '', admissionDate: '', session: '', newAdmission: true, fatherName: '', motherName: '', bloodGroup: '', mobileNo: '',
   studentStatus: 'Running', status: 'A',
 };
 
@@ -49,6 +51,9 @@ export default function StudentEdit() {
   const [form, setForm] = useState<Form>(blank);
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [sectionStudents, setSectionStudents] = useState<StudentDetail[]>([]);
+  const [activeSession, setActiveSession] = useState(() => String(new Date().getFullYear()));
+  const [rollTouched, setRollTouched] = useState(false);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
   const [savedBanner, setSavedBanner] = useState<{ id: string; name: string; rollNo: number } | null>(null);
@@ -71,8 +76,13 @@ export default function StudentEdit() {
         // ALL classes, not only the ones in use: a student may sit in a section
         // that has since been retired, and filtering it out here would silently
         // blank their section the next time anyone saved the record.
-        const cs = await listAllClasses();
+        const [cs, settings] = await Promise.all([
+          listAllClasses(),
+          getSettings().catch(() => null),
+        ]);
         if (!live) return;
+        const resolvedSession = normalizeSessionYear(settings?.sessionLabel, String(new Date().getFullYear()));
+        setActiveSession(resolvedSession);
         setClasses(cs);
         listSubjects().then((ss) => { if (live) setSubjects(ss); }).catch(() => {});
 
@@ -102,6 +112,7 @@ export default function StudentEdit() {
             gender: s.gender ?? '',
             dob: s.dob ?? '',
             admissionDate: s.admissionDate ?? '',
+            session: s.session ?? '',
             newAdmission: s.newAdmission !== false,
             fatherName: s.fatherName ?? '',
             motherName: s.motherName ?? '',
@@ -112,9 +123,12 @@ export default function StudentEdit() {
           });
         } else {
           const allowed = managedClassesFor(access, cs).filter((c) => c.active !== false);
-          if (allowed[0]) setForm((f) => ({ ...f, classId: allowed[0].classId }));
-          else if (isClassTeacherOnly) {
-            setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
+          if (allowed[0]) setForm((f) => ({ ...f, classId: allowed[0].classId, session: resolvedSession }));
+          else {
+            setForm((f) => ({ ...f, session: resolvedSession }));
+            if (isClassTeacherOnly) {
+              setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
+            }
           }
         }
       } catch {
@@ -125,6 +139,24 @@ export default function StudentEdit() {
     })();
     return () => { live = false; };
   }, [studentId]);
+
+  useEffect(() => {
+    let live = true;
+    if (!form.classId) {
+      setSectionStudents([]);
+      return;
+    }
+    findStudents(form.classId, '')
+      .then((list) => { if (live) setSectionStudents(list); })
+      .catch(() => { if (live) setSectionStudents([]); });
+    return () => { live = false; };
+  }, [form.classId]);
+
+  const liveRollError = useMemo(() => {
+    if (form.status === 'I') return '';
+    if (!form.rollNo && !rollTouched) return '';
+    return validateRollInSection(form.rollNo, sectionStudents, studentId ?? '');
+  }, [form.status, form.rollNo, rollTouched, sectionStudents, studentId]);
 
   const text = (k: keyof Form) => ({
     value: String(form[k] ?? ''),
@@ -161,6 +193,18 @@ export default function StudentEdit() {
     setProblem('');
     setSavedBanner(null);
     try {
+      const liveSection = await findStudents(form.classId, '');
+      setSectionStudents(liveSection);
+      if (form.status !== 'I') {
+        const rollIssue = validateRollInSection(form.rollNo, liveSection, studentId ?? '');
+        if (rollIssue) {
+          setRollTouched(true);
+          setProblem(rollIssue);
+          setBusy(false);
+          return;
+        }
+      }
+
       const id = await saveStudent({ ...form, studentId, className: '', section: '' }, classes);
 
       // After the record, never before: a new student has no number to file a
@@ -172,12 +216,20 @@ export default function StudentEdit() {
       }
 
       if (addAnother && isNew) {
+        if (form.status !== 'I') {
+          setSectionStudents((prev) => [
+            ...prev.filter((s) => s.studentId !== id),
+            { ...form, studentId: id, className: '', section: '' },
+          ]);
+        }
         setSavedBanner({ id, name: trimmedName, rollNo: form.rollNo });
         setForm({
           ...blank,
           classId: form.classId,
           admissionDate: form.admissionDate,
+          session: form.session || activeSession,
         });
+        setRollTouched(false);
         setPhoto(null);
         setPhotoChanged(false);
         if (pick.current) pick.current.value = '';
@@ -261,12 +313,26 @@ export default function StudentEdit() {
             <label htmlFor="fn">Full name</label>
             <input id="fn" ref={nameRef} {...text('fullName')} />
           </div>
-          <div style={{ flex: '1 1 100px' }}>
+          <div style={{ flex: '1 1 120px' }}>
             <label htmlFor="roll">Roll</label>
             {/* empty rather than 0 on a new record: a prefilled zero has to be
                 deleted before every single student is typed in */}
-            <input id="roll" type="number" value={form.rollNo || ''}
-                   onChange={(e) => setForm({ ...form, rollNo: Number(e.target.value) })} />
+            <input
+              id="roll"
+              type="number"
+              min={1}
+              aria-invalid={Boolean(liveRollError)}
+              value={form.rollNo || ''}
+              onChange={(e) => {
+                setRollTouched(true);
+                setForm({ ...form, rollNo: Number(e.target.value) });
+              }}
+            />
+            {liveRollError && (
+              <div style={{ color: 'var(--bad)', fontSize: 13, marginTop: 4 }}>
+                {liveRollError}
+              </div>
+            )}
           </div>
         </div>
 
@@ -293,6 +359,10 @@ export default function StudentEdit() {
                 </option>
               ))}
             </select>
+          </div>
+          <div style={{ flex: '1 1 120px' }}>
+            <label htmlFor="sess">Session</label>
+            <input id="sess" placeholder={activeSession} {...text('session')} />
           </div>
           <div style={{ flex: '1 1 160px' }}>
             <label htmlFor="reg">Registration no.</label>
@@ -428,7 +498,7 @@ export default function StudentEdit() {
           <button
             type="button"
             onClick={() => void save(false)}
-            disabled={busy || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
+            disabled={busy || Boolean(liveRollError) || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
           >
             {busy ? 'Saving…' : 'Save student'}
           </button>
@@ -437,7 +507,7 @@ export default function StudentEdit() {
               type="button"
               className="ghost"
               onClick={() => void save(true)}
-              disabled={busy || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
+              disabled={busy || Boolean(liveRollError) || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
             >
               {busy ? 'Saving…' : 'Save & add another'}
             </button>

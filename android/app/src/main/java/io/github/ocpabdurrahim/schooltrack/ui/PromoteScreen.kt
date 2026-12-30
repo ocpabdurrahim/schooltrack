@@ -49,6 +49,7 @@ import io.github.ocpabdurrahim.schooltrack.data.layout
 import io.github.ocpabdurrahim.schooltrack.data.marksTotal
 import io.github.ocpabdurrahim.schooltrack.data.nextClassAbove
 import io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.pendingResolutionPlan
 import io.github.ocpabdurrahim.schooltrack.data.promotionPlan
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
@@ -87,6 +88,7 @@ fun PromoteScreen(
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var classes by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
+    var activeSession by remember { mutableStateOf("") }
     var students by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var pendingList by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var allPendingByClass by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -130,6 +132,7 @@ fun PromoteScreen(
             exams = exams0.listExams()
             classes = admin.listAllClasses()
             subjects = exams0.listSubjects()
+            activeSession = normalizeSessionYear(runCatching { admin.getSettings() }.getOrNull()?.sessionLabel, "")
             // Only a final exam can move a class up, and only once published.
             examId = exams.firstOrNull { it.isFinal && it.published }?.examId.orEmpty()
             refreshPendingCounts()
@@ -812,7 +815,7 @@ fun PromoteScreen(
                                 scope.launch {
                                     try {
                                         val (up, gone) =
-                                            admin.carryOutPromotion(plan.moves, classes)
+                                            admin.carryOutPromotion(plan.moves, classes, activeSession.ifBlank { null })
                                         note = "$up student(s) moved up" +
                                             (if (appending > 0) ", $appending remaining appended after them" else "") +
                                             (if (pendingArchived > 0) ", $pendingArchived set to Pending (archived)" else "") +
@@ -982,7 +985,7 @@ fun PromoteScreen(
                                 scope.launch {
                                     try {
                                         val (promotedCount, restoredCount) =
-                                            admin.resolvePendingStudents(pendingPlan.moves, classes)
+                                            admin.resolvePendingStudents(pendingPlan.moves, classes, activeSession.ifBlank { null })
                                         pendingNote = listOfNotNull(
                                             if (promotedCount > 0) {
                                                 "$promotedCount promoted to ${above?.className ?: "next class"} as Running"

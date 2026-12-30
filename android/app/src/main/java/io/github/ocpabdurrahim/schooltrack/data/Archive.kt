@@ -96,6 +96,7 @@ fun archiveStudentsForSession(
         if (isCurrentSession) {
             allStudents.filter { it.status == "A" }.forEach { add(it.studentId) }
         }
+        allStudents.filter { it.session?.trim() == sessionYear }.forEach { add(it.studentId) }
     }
 
     val result = mutableListOf<StudentDetail>()
@@ -146,6 +147,7 @@ fun archiveStudentsForSession(
             className = className,
             section = section,
             rollNo = rollNo,
+            session = base.session?.trim()?.ifEmpty { null } ?: sessionYear,
         )
     }
 

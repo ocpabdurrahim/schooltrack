@@ -233,10 +233,15 @@ class BatchTest {
     }
 
     @Test
-    fun `only flags a roll an existing student has - that student may have left`() {
+    fun `stops a row whose roll an existing active student already uses`() {
         val out = prepareStudentRows(parseStudentRows("5,Ayesha"), listOf(5L))
-        assertEquals("", out[0].problem)
-        assertTrue(out[0].note.contains("already used"))
+        assertTrue(out[0].problem.contains("already used"))
+    }
+
+    @Test
+    fun `rejects zero or negative roll numbers`() {
+        val out = prepareStudentRows(parseStudentRows("0,Ayesha"), emptyList())
+        assertTrue(out[0].problem.contains("1 or greater"))
     }
 
     @Test

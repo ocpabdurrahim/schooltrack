@@ -235,6 +235,7 @@ describe('studentExportRows', () => {
       className: 'Class 9',
       section: 'A',
       rollNo: 1,
+      session: '2026',
       fatherName: 'Rafiqul Islam',
       mobileNo: '01700000000',
       status: 'A' as const,
@@ -250,14 +251,14 @@ describe('studentExportRows', () => {
 
     expect(rows).toHaveLength(2);
     expect(rows[0]).toEqual([
-      'Roll', 'Name', 'Student ID', 'Reg No', 'Class', 'Section',
+      'Roll', 'Name', 'Student ID', 'Reg No', 'Class', 'Section', 'Session',
       'Group', 'Sex', 'Religion', '4th Subject', 'Category',
       'Blood Group', 'Date of Birth', 'Admission Date', "Father's Name", "Mother's Name",
       'Mobile No', 'Status', 'Present Days', 'Marked Days', 'Attendance %',
       'Paid', 'Due',
     ]);
     expect(rows[1]).toEqual([
-      1, 'Mitu Akter', 's1', '900001', 'Class 9', 'A',
+      1, 'Mitu Akter', 's1', '900001', 'Class 9', 'A', '2026',
       'Science', 'Female', 'Islam', 'Higher Mathematics', 'Scholarship',
       'A+', '', '', 'Rafiqul Islam', '', '01700000000', 'Running',
       18, 20, 90, 1200, 400,

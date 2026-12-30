@@ -52,10 +52,34 @@ export type StudentDetail = {
   newAdmission?: boolean;
   /** Historical absent-day counts per session year imported from legacy registers. */
   importedAbsentDays?: Record<string, number>;
+  /** Academic session year/label this student record is enrolled in (e.g. "2026"). */
+  session?: string;
   /** Running (counted in fees), Irregular (kept on roll, excluded from fees), or Left on TC ('I'). */
   studentStatus?: StudentEnrollmentStatus;
   status: 'A' | 'I';
 };
+
+/**
+ * Checks whether `rollNo` can be assigned to a student in `sectionStudents`.
+ * Rejects non-positive/non-integer rolls and active (`status !== 'I'`) roll
+ * collisions within the same section (excluding `excludeStudentId`).
+ */
+export function validateRollInSection(
+  rollNo: number,
+  sectionStudents: readonly Pick<StudentDetail, 'studentId' | 'rollNo' | 'fullName' | 'status'>[],
+  excludeStudentId = '',
+): string {
+  if (!Number.isInteger(rollNo) || rollNo < 1) {
+    return 'Roll number must be a whole number (1 or greater).';
+  }
+  const clash = sectionStudents.find(
+    (s) => s.status !== 'I' && s.studentId !== excludeStudentId && s.rollNo === rollNo,
+  );
+  if (clash) {
+    return `Roll ${rollNo} is already taken by ${clash.fullName} in this section.`;
+  }
+  return '';
+}
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
 

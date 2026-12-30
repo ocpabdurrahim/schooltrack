@@ -342,6 +342,7 @@ fun StudentScreen(
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
                     Field("Student no.", s.studentId)
+                    Field("Session", s.session)
                     Field("Registration", s.regNo)
                     Field("Father", s.fatherName)
                     Field("Mother", s.motherName)

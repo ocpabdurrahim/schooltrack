@@ -230,6 +230,7 @@ export type ExportableStudent = SearchableStudent & {
   className: string;
   section: string;
   rollNo: number;
+  session?: string;
   dob?: string;
   admissionDate?: string;
   fatherName?: string;
@@ -259,6 +260,7 @@ export function studentExportRows(
     'Reg No',
     'Class',
     'Section',
+    'Session',
     'Group',
     'Sex',
     'Religion',
@@ -292,6 +294,7 @@ export function studentExportRows(
       s.regNo ?? '',
       s.className,
       s.section,
+      (s.session ?? '').trim(),
       normalGroup(s.groupName),
       sex ? sexLabel(sex) : '',
       normalReligion(s.religion),

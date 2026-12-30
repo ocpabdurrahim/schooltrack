@@ -40,7 +40,7 @@ import { matchesStudent, searchNeedle } from './studentsearch';
  *  moving a child between sections is promotion's job. */
 export type EditField =
   | 'rollNo' | 'fullName' | 'fatherName' | 'motherName' | 'mobileNo'
-  | 'dob' | 'admissionDate' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup'
+  | 'dob' | 'admissionDate' | 'session' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup'
   | 'privilege' | 'studentStatus' | 'optionalSubjectId';
 
 export type EditColumn = {
@@ -85,6 +85,12 @@ export const COLUMNS: EditColumn[] = [
     field: 'optionalSubjectId',
     size: 8,
     hint: 'the subject code, or its name — blank means nobody has recorded it',
+  },
+  {
+    key: 'session',
+    field: 'session',
+    size: 8,
+    hint: 'academic session year, e.g. 2026',
   },
 ];
 

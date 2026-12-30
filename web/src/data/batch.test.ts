@@ -199,10 +199,14 @@ describe('settling the rolls against the section', () => {
     expect(out[1].problem).toContain('more than one line');
   });
 
-  it('only flags a roll an existing student has: that student may have left', () => {
+  it('stops a row whose roll an existing active student already uses', () => {
     const out = prepareStudentRows(rows('5,Ayesha'), [5]);
-    expect(out[0].problem).toBe('');
-    expect(out[0].note).toContain('already used');
+    expect(out[0].problem).toContain('already used');
+  });
+
+  it('rejects zero or negative roll numbers', () => {
+    const out = prepareStudentRows(rows('0,Ayesha'), []);
+    expect(out[0].problem).toContain('1 or greater');
   });
 
   it('does not hand out a roll that the same paste has claimed', () => {

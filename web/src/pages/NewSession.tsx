@@ -357,7 +357,7 @@ export default function NewSession() {
         let archived = 0;
         for (const p of classPlans) {
           if (!p.moves.length) continue;
-          const res = await carryOutPromotion(p.moves, allClasses);
+          const res = await carryOutPromotion(p.moves, allClasses, targetYear);
           promoted += res.promoted;
           archived += res.archived;
         }

@@ -41,7 +41,30 @@ data class StudentDetail(
      */
     override val optionalSubjectId: String? = null,
     val studentStatus: String? = null,
+    val session: String? = null,
 ) : SearchableStudent
+
+/**
+ * Checks whether [rollNo] can be assigned to a student in [sectionStudents].
+ * Rejects non-positive rolls and active (`status != "I"`) collisions within
+ * the same section, excluding [excludeStudentId].
+ */
+fun validateRollInSection(
+    rollNo: Long,
+    sectionStudents: List<StudentDetail>,
+    excludeStudentId: String = "",
+): String {
+    if (rollNo < 1L) {
+        return "Roll number must be a whole number (1 or greater)."
+    }
+    val clash = sectionStudents.firstOrNull {
+        it.status != "I" && it.studentId != excludeStudentId && it.rollNo == rollNo
+    }
+    if (clash != null) {
+        return "Roll $rollNo is already taken by ${clash.fullName} in this section."
+    }
+    return ""
+}
 
 data class DayMark(val date: String, val status: Status, val markedVia: String?)
 
@@ -89,6 +112,7 @@ class PeopleRepository(
         privilege = d["privilege"] as? String,
         optionalSubjectId = d["optionalSubjectId"] as? String,
         studentStatus = d["studentStatus"] as? String,
+        session = d["session"] as? String,
     )
 
     suspend fun getStudent(studentId: String): StudentDetail? {

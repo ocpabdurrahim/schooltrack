@@ -397,6 +397,7 @@ export default function Students() {
                 <th>Roll</th>
                 <th>Name</th>
                 <th>Class</th>
+                <th>Session</th>
                 <th>Group</th>
                 <th>Category</th>
                 <th>Status</th>
@@ -454,6 +455,7 @@ export default function Students() {
                       )}
                     </td>
                     <td data-label="Class" className="muted">{s.className} - {s.section}</td>
+                    <td data-label="Session">{s.session?.trim() || <span className="muted">—</span>}</td>
                     <td data-label="Group">
                       {grp
                         ? <span className="chip">{grp}</span>

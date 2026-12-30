@@ -45,6 +45,7 @@ import io.github.ocpabdurrahim.schooltrack.data.clipboardCells
 import io.github.ocpabdurrahim.schooltrack.data.gridToList
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.managedClassesFor
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.parseStudentRows
 import io.github.ocpabdurrahim.schooltrack.data.pasteInto
 import io.github.ocpabdurrahim.schooltrack.data.prepareStudentRows
@@ -76,6 +77,7 @@ private val COLUMNS = listOf(
     SheetColumn("mother", "Mother", 150.dp),
     SheetColumn("mobile", "Mobile", 130.dp, numeric = true),
     SheetColumn("dob", "Date of birth", 118.dp),
+    SheetColumn("session", "Session", 90.dp),
     SheetColumn("reg no", "Reg no", 110.dp),
     SheetColumn("group", "Group", 120.dp),
     SheetColumn("religion", "Religion", 100.dp),
@@ -122,6 +124,10 @@ fun StudentsBatchScreen(
     var fromFile by remember { mutableStateOf("") }
     var rows by remember { mutableStateOf<List<Shown>?>(null) }
     var taken by remember { mutableStateOf(0) }
+    var sectionStudents by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var activeSession by remember {
+        mutableStateOf(java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString())
+    }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
@@ -135,6 +141,11 @@ fun StudentsBatchScreen(
     LaunchedEffect(Unit) {
         try {
             val all = admin.listAllClasses()
+            val settings = runCatching { admin.getSettings() }.getOrNull()
+            activeSession = normalizeSessionYear(
+                settings?.sessionLabel,
+                java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString(),
+            )
             val visible = if (access?.isClassTeacherRole == true) {
                 access.managedClassesFor(all) { it.classTeacher }
             } else {
@@ -146,6 +157,41 @@ fun StudentsBatchScreen(
             problem = "Could not read the sections."
         }
         busy = false
+    }
+
+    LaunchedEffect(classId) {
+        sectionStudents = if (classId.isBlank()) {
+            emptyList()
+        } else {
+            runCatching { people.findStudents(classId, "") }.getOrDefault(emptyList())
+        }
+    }
+
+    val liveRollWarnings = remember(cells, sectionStudents) {
+        val byExisting = sectionStudents.associate { it.rollNo to it.fullName }
+        val seen = mutableMapOf<Long, Int>()
+        val errs = mutableListOf<String>()
+        cells.forEachIndexed { idx, row ->
+            if (row.all { it.isBlank() }) return@forEachIndexed
+            val rawRoll = row.getOrNull(0)?.trim().orEmpty()
+            if (rawRoll.isEmpty()) return@forEachIndexed
+            val n = rawRoll.toLongOrNull()
+            if (n == null || n < 1L) {
+                errs += "Line ${idx + 1}: \"$rawRoll\" is not a valid roll number."
+            } else {
+                val prev = seen[n]
+                if (prev != null) {
+                    errs += "Line ${idx + 1}: roll $n is already entered on line $prev."
+                } else {
+                    seen[n] = idx + 1
+                    val owner = byExisting[n]
+                    if (owner != null) {
+                        errs += "Line ${idx + 1}: roll $n is already taken by $owner in this section."
+                    }
+                }
+            }
+        }
+        errs
     }
 
     val pickFile = rememberSheetPicker(
@@ -259,6 +305,7 @@ fun StudentsBatchScreen(
                                     bloodGroup = r.bloodGroup.ifBlank { null },
                                     mobileNo = r.mobileNo.ifBlank { null },
                                     status = "A",
+                                    session = r.session.ifBlank { activeSession },
                                 ),
                                 classes,
                             )
@@ -396,6 +443,15 @@ fun StudentsBatchScreen(
         }
 
         Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            if (liveRollWarnings.isNotEmpty()) {
+                Text(
+                    liveRollWarnings.take(4).joinToString("\n") +
+                        if (liveRollWarnings.size > 4) "\n…and ${liveRollWarnings.size - 4} more roll issue(s)." else "",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
             Problem(problem)
             Button(
                 enabled = !busy,

@@ -129,6 +129,9 @@ export function archiveStudentsForSession(input: {
       if (s.status === 'A') included.add(s.studentId);
     }
   }
+  for (const s of allStudents) {
+    if ((s.session ?? '').trim() === sessionYear) included.add(s.studentId);
+  }
 
   const result: StudentDetail[] = [];
   for (const studentId of included) {
@@ -177,6 +180,7 @@ export function archiveStudentsForSession(input: {
       className,
       section,
       rollNo,
+      session: base.session?.trim() || sessionYear,
     });
   }
 

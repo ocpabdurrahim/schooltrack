@@ -443,7 +443,7 @@ fun NewSessionScreen(
                                         var archived = 0
                                         for (p in classPlans) {
                                             if (p.moves.isEmpty()) continue
-                                            val (up, arch) = admin.carryOutPromotion(p.moves, allClasses)
+                                            val (up, arch) = admin.carryOutPromotion(p.moves, allClasses, targetYear)
                                             promoted += up
                                             archived += arch
                                         }
