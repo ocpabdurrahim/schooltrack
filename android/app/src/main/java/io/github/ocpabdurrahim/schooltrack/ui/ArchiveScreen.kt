@@ -151,6 +151,7 @@ fun ArchiveScreen(
                 exams = e,
                 structure = str,
                 payments = pays,
+                students = stus,
                 currentYear = feesRepo.currentYear(),
             )
             if (sessionYear.isBlank()) {
@@ -166,12 +167,13 @@ fun ArchiveScreen(
     val currentSessionYear = remember(settings) {
         normalizeSessionYear(settings?.sessionLabel, feesRepo.currentYear())
     }
-    val years = remember(settings, exams, structure, payments) {
+    val years = remember(settings, exams, structure, payments, allStudents) {
         availableSessionYears(
             sessionLabel = settings?.sessionLabel,
             exams = exams,
             structure = structure,
             payments = payments,
+            students = allStudents,
             currentYear = feesRepo.currentYear(),
         )
     }

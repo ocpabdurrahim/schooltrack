@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
+import { type ClassRow, type SchoolSettings, getSettings, listAllClasses, saveStudentEdits } from '../data/admin';
 import { type AttendanceStats, attendanceBreakdown, marksBetween } from '../data/attendanceReports';
 import { canEditStudentInClass, managedClassesFor } from '../data/classteacher';
 import {
@@ -81,6 +81,13 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
   const [hideAbsent, setHideAbsent] = useState(false);
   const [feeStatusFilter, setFeeStatusFilter] = useState<StudentStatusFilter>('ALL');
 
+  const mayEditStudents = access.kind === 'staff' && (
+    access.role === 'ADMIN' || access.role === 'OFFICE' || access.role === 'CLASS_TEACHER'
+  );
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [moveSessionTo, setMoveSessionTo] = useState('');
+  const [movingSession, setMovingSession] = useState(false);
+  const [moveNote, setMoveNote] = useState('');
   const [busy, setBusy] = useState(true);
   const [loadingSession, setLoadingSession] = useState(false);
   const [problem, setProblem] = useState('');
@@ -115,9 +122,11 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
           exams: ex,
           structure: str,
           payments: pays,
+          students: stus,
           currentYear: currentYear(),
         });
         setSessionYear((was) => was || defaultArchiveSession(years, curYear));
+        setMoveSessionTo((was) => was || String((Number(curYear) || Number(currentYear())) + 1));
         setProblem('');
       } catch {
         if (live) setProblem('Could not load archive data.');
@@ -139,9 +148,10 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
       exams,
       structure,
       payments,
+      students: allStudents,
       currentYear: currentYear(),
     }),
-    [settings, exams, structure, payments],
+    [settings, exams, structure, payments, allStudents],
   );
 
   const sessionExams = useMemo(
@@ -320,6 +330,44 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
       (!classId && !search.trim()) || allowedIds.has(r.studentId),
     );
   }, [maySeeMoney, sessionYear, sessionPayments, filteredStudents, classId, search]);
+
+  const editableVisibleStudents = useMemo(
+    () => filteredStudents.filter((s) =>
+      mayEditStudents && (!isClassTeacherOnly || canEditStudentInClass(access, s.classId, classes)),
+    ),
+    [filteredStudents, mayEditStudents, isClassTeacherOnly, access, classes],
+  );
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setMoveNote('');
+  }, [sessionYear, classId]);
+
+  async function applySessionMove() {
+    const target = moveSessionTo.trim();
+    if (!/^\d{4}$/.test(target) || selectedIds.size === 0) {
+      setProblem('Pick at least one student and enter a 4-digit target session (e.g. 2027).');
+      return;
+    }
+    const ids = [...selectedIds];
+    setMovingSession(true);
+    setProblem('');
+    setMoveNote('');
+    try {
+      for (const id of ids) {
+        await saveStudentEdits(id, { session: target });
+      }
+      setAllStudents((prev) => prev.map((s) => (
+        selectedIds.has(s.studentId) ? { ...s, session: target } : s
+      )));
+      setSelectedIds(new Set());
+      setMoveNote(`Updated ${ids.length} student(s) to Session ${target}.`);
+    } catch {
+      setProblem('Could not update student session. Only the head, office, or assigned class teacher may edit students.');
+    } finally {
+      setMovingSession(false);
+    }
+  }
 
   function exportStudentsExcel() {
     if (!filteredStudents.length) return;
@@ -505,6 +553,39 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
               Export Excel ({filteredStudents.length})
             </button>
           </div>
+          {moveNote && <div className="good" style={{ marginBottom: 10 }}>{moveNote}</div>}
+          {mayEditStudents && selectedIds.size > 0 && (
+            <div className="no-print" style={{
+              display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
+              padding: '8px 12px', marginBottom: 10, borderRadius: 8,
+              border: '1px solid var(--line)', background: 'var(--bg-soft, rgba(0,0,0,0.03))',
+            }}>
+              <span><strong>{selectedIds.size}</strong> selected</span>
+              <label htmlFor="move-sess" style={{ margin: 0 }}>Move to session</label>
+              <input
+                id="move-sess"
+                value={moveSessionTo}
+                onChange={(e) => setMoveSessionTo(e.target.value)}
+                style={{ width: 90, margin: 0 }}
+                placeholder="2027"
+              />
+              <button
+                type="button"
+                disabled={movingSession}
+                style={{ marginTop: 0 }}
+                onClick={() => void applySessionMove()}
+              >
+                {movingSession ? 'Updating…' : `Set session ${moveSessionTo.trim() || ''}`}
+              </button>
+              <button
+                type="button"
+                className="link"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear
+              </button>
+            </div>
+          )}
           {filteredStudents.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>No student records found for Session {sessionYear}.</p>
           ) : (
@@ -512,6 +593,26 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
               <table className="grid">
                 <thead>
                   <tr>
+                    {mayEditStudents && (
+                      <th className="no-print" style={{ width: 28 }}>
+                        <input
+                          type="checkbox"
+                          title="Select all visible"
+                          style={{ width: 'auto', margin: 0 }}
+                          checked={
+                            editableVisibleStudents.length > 0 &&
+                            editableVisibleStudents.every((s) => selectedIds.has(s.studentId))
+                          }
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedIds(new Set(editableVisibleStudents.map((s) => s.studentId)));
+                            } else {
+                              setSelectedIds(new Set());
+                            }
+                          }}
+                        />
+                      </th>
+                    )}
                     <th>Roll</th>
                     <th>Name</th>
                     <th>Class (in {sessionYear})</th>
@@ -526,8 +627,29 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   {filteredStudents.map((s) => {
                     const st = normalStudentStatus(s);
                     const clsPill = st === 'Left on TC' ? 'pill none' : (st === 'Pending' || st === 'Irregular' ? 'pill warn' : 'pill');
+                    const canSelectRow = mayEditStudents && (
+                      !isClassTeacherOnly || canEditStudentInClass(access, s.classId, classes)
+                    );
                     return (
                       <tr key={s.studentId}>
+                        {mayEditStudents && (
+                          <td className="no-print">
+                            <input
+                              type="checkbox"
+                              disabled={!canSelectRow}
+                              style={{ width: 'auto', margin: 0 }}
+                              checked={selectedIds.has(s.studentId)}
+                              onChange={(e) => {
+                                setSelectedIds((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(s.studentId);
+                                  else next.delete(s.studentId);
+                                  return next;
+                                });
+                              }}
+                            />
+                          </td>
+                        )}
                         <td>{s.rollNo}</td>
                         <td><Link to={`/students/${s.studentId}`}>{s.fullName}</Link></td>
                         <td>{s.className} - {s.section}</td>

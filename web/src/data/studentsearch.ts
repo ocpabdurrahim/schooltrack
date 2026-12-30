@@ -48,6 +48,7 @@ export type SearchableStudent = {
   optionalSubjectId?: string | null;
   privilege?: string | null;
   bloodGroup?: string | null;
+  session?: string | null;
   status?: 'A' | 'I' | string | null;
   studentStatus?: string | null;
 };
@@ -57,6 +58,7 @@ export const UNSET = '__NONE__';
 
 export type StudentFilters = {
   text: string;
+  session?: string;
   group: string;
   gender: string;
   religion: string;
@@ -68,6 +70,7 @@ export type StudentFilters = {
 
 export const EMPTY_FILTERS: StudentFilters = {
   text: '',
+  session: '',
   group: '',
   gender: '',
   religion: '',
@@ -103,6 +106,10 @@ export function sexLabel(code: string): string {
   if (code === 'M') return 'Male';
   if (code === 'F') return 'Female';
   return code;
+}
+
+function normSession(raw: string | null | undefined): string {
+  return (raw ?? '').trim();
 }
 
 function normOptional(raw: string | null | undefined): string {
@@ -143,6 +150,7 @@ function matchesChoice(actual: string, wanted: string): boolean {
 
 /** Does this student satisfy every text and attribute filter? */
 export function matchesFilters(s: SearchableStudent, f: StudentFilters): boolean {
+  if (!matchesChoice(normSession(s.session), f.session ?? '')) return false;
   if (!matchesChoice(normalGroup(s.groupName), f.group)) return false;
   if (!matchesChoice(normalSex(s.gender), f.gender)) return false;
   if (!matchesChoice(normalReligion(s.religion), f.religion)) return false;
@@ -163,7 +171,7 @@ export function filterStudents<T extends SearchableStudent>(
 /** Count of active attribute filters (excluding the free-text box). */
 export function activeFilterCount(f: StudentFilters): number {
   return [
-    f.group, f.gender, f.religion, f.optionalSubjectId,
+    f.session ?? '', f.group, f.gender, f.religion, f.optionalSubjectId,
     f.privilege, f.studentStatus ?? '', f.bloodGroup,
   ].filter((v) => v !== '').length;
 }
@@ -192,6 +200,7 @@ function collectChoices(
 }
 
 export type StudentFilterOptions = {
+  sessions: FilterChoices;
   groups: FilterChoices;
   genders: FilterChoices;
   religions: FilterChoices;
@@ -210,6 +219,7 @@ export type StudentFilterOptions = {
  */
 export function filterOptionsFor(students: readonly SearchableStudent[]): StudentFilterOptions {
   return {
+    sessions: collectChoices(students, (s) => normSession(s.session)),
     groups: collectChoices(students, (s) => normalGroup(s.groupName)),
     genders: collectChoices(students, (s) => normalSex(s.gender)),
     religions: collectChoices(students, (s) => normalReligion(s.religion)),

@@ -41,7 +41,9 @@ data class StudentDetail(
      */
     override val optionalSubjectId: String? = null,
     val studentStatus: String? = null,
-    val session: String? = null,
+    override val session: String? = null,
+    val admissionDate: String? = null,
+    val newAdmission: Boolean? = null,
 ) : SearchableStudent
 
 /**
@@ -113,6 +115,8 @@ class PeopleRepository(
         optionalSubjectId = d["optionalSubjectId"] as? String,
         studentStatus = d["studentStatus"] as? String,
         session = d["session"] as? String,
+        admissionDate = d["admissionDate"] as? String,
+        newAdmission = d["newAdmission"] as? Boolean,
     )
 
     suspend fun getStudent(studentId: String): StudentDetail? {

@@ -29,6 +29,7 @@ export function availableSessionYears(input: {
   exams?: readonly Pick<Exam, 'examYear'>[];
   structure?: readonly Pick<StructureRow, 'sessionYear'>[];
   payments?: readonly Pick<Payment, 'lines'>[];
+  students?: readonly Pick<StudentDetail, 'session'>[];
   currentYear: string;
 }): string[] {
   const years = new Set<string>();
@@ -44,6 +45,7 @@ export function availableSessionYears(input: {
   for (const p of input.payments ?? []) {
     for (const l of p.lines ?? []) add(l.sessionYear);
   }
+  for (const s of input.students ?? []) add(s.session);
 
   return [...years].sort((a, b) => Number(b) - Number(a));
 }
@@ -124,9 +126,15 @@ export function archiveStudentsForSession(input: {
     ...attendanceClassByStudent.keys(),
     ...paymentByStudent.keys(),
   ]);
+  const targetYearNum = Number(sessionYear);
   if (isCurrentSession) {
     for (const s of allStudents) {
-      if (s.status === 'A') included.add(s.studentId);
+      if (s.status !== 'A') continue;
+      const exp = (s.session ?? '').trim();
+      if (/^\d{4}$/.test(exp) && exp !== sessionYear) continue;
+      const admY = (s.admissionDate ?? '').trim().slice(0, 4);
+      if (/^\d{4}$/.test(admY) && Number.isFinite(targetYearNum) && Number(admY) > targetYearNum) continue;
+      included.add(s.studentId);
     }
   }
   for (const s of allStudents) {
@@ -139,6 +147,21 @@ export function archiveStudentsForSession(input: {
     if (!base) continue;
 
     const studentMarks = marksByStudent.get(studentId) ?? [];
+    if (studentMarks.length === 0) {
+      const exp = (base.session ?? '').trim();
+      const admY = (base.admissionDate ?? '').trim().slice(0, 4);
+      if (
+        /^\d{4}$/.test(exp) &&
+        Number.isFinite(targetYearNum) &&
+        Number(exp) > targetYearNum &&
+        base.newAdmission !== false
+      ) {
+        continue;
+      }
+      if (/^\d{4}$/.test(admY) && Number.isFinite(targetYearNum) && Number(admY) > targetYearNum) {
+        continue;
+      }
+    }
     const sat = studentMarks.length > 0 ? satAs(studentMarks) : null;
     const attClassId = attendanceClassByStudent.get(studentId);
     const pay = paymentByStudent.get(studentId);
@@ -180,7 +203,7 @@ export function archiveStudentsForSession(input: {
       className,
       section,
       rollNo,
-      session: base.session?.trim() || sessionYear,
+      session: sessionYear,
     });
   }
 

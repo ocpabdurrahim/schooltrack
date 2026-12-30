@@ -32,11 +32,11 @@ const stu = (
 const classNine = [
   stu('s1', 'Mitu Akter', 1, '900001', {
     groupName: 'Science', gender: 'F', religion: 'Islam',
-    optionalSubjectId: 'HIGHER_MATHS', privilege: 'Scholarship', bloodGroup: 'A+',
+    optionalSubjectId: 'HIGHER_MATHS', privilege: 'Scholarship', bloodGroup: 'A+', session: '2026',
   }),
   stu('s2', 'Rony Das', 10, '900010', {
     groupName: 'Science', gender: 'M', religion: 'Hindu',
-    optionalSubjectId: 'AGRI', privilege: '', bloodGroup: 'b+',
+    optionalSubjectId: 'AGRI', privilege: '', bloodGroup: 'b+', session: '2027',
   }),
   stu('s3', 'Sabbir Ahmed', 7, '900002', {
     groupName: 'sci', gender: 'male', religion: 'muslim',
@@ -186,6 +186,12 @@ describe('attribute filters for group, sex, religion, 4th subject, privilege and
     expect(filtered({ optionalSubjectId: 'HIGHER_MATHS' })).toEqual(['Mitu Akter', 'Sabbir Ahmed']);
     expect(filtered({ optionalSubjectId: 'AGRI' })).toEqual(['Rony Das']);
     expect(filtered({ optionalSubjectId: UNSET })).toEqual(['Tahmina Begum', 'Kamal Uddin']);
+  });
+
+  it('filters by session including unset students', () => {
+    expect(filtered({ session: '2026' })).toEqual(['Mitu Akter']);
+    expect(filtered({ session: '2027' })).toEqual(['Rony Das']);
+    expect(filtered({ session: UNSET })).toEqual(['Sabbir Ahmed', 'Tahmina Begum', 'Kamal Uddin']);
   });
 
   it('filters by category treating blank as General', () => {

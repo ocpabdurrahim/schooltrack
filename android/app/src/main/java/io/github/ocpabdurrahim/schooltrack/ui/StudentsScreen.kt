@@ -203,6 +203,7 @@ fun StudentsScreen(
         if (choices.hasUnset || selectedValue == UNSET_FILTER) add(UNSET_FILTER to "Not set")
     }
 
+    val showSession = options.sessions.hasChoices() || filters.session.isNotEmpty()
     val showGroup = options.groups.hasChoices() || filters.group.isNotEmpty()
     val showGender = options.genders.hasChoices() || filters.gender.isNotEmpty()
     val showReligion = options.religions.hasChoices() || filters.religion.isNotEmpty()
@@ -293,6 +294,13 @@ fun StudentsScreen(
 
         if (showFilters) {
             Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                if (showSession) {
+                    Picker(
+                        "Session",
+                        choiceList(options.sessions, "Any session", filters.session),
+                        filters.session,
+                    ) { filters = filters.copy(session = it) }
+                }
                 if (showGroup) {
                     Picker(
                         "Group",

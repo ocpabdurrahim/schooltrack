@@ -47,10 +47,12 @@ interface SearchableStudent {
     val optionalSubjectId: String? get() = null
     val privilege: String? get() = null
     val bloodGroup: String? get() = null
+    val session: String? get() = null
 }
 
 data class StudentFilters(
     val text: String = "",
+    val session: String = "",
     val group: String = "",
     val gender: String = "",
     val religion: String = "",
@@ -68,6 +70,7 @@ data class FilterChoices(
 }
 
 data class StudentFilterOptions(
+    val sessions: FilterChoices,
     val groups: FilterChoices,
     val genders: FilterChoices,
     val religions: FilterChoices,
@@ -101,6 +104,8 @@ fun sexLabel(code: String): String = when (code) {
     "F" -> "Female"
     else -> code
 }
+
+private fun normSession(raw: String?): String = raw.orEmpty().trim()
 
 private fun normOptional(raw: String?): String = raw.orEmpty().trim()
 
@@ -142,6 +147,7 @@ private fun matchesChoice(actual: String, wanted: String): Boolean {
 
 /** Does this student satisfy every text and attribute filter? */
 fun SearchableStudent.matchesFilters(f: StudentFilters): Boolean {
+    if (!matchesChoice(normSession(session), f.session)) return false
     if (!matchesChoice(normalGroup(groupName), f.group)) return false
     if (!matchesChoice(normalSex(gender), f.gender)) return false
     if (!matchesChoice(normalReligion(religion), f.religion)) return false
@@ -158,7 +164,7 @@ fun <T : SearchableStudent> filterStudents(
 
 /** Count of active attribute filters (excluding the free-text box). */
 fun activeFilterCount(f: StudentFilters): Int =
-    listOf(f.group, f.gender, f.religion, f.optionalSubjectId, f.privilege, f.bloodGroup)
+    listOf(f.session, f.group, f.gender, f.religion, f.optionalSubjectId, f.privilege, f.bloodGroup)
         .count { it.isNotEmpty() }
 
 private fun collectChoices(
@@ -188,6 +194,7 @@ private fun collectChoices(
  */
 fun filterOptionsFor(students: List<SearchableStudent>): StudentFilterOptions =
     StudentFilterOptions(
+        sessions = collectChoices(students) { normSession(it.session) },
         groups = collectChoices(students) { normalGroup(it.groupName) },
         genders = collectChoices(students) { normalSex(it.gender) },
         religions = collectChoices(students) { normalReligion(it.religion) },

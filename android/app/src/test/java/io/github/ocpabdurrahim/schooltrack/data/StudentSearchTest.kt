@@ -21,6 +21,7 @@ private data class Pupil(
     override val optionalSubjectId: String? = null,
     override val privilege: String? = null,
     override val bloodGroup: String? = null,
+    override val session: String? = null,
 ) : SearchableStudent
 
 // A section shaped like the one that broke: dense, consecutive registration
@@ -29,12 +30,12 @@ private val classNine = listOf(
     Pupil(
         "s1", "Mitu Akter", 1L, "900001",
         groupName = "Science", gender = "F", religion = "Islam",
-        optionalSubjectId = "HIGHER_MATHS", privilege = "Scholarship", bloodGroup = "A+",
+        optionalSubjectId = "HIGHER_MATHS", privilege = "Scholarship", bloodGroup = "A+", session = "2026",
     ),
     Pupil(
         "s2", "Rony Das", 10L, "900010",
         groupName = "Science", gender = "M", religion = "Hindu",
-        optionalSubjectId = "AGRI", privilege = "", bloodGroup = "b+",
+        optionalSubjectId = "AGRI", privilege = "", bloodGroup = "b+", session = "2027",
     ),
     Pupil(
         "s3", "Sabbir Ahmed", 7L, "900002",
@@ -199,6 +200,16 @@ class StudentSearchTest {
         assertEquals(
             listOf("Tahmina Begum", "Kamal Uddin"),
             filtered(StudentFilters(optionalSubjectId = UNSET_FILTER)),
+        )
+    }
+
+    @Test
+    fun `filters by session including unset students`() {
+        assertEquals(listOf("Mitu Akter"), filtered(StudentFilters(session = "2026")))
+        assertEquals(listOf("Rony Das"), filtered(StudentFilters(session = "2027")))
+        assertEquals(
+            listOf("Sabbir Ahmed", "Tahmina Begum", "Kamal Uddin"),
+            filtered(StudentFilters(session = UNSET_FILTER)),
         )
     }
 

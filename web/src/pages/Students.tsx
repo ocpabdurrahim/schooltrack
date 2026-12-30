@@ -140,6 +140,7 @@ export default function Students() {
   const setFilter = <K extends keyof StudentFilters>(key: K, value: StudentFilters[K]) =>
     setFilters((prev) => ({ ...prev, [key]: value }));
 
+  const showSession = hasChoices(options.sessions) || (filters.session ?? '') !== '';
   const showGroup = hasChoices(options.groups) || filters.group !== '';
   const showGender = hasChoices(options.genders) || filters.gender !== '';
   const showReligion = hasChoices(options.religions) || filters.religion !== '';
@@ -147,7 +148,7 @@ export default function Students() {
   const showPrivilege = hasChoices(options.privileges) || filters.privilege !== '';
   const showStatus = hasChoices(options.studentStatuses) || (filters.studentStatus ?? '') !== '';
   const showBlood = hasChoices(options.bloodGroups) || filters.bloodGroup !== '';
-  const showAttrRow = showGroup || showGender || showReligion || showOptional || showPrivilege || showStatus || showBlood;
+  const showAttrRow = showSession || showGroup || showGender || showReligion || showOptional || showPrivilege || showStatus || showBlood;
 
   const withSelected = (values: string[], selected: string) =>
     selected && selected !== UNSET && !values.includes(selected) ? [...values, selected] : values;
@@ -213,6 +214,21 @@ export default function Students() {
 
         {showAttrRow && (
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 4 }}>
+            {showSession && (
+              <div style={{ flex: '1 1 130px' }}>
+                <label htmlFor="f-sess">Session</label>
+                <select id="f-sess" value={filters.session ?? ''}
+                        onChange={(e) => setFilter('session', e.target.value)}>
+                  <option value="">Any session</option>
+                  {withSelected(options.sessions.values, filters.session ?? '').map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                  {(options.sessions.hasUnset || filters.session === UNSET) && (
+                    <option value={UNSET}>Not set</option>
+                  )}
+                </select>
+              </div>
+            )}
             {showGroup && (
               <div style={{ flex: '1 1 140px' }}>
                 <label htmlFor="f-grp">Group</label>

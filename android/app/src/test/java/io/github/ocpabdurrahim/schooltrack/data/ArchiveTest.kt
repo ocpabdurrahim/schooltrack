@@ -49,6 +49,36 @@ class ArchiveTest {
     }
 
     @Test
+    fun `excludes future-session 2027 students from 2026 archive even if currentSession is 2026 or attendance exists`() {
+        val classes = listOf(cls("c6a", "Class 6", "A", 6))
+        val y2026 = stu("s26", 1, "c6a", "Class 6").copy(session = "2026")
+        val explicit2027 = stu("s27a", 2, "c6a", "Class 6").copy(session = "2027", newAdmission = true)
+        val admitted2027 = stu("s27b", 3, "c6a", "Class 6").copy(admissionDate = "2027-01-05", newAdmission = true)
+
+        val in2026 = archiveStudentsForSession(
+            sessionYear = "2026",
+            isCurrentSession = true,
+            allStudents = listOf(y2026, explicit2027, admitted2027),
+            classes = classes,
+            attendanceClassByStudent = mapOf("s27a" to "c6a"),
+        )
+        assertEquals(listOf("s26"), in2026.map { it.studentId })
+
+        val in2027 = archiveStudentsForSession(
+            sessionYear = "2027",
+            isCurrentSession = false,
+            allStudents = listOf(y2026, explicit2027, admitted2027),
+            classes = classes,
+        )
+        assertEquals(listOf("s27a"), in2027.map { it.studentId })
+
+        assertEquals(
+            listOf("2027", "2026"),
+            availableSessionYears(students = listOf(y2026, explicit2027), currentYear = "2026"),
+        )
+    }
+
+    @Test
     fun `filters multi-session receipts strictly to the selected session year`() {
         val payment = Payment(
             receiptNo = "R-20",

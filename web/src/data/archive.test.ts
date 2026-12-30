@@ -110,6 +110,46 @@ describe('session archive helpers', () => {
     expect(got.every((s) => s.session === '2026')).toBe(true);
   });
 
+  it('excludes future-session (2027) students from 2026 archive even if currentSession is 2026 or attendance exists', () => {
+    const classes = [cls('c6a', 'Class 6', 'A', 6)];
+    const y2026: StudentDetail = {
+      ...stu('s26', 1, 'c6a', 'Class 6', 'A'),
+      session: '2026',
+    };
+    const explicit2027: StudentDetail = {
+      ...stu('s27a', 2, 'c6a', 'Class 6', 'A'),
+      session: '2027',
+      newAdmission: true,
+    };
+    const admitted2027: StudentDetail = {
+      ...stu('s27b', 3, 'c6a', 'Class 6', 'A'),
+      admissionDate: '2027-01-05',
+      newAdmission: true,
+    };
+
+    const in2026 = archiveStudentsForSession({
+      sessionYear: '2026',
+      isCurrentSession: true,
+      allStudents: [y2026, explicit2027, admitted2027],
+      classes,
+      attendanceClassByStudent: new Map([['s27a', 'c6a']]),
+    });
+    expect(in2026.map((s) => s.studentId)).toEqual(['s26']);
+
+    const in2027 = archiveStudentsForSession({
+      sessionYear: '2027',
+      isCurrentSession: false,
+      allStudents: [y2026, explicit2027, admitted2027],
+      classes,
+    });
+    expect(in2027.map((s) => s.studentId)).toEqual(['s27a']);
+
+    expect(availableSessionYears({
+      students: [y2026, explicit2027],
+      currentYear: '2026',
+    })).toEqual(['2027', '2026']);
+  });
+
   it('filters multi-session receipts strictly to the selected session year lines', () => {
     const payment: Payment = {
       receiptNo: 'R-20',

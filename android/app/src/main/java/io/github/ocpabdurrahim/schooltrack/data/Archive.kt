@@ -35,6 +35,7 @@ fun availableSessionYears(
     exams: List<Exam> = emptyList(),
     structure: List<StructureRow> = emptyList(),
     payments: List<Payment> = emptyList(),
+    students: List<StudentDetail> = emptyList(),
     currentYear: String,
 ): List<String> {
     val years = mutableSetOf<String>()
@@ -47,6 +48,7 @@ fun availableSessionYears(
     exams.forEach { add(it.examYear) }
     structure.forEach { add(it.sessionYear) }
     payments.forEach { p -> p.lines.forEach { add(it.sessionYear) } }
+    students.forEach { add(it.session) }
     return years.sortedByDescending { it.toInt() }
 }
 
@@ -89,12 +91,22 @@ fun archiveStudentsForSession(
         paymentByStudent.putIfAbsent(p.studentId, p)
     }
 
+    val targetYearNum = sessionYear.toIntOrNull()
+    val yearRegex = Regex("^\\d{4}$")
     val included = linkedSetOf<String>().apply {
         addAll(marksByStudent.keys)
         addAll(attendanceClassByStudent.keys)
         addAll(paymentByStudent.keys)
         if (isCurrentSession) {
-            allStudents.filter { it.status == "A" }.forEach { add(it.studentId) }
+            for (s in allStudents) {
+                if (s.status != "A") continue
+                val exp = s.session.orEmpty().trim()
+                if (yearRegex.matches(exp) && exp != sessionYear) continue
+                val admY = s.admissionDate.orEmpty().trim().take(4)
+                val admNum = admY.toIntOrNull()
+                if (admY.length == 4 && admNum != null && targetYearNum != null && admNum > targetYearNum) continue
+                add(s.studentId)
+            }
         }
         allStudents.filter { it.session?.trim() == sessionYear }.forEach { add(it.studentId) }
     }
@@ -103,6 +115,18 @@ fun archiveStudentsForSession(
     for (studentId in included) {
         val base = byId[studentId] ?: continue
         val studentMarks = marksByStudent[studentId].orEmpty()
+        if (studentMarks.isEmpty()) {
+            val exp = base.session.orEmpty().trim()
+            val expNum = if (yearRegex.matches(exp)) exp.toIntOrNull() else null
+            val admY = base.admissionDate.orEmpty().trim().take(4)
+            val admNum = if (admY.length == 4) admY.toIntOrNull() else null
+            if (expNum != null && targetYearNum != null && expNum > targetYearNum && base.newAdmission != false) {
+                continue
+            }
+            if (admNum != null && targetYearNum != null && admNum > targetYearNum) {
+                continue
+            }
+        }
         val sat = if (studentMarks.isNotEmpty()) satAs(studentMarks) else null
         val attClassId = attendanceClassByStudent[studentId]
         val pay = paymentByStudent[studentId]
@@ -147,7 +171,7 @@ fun archiveStudentsForSession(
             className = className,
             section = section,
             rollNo = rollNo,
-            session = base.session?.trim()?.ifEmpty { null } ?: sessionYear,
+            session = sessionYear,
         )
     }
 
