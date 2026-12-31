@@ -3,7 +3,7 @@ import type { Subject } from './exams';
 import type { ResultRow } from './exams';
 import { gradeForSubject } from './grading';
 import {
-  blankTyped, numOrNull, overMax, papersFor, partsAndTotal, typedFrom,
+  blankTyped, examEntryLockReason, markFieldError, numOrNull, overMax, papersFor, partsAndTotal, typedFrom,
 } from './markentry';
 
 /**
@@ -93,6 +93,24 @@ describe('overMax', () => {
   it('catches a whole paper typed above its full marks', () => {
     expect(overMax(whole, { ...blankTyped(), marks: '101' })).toBe(true);
     expect(overMax(whole, { ...blankTyped(), marks: '100' })).toBe(false);
+  });
+
+  it('catches negative and malformed marks, while ignoring disabled absent rows', () => {
+    expect(overMax(whole, { ...blankTyped(), marks: '-1' })).toBe(true);
+    expect(overMax(whole, { ...blankTyped(), marks: 'abc' })).toBe(true);
+    expect(overMax(whole, { ...blankTyped(), marks: '150', absent: true })).toBe(false);
+    expect(markFieldError(70, '71')).toBe('Max 70');
+    expect(markFieldError(70, '-2')).toBe('Mark cannot be negative');
+    expect(markFieldError(70, '')).toBeNull();
+    expect(markFieldError(70, '55')).toBeNull();
+  });
+});
+
+describe('examEntryLockReason', () => {
+  it('locks published exams and past-session exams, while leaving current drafts open', () => {
+    expect(examEntryLockReason({ published: true, examYear: '2027' }, '2027')).toBe('published');
+    expect(examEntryLockReason({ published: false, examYear: '2026' }, '2027')).toBe('past_session');
+    expect(examEntryLockReason({ published: false, examYear: '2027' }, '2027')).toBeNull();
   });
 });
 

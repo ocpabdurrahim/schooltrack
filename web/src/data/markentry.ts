@@ -8,9 +8,67 @@
  */
 
 import {
-  type ResultRow, type Sitter, type Subject, sitsSubject, subjectMarkFor,
+  type Exam, type ResultRow, type Sitter, type Subject, sitsSubject, subjectMarkFor,
 } from './exams';
 import { type Parts, type SubjectMark, subjectTotal } from './grading';
+import { normalizeSessionYear } from './session';
+
+export type ExamEntryLock = 'published' | 'past_session';
+
+/**
+ * Why mark entry is locked for [exam] under [activeSession], or null when editable.
+ *
+ * Published exams cannot be overwritten until unpublished, and exams belonging
+ * to an earlier academic session are read-only once the school advances.
+ */
+export function examEntryLockReason(
+  exam: Pick<Exam, 'published' | 'examYear'> | null | undefined,
+  activeSession: string,
+): ExamEntryLock | null {
+  if (!exam) return null;
+  if (exam.published) return 'published';
+  const active = normalizeSessionYear(activeSession, '');
+  const examYear = normalizeSessionYear(exam.examYear, '');
+  if (/^\d{4}$/.test(active) && /^\d{4}$/.test(examYear) && examYear < active) {
+    return 'past_session';
+  }
+  return null;
+}
+
+export function examLockMessage(
+  exam: Pick<Exam, 'examName' | 'examYear' | 'published'> | null | undefined,
+  activeSession: string,
+): string | null {
+  if (!exam) return null;
+  const reason = examEntryLockReason(exam, activeSession);
+  if (reason === 'published') {
+    return 'This exam is published. Mark entry fields are hidden until an administrator unpublishes it.';
+  }
+  if (reason === 'past_session') {
+    const active = normalizeSessionYear(activeSession, '');
+    return `${exam.examName} ${exam.examYear} belongs to a past session (active session is ${active}). Mark entry fields are hidden for past sessions.`;
+  }
+  return null;
+}
+
+function fmtLimit(max: number): string {
+  return Number.isInteger(max) ? String(max) : String(max);
+}
+
+/**
+ * Validation message for a single mark box, or null when blank/valid.
+ * Blank means "not entered yet"; negative, non-numeric, or > max is invalid.
+ */
+export function markFieldError(max: number, raw: string): string | null {
+  const v = raw.trim();
+  if (v === '') return null;
+  const n = numOrNull(v);
+  const limit = fmtLimit(max);
+  if (n === null) return `Enter a valid mark (0–${limit})`;
+  if (n < 0) return 'Mark cannot be negative';
+  if (n > max) return `Max ${limit}`;
+  return null;
+}
 
 /** One student's boxes for one subject, exactly as they are on screen. */
 export type Typed = {
@@ -80,15 +138,18 @@ export function typedFrom(
   };
 }
 
-/** A part typed above its own maximum — the one mistake worth refusing to save. */
+/** Any mark that is negative, non-numeric, or above its own maximum. */
 export function overMax(
   subject: Pick<Subject, 'fullMarks' | 'components'>,
   typed: Typed,
 ): boolean {
+  if (typed.absent) return false;
   if (subject.components?.length) {
-    return subject.components.some((c) => (numOrNull(typed.parts[c.name] ?? '') ?? 0) > c.max);
+    return subject.components.some(
+      (c) => markFieldError(c.max, typed.parts[c.name] ?? '') !== null,
+    );
   }
-  return (numOrNull(typed.marks) ?? 0) > subject.fullMarks;
+  return markFieldError(subject.fullMarks, typed.marks) !== null;
 }
 
 // ---------------------------------------------------------------------------

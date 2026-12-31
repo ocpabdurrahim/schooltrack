@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { getSettings } from '../data/admin';
 import { useAuth } from '../auth';
+import { currentYear } from '../data/fees';
+import { normalizeSessionYear } from '../data/session';
 import { useErrorSound } from '../errorsound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
@@ -18,10 +21,15 @@ import { type SubjectMark, gpaText, gradeForSubject, tabulate } from '../data/gr
 import {
   type Typed,
   blankTyped,
+  examEntryLockReason,
+  examLockMessage,
+  markFieldError,
   overMax,
   partsAndTotal,
   typedFrom,
 } from '../data/markentry';
+import { cleanMark } from '../data/quickentry';
+import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import { normalGroup } from '../data/groups';
 import { normalReligion } from '../data/religions';
 import { type StudentDetail, findStudents } from '../data/people';
@@ -45,6 +53,7 @@ export default function QuickByStudent() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
 
   const [examId, setExamId] = useState('');
+  const [activeSession, setActiveSession] = useState(currentYear());
   const [classId, setClassId] = useState('');
   const [roll, setRoll] = useState('');
 
@@ -61,12 +70,14 @@ export default function QuickByStudent() {
   const rollBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    Promise.all([listExams(), listSubjects(), listClasses()])
-      .then(([e, s, c]) => {
+    Promise.all([listExams(), listSubjects(), listClasses(), getSettings().catch(() => null)])
+      .then(([e, s, c, settings]) => {
+        const sess = normalizeSessionYear(settings?.sessionLabel, currentYear());
+        setActiveSession(sess);
         setExams(e);
         setSubjects(s);
         setClasses(c);
-        setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
+        setExamId(e.find((x) => !examEntryLockReason(x, sess))?.examId ?? e[0]?.examId ?? '');
         // Their OWN first section, not the school's.
         setClassId(classesFor(access, c)[0]?.classId ?? '');
       })
@@ -84,6 +95,8 @@ export default function QuickByStudent() {
   }, [classId]);
 
   const exam = exams.find((e) => e.examId === examId);
+  const lockReason = examEntryLockReason(exam, activeSession);
+  const lockMessage = examLockMessage(exam, activeSession);
   const section = classes.find((c) => c.classId === classId);
   // The RULE is the control (teachesPaper in firestore.rules); these lines
   // only spare a teacher from being offered a paper that would be refused.
@@ -160,8 +173,12 @@ export default function QuickByStudent() {
 
   async function save(thenNext: boolean) {
     if (!student || !exam) return;
-    if (exam.published) {
-      setProblem('That exam is published. Unpublish it first if a mark must be corrected.');
+    if (lockMessage) {
+      setProblem(lockMessage);
+      return;
+    }
+    if (over) {
+      setProblem('Fix the invalid mark fields before saving.');
       return;
     }
     if (mySubjects.some((s) => !canEnterMarks(access, classId, s.subjectId))) {
@@ -221,13 +238,21 @@ export default function QuickByStudent() {
           <div style={{ flex: '2 1 200px' }}>
             <label htmlFor="qex">Exam</label>
             <select id="qex" value={examId} onChange={(e) => {
-              setExamId(e.target.value); setStudent(null);
+              setExamId(e.target.value); setStudent(null); setRoll('');
             }}>
-              {exams.map((e) => (
-                <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}{e.published ? ' (published)' : ''}
-                </option>
-              ))}
+              {exams.map((e) => {
+                const lock = examEntryLockReason(e, activeSession);
+                const suffix = lock === 'published'
+                  ? ' (published)'
+                  : lock === 'past_session'
+                    ? ' (past session)'
+                    : '';
+                return (
+                  <option key={e.examId} value={e.examId}>
+                    {e.examName} {e.examYear}{suffix}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
@@ -240,28 +265,32 @@ export default function QuickByStudent() {
               ))}
             </select>
           </div>
-          <div style={{ flex: '1 1 120px' }}>
-            <label htmlFor="qroll">Roll</label>
-            <input
-              id="qroll" ref={rollBox} type="number" inputMode="numeric"
-              placeholder="12" value={roll}
-              onChange={(e) => setRoll(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); open(roll); } }} />
-          </div>
-          <div style={{ flex: '0 1 120px', alignSelf: 'end' }}>
-            <button onClick={() => open(roll)} disabled={busy || !roll.trim()}>Open</button>
-          </div>
+          {!lockReason && (
+            <>
+              <div style={{ flex: '1 1 120px' }}>
+                <label htmlFor="qroll">Roll</label>
+                <input
+                  id="qroll" ref={rollBox} type="number" inputMode="numeric"
+                  placeholder="12" value={roll}
+                  onChange={(e) => setRoll(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); open(roll); } }} />
+              </div>
+              <div style={{ flex: '0 1 120px', alignSelf: 'end' }}>
+                <button onClick={() => open(roll)} disabled={busy || !roll.trim()}>Open</button>
+              </div>
+            </>
+          )}
         </div>
 
-        {exam?.published && (
+        {lockMessage && (
           <div className="err">
-            This exam is published. Marks are shown but not saved until it is unpublished.
+            {lockMessage}
           </div>
         )}
         {problem && <div className="err">{problem}</div>}
       </div>
 
-      {student && (
+      {student && !lockReason && (
         <div className="card">
           <h2>
             {student.rollNo} · {student.fullName}
@@ -322,44 +351,61 @@ export default function QuickByStudent() {
                   const mine = box;
                   box += 1;
                   const v = t.parts[c.name] ?? '';
+                  const fieldErr = t.absent ? null : markFieldError(c.max, v);
                   const n = v.trim() === '' ? null : Number(v);
-                  const bad = n !== null && Number.isFinite(n) && (n > c.max || n < c.pass);
+                  const belowPass = fieldErr === null && n !== null && Number.isFinite(n) && n < c.pass;
                   return (
                     <span key={c.name} style={{ flex: '0 1 104px' }}>
                       <label htmlFor={`qk-${mine}`} style={{ fontSize: 12, margin: 0 }}>
                         {c.name} /{c.max}
                       </label>
                       <input
-                        id={`qk-${mine}`} type="number" inputMode="decimal"
-                        style={{ borderColor: bad ? 'var(--bad)' : undefined }}
+                        id={`qk-${mine}`} inputMode="decimal"
+                        data-mark-field="1"
+                        style={{ borderColor: fieldErr || belowPass ? 'var(--bad)' : undefined }}
+                        title={fieldErr ?? undefined}
                         value={v} disabled={t.absent}
+                        onBlur={(e) => blockInvalidMoveOnBlur(e, fieldErr, setProblem)}
                         onKeyDown={(e) => {
+                          if (blockInvalidMoveOnKeyDown(e, fieldErr, setProblem)) return;
                           if (e.key !== 'Enter') return;
                           e.preventDefault();
                           document.getElementById(`qk-${mine + 1}`)?.focus();
                         }}
-                        onChange={(e) => set({
-                          ...t, parts: { ...t.parts, [c.name]: e.target.value },
-                        })} />
+                        onChange={(e) => {
+                          setProblem('');
+                          set({
+                            ...t, parts: { ...t.parts, [c.name]: cleanMark(e.target.value) },
+                          });
+                        }} />
                     </span>
                   );
                 }) : (() => {
                   const mine = box;
                   box += 1;
+                  const fieldErr = t.absent ? null : markFieldError(s.fullMarks, t.marks);
                   return (
                     <span style={{ flex: '0 1 104px' }}>
                       <label htmlFor={`qk-${mine}`} style={{ fontSize: 12, margin: 0 }}>
                         out of {s.fullMarks}
                       </label>
                       <input
-                        id={`qk-${mine}`} type="number" inputMode="decimal"
+                        id={`qk-${mine}`} inputMode="decimal"
+                        data-mark-field="1"
+                        style={{ borderColor: fieldErr ? 'var(--bad)' : undefined }}
+                        title={fieldErr ?? undefined}
                         value={t.marks} disabled={t.absent}
+                        onBlur={(e) => blockInvalidMoveOnBlur(e, fieldErr, setProblem)}
                         onKeyDown={(e) => {
+                          if (blockInvalidMoveOnKeyDown(e, fieldErr, setProblem)) return;
                           if (e.key !== 'Enter') return;
                           e.preventDefault();
                           document.getElementById(`qk-${mine + 1}`)?.focus();
                         }}
-                        onChange={(e) => set({ ...t, marks: e.target.value })} />
+                        onChange={(e) => {
+                          setProblem('');
+                          set({ ...t, marks: cleanMark(e.target.value) });
+                        }} />
                     </span>
                   );
                 })()}

@@ -111,4 +111,30 @@ class MarkEntryDataTest {
         assertTrue(overMax(whole, Typed(marks = "101")))
         assertFalse(overMax(whole, Typed(marks = "100")))
     }
+
+    @Test
+    fun catchesNegativeAndMalformedMarksWhileIgnoringAbsentRows() {
+        assertTrue(overMax(whole, Typed(marks = "-1")))
+        assertTrue(overMax(whole, Typed(marks = "abc")))
+        assertFalse(overMax(whole, Typed(marks = "150", absent = true)))
+        assertEquals("Max 70", markFieldError(70.0, "71"))
+        assertEquals("Mark cannot be negative", markFieldError(70.0, "-2"))
+        assertNull(markFieldError(70.0, ""))
+        assertNull(markFieldError(70.0, "55"))
+    }
+
+    @Test
+    fun examEntryLockReasonLocksPublishedAndPastSessionExams() {
+        assertEquals(
+            ExamEntryLock.PUBLISHED,
+            examEntryLockReason(Exam("e1", "Annual", "2027", "A-2027", published = true), "2027"),
+        )
+        assertEquals(
+            ExamEntryLock.PAST_SESSION,
+            examEntryLockReason(Exam("e2", "Annual", "2026", "A-2026", published = false), "2027"),
+        )
+        assertNull(
+            examEntryLockReason(Exam("e3", "Annual", "2027", "A-2027", published = false), "2027"),
+        )
+    }
 }

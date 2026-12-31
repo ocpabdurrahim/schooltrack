@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { getSettings } from '../data/admin';
 import { useAuth } from '../auth';
+import { currentYear } from '../data/fees';
+import { normalizeSessionYear } from '../data/session';
 import { useErrorSound } from '../errorsound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
@@ -32,12 +35,16 @@ import { gradeForSubject, passRate, tallyPaper } from '../data/grading';
 import {
   type Typed,
   blankTyped,
-  numOrNull,
+  examEntryLockReason,
+  examLockMessage,
+  markFieldError,
   overMax,
   papersFor,
   partsAndTotal,
   typedFrom,
 } from '../data/markentry';
+import { cleanMark } from '../data/quickentry';
+import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import { type StudentDetail, findStudents } from '../data/people';
 
 /** One student's boxes for this subject — the shared shape, so the two mark
@@ -66,6 +73,7 @@ export default function MarkEntry() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
 
   const [examId, setExamId] = useState('');
+  const [activeSession, setActiveSession] = useState(currentYear());
   const [classId, setClassId] = useState('');
   const [subjectId, setSubjectId] = useState('');
 
@@ -84,12 +92,14 @@ export default function MarkEntry() {
 
 
   useEffect(() => {
-    Promise.all([listExams(), listSubjects(), listClasses()])
-      .then(([e, s, c]) => {
+    Promise.all([listExams(), listSubjects(), listClasses(), getSettings().catch(() => null)])
+      .then(([e, s, c, settings]) => {
+        const sess = normalizeSessionYear(settings?.sessionLabel, currentYear());
+        setActiveSession(sess);
         setExams(e);
         setSubjects(s);
         setClasses(c);
-        setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
+        setExamId(e.find((x) => !examEntryLockReason(x, sess))?.examId ?? e[0]?.examId ?? '');
         // A teacher is offered only the classes they hold a paper in, so the
         // page cannot start on one whose save would be refused.
         setClassId(classesFor(access, c)[0]?.classId ?? '');
@@ -99,6 +109,8 @@ export default function MarkEntry() {
   }, [access]);
 
   const exam = exams.find((e) => e.examId === examId);
+  const lockReason = examEntryLockReason(exam, activeSession);
+  const lockMessage = examLockMessage(exam, activeSession);
   const section = classes.find((c) => c.classId === classId);
   const className = students[0]?.className ?? '';
   // Two filters, in this order: what this CLASS sits, then what this PERSON
@@ -344,8 +356,12 @@ export default function MarkEntry() {
 
   async function save() {
     if (!exam || !subject) return;
-    if (exam.published) {
-      setProblem('That exam is published. Unpublish it first if a mark must be corrected.');
+    if (lockMessage) {
+      setProblem(lockMessage);
+      return;
+    }
+    if (over > 0) {
+      setProblem('Fix the invalid mark fields before saving.');
       return;
     }
     // Says in words what the rule would otherwise say as a bare refusal.
@@ -450,11 +466,19 @@ export default function MarkEntry() {
           <div style={{ flex: '2 1 200px' }}>
             <label htmlFor="ex">Exam</label>
             <select id="ex" value={examId} onChange={(e) => setExamId(e.target.value)}>
-              {exams.map((e) => (
-                <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}{e.published ? ' (published)' : ''}
-                </option>
-              ))}
+              {exams.map((e) => {
+                const lock = examEntryLockReason(e, activeSession);
+                const suffix = lock === 'published'
+                  ? ' (published)'
+                  : lock === 'past_session'
+                    ? ' (past session)'
+                    : '';
+                return (
+                  <option key={e.examId} value={e.examId}>
+                    {e.examName} {e.examYear}{suffix}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
@@ -477,9 +501,9 @@ export default function MarkEntry() {
           </div>
         </div>
 
-        {exam?.published && (
+        {lockMessage && (
           <div className="err">
-            This exam is published. Marks are shown but not saved until it is unpublished.
+            {lockMessage}
           </div>
         )}
         {classSubjects.length === 0 && (
@@ -634,57 +658,62 @@ export default function MarkEntry() {
           save as PDF. For filing beside the handwritten sheet — to change a mark,
           use the spreadsheet above.
         </p>
-        <p style={{ color: 'var(--muted)', fontSize: 14, margin: '0 0 10px' }}>
-          {parts.length
-            ? `${subject?.subjectName} is marked in ${parts.join(' and ')}, so the
-               sheet needs a column for each.`
-            : 'Marks for a whole section at once, off an .xlsx or a CSV.'}
-          {' '}Nothing is saved until you press Save marks.
-        </p>
-
-        <label htmlFor="pfile">An Excel file (.xlsx) or a CSV</label>
-        <input id="pfile" type="file" accept={SHEET_ACCEPT} onChange={pickPartsFile} />
-
-        <p style={{ color: 'var(--muted)', fontSize: 13, margin: '10px 0 0' }}>
-          One heading row, then a row per student: <strong>Roll</strong>, then{' '}
-          {parts.length
-            ? parts.map((c) => <strong key={c}>{c} </strong>)
-            : <strong>Marks</strong>}
-          {parts.length ? <>and a <strong>Total</strong> if you like — it is ignored
-            here, because it is worked out from the parts.</> : null}
-          {' '}Write <strong>A</strong> for absent. Leave a box empty rather than
-          writing 0 in it: a zero is a mark.
-        </p>
-
-        {partsRead && (
+        {!lockReason && (
           <>
-            {partsRead.problem && <div className="err">{partsRead.problem}</div>}
-            {!partsRead.problem && (
-              <p style={{ margin: '12px 0 0' }} className="good">
-                <strong>
-                  {partsFilled} student{partsFilled === 1 ? '' : 's'} filled in
-                </strong>{' '}
-                <span style={{ color: 'var(--muted)' }}>
-                  from {Object.keys(partsRead.columns).join(' and ')}. Check them
-                  below, then press Save marks.
-                </span>
-              </p>
+            <p style={{ color: 'var(--muted)', fontSize: 14, margin: '0 0 10px' }}>
+              {parts.length
+                ? `${subject?.subjectName} is marked in ${parts.join(' and ')}, so the
+                   sheet needs a column for each.`
+                : 'Marks for a whole section at once, off an .xlsx or a CSV.'}
+              {' '}Nothing is saved until you press Save marks.
+            </p>
+
+            <label htmlFor="pfile">An Excel file (.xlsx) or a CSV</label>
+            <input id="pfile" type="file" accept={SHEET_ACCEPT} onChange={pickPartsFile} />
+
+            <p style={{ color: 'var(--muted)', fontSize: 13, margin: '10px 0 0' }}>
+              One heading row, then a row per student: <strong>Roll</strong>, then{' '}
+              {parts.length
+                ? parts.map((c) => <strong key={c}>{c} </strong>)
+                : <strong>Marks</strong>}
+              {parts.length ? <>and a <strong>Total</strong> if you like — it is ignored
+                here, because it is worked out from the parts.</> : null}
+              {' '}Write <strong>A</strong> for absent. Leave a box empty rather than
+              writing 0 in it: a zero is a mark.
+            </p>
+
+            {partsRead && (
+              <>
+                {partsRead.problem && <div className="err">{partsRead.problem}</div>}
+                {!partsRead.problem && (
+                  <p style={{ margin: '12px 0 0' }} className="good">
+                    <strong>
+                      {partsFilled} student{partsFilled === 1 ? '' : 's'} filled in
+                    </strong>{' '}
+                    <span style={{ color: 'var(--muted)' }}>
+                      from {Object.keys(partsRead.columns).join(' and ')}. Check them
+                      below, then press Save marks.
+                    </span>
+                  </p>
+                )}
+                {strangers.length > 0 && (
+                  <p className="warn" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                    This section has no roll {strangers.join(', ')} — those rows were
+                    left out. Is the file for a different class?
+                  </p>
+                )}
+                {partsRead.rows.filter((r) => r.problem).map((r) => (
+                  <p key={r.line} className="warn" style={{ margin: '6px 0 0', fontSize: 13 }}>
+                    Row {r.line}: {r.problem}
+                  </p>
+                ))}
+              </>
             )}
-            {strangers.length > 0 && (
-              <p className="warn" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                This section has no roll {strangers.join(', ')} — those rows were
-                left out. Is the file for a different class?
-              </p>
-            )}
-            {partsRead.rows.filter((r) => r.problem).map((r) => (
-              <p key={r.line} className="warn" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                Row {r.line}: {r.problem}
-              </p>
-            ))}
           </>
         )}
       </div>
 
+      {!lockReason && (
       <div className="card">
         <h2>
           {busy ? 'Working…' : `${sitters.length} student${sitters.length === 1 ? '' : 's'}`}
@@ -769,40 +798,61 @@ export default function MarkEntry() {
               <strong style={{ width: 34 }}>{s.rollNo}</strong>
               <span style={{ flex: '2 1 180px' }}>{s.fullName}</span>
 
-              {comps.length === 0 ? (
-                <input
-                  id={`mk-${row}-0`}
-                  style={{
-                    flex: '0 1 110px',
-                    borderColor: (numOrNull(e.marks) ?? 0) > (subject?.fullMarks ?? 100)
-                      ? 'var(--bad)' : undefined,
-                  }}
-                  type="number" inputMode="decimal" aria-label={`marks ${s.fullName}`}
-                  value={e.marks} disabled={e.absent}
-                  onKeyDown={(ev) => downOnEnter(ev, row, 0)}
-                  onChange={(ev) => setEntries({
-                    ...entries, [s.studentId]: { ...e, marks: ev.target.value },
-                  })} />
-              ) : comps.map((c, col) => {
-                const v = numOrNull(e.parts[c.name] ?? '');
-                const tooHigh = v !== null && v > c.max;
-                const belowPass = v !== null && v < c.pass;
+              {comps.length === 0 ? (() => {
+                const fieldErr = e.absent || !subject ? null : markFieldError(subject.fullMarks, e.marks);
+                return (
+                  <input
+                    id={`mk-${row}-0`}
+                    data-mark-field="1"
+                    style={{
+                      flex: '0 1 110px',
+                      borderColor: fieldErr ? 'var(--bad)' : undefined,
+                    }}
+                    inputMode="decimal"
+                    aria-label={`marks ${s.fullName}`}
+                    title={fieldErr ?? undefined}
+                    value={e.marks} disabled={e.absent}
+                    onKeyDown={(ev) => {
+                      if (blockInvalidMoveOnKeyDown(ev, fieldErr, setProblem)) return;
+                      downOnEnter(ev, row, 0);
+                    }}
+                    onBlur={(ev) => blockInvalidMoveOnBlur(ev, fieldErr, setProblem)}
+                    onChange={(ev) => {
+                      setProblem('');
+                      setEntries({
+                        ...entries, [s.studentId]: { ...e, marks: cleanMark(ev.target.value) },
+                      });
+                    }} />
+                );
+              })() : comps.map((c, col) => {
+                const raw = e.parts[c.name] ?? '';
+                const fieldErr = e.absent ? null : markFieldError(c.max, raw);
+                const tooHigh = fieldErr !== null;
+                const belowPass = !tooHigh && raw.trim() !== '' && Number(raw) < c.pass;
                 return (
                   <input
                     key={c.name}
                     id={`mk-${row}-${col}`}
+                    data-mark-field="1"
                     style={{
                       flex: '0 1 96px',
                       borderColor: tooHigh || belowPass ? 'var(--bad)' : undefined,
                     }}
-                    type="number" inputMode="decimal"
+                    inputMode="decimal"
                     aria-label={`${c.name} ${s.fullName}`}
-                    title={belowPass && !tooHigh
+                    title={fieldErr ?? (belowPass
                       ? `Below the ${c.name} pass mark of ${c.pass} — this fails the subject`
-                      : undefined}
-                    value={e.parts[c.name] ?? ''} disabled={e.absent}
-                    onKeyDown={(ev) => downOnEnter(ev, row, col)}
-                    onChange={(ev) => setPart(c.name, ev.target.value)} />
+                      : undefined)}
+                    value={raw} disabled={e.absent}
+                    onKeyDown={(ev) => {
+                      if (blockInvalidMoveOnKeyDown(ev, fieldErr, setProblem)) return;
+                      downOnEnter(ev, row, col);
+                    }}
+                    onBlur={(ev) => blockInvalidMoveOnBlur(ev, fieldErr, setProblem)}
+                    onChange={(ev) => {
+                      setProblem('');
+                      setPart(c.name, cleanMark(ev.target.value));
+                    }} />
                 );
               })}
 
@@ -860,6 +910,7 @@ export default function MarkEntry() {
           that will change later. Saving the same sheet again corrects it.
         </p>
       </div>
+      )}
     </div>
   );
 }

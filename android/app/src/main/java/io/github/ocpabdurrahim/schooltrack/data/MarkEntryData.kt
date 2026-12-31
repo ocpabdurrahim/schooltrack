@@ -68,12 +68,62 @@ fun typedFrom(marks: Double?, parts: Map<String, Double?>?, absent: Boolean): Ty
 private fun plain(v: Double): String =
     if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
-/** A part typed above its own maximum — the one mistake worth refusing to save. */
+/**
+ * Lock reason when mark entry should not be offered for an exam.
+ * Published exams cannot be edited until unpublished; past-session exams are
+ * read-only once the school's active session advances.
+ */
+enum class ExamEntryLock { PUBLISHED, PAST_SESSION }
+
+fun examEntryLockReason(exam: Exam?, activeSession: String): ExamEntryLock? {
+    if (exam == null) return null
+    if (exam.published) return ExamEntryLock.PUBLISHED
+    val active = normalizeSessionYear(activeSession, "")
+    val examYear = normalizeSessionYear(exam.examYear, "")
+    val yearRe = Regex("^\\d{4}$")
+    if (yearRe.matches(active) && yearRe.matches(examYear) && examYear < active) {
+        return ExamEntryLock.PAST_SESSION
+    }
+    return null
+}
+
+fun examLockMessage(exam: Exam?, activeSession: String): String? {
+    if (exam == null) return null
+    return when (examEntryLockReason(exam, activeSession)) {
+        ExamEntryLock.PUBLISHED ->
+            "This exam is published. Mark entry fields are hidden until an administrator unpublishes it."
+        ExamEntryLock.PAST_SESSION -> {
+            val active = normalizeSessionYear(activeSession, "")
+            "${exam.examName} ${exam.examYear} belongs to a past session (active session is $active). Mark entry fields are hidden for past sessions."
+        }
+        null -> null
+    }
+}
+
+private fun fmtMarkLimit(max: Double): String =
+    if (max == max.toLong().toDouble()) max.toLong().toString() else max.toString()
+
+/**
+ * Validation message for a single mark input, or null when blank/valid.
+ * Blank means "not entered yet"; negative, malformed, or > max is invalid.
+ */
+fun markFieldError(max: Double, raw: String): String? {
+    val v = raw.trim()
+    if (v.isEmpty()) return null
+    val limit = fmtMarkLimit(max)
+    val n = numOrNull(v) ?: return "Enter a valid mark (0–$limit)"
+    if (n < 0) return "Mark cannot be negative"
+    if (n > max) return "Max $limit"
+    return null
+}
+
+/** Any mark that is negative, malformed, or above its own maximum. */
 fun overMax(subject: Subject, typed: Typed): Boolean {
+    if (typed.absent) return false
     if (subject.components.isNotEmpty()) {
         return subject.components.any {
-            (numOrNull(typed.parts[it.name].orEmpty()) ?: 0.0) > it.max
+            markFieldError(it.max, typed.parts[it.name].orEmpty()) != null
         }
     }
-    return (numOrNull(typed.marks) ?: 0.0) > subject.fullMarks
+    return markFieldError(subject.fullMarks, typed.marks) != null
 }

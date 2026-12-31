@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { getSettings } from '../data/admin';
 import { useAuth } from '../auth';
+import { currentYear } from '../data/fees';
+import { normalizeSessionYear } from '../data/session';
 import { useErrorSound } from '../errorsound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
@@ -13,7 +16,14 @@ import {
   saveMarks,
   subjectsForClass,
 } from '../data/exams';
-import { type Typed, blankTyped } from '../data/markentry';
+import {
+  type Typed,
+  blankTyped,
+  examEntryLockReason,
+  examLockMessage,
+  markFieldError,
+} from '../data/markentry';
+import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import {
   type Roster,
   type RosterRow,
@@ -21,7 +31,6 @@ import {
   buildRoster,
   cleanMark,
   enteredLog,
-  fieldBad,
   hasEntry,
   lookupRoll,
   markFor,
@@ -57,6 +66,7 @@ export default function QuickBySubject() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
 
   const [examId, setExamId] = useState('');
+  const [activeSession, setActiveSession] = useState(currentYear());
   const [className, setClassName] = useState('');
   const [classId, setClassId] = useState('');
   const [subjectId, setSubjectId] = useState('');
@@ -76,12 +86,14 @@ export default function QuickBySubject() {
   const rollBox = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    Promise.all([listExams(), listSubjects(), listClasses()])
-      .then(([e, s, c]) => {
+    Promise.all([listExams(), listSubjects(), listClasses(), getSettings().catch(() => null)])
+      .then(([e, s, c, settings]) => {
+        const sess = normalizeSessionYear(settings?.sessionLabel, currentYear());
+        setActiveSession(sess);
         setExams(e);
         setSubjects(s);
         setClasses(c);
-        setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
+        setExamId(e.find((x) => !examEntryLockReason(x, sess))?.examId ?? e[0]?.examId ?? '');
         // Their OWN first section, not the school's: landing a teacher on a
         // class they cannot mark would only produce a refusal at Save.
         const first = classesFor(access, c)[0];
@@ -103,6 +115,8 @@ export default function QuickBySubject() {
   const sections = myClasses.filter((c) => c.className === className);
   const mySubjects = subjectsFor(access, classId, subjectsForClass(subjects, className));
   const exam = exams.find((e) => e.examId === examId);
+  const lockReason = examEntryLockReason(exam, activeSession);
+  const lockMessage = examLockMessage(exam, activeSession);
   const section = classes.find((c) => c.classId === classId);
   const subject = mySubjects.find((s) => s.subjectId === subjectId);
 
@@ -245,30 +259,29 @@ export default function QuickBySubject() {
     focusBox(boxes[0]);
   }
 
-  const bad = (name: string): boolean => {
-    if (!subject) return false;
+  const boxError = (name: string): string | null => {
+    if (!subject || typed.absent) return null;
     const c = subject.components?.find((x) => x.name === name);
     const raw = name === WHOLE ? typed.marks : typed.parts[name] ?? '';
-    return fieldBad(c ? c.max : subject.fullMarks, raw);
+    return markFieldError(c ? c.max : subject.fullMarks, raw);
   };
+  const bad = (name: string): boolean => boxError(name) !== null;
   const anyBad = boxes.some(bad);
 
   const setBox = (name: string, raw: string) => {
     const v = cleanMark(raw);
+    setProblem('');
     setTyped((was) => (name === WHOLE
       ? { ...was, marks: v }
       : { ...was, parts: { ...was.parts, [name]: v } }));
   };
 
-  /** Enter walks the boxes, and saves out of the last one. */
-  function boxKey(ev: React.KeyboardEvent, name: string) {
+  /** Enter walks the boxes, and saves out of the last one; invalid marks block movement. */
+  function boxKey(ev: React.KeyboardEvent<HTMLInputElement>, name: string) {
+    const err = boxError(name);
+    if (blockInvalidMoveOnKeyDown(ev, err, setProblem)) return;
     if (ev.key !== 'Enter') return;
     ev.preventDefault();
-    if (bad(name)) {
-      setProblem(`That mark is more than ${name === WHOLE ? 'the paper' : name} is out of.`);
-      focusBox(name);
-      return;
-    }
     const next = nextBox(boxes, name);
     if (next) focusBox(next); else save();
   }
@@ -278,8 +291,8 @@ export default function QuickBySubject() {
 
   async function save() {
     if (!open || !subject || !exam) return;
-    if (exam.published) {
-      setProblem('That exam is published. Unpublish it first if a mark must be corrected.');
+    if (lockMessage) {
+      setProblem(lockMessage);
       return;
     }
     if (anyBad) { setProblem('A mark is above what that part is out of.'); return; }
@@ -336,12 +349,20 @@ export default function QuickBySubject() {
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 190px' }}>
             <label htmlFor="bsx">Exam</label>
-            <select id="bsx" value={examId} onChange={(e) => setExamId(e.target.value)}>
-              {exams.map((e) => (
-                <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}{e.published ? ' (published)' : ''}
-                </option>
-              ))}
+            <select id="bsx" value={examId} onChange={(e) => { setExamId(e.target.value); setOpen(null); setRoll(''); }}>
+              {exams.map((e) => {
+                const lock = examEntryLockReason(e, activeSession);
+                const suffix = lock === 'published'
+                  ? ' (published)'
+                  : lock === 'past_session'
+                    ? ' (past session)'
+                    : '';
+                return (
+                  <option key={e.examId} value={e.examId}>
+                    {e.examName} {e.examYear}{suffix}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div style={{ flex: '1 1 130px' }}>
@@ -376,10 +397,9 @@ export default function QuickBySubject() {
             Exams and subjects.
           </div>
         )}
-        {exam?.published && (
+        {lockMessage && (
           <div className="err">
-            This exam is published. Marks are shown but cannot be saved until it is
-            unpublished.
+            {lockMessage}
           </div>
         )}
         {subject && (
@@ -431,7 +451,7 @@ export default function QuickBySubject() {
         ) : null}
       </div>
 
-      {subject && (
+      {subject && !lockReason && (
         <div className="card">
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '0 1 130px' }}>
@@ -469,6 +489,7 @@ export default function QuickBySubject() {
                 {boxes.map((name) => {
                   const c = subject.components?.find((x) => x.name === name);
                   const raw = name === WHOLE ? typed.marks : typed.parts[name] ?? '';
+                  const err = boxError(name);
                   return (
                     <div key={name} style={{ flex: '0 1 130px' }}>
                       <label htmlFor={`qs-${name}`}>
@@ -477,11 +498,14 @@ export default function QuickBySubject() {
                       </label>
                       <input
                         id={`qs-${name}`} className="scan-input" inputMode="decimal"
+                        data-mark-field="1"
                         value={raw} disabled={typed.absent || busy}
-                        style={{ borderColor: bad(name) ? 'var(--bad)' : undefined }}
+                        style={{ borderColor: err ? 'var(--bad)' : undefined }}
                         onChange={(e) => setBox(name, e.target.value)}
                         onFocus={(e) => e.currentTarget.select()}
+                        onBlur={(e) => blockInvalidMoveOnBlur(e, err, setProblem)}
                         onKeyDown={(e) => boxKey(e, name)} />
+                      {err && <div style={{ color: 'var(--bad)', fontSize: 12 }}>{err}</div>}
                     </div>
                   );
                 })}

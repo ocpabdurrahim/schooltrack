@@ -38,10 +38,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.text.KeyboardOptions
+import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock
 import io.github.ocpabdurrahim.schooltrack.data.canEnterMarks
 import io.github.ocpabdurrahim.schooltrack.data.classesFor
+import io.github.ocpabdurrahim.schooltrack.data.examEntryLockReason
+import io.github.ocpabdurrahim.schooltrack.data.examLockMessage
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.subjectsFor
 import io.github.ocpabdurrahim.schooltrack.data.Chosen
 import io.github.ocpabdurrahim.schooltrack.data.Exam
@@ -101,11 +106,13 @@ fun ScanMarksScreen(
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     keys: IntegrationsRepository = remember { IntegrationsRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
+    var activeSession by remember { mutableStateOf(java.time.Year.now().value.toString()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var examId by remember { mutableStateOf("") }
@@ -127,10 +134,16 @@ fun ScanMarksScreen(
 
     LaunchedEffect(Unit) {
         try {
+            val loadedSettings = runCatching { admin.getSettings() }.getOrNull()
+            val sess = normalizeSessionYear(
+                loadedSettings?.sessionLabel,
+                java.time.Year.now().value.toString(),
+            )
+            activeSession = sess
             exams = repo.listExams()
             subjects = repo.listSubjects()
             classes = attendance.listClasses()
-            examId = exams.firstOrNull { !it.published }?.examId
+            examId = exams.firstOrNull { examEntryLockReason(it, sess) == null }?.examId
                 ?: exams.firstOrNull()?.examId.orEmpty()
             // Their OWN first section, not the school's.
             classId = access.classesFor(classes) { it.classId }
@@ -155,6 +168,8 @@ fun ScanMarksScreen(
     }
 
     val exam = exams.firstOrNull { it.examId == examId }
+    val lockReason = examEntryLockReason(exam, activeSession)
+    val lockMessage = examLockMessage(exam, activeSession)
     val section = classes.firstOrNull { it.classId == classId }
     val className = students.firstOrNull()?.className
         ?: section?.className.orEmpty()
@@ -337,7 +352,15 @@ fun ScanMarksScreen(
                 }
                 Picker(
                     "Exam",
-                    exams.map { it.examId to (it.examName + " " + it.examYear) },
+                    exams.map { e ->
+                        val lock = examEntryLockReason(e, activeSession)
+                        val suffix = when (lock) {
+                            ExamEntryLock.PUBLISHED -> " (published)"
+                            ExamEntryLock.PAST_SESSION -> " (past session)"
+                            null -> ""
+                        }
+                        e.examId to (e.examName + " " + e.examYear + suffix)
+                    },
                     examId,
                 ) { examId = it }
                 Picker("Section", myClasses.map { it.classId to it.displayName }, classId) {
@@ -369,8 +392,8 @@ fun ScanMarksScreen(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                if (exam?.published == true) {
-                    Problem("This exam is published. Unpublish it before correcting a mark.")
+                if (lockMessage != null) {
+                    Problem(lockMessage)
                 }
                 Problem(problem)
                 if (note.isNotEmpty()) {
@@ -380,6 +403,7 @@ fun ScanMarksScreen(
             }
         }
 
+        if (lockReason == null) {
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("The photograph", style = MaterialTheme.typography.titleMedium)
@@ -506,8 +530,9 @@ fun ScanMarksScreen(
                 }
             }
         }
+        }
 
-        if (checked != null) {
+        if (lockReason == null && checked != null) {
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("What was read", style = MaterialTheme.typography.titleMedium)
@@ -610,8 +635,8 @@ fun ScanMarksScreen(
                         onClick = {
                             val sub = subject ?: return@Button
                             val ex = exam ?: return@Button
-                            if (ex.published) {
-                                problem = "That exam is published. Unpublish it first."
+                            if (lockMessage != null) {
+                                problem = lockMessage
                                 return@Button
                             }
                             scope.launch {

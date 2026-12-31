@@ -27,15 +27,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock
 import io.github.ocpabdurrahim.schooltrack.data.canEnterMarks
 import io.github.ocpabdurrahim.schooltrack.data.classesFor
+import io.github.ocpabdurrahim.schooltrack.data.examEntryLockReason
+import io.github.ocpabdurrahim.schooltrack.data.examLockMessage
 import io.github.ocpabdurrahim.schooltrack.data.hasPapers
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.subjectsFor
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.Excluded
@@ -92,9 +98,11 @@ fun QuickBySubjectBody(
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
+    var activeSession by remember { mutableStateOf(java.time.Year.now().value.toString()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
 
@@ -118,13 +126,20 @@ fun QuickBySubjectBody(
 
     val rollFocus = remember { FocusRequester() }
     val boxFocus = remember { List(6) { FocusRequester() } }
+    val focusLock = remember { MarkFocusLock() }
 
     LaunchedEffect(Unit) {
         try {
+            val loadedSettings = runCatching { admin.getSettings() }.getOrNull()
+            val sess = normalizeSessionYear(
+                loadedSettings?.sessionLabel,
+                java.time.Year.now().value.toString(),
+            )
+            activeSession = sess
             exams = repo.listExams()
             subjects = repo.listSubjects()
             classes = attendance.listClasses()
-            examId = exams.firstOrNull { !it.published }?.examId
+            examId = exams.firstOrNull { examEntryLockReason(it, sess) == null }?.examId
                 ?: exams.firstOrNull()?.examId.orEmpty()
             // Their OWN first section, not the school's.
             val first = access.classesFor(classes) { it.classId }.firstOrNull()
@@ -143,6 +158,8 @@ fun QuickBySubjectBody(
     val mySubjects =
         access.subjectsFor(classId, subjectsForClass(subjects, className)) { it.subjectId }
     val exam = exams.firstOrNull { it.examId == examId }
+    val lockReason = examEntryLockReason(exam, activeSession)
+    val lockMessage = examLockMessage(exam, activeSession)
     val section = classes.firstOrNull { it.classId == classId }
     val subject = mySubjects.firstOrNull { it.subjectId == subjectId }
 
@@ -202,6 +219,7 @@ fun QuickBySubjectBody(
     fun rawOf(name: String) = if (name == WHOLE) typed.marks else typed.parts[name].orEmpty()
 
     fun bad(name: String): Boolean {
+        if (typed.absent) return false
         val s = subject ?: return false
         val c = s.components.firstOrNull { it.name == name }
         return fieldBad(c?.max ?: s.fullMarks, rawOf(name))
@@ -223,12 +241,12 @@ fun QuickBySubjectBody(
                 "add it to your papers."
             return
         }
-        if (exam?.published == true) {
-            problem = "That exam is published. Unpublish it before correcting a mark."
+        if (lockMessage != null) {
+            problem = lockMessage
             return
         }
         if (anyBad) {
-            problem = "A mark is above what that part is out of."
+            problem = "A mark is invalid or above what that part is out of."
             return
         }
         busy = true
@@ -289,9 +307,22 @@ fun QuickBySubjectBody(
             Column(Modifier.padding(16.dp)) {
                 Picker(
                     "Exam",
-                    exams.map { it.examId to (it.examName + " " + it.examYear) },
+                    exams.map { e ->
+                        val lock = examEntryLockReason(e, activeSession)
+                        val suffix = when (lock) {
+                            ExamEntryLock.PUBLISHED -> " (published)"
+                            ExamEntryLock.PAST_SESSION -> " (past session)"
+                            null -> ""
+                        }
+                        e.examId to (e.examName + " " + e.examYear + suffix)
+                    },
                     examId,
-                ) { examId = it }
+                ) {
+                    focusLock.clear()
+                    open = null
+                    roll = ""
+                    examId = it
+                }
                 Picker("Class", classNames.map { it to it }, className) { className = it }
                 Picker(
                     "Section",
@@ -315,8 +346,8 @@ fun QuickBySubjectBody(
                 if (access.hasPapers && classes.isNotEmpty() && mySubjects.isEmpty()) {
                     Problem("No subject is set up for " + className + " yet.")
                 }
-                if (exam?.published == true) {
-                    Problem("This exam is published. Unpublish it before correcting a mark.")
+                if (lockMessage != null) {
+                    Problem(lockMessage)
                 }
                 if (subject != null) {
                     Text(
@@ -355,7 +386,7 @@ fun QuickBySubjectBody(
             }
         }
 
-        if (subject != null) {
+        if (subject != null && lockReason == null) {
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     OutlinedTextField(
@@ -368,7 +399,13 @@ fun QuickBySubjectBody(
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(onDone = { commitRoll() }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(rollFocus),
+                        modifier = Modifier.fillMaxWidth()
+                            .focusRequester(rollFocus)
+                            .onFocusChanged { state ->
+                                if (state.isFocused) {
+                                    focusLock.checkFocusSteal("roll") { problem = it }
+                                }
+                            },
                     )
 
                     val who = open
@@ -393,45 +430,31 @@ fun QuickBySubjectBody(
                     if (who != null) {
                         boxes.forEachIndexed { i, name ->
                             val c = subject.components.firstOrNull { it.name == name }
-                            OutlinedTextField(
+                            MarkNumberField(
+                                fieldKey = "${who.studentId}:$name",
+                                label = if (c != null) {
+                                    c.name + " /" + c.max.toInt() +
+                                        " · pass " + c.pass.toInt()
+                                } else {
+                                    "Out of " + subject.fullMarks.toInt()
+                                },
                                 value = rawOf(name),
-                                onValueChange = { raw ->
-                                    val v = cleanMark(raw)
-                                    typed = if (name == WHOLE) {
-                                        typed.copy(marks = v)
-                                    } else {
-                                        typed.copy(parts = typed.parts + (name to v))
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        if (c != null) {
-                                            c.name + " /" + c.max.toInt() +
-                                                " · pass " + c.pass.toInt()
-                                        } else {
-                                            "Out of " + subject.fullMarks.toInt()
-                                        },
-                                    )
-                                },
-                                singleLine = true,
+                                max = c?.max ?: subject.fullMarks,
                                 enabled = !typed.absent && !busy,
-                                isError = bad(name),
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Number,
-                                    imeAction = if (nextBox(boxes, name) == null) ImeAction.Done
-                                    else ImeAction.Next,
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onNext = {
-                                        if (!bad(name) && i + 1 < boxFocus.size) {
-                                            runCatching { boxFocus[i + 1].requestFocus() }
-                                        }
-                                    },
-                                    onDone = { if (!bad(name)) scope.launch { save() } },
-                                ),
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                                    .focusRequester(boxFocus[i]),
-                            )
+                                lock = focusLock,
+                                requester = boxFocus[i],
+                                nextRequester = boxFocus.getOrNull(i + 1),
+                                isLast = nextBox(boxes, name) == null,
+                                onBlockedMove = { problem = it },
+                                onDone = { scope.launch { save() } },
+                            ) { v ->
+                                problem = ""
+                                typed = if (name == WHOLE) {
+                                    typed.copy(marks = v)
+                                } else {
+                                    typed.copy(parts = typed.parts + (name to v))
+                                }
+                            }
                         }
 
                         Row(
@@ -463,7 +486,10 @@ fun QuickBySubjectBody(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = typed.absent,
-                                onCheckedChange = { typed = typed.copy(absent = it) },
+                                onCheckedChange = {
+                                    if (it) focusLock.clear()
+                                    typed = typed.copy(absent = it)
+                                },
                             )
                             Text("Absent", style = MaterialTheme.typography.bodyMedium)
                         }
@@ -483,12 +509,12 @@ fun QuickBySubjectBody(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Button(
-                                enabled = !busy && !anyBad && exam?.published != true,
+                                enabled = !busy && !anyBad && lockReason == null,
                                 onClick = { scope.launch { save() } },
                             ) { Text(if (busy) "Saving…" else "Save and next roll") }
                             OutlinedButton(
                                 enabled = !busy,
-                                onClick = { open = null; typed = Typed(); roll = "" },
+                                onClick = { focusLock.clear(); open = null; typed = Typed(); roll = "" },
                             ) { Text("Cancel") }
                         }
                     }
@@ -510,7 +536,9 @@ fun QuickBySubjectBody(
                     )
                 }
             }
+        }
 
+        if (subject != null) {
             val log = enteredLog(roster, subject)
             if (log.isNotEmpty()) {
                 Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {

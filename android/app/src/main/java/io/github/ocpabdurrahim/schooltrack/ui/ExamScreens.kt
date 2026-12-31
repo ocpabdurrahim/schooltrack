@@ -68,12 +68,16 @@ import io.github.ocpabdurrahim.schooltrack.data.Typed
 import io.github.ocpabdurrahim.schooltrack.data.ZipEntry
 import io.github.ocpabdurrahim.schooltrack.data.asSitter
 import io.github.ocpabdurrahim.schooltrack.data.cellText
+import io.github.ocpabdurrahim.schooltrack.data.cleanMark
+import io.github.ocpabdurrahim.schooltrack.data.examEntryLockReason
+import io.github.ocpabdurrahim.schooltrack.data.examLockMessage
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.gradeDistribution
 import io.github.ocpabdurrahim.schooltrack.data.gradeFor
 import io.github.ocpabdurrahim.schooltrack.data.gradeForSubject
 import io.github.ocpabdurrahim.schooltrack.data.historicalCohort
 import io.github.ocpabdurrahim.schooltrack.data.meritOrder
+import io.github.ocpabdurrahim.schooltrack.data.overMax
 import io.github.ocpabdurrahim.schooltrack.data.parseMarkParts
 import io.github.ocpabdurrahim.schooltrack.data.partsAndTotal
 import io.github.ocpabdurrahim.schooltrack.data.periodLabelFor
@@ -98,6 +102,7 @@ import io.github.ocpabdurrahim.schooltrack.data.totalMarks
 import io.github.ocpabdurrahim.schooltrack.data.typedFrom
 import io.github.ocpabdurrahim.schooltrack.data.xlsxOf
 import io.github.ocpabdurrahim.schooltrack.data.zip
+import androidx.compose.ui.focus.FocusRequester
 import kotlinx.coroutines.launch
 
 // ===========================================================================
@@ -492,9 +497,11 @@ fun MarkEntryScreen(
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
+    var activeSession by remember { mutableStateOf(java.time.Year.now().value.toString()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var examId by remember { mutableStateOf("") }
@@ -511,6 +518,7 @@ fun MarkEntryScreen(
     var busy by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    ErrorSound(problem)
 
     // the paste panel: a tally read, filled into the grid, and saved by the
     // ordinary Save button like anything typed in by hand
@@ -524,10 +532,17 @@ fun MarkEntryScreen(
 
     LaunchedEffect(Unit) {
         try {
+            val loadedSettings = runCatching { admin.getSettings() }.getOrNull()
+            val sess = normalizeSessionYear(
+                loadedSettings?.sessionLabel,
+                java.time.Year.now().value.toString(),
+            )
+            activeSession = sess
             exams = repo.listExams()
             subjects = repo.listSubjects()
             classes = attendance.listClasses()
-            examId = exams.firstOrNull { !it.published }?.examId ?: exams.firstOrNull()?.examId.orEmpty()
+            examId = exams.firstOrNull { examEntryLockReason(it, sess) == null }?.examId
+                ?: exams.firstOrNull()?.examId.orEmpty()
             // Their OWN first section, not the school's: landing a teacher on a
             // class they cannot mark would only produce a refusal at Save.
             classId = access.classesFor(classes) { it.classId }
@@ -538,8 +553,9 @@ fun MarkEntryScreen(
         busy = false
     }
 
-
     val exam = exams.firstOrNull { it.examId == examId }
+    val lockReason = examEntryLockReason(exam, activeSession)
+    val lockMessage = examLockMessage(exam, activeSession)
     val className = students.firstOrNull()?.className.orEmpty()
     // The RULE is the control (teachesPaper in firestore.rules); these two
     // lines only spare a teacher from being offered a paper that would be
@@ -562,6 +578,10 @@ fun MarkEntryScreen(
     val sitters = subject?.let { sub ->
         students.filter { sitsSubject(sub, it.asSitter()) }
     } ?: students
+    val over = lockReason == null && subject != null &&
+        sitters.any { overMax(subject, entries[it.studentId] ?: Typed()) }
+    ErrorSound(if (over) "a mark is above the full marks or invalid" else "")
+    val focusLock = remember { MarkFocusLock() }
 
     // ---- the blank forms ------------------------------------------------
     //
@@ -715,10 +735,24 @@ fun MarkEntryScreen(
     ) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Picker("Exam", exams.map { it.examId to (it.examName + " " + it.examYear) }, examId) {
+                Picker(
+                    "Exam",
+                    exams.map { e ->
+                        val lock = examEntryLockReason(e, activeSession)
+                        val suffix = when (lock) {
+                            io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock.PUBLISHED -> " (published)"
+                            io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock.PAST_SESSION -> " (past session)"
+                            null -> ""
+                        }
+                        e.examId to (e.examName + " " + e.examYear + suffix)
+                    },
+                    examId,
+                ) {
+                    focusLock.clear()
                     examId = it
                 }
                 Picker("Section", myClasses.map { it.classId to it.displayName }, classId) {
+                    focusLock.clear()
                     classId = it
                 }
                 Picker(
@@ -727,7 +761,10 @@ fun MarkEntryScreen(
                         it.subjectId to it.subjectName + if (it.isOptional) " (4th)" else ""
                     },
                     subjectId,
-                ) { subjectId = it }
+                ) {
+                    focusLock.clear()
+                    subjectId = it
+                }
 
                 if (!access.hasPapers) {
                     Problem(
@@ -737,8 +774,8 @@ fun MarkEntryScreen(
                             "work as usual meanwhile.",
                     )
                 }
-                if (exam?.published == true) {
-                    Problem("This exam is published. Unpublish it before correcting a mark.")
+                if (lockMessage != null) {
+                    Problem(lockMessage)
                 }
                 if (access.hasPapers && classSubjects.isEmpty()) {
                     Problem("No subject is assigned to this class yet.")
@@ -872,68 +909,71 @@ fun MarkEntryScreen(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = pickPartsFile,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                ) {
+                if (lockReason == null) {
+                    OutlinedButton(
+                        onClick = pickPartsFile,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    ) {
+                        Text(
+                            if (fromFile.isBlank()) "Choose an Excel or CSV file"
+                            else "Choose another file",
+                        )
+                    }
                     Text(
-                        if (fromFile.isBlank()) "Choose an Excel or CSV file"
-                        else "Choose another file",
+                        "One heading row, then a row per student: Roll, then " +
+                            (
+                                if (partColumns.isNotEmpty()) {
+                                    partColumns.joinToString(", ") +
+                                        ", and a Total if you like — it is ignored " +
+                                        "here, because it is worked out from the parts."
+                                } else {
+                                    "Marks."
+                                }
+                                ) +
+                            " Write A for absent. Leave a box empty rather than " +
+                            "writing 0 in it: a zero is a mark.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
-                }
-                Text(
-                    "One heading row, then a row per student: Roll, then " +
-                        (
-                            if (partColumns.isNotEmpty()) {
-                                partColumns.joinToString(", ") +
-                                    ", and a Total if you like — it is ignored " +
-                                    "here, because it is worked out from the parts."
-                            } else {
-                                "Marks."
-                            }
-                            ) +
-                        " Write A for absent. Leave a box empty rather than " +
-                        "writing 0 in it: a zero is a mark.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                partsRead?.let { got ->
-                    if (got.problem.isNotEmpty()) {
-                        Problem(got.problem)
-                    } else {
-                        Text(
-                            "$partsFilled student(s) filled in from " +
-                                got.columns.keys.joinToString(" and ") +
-                                ". Check them below, then press Save marks.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Green,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                    }
-                    if (strangers.isNotEmpty()) {
-                        Text(
-                            "This section has no roll " +
-                                strangers.joinToString(", ") +
-                                " — those rows were left out. Is the file for a " +
-                                "different class?",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Muted,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    for (row in got.rows.filter { it.problem.isNotEmpty() }) {
-                        Text(
-                            "Row ${row.line}: ${row.problem}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Muted,
-                            modifier = Modifier.padding(top = 4.dp),
-                        )
+                    partsRead?.let { got ->
+                        if (got.problem.isNotEmpty()) {
+                            Problem(got.problem)
+                        } else {
+                            Text(
+                                "$partsFilled student(s) filled in from " +
+                                    got.columns.keys.joinToString(" and ") +
+                                    ". Check them below, then press Save marks.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Green,
+                                modifier = Modifier.padding(top = 10.dp),
+                            )
+                        }
+                        if (strangers.isNotEmpty()) {
+                            Text(
+                                "This section has no roll " +
+                                    strangers.joinToString(", ") +
+                                    " — those rows were left out. Is the file for a " +
+                                    "different class?",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
+                        for (row in got.rows.filter { it.problem.isNotEmpty() }) {
+                            Text(
+                                "Row ${row.line}: ${row.problem}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
                     }
                 }
             }
         }
 
+        if (lockReason == null) {
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text(
@@ -955,7 +995,13 @@ fun MarkEntryScreen(
                     )
                 }
 
-                sitters.forEach { s ->
+                val comps = subject?.components.orEmpty()
+                val colsPerStudent = comps.size.coerceAtLeast(1)
+                val boxRequesters = remember(sitters.size, colsPerStudent) {
+                    List(sitters.size * colsPerStudent) { FocusRequester() }
+                }
+
+                sitters.forEachIndexed { rowIdx, s ->
                     val typed = entries[s.studentId] ?: Typed()
                     val absent = typed.absent
                     val totals = subject?.let { partsAndTotal(it, typed) }
@@ -986,22 +1032,45 @@ fun MarkEntryScreen(
                         )
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        val comps = subject?.components.orEmpty()
                         if (comps.isEmpty()) {
-                            Field(
-                                "Marks", typed.marks, numeric = true,
+                            val idx = rowIdx
+                            MarkNumberField(
+                                fieldKey = s.studentId + ":total",
+                                label = "Marks",
+                                value = typed.marks,
+                                max = subject?.fullMarks ?: 100.0,
+                                enabled = !absent && !busy,
+                                lock = focusLock,
+                                requester = boxRequesters[idx],
+                                nextRequester = boxRequesters.getOrNull(idx + 1),
+                                isLast = idx == boxRequesters.lastIndex,
                                 modifier = Modifier.weight(1f),
-                            ) { entries = entries + (s.studentId to typed.copy(marks = it)) }
+                                onBlockedMove = { problem = it },
+                            ) {
+                                problem = ""
+                                entries = entries + (s.studentId to typed.copy(marks = cleanMark(it)))
+                            }
                         } else {
-                            comps.forEach { c ->
-                                Field(
-                                    c.name + " /" + c.max.toInt(),
-                                    typed.parts[c.name].orEmpty(),
-                                    numeric = true,
+                            comps.forEachIndexed { colIdx, c ->
+                                val idx = rowIdx * colsPerStudent + colIdx
+                                MarkNumberField(
+                                    fieldKey = s.studentId + ":" + c.name,
+                                    label = c.name + " /" + c.max.toInt(),
+                                    value = typed.parts[c.name].orEmpty(),
+                                    max = c.max,
+                                    enabled = !absent && !busy,
+                                    lock = focusLock,
+                                    requester = boxRequesters[idx],
+                                    nextRequester = boxRequesters.getOrNull(idx + 1),
+                                    isLast = idx == boxRequesters.lastIndex,
                                     modifier = Modifier.weight(1f).padding(end = 6.dp),
+                                    onBlockedMove = { problem = it },
                                 ) {
+                                    problem = ""
                                     entries = entries + (
-                                        s.studentId to typed.copy(parts = typed.parts + (c.name to it))
+                                        s.studentId to typed.copy(
+                                            parts = typed.parts + (c.name to cleanMark(it)),
+                                        )
                                         )
                                 }
                             }
@@ -1009,6 +1078,10 @@ fun MarkEntryScreen(
                         Checkbox(
                             checked = absent,
                             onCheckedChange = {
+                                if (it) {
+                                    focusLock.clear(s.studentId + ":total")
+                                    comps.forEach { c -> focusLock.clear(s.studentId + ":" + c.name) }
+                                }
                                 entries = entries + (s.studentId to typed.copy(absent = it))
                             },
                         )
@@ -1034,11 +1107,23 @@ fun MarkEntryScreen(
                     HorizontalDivider()
                 }
 
+                if (over) {
+                    Problem("One or more marks are invalid or above full marks.")
+                }
+
                 Button(
                     enabled = !busy && subject != null && sitters.isNotEmpty() &&
-                        exam?.published != true && mayEnter,
+                        lockReason == null && !over && mayEnter,
                     onClick = {
                         val s = subject ?: return@Button
+                        if (lockMessage != null) {
+                            problem = lockMessage
+                            return@Button
+                        }
+                        if (sitters.any { overMax(s, entries[it.studentId] ?: Typed()) }) {
+                            problem = "Fix invalid mark fields before saving."
+                            return@Button
+                        }
                         if (!access.canEnterMarks(classId, s.subjectId)) {
                             problem = "That paper is not yours to enter. Ask an " +
                                 "administrator to add it to your papers."
@@ -1089,6 +1174,7 @@ fun MarkEntryScreen(
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
+        }
         }
     }
 }

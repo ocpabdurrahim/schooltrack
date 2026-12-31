@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { getSettings } from '../data/admin';
 import { useAuth } from '../auth';
+import { currentYear } from '../data/fees';
+import { normalizeSessionYear } from '../data/session';
 import { useErrorSound } from '../errorsound';
 import { canEnterMarks, classesFor, subjectsFor } from '../data/teaching';
 import {
@@ -15,7 +18,11 @@ import {
   subjectsForClass,
 } from '../data/exams';
 import { type StudentDetail, findStudents } from '../data/people';
-import { partsAndTotal } from '../data/markentry';
+import {
+  examEntryLockReason,
+  examLockMessage,
+  partsAndTotal,
+} from '../data/markentry';
 import { getIntegrations, saveIntegrations } from '../data/integrations';
 import { listModels, modelsToTry, rankVisionModels, readSheets } from '../data/gemini';
 import { type SheetShot, fileToSheetShot, sheetSizeLabel } from '../data/sheetphoto';
@@ -46,6 +53,7 @@ export default function ScanMarks() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
 
   const [examId, setExamId] = useState('');
+  const [activeSession, setActiveSession] = useState(currentYear());
   const [classId, setClassId] = useState('');
   const [subjectId, setSubjectId] = useState('');
 
@@ -63,12 +71,16 @@ export default function ScanMarks() {
   const [hasKey, setHasKey] = useState<boolean | null>(null);
 
   useEffect(() => {
-    Promise.all([listExams(), listSubjects(), listClasses(), getIntegrations()])
-      .then(([e, s, c, keys]) => {
+    Promise.all([
+      listExams(), listSubjects(), listClasses(), getIntegrations(), getSettings().catch(() => null),
+    ])
+      .then(([e, s, c, keys, settings]) => {
+        const sess = normalizeSessionYear(settings?.sessionLabel, currentYear());
+        setActiveSession(sess);
         setExams(e);
         setSubjects(s);
         setClasses(c);
-        setExamId(e.find((x) => !x.published)?.examId ?? e[0]?.examId ?? '');
+        setExamId(e.find((x) => !examEntryLockReason(x, sess))?.examId ?? e[0]?.examId ?? '');
         // Their OWN first section, not the school's.
         setClassId(classesFor(access, c)[0]?.classId ?? '');
         setHasKey(keys.geminiApiKey !== '');
@@ -78,6 +90,8 @@ export default function ScanMarks() {
   }, []);
 
   const exam = exams.find((e) => e.examId === examId);
+  const lockReason = examEntryLockReason(exam, activeSession);
+  const lockMessage = examLockMessage(exam, activeSession);
   const section = classes.find((c) => c.classId === classId);
   const className = students[0]?.className ?? section?.className ?? '';
   // The RULE is the control (teachesPaper in firestore.rules); these lines
@@ -261,8 +275,8 @@ export default function ScanMarks() {
 
   async function save() {
     if (!checked || !subject || !exam) return;
-    if (exam.published) {
-      setProblem('That exam is published. Unpublish it first if a mark must be corrected.');
+    if (lockMessage) {
+      setProblem(lockMessage);
       return;
     }
     if (!canEnterMarks(access, classId, subject.subjectId)) {
@@ -332,11 +346,19 @@ export default function ScanMarks() {
           <label>
             Exam
             <select value={examId} onChange={(e) => setExamId(e.target.value)}>
-              {exams.map((e) => (
-                <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}{e.published ? ' (published)' : ''}
-                </option>
-              ))}
+              {exams.map((e) => {
+                const lock = examEntryLockReason(e, activeSession);
+                const suffix = lock === 'published'
+                  ? ' (published)'
+                  : lock === 'past_session'
+                    ? ' (past session)'
+                    : '';
+                return (
+                  <option key={e.examId} value={e.examId}>
+                    {e.examName} {e.examYear}{suffix}
+                  </option>
+                );
+              })}
             </select>
           </label>
           <label>
@@ -367,8 +389,10 @@ export default function ScanMarks() {
             : `${subject.subjectName} is marked as one mark out of ${subject.fullMarks}.`)}
           {' '}{sitters.length} student{sitters.length === 1 ? '' : 's'} sit it.
         </p>
+        {lockMessage && <div className="err">{lockMessage}</div>}
       </div>
 
+      {!lockReason && (
       <div className="card">
         <h2>The photograph</h2>
         <p className="muted small">
@@ -440,8 +464,9 @@ export default function ScanMarks() {
         {problem && <p className="bad">{problem}</p>}
         {note && <p className="good">{note}</p>}
       </div>
+      )}
 
-      {checked && (
+      {!lockReason && checked && (
         <div className="card">
           <h2>What was read</h2>
 
