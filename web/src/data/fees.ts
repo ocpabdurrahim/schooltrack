@@ -31,7 +31,13 @@ import { SCHOOL_ID, db } from '../firebase';
 import { todayInDhaka } from './attendance';
 import { type Exam, listExams, periodLabelFor } from './exams';
 import type { StudentDetail } from './people';
-import { TUITION_HEAD, netRate, waiverOn } from './privileges';
+import {
+  type ScholarshipPolicy,
+  TUITION_HEAD,
+  effectivePrivilege,
+  netRate,
+  waiverOn,
+} from './privileges';
 import { isFeeEligibleStudent } from './studentstatus';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
@@ -472,16 +478,27 @@ export async function absentCountsForSessions(
   return out;
 }
 
+async function readScholarshipPolicy(): Promise<ScholarshipPolicy> {
+  try {
+    const snap = await getDoc(doc(school(), 'settings', 'school'));
+    return snap.exists() ? (snap.data() as ScholarshipPolicy) : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function collectablesFor(
   student: StudentDetail,
   sessionYear: string,
 ): Promise<Collectable[]> {
-  const [heads, structure, settled, exams] = await Promise.all([
+  const [heads, structure, settled, exams, policy] = await Promise.all([
     listFeeHeads(),
     listStructure(),
     settledByPeriod(student.studentId),
     listExams(),
+    readScholarshipPolicy(),
   ]);
+  const privilege = effectivePrivilege(student.privilege, student.gender, sessionYear, policy);
 
   const hasPerAbsence = heads.some(
     (h) =>
@@ -512,7 +529,7 @@ export async function collectablesFor(
    */
   const add = (head: FeeHead, periodLabel: string, cardRate: number, units = 1) => {
     const effectiveRate = eligible ? cardRate : 0;
-    const waivedPerUnit = waiverOn(head.feeHeadId, effectiveRate, student.privilege);
+    const waivedPerUnit = waiverOn(head.feeHeadId, effectiveRate, privilege);
     const chargePerUnit = Math.max(0, effectiveRate - waivedPerUnit);
     const charge = Math.round(chargePerUnit * units * 100) / 100;
     const waived = Math.round(waivedPerUnit * units * 100) / 100;
@@ -827,11 +844,12 @@ export async function duesFor(
   students: StudentDetail[],
   sessionYear: string,
 ): Promise<Dues[]> {
-  const [heads, structure, payments, exams] = await Promise.all([
+  const [heads, structure, payments, exams, policy] = await Promise.all([
     listFeeHeads(),
     listStructure(),
     paymentsForSession(sessionYear),
     listExams(),
+    readScholarshipPolicy(),
   ]);
 
   const activeHeads = heads.filter((h) => h.active !== false);
@@ -878,7 +896,8 @@ export async function duesFor(
       if (!row?.amount) continue;
       // The student's OWN rate: a privilege is a standing change to what they
       // are charged, so it belongs in the expectation, not in the allowances.
-      const rate = netRate(head.feeHeadId, row.amount, student.privilege);
+      const privilege = effectivePrivilege(student.privilege, student.gender, sessionYear, policy);
+      const rate = netRate(head.feeHeadId, row.amount, privilege);
       if (head.frequency === 'MONTHLY') {
         expected += rate * (isTuitionHead(head) ? tuitionMonths : fullMonths);
       } else if (head.frequency === 'ONE_TIME') expected += rate;
@@ -1116,20 +1135,22 @@ export async function feeReport(
   sessionYear: string,
 ): Promise<{ statement: FeeStatement; receipts: Payment[] } | null> {
   try {
-    const [heads, structure, receipts, exams] = await Promise.all([
+    const [heads, structure, receipts, exams, policy] = await Promise.all([
       listFeeHeads(),
       listStructure(),
       paymentsFor(student.studentId),
       listExams(),
+      readScholarshipPolicy(),
     ]);
     const markedAbs = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
       ? (await absentDatesForStudent(student.studentId, sessionYear)).length
       : 0;
     const absenceCount = totalAbsentDaysFor(student, sessionYear, markedAbs);
+    const privilege = effectivePrivilege(student.privilege, student.gender, sessionYear, policy);
     return {
       statement: feeStatement(
         heads, structure, receipts, student.className, sessionYear,
-        monthsCountedFor(sessionYear), student.privilege,
+        monthsCountedFor(sessionYear), privilege,
         sessionExams(exams, sessionYear).length,
         absenceCount,
         2,
@@ -1154,16 +1175,17 @@ export async function studentFees(
   // student page and a parent's statement must never disagree.
   let expected: number | null = null;
   try {
-    const [heads, structure, exams] = await Promise.all([
-      listFeeHeads(), listStructure(), listExams(),
+    const [heads, structure, exams, policy] = await Promise.all([
+      listFeeHeads(), listStructure(), listExams(), readScholarshipPolicy(),
     ]);
     const markedAbs = heads.some((h) => h.active !== false && h.frequency === 'PER_ABSENCE')
       ? (await absentDatesForStudent(student.studentId, sessionYear).catch(() => [])).length
       : 0;
     const absenceCount = totalAbsentDaysFor(student, sessionYear, markedAbs);
+    const privilege = effectivePrivilege(student.privilege, student.gender, sessionYear, policy);
     expected = feeStatement(
       heads, structure, receipts ?? [], student.className, sessionYear,
-      monthsCountedFor(sessionYear), student.privilege,
+      monthsCountedFor(sessionYear), privilege,
       sessionExams(exams, sessionYear).length,
       absenceCount,
       2,

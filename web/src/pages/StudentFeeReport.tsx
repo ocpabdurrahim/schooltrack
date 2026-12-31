@@ -138,9 +138,10 @@ export default function StudentFeeReport() {
         students,
         payments,
         absencesBySession,
+        settings: school,
         filters: { sessionYear, className, classId, method, fromDate, toDate, status, query, sortBy },
       }),
-    [classes, heads, structure, exams, students, payments, absencesBySession, sessionYear, className, classId, method, fromDate, toDate, status, query, sortBy],
+    [classes, heads, structure, exams, students, payments, absencesBySession, school, sessionYear, className, classId, method, fromDate, toDate, status, query, sortBy],
   );
 
   const statusText =

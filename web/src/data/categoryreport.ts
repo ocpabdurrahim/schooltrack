@@ -11,7 +11,7 @@ import {
   totalAbsentDaysFor,
 } from './fees';
 import type { StudentDetail } from './people';
-import { netRate } from './privileges';
+import { type ScholarshipPolicy, effectivePrivilege, netRate } from './privileges';
 import { isFeeEligibleStudent } from './studentstatus';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -189,9 +189,10 @@ export function buildCategoryReport(input: {
   students: readonly StudentDetail[];
   payments: readonly Payment[];
   absencesBySession?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  settings?: ScholarshipPolicy;
   filters: CategoryReportFilters;
 }): CategoryReport {
-  const { heads, structure, exams, students, payments, absencesBySession, filters } = input;
+  const { heads, structure, exams, students, payments, absencesBySession, settings, filters } = input;
   const activeStudents = students.filter(isFeeEligibleStudent);
   const scopedStudents = activeStudents.filter(
     (s) =>
@@ -232,7 +233,8 @@ export function buildCategoryReport(input: {
             r.sessionYear === sess,
         );
         if (!row || !row.amount) continue;
-        const rate = netRate(h.feeHeadId, row.amount, st.privilege);
+        const priv = effectivePrivilege(st.privilege, st.gender, sess, settings);
+        const rate = netRate(h.feeHeadId, row.amount, priv);
         const add = rate * headExpectedMultiplier(h, months, examCount, absentDays, tuitionMonths);
         expectedByHead.set(
           h.feeHeadId,

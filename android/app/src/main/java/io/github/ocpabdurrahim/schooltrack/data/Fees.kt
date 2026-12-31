@@ -465,6 +465,8 @@ class FeesRepository(
         val structure = listStructure()
         val settled = settledByPeriod(student.studentId)
         val exams = ExamsRepository(db).listExams()
+        val settings = runCatching { AdminRepository(db).getSettings() }.getOrNull()
+        val effPrivilege = effectivePrivilege(student.privilege, student.gender, sessionYear, settings)
 
         val hasPerAbsence = heads.any { h ->
             h.frequency == Frequency.PER_ABSENCE && structure.any { r ->
@@ -482,7 +484,7 @@ class FeesRepository(
 
         fun add(head: FeeHead, period: String, cardRate: Double, units: Int = 1) {
             val effectiveRate = if (eligible) cardRate else 0.0
-            val waivedPerUnit = waiverOn(head.feeHeadId, effectiveRate, student.privilege)
+            val waivedPerUnit = waiverOn(head.feeHeadId, effectiveRate, effPrivilege)
             val chargePerUnit = (effectiveRate - waivedPerUnit).coerceAtLeast(0.0)
             val charge = kotlin.math.round(chargePerUnit * units * 100.0) / 100.0
             val waived = kotlin.math.round(waivedPerUnit * units * 100.0) / 100.0
@@ -786,9 +788,11 @@ class FeesRepository(
         val structure = listStructure()
         val receipts = paymentsForStudent(student.studentId)
         val examCount = sessionExams(ExamsRepository(db).listExams(), sessionYear).size
+        val settings = runCatching { AdminRepository(db).getSettings() }.getOrNull()
+        val effPrivilege = effectivePrivilege(student.privilege, student.gender, sessionYear, settings)
         feeStatement(
             heads, structure, receipts, student.className, sessionYear,
-            monthsCountedFor(sessionYear), student.privilege, examCount,
+            monthsCountedFor(sessionYear), effPrivilege, examCount,
         ) to receipts
     } catch (_: Exception) {
         null
@@ -810,6 +814,7 @@ class FeesRepository(
         val heads = listFeeHeads().filter { it.active }
         val structure = listStructure()
         val exams = sessionExams(ExamsRepository(db).listExams(), sessionYear)
+        val settings = runCatching { AdminRepository(db).getSettings() }.getOrNull()
         val payments = school().collection("payments")
             .whereArrayContains("sessionYears", sessionYear)
             .get().await().documents.map(::toPayment)
@@ -843,7 +848,8 @@ class FeesRepository(
                 } ?: continue
                 // The student's OWN rate: a privilege is a standing change to
                 // what they are charged, not an allowance on a receipt.
-                val rate = netRate(head.feeHeadId, row.amount, student.privilege)
+                val effPrivilege = effectivePrivilege(student.privilege, student.gender, sessionYear, settings)
+                val rate = netRate(head.feeHeadId, row.amount, effPrivilege)
                 when (head.frequency) {
                     Frequency.MONTHLY -> expected += rate * months
                     Frequency.ONE_TIME -> expected += rate

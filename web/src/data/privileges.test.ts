@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   PRIVILEGES,
   TUITION_HEAD,
+  effectivePrivilege,
   explainPrivilege,
+  femaleScholarshipApplies,
   netRate,
   normalPrivilege,
   privilegeOptions,
@@ -103,5 +105,24 @@ describe('what each arrangement waives', () => {
     expect(explainPrivilege('Donor family')).toBe('no tuition fee');
     expect(explainPrivilege('Scholarship')).toBe('no tuition fee');
     expect(explainPrivilege('')).toContain('full rate');
+  });
+});
+
+describe('female tuition scholarship policy', () => {
+  const from2027 = { femaleScholarshipEnabled: true, femaleScholarshipFrom: '2027' };
+  const allSessions = { femaleScholarshipEnabled: true, femaleScholarshipFrom: '' };
+
+  it('upgrades female General and Half-fee students to Scholarship from the configured session', () => {
+    expect(femaleScholarshipApplies('Female', '2027', from2027)).toBe(true);
+    expect(femaleScholarshipApplies('Female', '2026', from2027)).toBe(false);
+    expect(femaleScholarshipApplies('Male', '2027', from2027)).toBe(false);
+    expect(femaleScholarshipApplies('Girl', '2026', allSessions)).toBe(true);
+
+    expect(effectivePrivilege('General', 'Female', '2027', from2027)).toBe('Scholarship');
+    expect(effectivePrivilege('Half fee', 'Female', '2027', from2027)).toBe('Scholarship');
+    expect(effectivePrivilege('Donor family', 'Female', '2027', from2027)).toBe('Donor family');
+    expect(effectivePrivilege('General', 'Female', '2026', from2027)).toBe('General');
+    expect(effectivePrivilege('Half fee', 'Male', '2027', from2027)).toBe('Half fee');
+    expect(effectivePrivilege('General', 'Female', '2027', { femaleScholarshipEnabled: false })).toBe('General');
   });
 });

@@ -52,11 +52,13 @@ import io.github.ocpabdurrahim.schooltrack.data.Frequency
 import io.github.ocpabdurrahim.schooltrack.data.PaymentLine
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
+import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.annualSummaryFor
 import io.github.ocpabdurrahim.schooltrack.data.buildCustomLine
 import io.github.ocpabdurrahim.schooltrack.data.calcRowTotals
 import io.github.ocpabdurrahim.schooltrack.data.cleanMark
+import io.github.ocpabdurrahim.schooltrack.data.effectivePrivilege
 import io.github.ocpabdurrahim.schooltrack.data.expandGroupToLines
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.feeClassesFor
@@ -67,7 +69,6 @@ import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.isFeeEligibleStudent
 import io.github.ocpabdurrahim.schooltrack.data.matches
 import io.github.ocpabdurrahim.schooltrack.data.money
-import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.qtyPresetsFor
@@ -119,6 +120,7 @@ fun CollectScreen(
     // Session & cascading filters
     var year by remember { mutableStateOf(fees.currentYear()) }
     var sessionLabel by remember { mutableStateOf<String?>(null) }
+    var schoolSettings by remember { mutableStateOf<SchoolSettings?>(null) }
     val years = remember(sessionLabel) { sessionPickYears(fees.currentYear(), sessionLabel) }
 
     var className by remember { mutableStateOf("") }
@@ -170,6 +172,7 @@ fun CollectScreen(
                 allStudents
             }
             heads = loadedHeads
+            schoolSettings = settings
             sessionLabel = settings?.sessionLabel
             if (activeYear.isNotEmpty()) year = activeYear
 
@@ -383,7 +386,9 @@ fun CollectScreen(
     val balanceAfter = max(0.0, round2(summary.remainingDue - collectingTotal - collectingDiscount))
 
     val sCurrent = student
-    val privilege = sCurrent?.let { normalPrivilege(it.privilege) } ?: "General"
+    val privilege = sCurrent?.let {
+        effectivePrivilege(it.privilege, it.gender, year, schoolSettings)
+    } ?: "General"
 
     AdminScaffold(
         "Collect Student Fee",
@@ -548,7 +553,7 @@ fun CollectScreen(
                         )
                     }
                     Text(
-                        explainPrivilege(sCurrent.privilege),
+                        explainPrivilege(privilege),
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         modifier = Modifier.padding(top = 6.dp),

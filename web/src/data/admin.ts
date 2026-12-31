@@ -58,12 +58,17 @@ export type SchoolSettings = {
   attendanceAutoResetJan1?: boolean;
   /** Optional YYYY-MM-DD cutoff (e.g. "2027-01-01" or manual reset date). */
   attendanceStartDate?: string;
+  /** Government policy: waive monthly tuition (Scholarship) for all female students. */
+  femaleScholarshipEnabled?: boolean;
+  /** First 4-digit session year the female tuition scholarship applies to (blank = all sessions). */
+  femaleScholarshipFrom?: string;
 };
 
 export const DEFAULT_SETTINGS: SchoolSettings = {
   instituteName: 'My School',
   weekendDays: ['FRI', 'SAT'],
   attendanceAutoResetJan1: true,
+  femaleScholarshipEnabled: false,
 };
 
 export async function getSettings(): Promise<SchoolSettings | null> {
@@ -77,12 +82,15 @@ export async function getSettings(): Promise<SchoolSettings | null> {
 
 export async function saveSettings(s: SchoolSettings) {
   const startDate = (s.attendanceStartDate ?? '').trim();
+  const schFrom = (s.femaleScholarshipFrom ?? '').trim();
   await setDoc(
     doc(school(), 'settings', 'school'),
     stamp({
       ...clean(s),
       attendanceAutoResetJan1: s.attendanceAutoResetJan1 !== false,
       attendanceStartDate: /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : deleteField(),
+      femaleScholarshipEnabled: !!s.femaleScholarshipEnabled,
+      femaleScholarshipFrom: /^\d{4}$/.test(schFrom) ? schFrom : deleteField(),
     }),
     { merge: true },
   );

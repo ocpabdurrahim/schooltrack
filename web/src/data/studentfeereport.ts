@@ -17,7 +17,12 @@ import type { Exam } from './exams';
 import type { FeeHead, Payment, StructureRow } from './fees';
 import { isHeadChargedToStudent, isStudentEnrolledInSession, totalAbsentDaysFor } from './fees';
 import type { StudentDetail } from './people';
-import { PRIVILEGES, netRate, normalPrivilege } from './privileges';
+import {
+  PRIVILEGES,
+  type ScholarshipPolicy,
+  effectivePrivilege,
+  netRate,
+} from './privileges';
 import { type StudentEnrollmentStatus, isFeeEligibleStudent, normalStudentStatus } from './studentstatus';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -145,9 +150,10 @@ export function buildStudentFeeReport(input: {
   students: readonly StudentDetail[];
   payments: readonly Payment[];
   absencesBySession?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  settings?: (ScholarshipPolicy & { sessionLabel?: string }) | null;
   filters: StudentReportFilters;
 }): StudentFeeReport {
-  const { classes = [], heads, structure, exams, students, payments, absencesBySession, filters } = input;
+  const { classes = [], heads, structure, exams, students, payments, absencesBySession, settings, filters } = input;
   const classOrderMap = new Map(classes.map((c) => [c.classId, c.sortOrder]));
   const studentMap = new Map(students.map((s) => [s.studentId, s]));
   const headMap = new Map(heads.map((h) => [h.feeHeadId, h]));
@@ -177,7 +183,8 @@ export function buildStudentFeeReport(input: {
             r.sessionYear === sess,
         );
         if (!row || !row.amount) continue;
-        const rate = netRate(h.feeHeadId, row.amount, st.privilege);
+        const priv = effectivePrivilege(st.privilege, st.gender, sess, settings);
+        const rate = netRate(h.feeHeadId, row.amount, priv);
         const add = rate * headExpectedMultiplier(h, months, examCount, absentDays, tuitionMonths);
         addNestedAmount(expectedByStudentHead, st.studentId, h.feeHeadId, add);
         if (isFineFeeHead(h.feeHeadId, h)) fineExpected += add;
@@ -359,7 +366,12 @@ export function buildStudentFeeReport(input: {
       className: stu?.className ?? fb?.classLabel ?? '',
       section: stu?.section ?? '',
       classSortOrder: classOrderMap.get(classId) ?? 999,
-      privilege: normalPrivilege(stu?.privilege),
+      privilege: effectivePrivilege(
+        stu?.privilege,
+        stu?.gender,
+        filters.sessionYear || settings?.sessionLabel || '',
+        settings,
+      ),
       enrollmentStatus: stu ? normalStudentStatus(stu) : 'Running',
       receiptCount: receiptsByStudent.get(studentId)?.size ?? 0,
       unpaidCount: unpaidCountByStudent.get(studentId) ?? 0,

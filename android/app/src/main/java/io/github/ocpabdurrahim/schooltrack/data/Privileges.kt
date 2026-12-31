@@ -133,6 +133,41 @@ fun waiverOn(feeHeadId: String, rate: Double?, privilege: String?): Double {
     return floor(rate * pct / 100.0 + 0.5)
 }
 
+/**
+ * True when the school-wide government female tuition scholarship applies
+ * to a student with [gender] in [sessionYear].
+ */
+fun femaleScholarshipApplies(
+    gender: String?,
+    sessionYear: String?,
+    settings: SchoolSettings?,
+): Boolean {
+    if (settings?.femaleScholarshipEnabled != true) return false
+    if (normalSex(gender) != "F") return false
+    val from = normalizeSessionYear(settings.femaleScholarshipFrom, "")
+    if (!Regex("^\\d{4}$").matches(from)) return true
+    val sess = normalizeSessionYear(sessionYear, "")
+    return Regex("^\\d{4}$").matches(sess) && sess >= from
+}
+
+/**
+ * Standing privilege for fee calculation, upgrading female students to
+ * `Scholarship` (100% tuition waiver) when the school policy applies for
+ * [sessionYear] while keeping `Donor family` and prior sessions intact.
+ */
+fun effectivePrivilege(
+    storedPrivilege: String?,
+    gender: String?,
+    sessionYear: String?,
+    settings: SchoolSettings?,
+): String {
+    val base = normalPrivilege(storedPrivilege)
+    if (femaleScholarshipApplies(gender, sessionYear, settings)) {
+        if (base == "Regular" || base == "General" || base == "Half fee") return "Scholarship"
+    }
+    return base
+}
+
 /** What this student is actually charged for one period of one head. */
 fun netRate(feeHeadId: String, rate: Double?, privilege: String?): Double {
     if (rate == null || !rate.isFinite()) return 0.0

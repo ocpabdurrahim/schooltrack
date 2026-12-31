@@ -1,6 +1,7 @@
 package io.github.ocpabdurrahim.schooltrack.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -99,5 +100,26 @@ class PrivilegesTest {
         assertEquals("no tuition fee", explainPrivilege("Donor family"))
         assertEquals("no tuition fee", explainPrivilege("Scholarship"))
         assertTrue(explainPrivilege("").contains("full rate"))
+    }
+
+    @Test
+    fun femaleTuitionScholarshipUpgradesFemaleStudentsFromConfiguredSession() {
+        val from2027 = SchoolSettings(femaleScholarshipEnabled = true, femaleScholarshipFrom = "2027")
+        val allSessions = SchoolSettings(femaleScholarshipEnabled = true, femaleScholarshipFrom = null)
+
+        assertTrue(femaleScholarshipApplies("Female", "2027", from2027))
+        assertFalse(femaleScholarshipApplies("Female", "2026", from2027))
+        assertFalse(femaleScholarshipApplies("Male", "2027", from2027))
+        assertTrue(femaleScholarshipApplies("Girl", "2026", allSessions))
+
+        assertEquals("Scholarship", effectivePrivilege("Regular", "Female", "2027", from2027))
+        assertEquals("Scholarship", effectivePrivilege("Half fee", "Female", "2027", from2027))
+        assertEquals("Donor family", effectivePrivilege("Donor family", "Female", "2027", from2027))
+        assertEquals("Regular", effectivePrivilege("Regular", "Female", "2026", from2027))
+        assertEquals("Half fee", effectivePrivilege("Half fee", "Male", "2027", from2027))
+        assertEquals(
+            "Regular",
+            effectivePrivilege("Regular", "Female", "2027", SchoolSettings(femaleScholarshipEnabled = false)),
+        )
     }
 }

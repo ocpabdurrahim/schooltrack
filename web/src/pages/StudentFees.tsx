@@ -12,7 +12,7 @@ import {
   receiptBilledTotal,
 } from '../data/fees';
 import { type StudentDetail, getStudent } from '../data/people';
-import { explainPrivilege, normalPrivilege } from '../data/privileges';
+import { effectivePrivilege, explainPrivilege } from '../data/privileges';
 import { sessionPickYears } from '../data/session';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
@@ -100,7 +100,7 @@ export default function StudentFees() {
 
   /** Only shown when this student actually has a waiver: a column of dashes on
    *  every regular student's statement is noise, not information. */
-  const privilege = normalPrivilege(student?.privilege);
+  const privilege = effectivePrivilege(student?.privilege, student?.gender, session, school);
   const waived = (statement?.waived ?? 0) > 0;
 
   return (

@@ -38,8 +38,8 @@ import io.github.ocpabdurrahim.schooltrack.data.Payment
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
+import io.github.ocpabdurrahim.schooltrack.data.effectivePrivilege
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
-import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.sessionPickYears
 import io.github.ocpabdurrahim.schooltrack.data.studentFeesPrintHtml
@@ -138,7 +138,7 @@ fun StudentFeesScreen(
                 )
             }
             if (report.waived > 0) {
-                val privilege = normalPrivilege(student?.privilege)
+                val privilege = effectivePrivilege(student?.privilege, student?.gender, session, settings)
                 Text(
                     privilege + " — " + explainPrivilege(privilege) + ". " +
                         money(report.waived) + " off this session's bill. The rates below " +

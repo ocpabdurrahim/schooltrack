@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { getSettings } from '../data/admin';
+import { type SchoolSettings, getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
 import { feeClassesFor, studentMatchesSession } from '../data/classteacher';
 import {
@@ -29,7 +29,7 @@ import {
   money,
 } from '../data/fees';
 import { type StudentDetail, findStudents } from '../data/people';
-import { explainPrivilege, normalPrivilege } from '../data/privileges';
+import { effectivePrivilege, explainPrivilege } from '../data/privileges';
 import { normalizeSessionYear, sessionPickYears } from '../data/session';
 import { matchesStudent, searchNeedle } from '../data/studentsearch';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
@@ -48,6 +48,7 @@ export default function Collect() {
   // Session & cascading filters
   const [year, setYear] = useState(currentYear());
   const [sessionLabel, setSessionLabel] = useState<string | undefined>(undefined);
+  const [schoolSettings, setSchoolSettings] = useState<SchoolSettings | null>(null);
   const [className, setClassName] = useState('');
   const [classId, setClassId] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
@@ -103,6 +104,7 @@ export default function Collect() {
           setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
         }
         setHeads(fh.filter((h) => h.active !== false));
+        setSchoolSettings(settings);
         setSessionLabel(settings?.sessionLabel);
         if (activeYear) setYear(activeYear);
       })
@@ -349,7 +351,9 @@ export default function Collect() {
   const collectingDiscount = round2(lines.reduce((t, l) => t + l.discountAmount, 0));
   const balanceAfter = Math.max(0, round2(summary.remainingDue - collectingTotal - collectingDiscount));
 
-  const privilege = student ? normalPrivilege(student.privilege) : 'General';
+  const privilege = student
+    ? effectivePrivilege(student.privilege, student.gender, year, schoolSettings)
+    : 'General';
   const privBadgeClass =
     privilege === 'Scholarship'
       ? 'accent'
@@ -542,7 +546,7 @@ export default function Collect() {
                   </span>
                 </div>
                 <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>
-                  {explainPrivilege(student.privilege)}
+                  {explainPrivilege(privilege)}
                 </span>
               </div>
 

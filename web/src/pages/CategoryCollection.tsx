@@ -119,9 +119,10 @@ export default function CategoryCollection() {
         students,
         payments,
         absencesBySession,
+        settings: school,
         filters: { sessionYear, className, classId, method, fromDate, toDate },
       }),
-    [heads, structure, exams, students, payments, absencesBySession, sessionYear, className, classId, method, fromDate, toDate],
+    [heads, structure, exams, students, payments, absencesBySession, school, sessionYear, className, classId, method, fromDate, toDate],
   );
 
   const scopeParts = [

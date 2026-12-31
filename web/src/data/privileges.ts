@@ -26,6 +26,9 @@
  * This file has a twin: android/.../data/Privileges.kt.
  */
 
+import { normalizeSessionYear } from './session';
+import { normalSex } from './studentsearch';
+
 /** The four, in the order the pickers show them. */
 export const PRIVILEGES = ['General', 'Scholarship', 'Donor family', 'Half fee'];
 
@@ -141,6 +144,46 @@ export function waiverOn(
   if (pct <= 0) return 0;
   if (pct >= 100) return rate;
   return Math.round((rate * pct) / 100);
+}
+
+export type ScholarshipPolicy = {
+  femaleScholarshipEnabled?: boolean;
+  femaleScholarshipFrom?: string | null;
+} | null | undefined;
+
+/**
+ * True when the school-wide government female tuition scholarship applies
+ * to a student with [gender] in [sessionYear].
+ */
+export function femaleScholarshipApplies(
+  gender: string | null | undefined,
+  sessionYear: string | null | undefined,
+  policy: ScholarshipPolicy,
+): boolean {
+  if (!policy?.femaleScholarshipEnabled) return false;
+  if (normalSex(gender) !== 'F') return false;
+  const from = normalizeSessionYear(policy.femaleScholarshipFrom, '');
+  if (!/^\d{4}$/.test(from)) return true;
+  const sess = normalizeSessionYear(sessionYear, '');
+  return /^\d{4}$/.test(sess) && sess >= from;
+}
+
+/**
+ * Standing privilege for fee calculation, upgrading female students to
+ * `Scholarship` (100% tuition waiver) when the school policy applies for
+ * [sessionYear] while keeping `Donor family` and prior sessions intact.
+ */
+export function effectivePrivilege(
+  storedPrivilege: string | null | undefined,
+  gender: string | null | undefined,
+  sessionYear: string | null | undefined,
+  policy: ScholarshipPolicy,
+): string {
+  const base = normalPrivilege(storedPrivilege);
+  if (femaleScholarshipApplies(gender, sessionYear, policy)) {
+    if (base === 'General' || base === 'Half fee') return 'Scholarship';
+  }
+  return base;
 }
 
 /** What this student is actually charged for one period of one head. */

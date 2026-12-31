@@ -173,6 +173,45 @@ export default function Setup() {
           ))}
         </div>
 
+        <hr style={{ margin: '16px 0', border: 'none', borderTop: '1px solid var(--border, #e2e8f0)' }} />
+
+        <h3 style={{ margin: '0 0 6px' }}>Government female tuition scholarship</h3>
+        <p className="muted small" style={{ marginTop: 0 }}>
+          Automatically applies <strong>Scholarship</strong> (100% monthly tuition waiver)
+          to every female student across Collect Fee, Dues, Fee Statements, and Reports,
+          while keeping Exam, Session, Lab, and Fine fees intact.
+        </p>
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
+          <input
+            type="checkbox"
+            style={{ width: 'auto' }}
+            checked={!!s.femaleScholarshipEnabled}
+            onChange={(e) => {
+              const on = e.target.checked;
+              const defYear = /^\d{4}$/.test((s.sessionLabel ?? '').trim())
+                ? (s.sessionLabel ?? '').trim()
+                : '';
+              setS({
+                ...s,
+                femaleScholarshipEnabled: on,
+                femaleScholarshipFrom: on && !s.femaleScholarshipFrom ? defYear : s.femaleScholarshipFrom,
+              });
+            }}
+          />
+          Waive monthly tuition fee for all female students
+        </label>
+        {s.femaleScholarshipEnabled && (
+          <div>
+            <label htmlFor="fsch-from">Apply from session (optional, e.g. 2027 — leave blank for all sessions)</label>
+            <input
+              id="fsch-from"
+              placeholder="2027"
+              value={s.femaleScholarshipFrom ?? ''}
+              onChange={(e) => setS({ ...s, femaleScholarshipFrom: e.target.value })}
+            />
+          </div>
+        )}
+
         <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
         {saved && <span style={{ marginLeft: 12, color: 'var(--accent)' }}>{saved}</span>}
         {problem && <div className="err">{problem}</div>}

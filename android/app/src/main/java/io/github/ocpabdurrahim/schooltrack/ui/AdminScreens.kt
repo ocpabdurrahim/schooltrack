@@ -283,6 +283,66 @@ fun SchoolSetupScreen(
                     }
                 }
 
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                Text(
+                    "Government female tuition scholarship",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    "Waives monthly tuition fee (Scholarship) for every female student across " +
+                        "Collect Fee, Dues, and Fee Statements while keeping Exam, Session, Lab, " +
+                        "and Fine fees intact.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val on = !s.femaleScholarshipEnabled
+                            val defYear = s.sessionLabel.orEmpty().trim()
+                                .takeIf { Regex("^\\d{4}$").matches(it) }
+                            s = s.copy(
+                                femaleScholarshipEnabled = on,
+                                femaleScholarshipFrom = if (on && s.femaleScholarshipFrom.isNullOrBlank()) {
+                                    defYear
+                                } else {
+                                    s.femaleScholarshipFrom
+                                },
+                            )
+                        }
+                        .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = s.femaleScholarshipEnabled,
+                        onCheckedChange = { on ->
+                            val defYear = s.sessionLabel.orEmpty().trim()
+                                .takeIf { Regex("^\\d{4}$").matches(it) }
+                            s = s.copy(
+                                femaleScholarshipEnabled = on,
+                                femaleScholarshipFrom = if (on && s.femaleScholarshipFrom.isNullOrBlank()) {
+                                    defYear
+                                } else {
+                                    s.femaleScholarshipFrom
+                                },
+                            )
+                        },
+                    )
+                    Text(
+                        "Waive monthly tuition fee for all female students",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (s.femaleScholarshipEnabled) {
+                    Field(
+                        "Apply from session (e.g. 2027 — leave blank for all sessions)",
+                        s.femaleScholarshipFrom.orEmpty(),
+                        numeric = true,
+                    ) { s = s.copy(femaleScholarshipFrom = it) }
+                }
+
                 Button(
                     enabled = !busy,
                     onClick = {
