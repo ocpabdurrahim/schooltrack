@@ -227,6 +227,9 @@ fun SchoolTrackApp(
                     email = current.email,
                     access = current,
                     onCollected = { openReceipt = it; replaceWith(Screen.Receipt) },
+                    onOpenReceipts = { go(Screen.Receipts) },
+                    onOpenDues = { go(Screen.Dues) },
+                    onOpenStudentFees = { sid -> openStudent = sid; go(Screen.StudentFees) },
                     onBack = { back() },
                 )
 

@@ -24,7 +24,7 @@ import java.util.TimeZone
  *   3. EVERY LINE IS A SNAPSHOT of the rate when it was collected.
  */
 
-enum class Frequency { MONTHLY, ONE_TIME, EXAM }
+enum class Frequency { MONTHLY, ONE_TIME, EXAM, PER_ABSENCE }
 
 data class FeeHead(
     val feeHeadId: String,
@@ -33,6 +33,7 @@ data class FeeHead(
     val frequency: Frequency,
     val active: Boolean,
     val sortOrder: Long,
+    val terms: Long? = null,
 )
 
 data class StructureRow(
@@ -94,6 +95,7 @@ data class Collectable(
     val waived: Double,
     val paid: Double,        // money already taken
     val discount: Double,    // discount already allowed
+    val unitRate: Double? = null,
 ) {
     /**
      * A DISCOUNT SETTLES ITS SHARE: 500 billed, 100 allowed and 400 taken
@@ -253,6 +255,33 @@ val MONTHS = listOf(
 
 fun monthPeriod(monthIndex: Int, year: String) = MONTHS[monthIndex] + "-" + year
 fun sessionPeriod(year: String) = "SESSION-$year"
+fun absencePeriod(date: String) = "ABS-$date"
+fun absenceImportPeriod(year: String) = "ABSENCE-$year"
+
+/** First 0-based month index billed in [sessionYear] for [admissionDate] (inclusive). */
+fun monthlyStartIndex(sessionYear: String, admissionDate: String?): Int {
+    val clean = admissionDate.orEmpty().trim()
+    if (!Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(clean)) return 0
+    val admYear = clean.take(4)
+    if (admYear < sessionYear) return 0
+    if (admYear > sessionYear) return 12
+    val mIdx = (clean.substring(5, 7).toIntOrNull() ?: 1) - 1
+    return mIdx.coerceIn(0, 11)
+}
+
+fun isTuitionHead(head: FeeHead): Boolean =
+    head.feeHeadId == TUITION_HEAD || head.headCode.trim().uppercase() == TUITION_HEAD
+
+fun isHeadChargedToStudent(head: FeeHead, student: StudentDetail): Boolean {
+    val isAdm = head.feeHeadId == "ADMISSION" || head.headCode.trim().uppercase() == "ADMISSION"
+    return !(isAdm && student.newAdmission == false)
+}
+
+fun resolveExamTerms(head: FeeHead, defaultTerms: Int = 2): Int {
+    if (head.frequency != Frequency.EXAM) return 0
+    val t = head.terms?.toInt() ?: return defaultTerms
+    return if (t >= 0) t else defaultTerms
+}
 
 /**
  * True unless the student's explicit session year or admission year is strictly
@@ -304,6 +333,7 @@ class FeesRepository(
                 }.getOrDefault(Frequency.MONTHLY),
                 active = it.getBoolean("active") ?: true,
                 sortOrder = it.getLong("sortOrder") ?: 0,
+                terms = it.getLong("terms"),
             )
         }
 
@@ -377,37 +407,96 @@ class FeesRepository(
             .filter { it.examYear == sessionYear }
             .sortedWith(compareBy<Exam> { it.sortOrder }.thenBy { it.examId })
 
+    private fun billableMonthIndices(sessionYear: String, admissionDate: String? = null): IntRange {
+        val last = if (sessionYear == currentYear()) currentMonthIndex() else 11
+        val start = monthlyStartIndex(sessionYear, admissionDate)
+        return if (last < start) IntRange.EMPTY else start..last
+    }
+
+    private fun examPeriodLabels(head: FeeHead, exams: List<Exam>, sessionYear: String): List<String> {
+        val inSession = sessionExams(exams, sessionYear)
+        val labelOf: (Exam) -> String = { ex ->
+            ex.periodLabel.ifBlank { periodLabelFor(ex.examName, ex.examYear) }
+        }
+        val target = resolveExamTerms(head)
+        if (target == 0) return inSession.map(labelOf)
+        if (target == 2) {
+            val isTest = Regex("test|mock|model", RegexOption.IGNORE_CASE)
+            val halfRx = Regex("half|mid|1st|first", RegexOption.IGNORE_CASE)
+            val annualRx = Regex("annual|final", RegexOption.IGNORE_CASE)
+            val halfEx = inSession.firstOrNull { halfRx.containsMatchIn(it.examName) }
+                ?: inSession.firstOrNull { !isTest.containsMatchIn(it.examName) }
+                ?: inSession.firstOrNull()
+            val annualEx = inSession.firstOrNull { it != halfEx && annualRx.containsMatchIn(it.examName) }
+                ?: inSession.firstOrNull { it != halfEx && !isTest.containsMatchIn(it.examName) }
+                ?: inSession.firstOrNull { it != halfEx }
+            return listOf(
+                halfEx?.let(labelOf) ?: "HALF_YEARLY_EXAM-$sessionYear",
+                annualEx?.let(labelOf) ?: "ANNUAL_EXAM-$sessionYear",
+            )
+        }
+        if (target == 1) {
+            return listOf(inSession.firstOrNull()?.let(labelOf) ?: "TERM_1-$sessionYear")
+        }
+        val out = inSession.take(target).map(labelOf).toMutableList()
+        while (out.size < target) out += "TERM_${out.size + 1}-$sessionYear"
+        return out
+    }
+
+    suspend fun absentDatesForStudent(studentId: String, sessionYear: String): List<String> {
+        if (sessionYear.isBlank()) return emptyList()
+        val docs = school().collection("attendanceMarks")
+            .whereEqualTo("studentId", studentId)
+            .whereGreaterThanOrEqualTo("date", "$sessionYear-01-01")
+            .whereLessThanOrEqualTo("date", "$sessionYear-12-31")
+            .orderBy("date", Query.Direction.DESCENDING)
+            .get().await().documents
+        return docs.mapNotNull { d ->
+            if (d.getString("status") == "A") d.getString("date")?.takeIf { it.isNotBlank() } else null
+        }.distinct().sorted()
+    }
+
     /**
      * What this student could be asked to pay this session, minus what has
-     * already been collected.
-     *
-     * MONTHLY heads only up to the current month — billing a parent in March
-     * for December is how a dues list loses its credibility. EXAM heads list
-     * one row per exam set up for this session.
+     * already been collected. Twin of collectablesFor() in web/src/data/fees.ts.
      */
     suspend fun collectablesFor(student: StudentDetail, sessionYear: String): List<Collectable> {
         val heads = listFeeHeads().filter { it.active }
         val structure = listStructure()
         val settled = settledByPeriod(student.studentId)
-        val exams = sessionExams(ExamsRepository(db).listExams(), sessionYear)
+        val exams = ExamsRepository(db).listExams()
 
-        val lastMonth = if (sessionYear == currentYear()) currentMonthIndex() else 11
+        val hasPerAbsence = heads.any { h ->
+            h.frequency == Frequency.PER_ABSENCE && structure.any { r ->
+                r.feeHeadId == h.feeHeadId && r.className == student.className &&
+                    r.sessionYear == sessionYear && r.amount > 0.0
+            }
+        }
+        val absentDates = if (hasPerAbsence) absentDatesForStudent(student.studentId, sessionYear) else emptyList()
+
+        val eligible = isFeeEligibleStudent(student.status, student.studentStatus) &&
+            isStudentEnrolledInSession(student, sessionYear)
+        val fullMonthIndices = billableMonthIndices(sessionYear)
+        val tuitionMonthIndices = billableMonthIndices(sessionYear, student.admissionDate)
         val out = mutableListOf<Collectable>()
 
-        /**
-         * One period of one head, charged at this student's own rate.
-         *
-         * A period their privilege wipes out entirely is NOT offered: there
-         * is nothing to take, and a row of noughts only invites somebody to
-         * type into it. It does still appear when money was taken against it
-         * before the privilege was granted, so nothing already paid vanishes.
-         */
-        fun add(head: FeeHead, period: String, cardRate: Double) {
-            val waived = waiverOn(head.feeHeadId, cardRate, student.privilege)
-            val charge = (cardRate - waived).coerceAtLeast(0.0)
+        fun add(head: FeeHead, period: String, cardRate: Double, units: Int = 1) {
+            val effectiveRate = if (eligible) cardRate else 0.0
+            val waivedPerUnit = waiverOn(head.feeHeadId, effectiveRate, student.privilege)
+            val chargePerUnit = (effectiveRate - waivedPerUnit).coerceAtLeast(0.0)
+            val charge = kotlin.math.round(chargePerUnit * units * 100.0) / 100.0
+            val waived = kotlin.math.round(waivedPerUnit * units * 100.0) / 100.0
             val (paid, discount) = settled[head.feeHeadId + "|" + period] ?: (0.0 to 0.0)
             if (charge <= 0.0 && paid == 0.0 && discount == 0.0) return
-            out += Collectable(head, period, charge, waived, paid, discount)
+            out += Collectable(
+                head = head,
+                periodLabel = period,
+                grossAmount = charge,
+                waived = waived,
+                paid = paid,
+                discount = discount,
+                unitRate = if (units != 1) chargePerUnit else null,
+            )
         }
 
         for (head in heads) {
@@ -419,25 +508,69 @@ class FeesRepository(
             if (rate.amount <= 0.0) continue
 
             when (head.frequency) {
-                Frequency.MONTHLY ->
-                    for (m in 0..lastMonth) add(head, monthPeriod(m, sessionYear), rate.amount)
-                Frequency.ONE_TIME ->
-                    add(head, sessionPeriod(sessionYear), rate.amount)
-                Frequency.EXAM ->
-                    for (ex in exams) {
-                        val period = ex.periodLabel.ifBlank { periodLabelFor(ex.examName, ex.examYear) }
-                        add(head, period, rate.amount)
+                Frequency.MONTHLY -> {
+                    val indices = if (isTuitionHead(head)) tuitionMonthIndices else fullMonthIndices
+                    val billedMonths = mutableSetOf<String>()
+                    for (m in indices) {
+                        val pl = monthPeriod(m, sessionYear)
+                        billedMonths += pl
+                        add(head, pl, rate.amount)
                     }
+                    for ((k, taken) in settled) {
+                        if (!k.startsWith(head.feeHeadId + "|")) continue
+                        val pl = k.substring(head.feeHeadId.length + 1)
+                        if (!pl.endsWith("-$sessionYear") || pl in billedMonths) continue
+                        val (paid, discount) = taken
+                        if (paid == 0.0 && discount == 0.0) continue
+                        out += Collectable(head, pl, 0.0, 0.0, paid, discount)
+                    }
+                }
+                Frequency.ONE_TIME -> {
+                    val pl = sessionPeriod(sessionYear)
+                    if (isHeadChargedToStudent(head, student)) {
+                        add(head, pl, rate.amount)
+                    } else {
+                        val (paid, discount) = settled[head.feeHeadId + "|" + pl] ?: (0.0 to 0.0)
+                        if (paid > 0.0 || discount > 0.0) {
+                            out += Collectable(head, pl, 0.0, 0.0, paid, discount)
+                        }
+                    }
+                }
+                Frequency.EXAM -> {
+                    for (pl in examPeriodLabels(head, exams, sessionYear)) {
+                        add(head, pl, rate.amount)
+                    }
+                }
+                Frequency.PER_ABSENCE -> {
+                    val usedPeriods = mutableSetOf<String>()
+                    val importedDays = (student.importedAbsentDays[sessionYear] ?: 0).coerceAtLeast(0)
+                    val importPeriod = absenceImportPeriod(sessionYear)
+                    val (impPaid, impDisc) = settled[head.feeHeadId + "|" + importPeriod] ?: (0.0 to 0.0)
+                    if (importedDays > 0 || impPaid > 0.0 || impDisc > 0.0) {
+                        usedPeriods += importPeriod
+                        add(head, importPeriod, rate.amount, importedDays)
+                    }
+                    for (dt in absentDates) {
+                        val pl = absencePeriod(dt)
+                        usedPeriods += pl
+                        add(head, pl, rate.amount)
+                    }
+                    for ((k, taken) in settled) {
+                        if (!k.startsWith(head.feeHeadId + "|")) continue
+                        val pl = k.substring(head.feeHeadId.length + 1)
+                        val (paid, discount) = taken
+                        if (pl in usedPeriods || (paid == 0.0 && discount == 0.0)) continue
+                        out += Collectable(head, pl, 0.0, 0.0, paid, discount)
+                    }
+                }
             }
         }
         return out
     }
 
     /**
-     * Takes the money. The receipt number and the receipt are written in ONE
-     * transaction: if the counter cannot move, no receipt exists, and no two
-     * receipts can carry the same number. The document id IS the receipt
-     * number, so a retry cannot produce a second copy.
+     * Takes the money or issues an UNPAID 3-Part Challan.
+     * Receipt numbers come from a counter inside one Firestore transaction.
      */
     suspend fun collectPayment(
         student: StudentDetail,
@@ -446,45 +579,66 @@ class FeesRepository(
         paymentDate: String,
         remarks: String?,
         createdBy: String,
+        status: String = "PAID",
     ): String {
         require(lines.isNotEmpty()) { "nothing to collect" }
-        val total = lines.sumOf { it.amountPaid }
+        val cleanStatus = if (status == "UNPAID") "UNPAID" else "PAID"
+        val billed = kotlin.math.round(lines.sumOf { it.amountPaid } * 100.0) / 100.0
         val counterRef = school().collection("counters").document("receipts")
+
+        val storedLines = if (cleanStatus == "UNPAID") {
+            lines.map { l ->
+                mapOf(
+                    "feeHeadId" to l.feeHeadId,
+                    "headName" to l.headName,
+                    "sessionYear" to l.sessionYear,
+                    "periodLabel" to l.periodLabel,
+                    "grossAmount" to l.grossAmount,
+                    "discountAmount" to 0.0,
+                    "amountPaid" to 0.0,
+                    "billedAmount" to l.amountPaid,
+                    "pendingDiscount" to l.discountAmount,
+                )
+            }
+        } else {
+            lines.map { l ->
+                mapOf(
+                    "feeHeadId" to l.feeHeadId,
+                    "headName" to l.headName,
+                    "sessionYear" to l.sessionYear,
+                    "periodLabel" to l.periodLabel,
+                    "grossAmount" to l.grossAmount,
+                    "discountAmount" to l.discountAmount,
+                    "amountPaid" to l.amountPaid,
+                )
+            }
+        }
 
         return db.runTransaction { tx ->
             val snap = tx.get(counterRef)
             val next = if (snap.exists()) (snap.getLong("next") ?: 1L) else 1L
             val receiptNo = "RCPT-" + String.format(Locale.UK, "%06d", next)
 
-            tx.set(
-                school().collection("payments").document(receiptNo),
-                mapOf(
-                    "receiptNo" to receiptNo,
-                    "studentId" to student.studentId,
-                    "studentName" to student.fullName,
-                    "classLabel" to (student.className + " - " + student.section),
-                    "rollNo" to student.rollNo,
-                    "paymentDate" to paymentDate,
-                    "totalAmount" to total,
-                    "method" to method,
-                    "remarks" to remarks?.trim().orEmpty().ifBlank { null },
-                    "lines" to lines.map {
-                        mapOf(
-                            "feeHeadId" to it.feeHeadId,
-                            "headName" to it.headName,
-                            "sessionYear" to it.sessionYear,
-                            "periodLabel" to it.periodLabel,
-                            "grossAmount" to it.grossAmount,
-                            "discountAmount" to it.discountAmount,
-                            "amountPaid" to it.amountPaid,
-                        )
-                    },
-                    // denormalised so dues can be answered with one query
-                    "sessionYears" to lines.map { it.sessionYear }.distinct(),
-                    "createdBy" to createdBy,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                ),
+            val docData = mutableMapOf<String, Any?>(
+                "receiptNo" to receiptNo,
+                "studentId" to student.studentId,
+                "studentName" to student.fullName,
+                "classLabel" to (student.className + " - " + student.section),
+                "rollNo" to student.rollNo,
+                "paymentDate" to paymentDate,
+                "totalAmount" to (if (cleanStatus == "UNPAID") 0.0 else billed),
+                "method" to method,
+                "remarks" to remarks?.trim().orEmpty().ifBlank { null },
+                "lines" to storedLines,
+                "status" to cleanStatus,
+                // denormalised so dues can be answered with one query
+                "sessionYears" to lines.map { it.sessionYear }.distinct(),
+                "createdBy" to createdBy,
+                "createdAt" to FieldValue.serverTimestamp(),
             )
+            if (cleanStatus == "UNPAID") docData["billedTotal"] = billed
+
+            tx.set(school().collection("payments").document(receiptNo), docData)
             tx.set(counterRef, mapOf("next" to next + 1), SetOptions.merge())
             receiptNo
         }.await()
@@ -620,6 +774,7 @@ class FeesRepository(
                     Frequency.MONTHLY -> expected += rate * months
                     Frequency.ONE_TIME -> expected += rate
                     Frequency.EXAM -> expected += rate * examCount
+                    Frequency.PER_ABSENCE -> Unit
                 }
             }
             // A discount is not a debt: it reduces what is owed, exactly as on

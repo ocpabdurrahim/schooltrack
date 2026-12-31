@@ -53,6 +53,7 @@ private val FREQUENCY = listOf(
     Frequency.MONTHLY to "Every month",
     Frequency.ONE_TIME to "Once a session",
     Frequency.EXAM to "Per exam",
+    Frequency.PER_ABSENCE to "Per absence day",
 )
 
 private fun frequencyText(f: Frequency) = FREQUENCY.first { it.first == f }.second

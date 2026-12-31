@@ -44,6 +44,7 @@ data class StudentDetail(
     override val session: String? = null,
     val admissionDate: String? = null,
     val newAdmission: Boolean? = null,
+    val importedAbsentDays: Map<String, Int> = emptyMap(),
 ) : SearchableStudent
 
 /**
@@ -118,6 +119,13 @@ class PeopleRepository(
         session = d["session"] as? String,
         admissionDate = d["admissionDate"] as? String,
         newAdmission = d["newAdmission"] as? Boolean,
+        importedAbsentDays = (d["importedAbsentDays"] as? Map<*, *>).orEmpty()
+            .mapNotNull { (k, v) ->
+                val key = k as? String ?: return@mapNotNull null
+                val num = (v as? Number)?.toInt() ?: return@mapNotNull null
+                key to num
+            }
+            .toMap(),
     )
 
     suspend fun getStudent(studentId: String): StudentDetail? {
