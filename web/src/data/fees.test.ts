@@ -349,4 +349,19 @@ describe('feeStatement', () => {
     expect(isStudentEnrolledInSession({ session: '2026' }, '2026')).toBe(true);
     expect(isStudentEnrolledInSession({}, '2026')).toBe(true);
   });
+
+  it('resolves previous session rate amounts for Fee Setup prefilling', async () => {
+    const { previousSessionAmounts, previousSessionYear, structureId } = await import('./fees');
+    const struct = [
+      { id: structureId('TUITION', 'Class 7', '2026'), feeHeadId: 'TUITION', className: 'Class 7', sessionYear: '2026', amount: 300 },
+      { id: structureId('EXAM', 'Class 7', '2025'), feeHeadId: 'EXAM', className: 'Class 7', sessionYear: '2025', amount: 500 },
+    ];
+    expect(previousSessionYear(struct, '2027')).toBe('2026');
+    expect(previousSessionYear([], '2027')).toBe('2026');
+    expect(previousSessionAmounts(HEADS, struct, 'Class 7', '2026')).toEqual({
+      TUITION: '300',
+      ADMISSION: '',
+      EXAM: '',
+    });
+  });
 });

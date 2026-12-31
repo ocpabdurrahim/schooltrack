@@ -43,6 +43,9 @@ import io.github.ocpabdurrahim.schooltrack.data.feeClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
+import io.github.ocpabdurrahim.schooltrack.data.previousSessionAmounts
+import io.github.ocpabdurrahim.schooltrack.data.previousSessionYear
+import io.github.ocpabdurrahim.schooltrack.data.ratesToCopy
 import io.github.ocpabdurrahim.schooltrack.data.structureId
 import kotlinx.coroutines.launch
 
@@ -73,31 +76,49 @@ fun FeeSetupScreen(
     }
     var className by remember { mutableStateOf("") }
     var year by remember { mutableStateOf(fees.currentYear()) }
+    var sameAsPrevious by remember { mutableStateOf(false) }
     var amounts by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
 
-    suspend fun load() {
+    suspend fun load(initial: Boolean = false) {
         try {
             heads = fees.listFeeHeads()
             structure = fees.listStructure()
             val classes: List<ClassRow> = admin.listAllClasses().filter { it.active }
             classNames = classes.map { it.className }.distinct()
             if (className.isEmpty()) className = classNames.firstOrNull().orEmpty()
+            if (initial) {
+                val activeYear = runCatching {
+                    normalizeSessionYear(admin.getSettings()?.sessionLabel, fees.currentYear())
+                }.getOrDefault(fees.currentYear())
+                if (activeYear.isNotEmpty()) year = activeYear
+            }
         } catch (_: Exception) {
             problem = "Could not read the fee setup."
         }
         busy = false
     }
 
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(Unit) { load(initial = true) }
+
+    val prevYear = remember(structure, year) { previousSessionYear(structure, year) }
+    val copyableAll = remember(structure, prevYear, year) { ratesToCopy(structure, prevYear, year) }
 
     // the rate card for the chosen class and session, as editable text
-    LaunchedEffect(heads, structure, className, year) {
-        amounts = heads.associate { h ->
+    LaunchedEffect(heads, structure, className, year, prevYear) {
+        val existing = heads.associate { h ->
             val row = structure.firstOrNull { it.id == structureId(h.feeHeadId, className, year) }
             h.feeHeadId to (row?.amount?.let { money(it).replace(",", "") } ?: "")
+        }
+        val anyInTarget = heads.any { h ->
+            structure.any { it.id == structureId(h.feeHeadId, className, year) }
+        }
+        amounts = if (sameAsPrevious && prevYear.isNotEmpty() && prevYear != year.trim() && !anyInTarget) {
+            previousSessionAmounts(heads, structure, className, prevYear)
+        } else {
+            existing
         }
     }
 
@@ -168,6 +189,61 @@ fun FeeSetupScreen(
                 Text("Rates", style = MaterialTheme.typography.titleMedium)
                 Picker("Class", classNames.map { it to it }, className) { className = it }
                 Field("Session", year) { year = it }
+                if (prevYear.isNotEmpty() && prevYear != year.trim()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = sameAsPrevious,
+                            enabled = !busy && className.isNotEmpty(),
+                            onCheckedChange = { checked ->
+                                sameAsPrevious = checked
+                                problem = ""
+                                note = ""
+                                if (checked) {
+                                    val copied = previousSessionAmounts(heads, structure, className, prevYear)
+                                    val filled = heads.count { it.active && !copied[it.feeHeadId].isNullOrEmpty() }
+                                    amounts = copied
+                                    note = if (filled > 0) {
+                                        "Filled $filled field(s) from $prevYear for $className. Adjust if needed and tap Save rates."
+                                    } else {
+                                        "No saved rates found for $className in $prevYear."
+                                    }
+                                } else {
+                                    amounts = heads.associate { h ->
+                                        val row = structure.firstOrNull { it.id == structureId(h.feeHeadId, className, year) }
+                                        h.feeHeadId to (row?.amount?.let { money(it).replace(",", "") } ?: "")
+                                    }
+                                }
+                            },
+                        )
+                        Text("Same as Previous session ($prevYear)")
+                    }
+                    if (copyableAll.isNotEmpty()) {
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                busy = true; problem = ""; note = ""
+                                scope.launch {
+                                    try {
+                                        for (r in copyableAll) {
+                                            fees.saveStructure(r.feeHeadId, r.className, year.trim(), r.amount)
+                                        }
+                                        load()
+                                        note = "Copied ${copyableAll.size} rate(s) across classes from $prevYear to $year."
+                                    } catch (_: Exception) {
+                                        problem = REFUSED
+                                        busy = false
+                                    }
+                                }
+                            },
+                            modifier = Modifier.padding(top = 6.dp),
+                        ) {
+                            Text("Copy all classes from $prevYear (${copyableAll.size})")
+                        }
+                    }
+                }
                 Text(
                     "A rate is per class, not per section: Class 6 A and Class 6 B are " +
                         "charged the same. Leave a box empty and that head is not charged " +

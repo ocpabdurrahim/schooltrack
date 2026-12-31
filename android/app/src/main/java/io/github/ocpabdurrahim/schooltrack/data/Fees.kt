@@ -637,6 +637,38 @@ fun feeHeadIdFor(code: String): String =
 fun structureId(feeHeadId: String, className: String, sessionYear: String): String =
     (feeHeadId + "_" + className + "_" + sessionYear).replace(Regex("\\s+"), "-")
 
+/**
+ * Finds the previous 4-digit session year to copy rate-card figures from:
+ * prefers the most recent session strictly before [targetYear] that already has
+ * rate-card entries, falling back to `targetYear - 1`.
+ */
+fun previousSessionYear(structure: List<StructureRow>, targetYear: String): String {
+    val clean = targetYear.trim()
+    val targetNum = if (Regex("^\\d{4}$").matches(clean)) clean.toInt() else null
+    val available = structure.map { it.sessionYear.trim() }
+        .filter { Regex("^\\d{4}$").matches(it) }
+        .distinct()
+        .sortedByDescending { it.toInt() }
+    if (targetNum != null) {
+        return available.firstOrNull { it.toInt() < targetNum } ?: (targetNum - 1).toString()
+    }
+    return available.firstOrNull().orEmpty()
+}
+
+/**
+ * Builds editable rate-input strings for [heads] in `(className, sourceYear)`,
+ * falling back to empty strings when no rate existed in [sourceYear].
+ */
+fun previousSessionAmounts(
+    heads: List<FeeHead>,
+    structure: List<StructureRow>,
+    className: String,
+    sourceYear: String,
+): Map<String, String> = heads.associate { h ->
+    val row = structure.firstOrNull { it.id == structureId(h.feeHeadId, className, sourceYear) }
+    h.feeHeadId to (row?.amount?.let { money(it).replace(",", "") } ?: "")
+}
+
 /** One period's takings, broken down by fee head and by method. */
 fun breakdown(payments: List<Payment>): Triple<Double, List<Pair<String, Double>>, List<Pair<String, Double>>> {
     val byHead = linkedMapOf<String, Pair<String, Double>>()

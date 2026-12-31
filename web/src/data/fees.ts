@@ -250,6 +250,45 @@ export async function listStructure(): Promise<StructureRow[]> {
 export const structureId = (feeHeadId: string, className: string, sessionYear: string) =>
   `${feeHeadId}_${className}_${sessionYear}`.replace(/\s+/g, '-');
 
+/**
+ * Finds the previous 4-digit session year to copy rate-card figures from:
+ * prefers the most recent session strictly before `targetYear` that already has
+ * rate-card entries, falling back to `targetYear - 1`.
+ */
+export function previousSessionYear(
+  structure: readonly Pick<StructureRow, 'sessionYear'>[],
+  targetYear: string,
+): string {
+  const clean = targetYear.trim();
+  const targetNum = /^\d{4}$/.test(clean) ? Number(clean) : NaN;
+  const available = [...new Set(structure.map((r) => r.sessionYear.trim()))]
+    .filter((y) => /^\d{4}$/.test(y))
+    .sort((a, b) => Number(b) - Number(a));
+  if (Number.isFinite(targetNum)) {
+    const prior = available.find((y) => Number(y) < targetNum);
+    return prior ?? String(targetNum - 1);
+  }
+  return available[0] ?? '';
+}
+
+/**
+ * Builds editable rate-input strings for `heads` in `(className, sourceYear)`,
+ * falling back to empty strings when no rate existed in `sourceYear`.
+ */
+export function previousSessionAmounts(
+  heads: readonly Pick<FeeHead, 'feeHeadId'>[],
+  structure: readonly Pick<StructureRow, 'id' | 'amount'>[],
+  className: string,
+  sourceYear: string,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const h of heads) {
+    const row = structure.find((r) => r.id === structureId(h.feeHeadId, className, sourceYear));
+    out[h.feeHeadId] = row ? String(row.amount) : '';
+  }
+  return out;
+}
+
 export async function saveStructure(r: Omit<StructureRow, 'id'>) {
   const id = structureId(r.feeHeadId, r.className, r.sessionYear);
   await setDoc(

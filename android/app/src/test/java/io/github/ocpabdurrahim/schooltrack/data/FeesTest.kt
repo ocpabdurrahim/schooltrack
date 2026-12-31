@@ -286,4 +286,18 @@ class FeesTest {
         assertTrue(isStudentEnrolledInSession(futureSess, "2027"))
         assertTrue(isStudentEnrolledInSession(futureSess.copy(session = "2026"), "2026"))
     }
+
+    @Test
+    fun `previousSessionYear and previousSessionAmounts prefill Fee Setup from prior session`() {
+        val struct = listOf(
+            StructureRow(structureId("TUITION", "Class 7", "2026"), "TUITION", "Class 7", "2026", 300.0),
+            StructureRow(structureId("EXAM", "Class 7", "2025"), "EXAM", "Class 7", "2025", 500.0),
+        )
+        assertEquals("2026", previousSessionYear(struct, "2027"))
+        assertEquals("2026", previousSessionYear(emptyList(), "2027"))
+        assertEquals(
+            mapOf("TUITION" to "300", "ADMISSION" to "", "EXAM" to ""),
+            previousSessionAmounts(heads, struct, "Class 7", "2026"),
+        )
+    }
 }

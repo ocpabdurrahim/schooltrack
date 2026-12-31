@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { type ClassRow, listAllClasses } from '../data/admin';
+import { useEffect, useMemo, useState } from 'react';
+import { type ClassRow, getSettings, listAllClasses } from '../data/admin';
 import {
   type FeeHead,
   type Frequency,
@@ -8,10 +8,13 @@ import {
   deleteFeeHead,
   listFeeHeads,
   listStructure,
+  previousSessionAmounts,
+  previousSessionYear,
   saveFeeHead,
   saveStructure,
   structureId,
 } from '../data/fees';
+import { normalizeSessionYear, ratesToCopy } from '../data/session';
 
 const FREQUENCY: Record<Frequency, string> = {
   MONTHLY: 'Every month',
@@ -39,36 +42,113 @@ export default function FeeSetup() {
   const [form, setForm] = useState<typeof blank & { feeHeadId?: string }>({ ...blank });
   const [className, setClassName] = useState('');
   const [year, setYear] = useState(currentYear());
+  const [sameAsPrevious, setSameAsPrevious] = useState(false);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(true);
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState('');
 
-  const load = async () => {
-    const [h, s, c] = await Promise.all([listFeeHeads(), listStructure(), listAllClasses()]);
+  const load = async (initial = false) => {
+    const [h, s, c, settings] = await Promise.all([
+      listFeeHeads(),
+      listStructure(),
+      listAllClasses(),
+      initial ? getSettings().catch(() => null) : Promise.resolve(null),
+    ]);
     setHeads(h);
     setStructure(s);
-    setClasses(c.filter((x) => x.active !== false));
-    if (!className && c.length) setClassName(c[0].className);
+    const activeClasses = c.filter((x) => x.active !== false);
+    setClasses(activeClasses);
+    if (!className && activeClasses.length) setClassName(activeClasses[0].className);
+    if (initial && settings?.sessionLabel) {
+      const activeSession = normalizeSessionYear(settings.sessionLabel, currentYear());
+      if (activeSession) setYear(activeSession);
+    }
     setBusy(false);
   };
 
   useEffect(() => {
-    load().catch(() => {
+    load(true).catch(() => {
       setProblem('Could not read the fee setup. Only the head, accounts or the office may.');
       setBusy(false);
     });
   }, []);
 
+  const prevYear = useMemo(
+    () => previousSessionYear(structure, year),
+    [structure, year],
+  );
+  const copyableAllCount = useMemo(
+    () => ratesToCopy(structure, prevYear, year).length,
+    [structure, prevYear, year],
+  );
+
   // the rate card for the chosen class and session, as editable text
   useEffect(() => {
     const next: Record<string, string> = {};
+    let anyInTarget = false;
     for (const h of heads) {
       const row = structure.find((r) => r.id === structureId(h.feeHeadId, className, year));
+      if (row) anyInTarget = true;
       next[h.feeHeadId] = row ? String(row.amount) : '';
     }
-    setAmounts(next);
-  }, [heads, structure, className, year]);
+    if (sameAsPrevious && prevYear && prevYear !== year.trim() && !anyInTarget) {
+      setAmounts(previousSessionAmounts(heads, structure, className, prevYear));
+    } else {
+      setAmounts(next);
+    }
+  }, [heads, structure, className, year, prevYear]);
+
+  function toggleSameAsPrevious(checked: boolean) {
+    setSameAsPrevious(checked);
+    setProblem('');
+    setNote('');
+    if (!checked) {
+      const next: Record<string, string> = {};
+      for (const h of heads) {
+        const row = structure.find((r) => r.id === structureId(h.feeHeadId, className, year));
+        next[h.feeHeadId] = row ? String(row.amount) : '';
+      }
+      setAmounts(next);
+      return;
+    }
+    if (!prevYear || prevYear === year.trim()) return;
+    const copied = previousSessionAmounts(heads, structure, className, prevYear);
+    const filledCount = heads.filter(
+      (h) => h.active !== false && (copied[h.feeHeadId] ?? '') !== '',
+    ).length;
+    setAmounts(copied);
+    setNote(
+      filledCount > 0
+        ? `Filled ${filledCount} field${filledCount === 1 ? '' : 's'} from ${prevYear} for ${className}. Update any amount and click Save rates.`
+        : `No saved rates found for ${className} in ${prevYear}.`,
+    );
+  }
+
+  async function copyAllClassesFromPrevious() {
+    if (!prevYear || prevYear === year) return;
+    const planned = ratesToCopy(structure, prevYear, year);
+    if (!planned.length) {
+      setNote(`All rates from ${prevYear} are already set in ${year}.`);
+      return;
+    }
+    setBusy(true); setProblem(''); setNote('');
+    try {
+      for (const r of planned) {
+        await saveStructure({
+          feeHeadId: r.feeHeadId,
+          className: r.className,
+          sessionYear: year.trim(),
+          amount: r.amount,
+        });
+      }
+      await load();
+      setNote(`Copied ${planned.length} rate(s) across classes from ${prevYear} to ${year}. Edit any class below if needed.`);
+    } catch {
+      setProblem('Could not copy rates from previous session.');
+      setBusy(false);
+    }
+  }
 
   async function saveHead() {
     if (!form.headCode.trim() || !form.headName.trim()) {
@@ -242,6 +322,34 @@ export default function FeeSetup() {
             <input id="yr" value={year} onChange={(e) => setYear(e.target.value)} />
           </div>
         </div>
+
+        {prevYear && prevYear !== year.trim() && (
+          <div style={{
+            display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', marginTop: 12,
+          }}>
+            <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', margin: 0, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                style={{ width: 'auto', margin: 0 }}
+                checked={sameAsPrevious}
+                disabled={busy || !className}
+                onChange={(e) => toggleSameAsPrevious(e.target.checked)}
+              />
+              <span>Same as Previous session ({prevYear})</span>
+            </label>
+            {copyableAllCount > 0 && (
+              <button
+                type="button"
+                className="ghost"
+                style={{ marginTop: 0 }}
+                disabled={busy}
+                onClick={() => void copyAllClassesFromPrevious()}
+              >
+                Copy all classes from {prevYear} ({copyableAllCount})
+              </button>
+            )}
+          </div>
+        )}
 
         <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 14, marginBottom: 0 }}>
           A rate is per class, not per section: Class 6 A and Class 6 B are charged the same.
