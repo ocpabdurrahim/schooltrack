@@ -241,6 +241,8 @@ fun SchoolTrackApp(
 
                 screen == Screen.Receipt && current.canCollectFees -> ReceiptScreen(
                     receiptNo = openReceipt,
+                    access = current,
+                    onCollectAnother = { replaceWith(Screen.Collect) },
                     onBack = { back() },
                 )
 

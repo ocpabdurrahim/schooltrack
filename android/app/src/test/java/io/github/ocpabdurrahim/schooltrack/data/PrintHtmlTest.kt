@@ -307,5 +307,13 @@ class PrintHtmlTest {
         assertTrue(html.contains("Total Payable (Unpaid)"))
         assertTrue(html.contains("500"))
         assertTrue(html.contains("background: #ffffff !important"))
+
+        val challan = challan3PartPrintHtml(settings, unpaid, student("s1", "Sadia", 5))
+        assertTrue(challan.contains("A4 landscape"))
+        assertTrue(challan.contains("[ 1. Bank / Office Copy ]"))
+        assertTrue(challan.contains("[ 2. Student Copy ]"))
+        assertTrue(challan.contains("[ 3. School Copy ]"))
+        assertTrue(challan.contains("Five Hundred Taka Only"))
+        assertTrue(challan.contains("REG-5"))
     }
 }

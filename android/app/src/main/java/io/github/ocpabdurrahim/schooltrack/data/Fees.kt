@@ -644,6 +644,80 @@ class FeesRepository(
         }.await()
     }
 
+    /**
+     * Collects / marks an UNPAID challan as PAID in a single transaction.
+     * Twin of markReceiptPaid() in web/src/data/fees.ts and matches firestore.rules.
+     */
+    suspend fun markReceiptPaid(
+        receiptNo: String,
+        method: String,
+        paymentDate: String,
+        remarks: String?,
+        paidBy: String,
+    ): Payment {
+        val ref = school().collection("payments").document(receiptNo)
+        return db.runTransaction { tx ->
+            val snap = tx.get(ref)
+            if (!snap.exists()) throw IllegalStateException("Receipt not found")
+            val cur = toPayment(snap)
+            if (!cur.isUnpaid()) throw IllegalStateException("Receipt is already paid")
+
+            val settledLines = cur.lines.map { l ->
+                val disc = if (l.billedAmount != null || l.pendingDiscount > 0.0) {
+                    l.pendingDiscount
+                } else {
+                    l.discountAmount
+                }
+                val paid = l.billedAmount ?: l.amountPaid
+                PaymentLine(
+                    feeHeadId = l.feeHeadId,
+                    headName = l.headName,
+                    sessionYear = l.sessionYear,
+                    periodLabel = l.periodLabel,
+                    grossAmount = l.grossAmount,
+                    discountAmount = disc,
+                    amountPaid = paid,
+                )
+            }
+            val totalAmount = kotlin.math.round(settledLines.sumOf { it.amountPaid } * 100.0) / 100.0
+            val cleanRemarks = remarks?.trim()?.takeIf { it.isNotEmpty() }
+                ?: cur.remarks?.takeIf { it.isNotBlank() }
+
+            tx.update(
+                ref,
+                mapOf(
+                    "status" to "PAID",
+                    "totalAmount" to totalAmount,
+                    "method" to method,
+                    "paymentDate" to paymentDate,
+                    "remarks" to cleanRemarks,
+                    "lines" to settledLines.map { l ->
+                        mapOf(
+                            "feeHeadId" to l.feeHeadId,
+                            "headName" to l.headName,
+                            "sessionYear" to l.sessionYear,
+                            "periodLabel" to l.periodLabel,
+                            "grossAmount" to l.grossAmount,
+                            "discountAmount" to l.discountAmount,
+                            "amountPaid" to l.amountPaid,
+                        )
+                    },
+                    "paidAt" to FieldValue.serverTimestamp(),
+                    "paidBy" to paidBy,
+                ),
+            )
+
+            cur.copy(
+                status = "PAID",
+                totalAmount = totalAmount,
+                method = method,
+                paymentDate = paymentDate,
+                remarks = cleanRemarks,
+                lines = settledLines,
+            )
+        }.await()
+    }
+
     // -----------------------------------------------------------------------
     // reading back
 

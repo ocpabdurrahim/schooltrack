@@ -1020,6 +1020,199 @@ fun receiptPrintHtml(settings: SchoolSettings?, payment: Payment): String {
     return printDocument("Receipt ${payment.receiptNo}", landscape = false, bodyHtml = body)
 }
 
+private data class ChallanCopyDef(
+    val banner: String,
+    val sub: String,
+    val note: String,
+)
+
+private val CHALLAN_COPIES = listOf(
+    ChallanCopyDef(
+        banner = "[ 1. Bank / Office Copy ]",
+        sub = "To be kept at bank or office upon deposit",
+        note = "• Bank / Office cashier: Receive deposit, seal all 3 copies, retain this copy and return student & school copies.",
+    ),
+    ChallanCopyDef(
+        banner = "[ 2. Student Copy ]",
+        sub = "To be kept by student / guardian",
+        note = "• Student / Guardian: Please preserve this stamped copy carefully as official proof of fee payment.",
+    ),
+    ChallanCopyDef(
+        banner = "[ 3. School Copy ]",
+        sub = "To be kept in school accounts register",
+        note = "• School office: File this copy in the fee accounts ledger against the sequential receipt register.",
+    ),
+)
+
+private fun formatChallanDate(iso: String): String {
+    val m = Regex("^(\\d{4})-(\\d{2})-(\\d{2})$").matchEntire(iso.trim()) ?: return iso
+    return "${m.groupValues[3]}/${m.groupValues[2]}/${m.groupValues[1]}"
+}
+
+/**
+ * Renders the 3-Part A4 Landscape Bank / Student / School Fee Deposit Challan
+ * HTML matching web/src/pages/Receipt.tsx (transparent/clean print styling).
+ */
+fun challan3PartPrintHtml(
+    settings: SchoolSettings?,
+    payment: Payment,
+    student: StudentDetail? = null,
+): String {
+    val unpaid = payment.isUnpaid()
+    val billedTotal = payment.billedTotal()
+    val totalGross = kotlin.math.round(payment.lines.sumOf { it.grossAmount } * 100.0) / 100.0
+    val discount = kotlin.math.round(
+        payment.lines.sumOf { if (unpaid) it.pendingDiscount else it.discountAmount } * 100.0,
+    ) / 100.0
+    val items = summarizeChallanLines(payment.lines)
+    val sessions = payment.lines.map { it.sessionYear }.filter { it.isNotBlank() }.distinct()
+    val sessionText = if (sessions.isNotEmpty()) {
+        sessions.joinToString(", ")
+    } else {
+        settings?.sessionLabel ?: payment.paymentDate.take(4)
+    }
+    val subParts = listOfNotNull(
+        settings?.address?.takeIf { it.isNotBlank() },
+        settings?.eiin?.takeIf { it.isNotBlank() }?.let { "EIIN: $it" },
+    )
+    val words = takaInWords(if (unpaid) billedTotal else payment.totalAmount)
+    val regNo = student?.regNo?.takeIf { it.isNotBlank() }
+    val groupName = student?.groupName?.takeIf { it.isNotBlank() }
+
+    val css = """
+        .ch-row { display: flex; flex-direction: row; width: 100%; align-items: stretch; }
+        .ch-col { width: 32%; flex: 0 0 32%; padding: 0 2px; box-sizing: border-box; }
+        .ch-box {
+          background: transparent; border: 1px solid #1e293b; border-radius: 6px;
+          padding: 6px 8px; font-size: 7.4pt; line-height: 1.24;
+          display: flex; flex-direction: column; justify-content: space-between; height: 100%; box-sizing: border-box;
+        }
+        .ch-hdr { text-align: center; padding-bottom: 4px; border-bottom: 1.4px solid #000; }
+        .ch-sch { font-size: 8.8pt; font-weight: 800; color: #000; text-transform: uppercase; }
+        .ch-sub { font-size: 6pt; color: #333; margin-top: 1px; }
+        .ch-tbar { display: flex; justify-content: space-between; font-size: 6.4pt; font-weight: 700; margin-top: 3px; }
+        .ch-bann {
+          text-align: center; padding: 2px 4px; margin: 4px 0; border-radius: 4px;
+          border: 1px solid #000; font-size: 7pt; font-weight: 800; text-transform: uppercase; color: #000;
+        }
+        .ch-bsub { display: block; font-size: 5.7pt; font-weight: 400; text-transform: none; color: #333; }
+        .ch-meta {
+          border: .8px solid #64748b; border-radius: 5px; padding: 4px 6px; margin-bottom: 5px; font-size: 6.8pt;
+        }
+        .ch-mrow { display: flex; justify-content: space-between; gap: 4px; padding: 1px 0; }
+        .ch-mdiv { height: 1px; background: #cbd5e1; margin: 2px 0; }
+        .ch-pill { border: 1px solid #000; border-radius: 3px; padding: 0 4px; font-size: 6.2pt; font-weight: 700; }
+        table.ch-tbl { width: 100%; border-collapse: collapse; margin: 3px 0; }
+        table.ch-tbl th {
+          font-size: 6.7pt; padding: 2px 4px; text-align: left; color: #000; background: transparent;
+          border-top: 1px solid #000; border-bottom: 1.2px solid #000;
+        }
+        table.ch-tbl td {
+          font-size: 6.8pt; padding: 2.5px 4px; border-bottom: .5px solid #cbd5e1; background: transparent;
+        }
+        .ch-per { font-size: 5.8pt; color: #475569; }
+        .ch-sum { border: .8px solid #64748b; border-radius: 5px; padding: 4px 6px; margin-top: 4px; font-size: 6.8pt; }
+        .ch-hi { font-size: 7.8pt; font-weight: 800; border-top: 1px solid #000; padding-top: 2px; margin-top: 2px; }
+        .ch-wds { font-size: 5.9pt; font-style: italic; margin-top: 2px; }
+        .ch-sigs { display: flex; gap: 6px; margin-top: 14px; }
+        .ch-sig { flex: 1; text-align: center; border-top: .8px dashed #000; padding-top: 2px; font-size: 6pt; }
+        .ch-note { font-size: 5.5pt; color: #444; margin-top: 3px; }
+        .ch-cut { width: 2%; flex: 0 0 2%; display: flex; flex-direction: column; align-items: center; }
+        .ch-cline { flex: 1; border-left: 1px dashed #64748b; margin: 2px 0; }
+        .ch-scis { font-size: 7pt; color: #475569; }
+    """.trimIndent()
+
+    val body = buildString {
+        append("<div class=\"ch-row\">")
+        CHALLAN_COPIES.forEachIndexed { idx, copy ->
+            append("<div class=\"ch-col\"><div class=\"ch-box\"><div>")
+            append("<div class=\"ch-hdr\">")
+            append("<div class=\"ch-sch\">").append(esc(settings?.instituteName ?: "School")).append("</div>")
+            if (subParts.isNotEmpty()) {
+                append("<div class=\"ch-sub\">").append(esc(subParts.joinToString(" · "))).append("</div>")
+            }
+            append("<div class=\"ch-tbar\"><span>FEE DEPOSIT CHALLAN</span><span>Session: ")
+                .append(esc(sessionText)).append("</span></div>")
+            append("</div>")
+
+            append("<div class=\"ch-bann\">").append(esc(copy.banner))
+            append("<span class=\"ch-bsub\">").append(esc(copy.sub)).append("</span></div>")
+
+            append("<div class=\"ch-meta\">")
+            append("<div class=\"ch-mrow\"><span><strong>Receipt:</strong> ").append(esc(payment.receiptNo))
+                .append("</span><span><strong>Date:</strong> ").append(esc(formatChallanDate(payment.paymentDate)))
+                .append("</span></div>")
+            append("<div class=\"ch-mrow\"><span><strong>Method:</strong> ").append(esc(payment.method))
+                .append("</span><span><strong>Status:</strong> <span class=\"ch-pill\">")
+                .append(if (unpaid) "Unpaid" else "Paid").append("</span></span></div>")
+            append("<div class=\"ch-mdiv\"></div>")
+            append("<div class=\"ch-mrow\"><span><strong>Student:</strong> <strong>")
+                .append(esc(payment.studentName)).append("</strong></span>")
+            if (regNo != null) {
+                append("<span class=\"ch-pill\">").append(esc(regNo)).append("</span>")
+            }
+            append("</div>")
+            append("<div class=\"ch-mrow\"><span><strong>Class:</strong> ").append(esc(payment.classLabel))
+                .append(" (Roll: <strong>").append(payment.rollNo).append("</strong>)</span>")
+            if (groupName != null) append("<span>").append(esc(groupName)).append("</span>")
+            append("</div></div>")
+
+            append("<table class=\"ch-tbl\"><thead><tr><th>Fee Particulars</th>")
+            append("<th class=\"num\" style=\"width:32%\">Amount (৳)</th></tr></thead><tbody>")
+            for (item in items) {
+                val showAmt = if (unpaid) item.billedAmount else item.amountPaid
+                append("<tr><td><strong>").append(esc(item.headName)).append("</strong>")
+                if (item.periodSummary.isNotBlank()) {
+                    append("<div class=\"ch-per\">").append(esc(item.periodSummary)).append("</div>")
+                }
+                append("</td><td class=\"num bold\">৳").append(esc(money(showAmt))).append("</td></tr>")
+            }
+            append("</tbody></table>")
+
+            append("<div class=\"ch-sum\">")
+            append("<div class=\"ch-mrow\"><span>Total Gross:</span><strong>৳").append(esc(money(totalGross)))
+                .append("</strong></div>")
+            if (discount > 0.0) {
+                append("<div class=\"ch-mrow\"><span>Discount Allowed:</span><strong>-৳")
+                    .append(esc(money(discount))).append("</strong></div>")
+            }
+            if (unpaid) {
+                append("<div class=\"ch-mrow\"><span>Paid to Date:</span><strong>৳0</strong></div>")
+                append("<div class=\"ch-mrow ch-hi\"><span>Net Payable / Due:</span><span>৳")
+                    .append(esc(money(billedTotal))).append("</span></div>")
+                append("<div class=\"ch-wds\"><strong>In Words (Payable):</strong> ").append(esc(words))
+                    .append("</div>")
+            } else {
+                append("<div class=\"ch-mrow ch-hi\"><span>Total Paid:</span><span>৳")
+                    .append(esc(money(payment.totalAmount))).append("</span></div>")
+                append("<div class=\"ch-wds\"><strong>In Words:</strong> ").append(esc(words)).append("</div>")
+            }
+            append("</div></div>")
+
+            append("<div><div class=\"ch-sigs\">")
+            append("<div class=\"ch-sig\">Depositor / Student</div>")
+            append("<div class=\"ch-sig\">Bank / Cashier &amp; Seal</div>")
+            append("<div class=\"ch-sig\">School Accounts</div>")
+            append("</div><div class=\"ch-note\">").append(esc(copy.note)).append("</div></div>")
+            append("</div></div>")
+
+            if (idx < CHALLAN_COPIES.lastIndex) {
+                append("<div class=\"ch-cut\"><span class=\"ch-scis\">✂</span>")
+                append("<div class=\"ch-cline\"></div>")
+                append("<span class=\"ch-scis\">✂</span></div>")
+            }
+        }
+        append("</div>")
+    }
+
+    return printDocument(
+        title = "Challan ${payment.receiptNo}",
+        landscape = true,
+        extraCss = css,
+        bodyHtml = body,
+    )
+}
+
 fun studentFeesPrintHtml(
     settings: SchoolSettings?,
     student: StudentDetail,
