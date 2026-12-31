@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
-import { feeClassesFor } from '../data/classteacher';
+import { feeClassesFor, studentMatchesSession } from '../data/classteacher';
 import {
   type BuilderRowState,
   type CustomFeeItem,
@@ -38,6 +38,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function Collect() {
   const { access } = useAuth();
+  const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const navigate = useNavigate();
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -86,23 +87,28 @@ export default function Collect() {
       .then(([c, allStudents, fh, settings]) => {
         const scopedClasses = feeClassesFor(access, c);
         const allowedIds = new Set(scopedClasses.map((x) => x.classId));
-        const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+        const activeYear = normalizeSessionYear(settings?.sessionLabel, '');
         setClasses(scopedClasses);
-        setStudents(isCt ? allStudents.filter((s) => allowedIds.has(s.classId)) : allStudents);
-        if (isCt && scopedClasses.length > 0) {
+        setStudents(
+          isClassTeacherOnly
+            ? allStudents.filter(
+              (s) => allowedIds.has(s.classId) && studentMatchesSession(s.session, activeYear),
+            )
+            : allStudents,
+        );
+        if (isClassTeacherOnly && scopedClasses.length > 0) {
           setClassName(scopedClasses[0].className);
           if (scopedClasses.length === 1) setClassId(scopedClasses[0].classId);
-        } else if (isCt && scopedClasses.length === 0) {
+        } else if (isClassTeacherOnly && scopedClasses.length === 0) {
           setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
         }
         setHeads(fh.filter((h) => h.active !== false));
         setSessionLabel(settings?.sessionLabel);
-        const activeYear = normalizeSessionYear(settings?.sessionLabel, '');
         if (activeYear) setYear(activeYear);
       })
       .catch(() => setProblem('Could not load classes and students.'))
       .finally(() => setLoadingRoster(false));
-  }, []);
+  }, [access, isClassTeacherOnly]);
 
   const classNames = useMemo(
     () => [...new Set(classes.map((c) => c.className))],
@@ -195,8 +201,15 @@ export default function Collect() {
   }
 
   function resetFilters() {
-    setClassName('');
-    setClassId('');
+    if (isClassTeacherOnly && classes.length > 0) {
+      const firstGrade = classes[0].className;
+      const secs = classes.filter((c) => c.className === firstGrade);
+      setClassName(firstGrade);
+      setClassId(secs.length === 1 ? secs[0].classId : '');
+    } else {
+      setClassName('');
+      setClassId('');
+    }
     setGroupFilter('');
     setRollFilter('');
     setSearch('');
@@ -416,14 +429,18 @@ export default function Collect() {
             <div className="collect-field">
               <label htmlFor="ccl">Class / Grade</label>
               <select id="ccl" value={className} onChange={(e) => pickClass(e.target.value)}>
-                <option value="">All Classes</option>
+                {(!isClassTeacherOnly || classNames.length > 1) && (
+                  <option value="">{isClassTeacherOnly ? 'All My Classes' : 'All Classes'}</option>
+                )}
                 {classNames.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
             <div className="collect-field">
               <label htmlFor="cse">Section</label>
               <select id="cse" value={classId} onChange={(e) => pickSection(e.target.value)}>
-                <option value="">All Sections</option>
+                {(!isClassTeacherOnly || sectionOptions.length > 1) && (
+                  <option value="">{isClassTeacherOnly ? 'All My Sections' : 'All Sections'}</option>
+                )}
                 {sectionOptions.map((c) => (
                   <option key={c.classId} value={c.classId}>
                     {className ? (c.section || c.displayName) : c.displayName}

@@ -37,6 +37,7 @@ import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.sessionPickYears
+import io.github.ocpabdurrahim.schooltrack.data.studentMatchesSession
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
@@ -131,21 +132,30 @@ fun CollectScreen(
     }
 
     /** The chosen section's roll, in roll order, for the Student list. */
-    LaunchedEffect(classId) {
+    LaunchedEffect(classId, sessionLabel) {
+        val activeYear = normalizeSessionYear(sessionLabel, "")
         roster = if (classId.isEmpty()) {
             emptyList()
         } else {
-            try { people.findStudents(classId, "") } catch (_: Exception) { emptyList() }
+            val loaded = try { people.findStudents(classId, "") } catch (_: Exception) { emptyList() }
+            if (access?.isClassTeacherRole == true) {
+                loaded.filter { studentMatchesSession(it.session, activeYear) }
+            } else {
+                loaded
+            }
         }
     }
 
-    LaunchedEffect(search, classes) {
+    LaunchedEffect(search, classes, sessionLabel) {
         if (search.trim().length < 2) { found = emptyList(); return@LaunchedEffect }
         delay(250)
         val raw = try { people.findStudents(null, search) } catch (_: Exception) { emptyList() }
+        val activeYear = normalizeSessionYear(sessionLabel, "")
         found = if (access?.isClassTeacherRole == true) {
             val allowedIds = classes.map { it.classId }.toSet()
-            raw.filter { it.classId in allowedIds }.take(8)
+            raw.filter {
+                it.classId in allowedIds && studentMatchesSession(it.session, activeYear)
+            }.take(8)
         } else {
             raw.take(8)
         }
