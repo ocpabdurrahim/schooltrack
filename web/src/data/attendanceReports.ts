@@ -131,6 +131,7 @@ export async function marksForMonth(classId: string, month: string) {
  * which is what makes a figure per student affordable on a list of 78.
  */
 export async function marksBetween(classId: string, from: string, to: string) {
+  if (from > to) return [];
   const snap = await getDocs(query(
     collection(school(), 'attendanceMarks'),
     where('classId', '==', classId),

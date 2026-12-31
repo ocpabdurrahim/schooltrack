@@ -47,6 +47,9 @@ import io.github.ocpabdurrahim.schooltrack.data.AttendanceTotal
 import io.github.ocpabdurrahim.schooltrack.data.Dues
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
+import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
+import io.github.ocpabdurrahim.schooltrack.data.effectiveAttendanceMonthStart
+import io.github.ocpabdurrahim.schooltrack.data.effectiveAttendanceStartDate
 import io.github.ocpabdurrahim.schooltrack.data.FilterChoices
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
@@ -89,6 +92,7 @@ fun StudentsScreen(
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var classesLoaded by remember { mutableStateOf(false) }
     var activeSession by remember { mutableStateOf("") }
+    var schoolSettings by remember { mutableStateOf<SchoolSettings?>(null) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var selected by remember { mutableStateOf<SchoolClass?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -119,9 +123,8 @@ fun StudentsScreen(
         } catch (_: Exception) {
             problem = "Could not read the class list."
         }
-        activeSession = runCatching {
-            normalizeSessionYear(admin.getSettings()?.sessionLabel, "")
-        }.getOrDefault("")
+        schoolSettings = runCatching { admin.getSettings() }.getOrNull()
+        activeSession = normalizeSessionYear(schoolSettings?.sessionLabel, "")
         classesLoaded = true
         subjects = try { exams.listSubjects() } catch (_: Exception) { emptyList() }
     }
@@ -167,15 +170,20 @@ fun StudentsScreen(
     // Attendance, once there is a section to fetch it for: one query for the
     // whole section, so a figure per student costs nothing extra. A year of
     // marks for the whole school is not worth pulling to decorate a list.
-    LaunchedEffect(selected, allRows, thisYear) {
+    LaunchedEffect(selected, allRows, thisYear, schoolSettings) {
         val section = selected
         if (section == null || allRows.isEmpty()) {
             totals = emptyMap()
             return@LaunchedEffect
         }
         totals = try {
-            val from = if (thisYear) people.startOfYear() else people.startOfMonth()
-            val marks = reports.marksBetween(section.classId, from, attendance.todayInDhaka())
+            val today = attendance.todayInDhaka()
+            val from = if (thisYear) {
+                effectiveAttendanceStartDate(today, schoolSettings)
+            } else {
+                effectiveAttendanceMonthStart(today, schoolSettings)
+            }
+            val marks = reports.marksBetween(section.classId, from, today)
             attendanceTotals(
                 allRows.map { it.studentId },
                 marks.map { Triple(it.studentId, it.date, it.status) },

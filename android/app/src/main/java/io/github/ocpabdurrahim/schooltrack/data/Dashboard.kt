@@ -127,7 +127,9 @@ class DashboardRepository(
 
         // Both of these are allowed to fail: without them the bars are still
         // right, they just lose the weekend and holiday shading.
-        val weekendDays = admin.getSettings()?.weekendDays?.takeIf { it.isNotEmpty() }
+        val settings = admin.getSettings()
+        val cutoff = effectiveAttendanceStartDate(today, settings)
+        val weekendDays = settings?.weekendDays?.takeIf { it.isNotEmpty() }
             ?: listOf("FRI", "SAT")
         val holidays = try {
             holidayMap(reports.listHolidays(dates.first(), today))
@@ -137,14 +139,19 @@ class DashboardRepository(
 
         return try {
             dates.map { date ->
-                TrendDay(
-                    date = date,
-                    kind = kindOf(date, weekendDays, holidays),
-                    marked = count(marks.whereEqualTo("date", date)),
-                    present = count(
-                        marks.whereEqualTo("date", date).whereIn("status", listOf("P", "L")),
-                    ),
-                )
+                val kind = kindOf(date, weekendDays, holidays)
+                if (date < cutoff) {
+                    TrendDay(date = date, kind = kind, marked = 0, present = 0)
+                } else {
+                    TrendDay(
+                        date = date,
+                        kind = kind,
+                        marked = count(marks.whereEqualTo("date", date)),
+                        present = count(
+                            marks.whereEqualTo("date", date).whereIn("status", listOf("P", "L")),
+                        ),
+                    )
+                }
             }
         } catch (_: Exception) {
             null   // a role that cannot read marks gets no chart, not an error

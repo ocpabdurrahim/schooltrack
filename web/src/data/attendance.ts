@@ -1,15 +1,19 @@
 import {
+  type QueryConstraint,
   collection,
-  doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  doc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import { normalizeSessionYear } from './session';
 
 export type Status = 'P' | 'A' | 'L' | 'E';
 export const STATUS_LABEL: Record<Status, string> = {
@@ -49,6 +53,115 @@ export function todayInDhaka(): string {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(new Date());
+}
+
+/**
+ * Start date (YYYY-MM-DD) for active-session attendance calculations.
+ *
+ * When `attendanceAutoResetJan1 !== false` (the default), resets automatically
+ * every 1 January (`YYYY-01-01`) and also respects the active session year's
+ * 1 January (so switching to Session 2027 on Dec 31 cleanly starts at
+ * `2027-01-01`) plus any explicit `attendanceStartDate` set by the admin.
+ */
+export function effectiveAttendanceStartDate(
+  today: string,
+  settings?: {
+    sessionLabel?: string;
+    attendanceStartDate?: string;
+    attendanceAutoResetJan1?: boolean;
+  } | null,
+): string {
+  const calJan1 = `${today.slice(0, 4)}-01-01`;
+  const manual = /^\d{4}-\d{2}-\d{2}$/.test((settings?.attendanceStartDate ?? '').trim())
+    ? (settings?.attendanceStartDate ?? '').trim()
+    : '';
+  if (settings?.attendanceAutoResetJan1 === false) {
+    return manual || calJan1;
+  }
+  const sessYear = normalizeSessionYear(settings?.sessionLabel, '');
+  const sessJan1 = /^\d{4}$/.test(sessYear) ? `${sessYear}-01-01` : '';
+  return [calJan1, sessJan1, manual].filter(Boolean).sort().at(-1) ?? calJan1;
+}
+
+export function effectiveAttendanceMonthStart(
+  today: string,
+  settings?: {
+    sessionLabel?: string;
+    attendanceStartDate?: string;
+    attendanceAutoResetJan1?: boolean;
+  } | null,
+): string {
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const cutoff = effectiveAttendanceStartDate(today, settings);
+  return monthStart >= cutoff ? monthStart : cutoff;
+}
+
+/**
+ * Permanently clears saved `attendanceMarks` (and empty `attendance` day docs)
+ * for demo cleanup or manual attendance resets. Admin-only per Firestore rules.
+ */
+export async function resetAttendance(opts?: {
+  classId?: string;
+  fromDate?: string;
+  toDate?: string;
+}): Promise<{ deletedMarks: number; deletedSessions: number }> {
+  const classId = opts?.classId?.trim() || '';
+  const fromDate = opts?.fromDate?.trim() || '';
+  const toDate = opts?.toDate?.trim() || '';
+
+  const constraints: QueryConstraint[] = [];
+  if (classId) constraints.push(where('classId', '==', classId));
+  if (fromDate) constraints.push(where('date', '>=', fromDate));
+  if (toDate) constraints.push(where('date', '<=', toDate));
+
+  const marksSnap = await getDocs(
+    constraints.length ? query(marksRef(), ...constraints) : marksRef(),
+  );
+  const touchedDates = new Set<string>();
+  const refs = marksSnap.docs.map((d) => {
+    const dt = d.get('date');
+    if (typeof dt === 'string' && dt) touchedDates.add(dt);
+    return d.ref;
+  });
+
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + 400)) batch.delete(ref);
+    await batch.commit();
+  }
+
+  let deletedSessions = 0;
+  if (!classId) {
+    const sessConstraints: QueryConstraint[] = [];
+    if (fromDate) sessConstraints.push(where('date', '>=', fromDate));
+    if (toDate) sessConstraints.push(where('date', '<=', toDate));
+    const sessSnap = await getDocs(
+      sessConstraints.length
+        ? query(collection(schoolRef(), 'attendance'), ...sessConstraints)
+        : collection(schoolRef(), 'attendance'),
+    );
+    const sessRefs = sessSnap.docs.map((d) => d.ref);
+    for (let i = 0; i < sessRefs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const ref of sessRefs.slice(i, i + 400)) batch.delete(ref);
+      await batch.commit();
+    }
+    deletedSessions = sessRefs.length;
+  } else {
+    const checkDates = new Set(touchedDates);
+    if (fromDate && fromDate === toDate) checkDates.add(fromDate);
+    for (const dt of checkDates) {
+      const remaining = await getDocs(query(marksRef(), where('date', '==', dt), limit(1)));
+      if (remaining.empty) {
+        const batch = writeBatch(db);
+        batch.delete(doc(schoolRef(), 'attendance', dt));
+        await batch.commit();
+        deletedSessions += 1;
+      }
+    }
+  }
+
+  return { deletedMarks: refs.length, deletedSessions };
 }
 
 export type SchoolClass = {

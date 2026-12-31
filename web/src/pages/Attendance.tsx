@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import {
   STATUS_LABEL, type RegisterRow, type SchoolClass, type Status,
-  listClasses, loadRegister, mark, openSession, sessionOpened, todayInDhaka,
+  listClasses, loadRegister, mark, openSession, resetAttendance, sessionOpened, todayInDhaka,
 } from '../data/attendance';
 import { type MemberRow, listMembers } from '../data/admin';
 import { canMarkAttendance, classTeacherName, registersFor } from '../data/classteacher';
@@ -21,6 +21,10 @@ export default function Attendance() {
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetNote, setResetNote] = useState('');
+  const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
 
   useEffect(() => {
     listClasses()
@@ -91,6 +95,35 @@ export default function Attendance() {
     }
   }
 
+  async function clearDay() {
+    if (!isAdmin || !classId || !date || resetting) return;
+    if (!confirmReset) {
+      setConfirmReset(true);
+      return;
+    }
+    setResetting(true);
+    setProblem('');
+    setResetNote('');
+    try {
+      const { deletedMarks, deletedSessions } = await resetAttendance({
+        classId,
+        fromDate: date,
+        toDate: date,
+      });
+      setConfirmReset(false);
+      setResetNote(
+        deletedMarks > 0 || deletedSessions > 0
+          ? `Reset ${deletedMarks} mark(s) for ${date}.`
+          : `No attendance marks on ${date}.`,
+      );
+      await refresh();
+    } catch {
+      setProblem('Could not reset attendance. Only an administrator can reset marks.');
+    } finally {
+      setResetting(false);
+    }
+  }
+
   const present = rows.filter((r) => r.status === 'P' || r.status === 'L').length;
 
   return (
@@ -133,9 +166,27 @@ export default function Attendance() {
           <div style={{ flex: '1 1 180px' }}>
             <label htmlFor="dt">Date</label>
             <input id="dt" type="date" value={date} max={todayInDhaka()}
-                   onChange={(e) => setDate(e.target.value)} />
+                   onChange={(e) => { setDate(e.target.value); setConfirmReset(false); setResetNote(''); }} />
           </div>
+          {isAdmin && classId && (
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="ghost"
+                disabled={resetting}
+                onClick={() => void clearDay()}
+              >
+                {resetting ? 'Resetting…' : confirmReset ? 'Click again to reset day' : 'Reset this day'}
+              </button>
+              {confirmReset && !resetting && (
+                <button type="button" className="ghost" onClick={() => setConfirmReset(false)}>
+                  Cancel
+                </button>
+              )}
+            </div>
+          )}
         </div>
+        {resetNote && <p style={{ fontSize: 13, color: 'var(--accent)', margin: '10px 0 0' }}>{resetNote}</p>}
       </div>
 
       {problem && <div className="card"><div className="err">{problem}</div></div>}

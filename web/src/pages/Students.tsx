@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
-import { getSettings } from '../data/admin';
+import {
+  type SchoolClass,
+  effectiveAttendanceMonthStart,
+  effectiveAttendanceStartDate,
+  listClasses,
+  todayInDhaka,
+} from '../data/attendance';
+import { type SchoolSettings, getSettings } from '../data/admin';
 import {
   canEditStudentInClass,
   managedClassesFor,
@@ -13,7 +19,7 @@ import { type AttendanceTotal, attendanceTotals, marksBetween } from '../data/at
 import { type Subject, listSubjects } from '../data/exams';
 import { type Dues, currentYear, duesFor, money } from '../data/fees';
 import { normalGroup } from '../data/groups';
-import { type StudentDetail, findStudents, startOfMonth, startOfYear } from '../data/people';
+import { type StudentDetail, findStudents } from '../data/people';
 import { normalPrivilege } from '../data/privileges';
 import { normalReligion } from '../data/religions';
 import { normalStudentStatus } from '../data/studentstatus';
@@ -57,6 +63,7 @@ export default function Students() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classesLoaded, setClassesLoaded] = useState(false);
   const [activeSession, setActiveSession] = useState('');
+  const [schoolSettings, setSchoolSettings] = useState<SchoolSettings | null>(null);
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const myManagedClasses = isClassTeacherOnly ? managedClassesFor(access, classes) : [];
   const visibleClasses = isClassTeacherOnly ? myManagedClasses : classes;
@@ -78,6 +85,7 @@ export default function Students() {
     Promise.all([listClasses(), getSettings().catch(() => null)])
       .then(([cs, settings]) => {
         setClasses(cs);
+        setSchoolSettings(settings);
         setActiveSession(normalizeSessionYear(settings?.sessionLabel, ''));
         if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
           const mine = managedClassesFor(access, cs);
@@ -133,13 +141,16 @@ export default function Students() {
     if (!classId || allRows.length === 0) { setAttendance(new Map()); return; }
     let live = true;
     setExtras(true);
-    const from = since === 'year' ? startOfYear() : startOfMonth();
-    marksBetween(classId, from, todayInDhaka())
+    const today = todayInDhaka();
+    const from = since === 'year'
+      ? effectiveAttendanceStartDate(today, schoolSettings)
+      : effectiveAttendanceMonthStart(today, schoolSettings);
+    marksBetween(classId, from, today)
       .then((m) => { if (live) setAttendance(attendanceTotals(allRows, m)); })
       .catch(() => { if (live) setProblem('The list is here, but attendance could not be read.'); })
       .finally(() => { if (live) setExtras(false); });
     return () => { live = false; };
-  }, [classId, allRows, since]);
+  }, [classId, allRows, since, schoolSettings]);
 
   // The money, for anybody allowed to see it. Three queries however many
   // students are listed, so this one does not need a section first.

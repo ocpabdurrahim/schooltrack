@@ -26,6 +26,8 @@ data class SchoolSettings(
     val eiin: String? = null,
     val headTeacher: String? = null,
     val weekendDays: List<String> = listOf("FRI", "SAT"),
+    val attendanceAutoResetJan1: Boolean = true,
+    val attendanceStartDate: String? = null,
 )
 
 data class ClassRow(
@@ -160,10 +162,14 @@ class AdminRepository(
             eiin = d.getString("eiin"),
             headTeacher = d.getString("headTeacher"),
             weekendDays = (d.get("weekendDays") as? List<String>) ?: listOf("FRI", "SAT"),
+            attendanceAutoResetJan1 = d.getBoolean("attendanceAutoResetJan1") ?: true,
+            attendanceStartDate = d.getString("attendanceStartDate"),
         )
     }
 
     suspend fun saveSettings(s: SchoolSettings) {
+        val cleanStart = s.attendanceStartDate?.trim()
+            ?.takeIf { Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(it) }
         school().collection("settings").document("school").set(
             stamp(
                 mapOf(
@@ -173,6 +179,8 @@ class AdminRepository(
                     "eiin" to s.eiin,
                     "headTeacher" to s.headTeacher,
                     "weekendDays" to s.weekendDays,
+                    "attendanceAutoResetJan1" to s.attendanceAutoResetJan1,
+                    "attendanceStartDate" to (cleanStart ?: FieldValue.delete()),
                 ),
             ),
             SetOptions.merge(),

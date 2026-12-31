@@ -498,7 +498,7 @@ service cloud.firestore {
       match /attendance/{date} {
         allow read: if isStaff(s) || isGuardian(s);
         allow create, update: if hasRole(s, ['ADMIN', 'TEACHER', 'CLASS_TEACHER']) && stamped();
-        allow delete: if clearing(s);
+        allow delete: if isAdmin(s) || clearing(s);
       }
 
       match /attendanceMarks/{markId} {

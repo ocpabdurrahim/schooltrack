@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.classTeacherName
 import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.IntegrationsRepository
 import io.github.ocpabdurrahim.schooltrack.data.Removal
@@ -184,19 +185,30 @@ fun Problem(text: String) {
 // ===========================================================================
 // school setup + ownership
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun SchoolSetupScreen(
     onBack: () -> Unit,
     onReset: () -> Unit = {},
     onNewSession: () -> Unit = {},
     repo: AdminRepository = remember { AdminRepository() },
+    attendanceRepo: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     val scope = rememberCoroutineScope()
     var s by remember { mutableStateOf(SchoolSettings()) }
     var busy by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+
+    var allClasses by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
+    var resetClassId by remember { mutableStateOf("") }
+    var resetExpanded by remember { mutableStateOf(false) }
+    var resetFrom by remember { mutableStateOf("") }
+    var resetTo by remember { mutableStateOf("") }
+    var confirmResetAtt by remember { mutableStateOf(false) }
+    var resetAttBusy by remember { mutableStateOf(false) }
+    var resetAttNote by remember { mutableStateOf("") }
+    var resetAttProblem by remember { mutableStateOf("") }
 
     // The Gemini key, for reading photographed mark sheets. Kept apart from
     // the settings above because it is kept apart in the database too:
@@ -212,6 +224,7 @@ fun SchoolSetupScreen(
     LaunchedEffect(Unit) {
         repo.getSettings()?.let { s = it }
         integrations.get().let { keyOnFile = it.geminiApiKey; model = it.geminiModel }
+        allClasses = runCatching { repo.listAllClasses() }.getOrDefault(emptyList())
         busy = false
     }
 
@@ -243,6 +256,33 @@ fun SchoolSetupScreen(
                     }
                 }
 
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { s = s.copy(attendanceAutoResetJan1 = !s.attendanceAutoResetJan1) }
+                        .padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(
+                        checked = s.attendanceAutoResetJan1,
+                        onCheckedChange = { s = s.copy(attendanceAutoResetJan1 = it) },
+                    )
+                    Text(
+                        "Auto-reset attendance summaries every 1 January",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
+                Field(
+                    "Attendance start date (optional, YYYY-MM-DD)",
+                    s.attendanceStartDate.orEmpty(),
+                ) { s = s.copy(attendanceStartDate = it) }
+                if (!s.attendanceStartDate.isNullOrBlank()) {
+                    TextButton(onClick = { s = s.copy(attendanceStartDate = null) }) {
+                        Text("Clear start date")
+                    }
+                }
+
                 Button(
                     enabled = !busy,
                     onClick = {
@@ -261,6 +301,125 @@ fun SchoolSetupScreen(
                          modifier = Modifier.padding(top = 8.dp))
                 }
                 Problem(problem)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Reset recorded attendance", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Clears demo or earlier attendance marks so students start fresh. " +
+                        "Leave dates empty (YYYY-MM-DD) to delete all recorded marks for the chosen scope.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+                )
+
+                ExposedDropdownMenuBox(
+                    expanded = resetExpanded,
+                    onExpandedChange = { resetExpanded = !resetExpanded },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val chosenName = allClasses.firstOrNull { it.classId == resetClassId }?.displayName
+                        ?: "All sections"
+                    OutlinedTextField(
+                        value = chosenName,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Section") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = resetExpanded) },
+                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+                    )
+                    ExposedDropdownMenu(
+                        expanded = resetExpanded,
+                        onDismissRequest = { resetExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All sections") },
+                            onClick = {
+                                resetClassId = ""
+                                resetExpanded = false
+                                confirmResetAtt = false
+                            },
+                        )
+                        allClasses.forEach { c ->
+                            DropdownMenuItem(
+                                text = { Text(c.displayName) },
+                                onClick = {
+                                    resetClassId = c.classId
+                                    resetExpanded = false
+                                    confirmResetAtt = false
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Field("From date (optional, YYYY-MM-DD)", resetFrom) {
+                    resetFrom = it; confirmResetAtt = false
+                }
+                Field("To date (optional, YYYY-MM-DD)", resetTo) {
+                    resetTo = it; confirmResetAtt = false
+                }
+
+                Row(
+                    Modifier.padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        enabled = !resetAttBusy,
+                        onClick = {
+                            if (!confirmResetAtt) {
+                                confirmResetAtt = true
+                                resetAttNote = ""
+                                resetAttProblem = ""
+                                return@OutlinedButton
+                            }
+                            resetAttBusy = true
+                            resetAttNote = ""
+                            resetAttProblem = ""
+                            scope.launch {
+                                try {
+                                    val res = attendanceRepo.resetAttendance(
+                                        classId = resetClassId.ifBlank { null },
+                                        fromDate = resetFrom.ifBlank { null },
+                                        toDate = resetTo.ifBlank { null },
+                                    )
+                                    confirmResetAtt = false
+                                    resetAttNote = if (res.deletedMarks > 0 || res.deletedSessions > 0) {
+                                        "Cleared ${res.deletedMarks} mark(s) and ${res.deletedSessions} day register(s)."
+                                    } else {
+                                        "No matching attendance marks were found."
+                                    }
+                                } catch (_: Exception) {
+                                    resetAttProblem = REFUSED
+                                }
+                                resetAttBusy = false
+                            }
+                        },
+                    ) {
+                        Text(
+                            when {
+                                resetAttBusy -> "Resetting…"
+                                confirmResetAtt -> "Tap again to confirm reset"
+                                else -> "Reset attendance"
+                            },
+                        )
+                    }
+                    if (confirmResetAtt && !resetAttBusy) {
+                        TextButton(onClick = { confirmResetAtt = false }) { Text("Cancel") }
+                    }
+                }
+
+                if (resetAttNote.isNotEmpty()) {
+                    Text(
+                        resetAttNote,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+                Problem(resetAttProblem)
             }
         }
 

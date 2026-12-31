@@ -54,11 +54,16 @@ export type SchoolSettings = {
   eiin?: string;
   headTeacher?: string;
   weekendDays: string[];
+  /** When true (default), attendance summaries automatically reset each 1 January. */
+  attendanceAutoResetJan1?: boolean;
+  /** Optional YYYY-MM-DD cutoff (e.g. "2027-01-01" or manual reset date). */
+  attendanceStartDate?: string;
 };
 
 export const DEFAULT_SETTINGS: SchoolSettings = {
   instituteName: 'My School',
   weekendDays: ['FRI', 'SAT'],
+  attendanceAutoResetJan1: true,
 };
 
 export async function getSettings(): Promise<SchoolSettings | null> {
@@ -71,7 +76,16 @@ export async function getSettings(): Promise<SchoolSettings | null> {
 }
 
 export async function saveSettings(s: SchoolSettings) {
-  await setDoc(doc(school(), 'settings', 'school'), stamp(clean(s)), { merge: true });
+  const startDate = (s.attendanceStartDate ?? '').trim();
+  await setDoc(
+    doc(school(), 'settings', 'school'),
+    stamp({
+      ...clean(s),
+      attendanceAutoResetJan1: s.attendanceAutoResetJan1 !== false,
+      attendanceStartDate: /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : deleteField(),
+    }),
+    { merge: true },
+  );
 }
 
 // ---------------------------------------------------------------------------

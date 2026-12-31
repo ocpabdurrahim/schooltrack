@@ -7,6 +7,7 @@ import {
   percentOf,
   trendSummary,
 } from './dashboard';
+import { effectiveAttendanceMonthStart, effectiveAttendanceStartDate } from './attendance';
 
 const day = (date: string, marked: number, present: number, kind: TrendDay['kind'] = 'working'): TrendDay =>
   ({ date, kind, marked, present, percent: percentOf(present, marked) });
@@ -80,5 +81,59 @@ describe('longDate and longMonth', () => {
     expect(longDate('2026-11-16')).toBe('Monday, 16 November 2026');
     expect(longDate('2026-01-01')).toBe('Thursday, 1 January 2026');
     expect(longMonth('2026-11')).toBe('November 2026');
+  });
+});
+
+describe('effectiveAttendanceStartDate', () => {
+  it('resets to 1 January when auto-reset is enabled and no start date is set', () => {
+    expect(effectiveAttendanceStartDate('2026-12-31', null)).toBe('2026-01-01');
+    expect(effectiveAttendanceStartDate('2027-01-01', { sessionLabel: '2027', attendanceAutoResetJan1: true })).toBe('2027-01-01');
+  });
+
+  it('starts at session 1 January when a future session such as 2027 is active before 1 January', () => {
+    expect(
+      effectiveAttendanceStartDate('2026-12-31', { sessionLabel: '2027', attendanceAutoResetJan1: true }),
+    ).toBe('2027-01-01');
+    expect(
+      effectiveAttendanceMonthStart('2026-12-31', { sessionLabel: '2027', attendanceAutoResetJan1: true }),
+    ).toBe('2027-01-01');
+  });
+
+  it('respects an explicit later manual attendance start date', () => {
+    expect(
+      effectiveAttendanceStartDate('2027-01-15', {
+        sessionLabel: '2027',
+        attendanceAutoResetJan1: true,
+        attendanceStartDate: '2027-01-05',
+      }),
+    ).toBe('2027-01-05');
+    expect(
+      effectiveAttendanceMonthStart('2027-01-15', {
+        sessionLabel: '2027',
+        attendanceAutoResetJan1: true,
+        attendanceStartDate: '2027-01-05',
+      }),
+    ).toBe('2027-01-05');
+    // Once the next year arrives, 1 January wins over last year's manual date.
+    expect(
+      effectiveAttendanceStartDate('2028-01-02', {
+        sessionLabel: '2028',
+        attendanceAutoResetJan1: true,
+        attendanceStartDate: '2027-01-05',
+      }),
+    ).toBe('2028-01-01');
+  });
+
+  it('ignores future-session auto-reset when Jan 1 auto-reset is turned off without a manual date', () => {
+    expect(
+      effectiveAttendanceStartDate('2026-12-31', { sessionLabel: '2027', attendanceAutoResetJan1: false }),
+    ).toBe('2026-01-01');
+    expect(
+      effectiveAttendanceStartDate('2027-02-10', {
+        sessionLabel: '2027',
+        attendanceAutoResetJan1: false,
+        attendanceStartDate: '2027-01-10',
+      }),
+    ).toBe('2027-01-10');
   });
 });

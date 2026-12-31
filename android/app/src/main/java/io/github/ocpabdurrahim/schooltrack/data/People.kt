@@ -91,6 +91,7 @@ data class SchoolStats(
 class PeopleRepository(
     private val db: FirebaseFirestore = Schools.db,
     private val attendance: AttendanceRepository = AttendanceRepository(),
+    private val admin: AdminRepository = AdminRepository(),
 ) {
     private fun school() = db.collection("schools").document(Schools.id)
 
@@ -156,6 +157,16 @@ class PeopleRepository(
      * student look like a truant.
      */
     suspend fun attendanceFor(studentId: String, from: String): AttendanceSummary {
+        if (from > attendance.todayInDhaka()) {
+            return AttendanceSummary(
+                marked = 0,
+                present = 0,
+                percent = null,
+                recent = emptyList(),
+                absent = 0,
+                absentPercent = null,
+            )
+        }
         val docs = school().collection("attendanceMarks")
             .whereEqualTo("studentId", studentId)
             .whereGreaterThanOrEqualTo("date", from)
@@ -204,8 +215,11 @@ class PeopleRepository(
     suspend fun schoolStats(): SchoolStats {
         val today = attendance.todayInDhaka()
         val marks = school().collection("attendanceMarks")
+        val settings = runCatching { admin.getSettings() }.getOrNull()
+        val cutoff = effectiveAttendanceStartDate(today, settings)
+        val beforeStart = today < cutoff
 
-        val session = try {
+        val session = if (beforeStart) false else try {
             school().collection("attendance").document(today).get().await().exists()
         } catch (_: Exception) {
             false
@@ -218,8 +232,8 @@ class PeopleRepository(
                     .whereIn("staffStatus", listOf("ACTIVE", "ON_LEAVE")),
             ),
             classes = count(school().collection("classes")),
-            markedToday = count(marks.whereEqualTo("date", today)),
-            presentToday = count(
+            markedToday = if (beforeStart) 0 else count(marks.whereEqualTo("date", today)),
+            presentToday = if (beforeStart) 0 else count(
                 marks.whereEqualTo("date", today).whereIn("status", listOf("P", "L")),
             ),
             takenToday = session,

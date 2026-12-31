@@ -2,6 +2,7 @@ package io.github.ocpabdurrahim.schooltrack.data
 
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -169,4 +170,104 @@ class AttendanceRepository(
                 "markedAt" to FieldValue.serverTimestamp(),
             ),
         )
+
+    /**
+     * Permanently deletes saved attendance marks (and day session documents when
+     * no marks remain for that date) for demo cleanup or manual attendance resets.
+     * Admin-only per Firestore rules.
+     */
+    suspend fun resetAttendance(
+        classId: String? = null,
+        fromDate: String? = null,
+        toDate: String? = null,
+    ): AttendanceResetResult {
+        val cleanClass = classId?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanFrom = fromDate?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanTo = toDate?.trim()?.takeIf { it.isNotEmpty() }
+
+        var q: Query = marks()
+        if (cleanClass != null) q = q.whereEqualTo("classId", cleanClass)
+        if (cleanFrom != null) q = q.whereGreaterThanOrEqualTo("date", cleanFrom)
+        if (cleanTo != null) q = q.whereLessThanOrEqualTo("date", cleanTo)
+
+        val snap = q.get().await()
+        val touchedDates = linkedSetOf<String>()
+        val refs = snap.documents.map { doc ->
+            doc.getString("date")?.takeIf { it.isNotEmpty() }?.let { touchedDates.add(it) }
+            doc.reference
+        }
+
+        for (chunk in refs.chunked(400)) {
+            val batch = db.batch()
+            for (ref in chunk) batch.delete(ref)
+            batch.commit().await()
+        }
+
+        var deletedSessions = 0
+        val sessions = school().collection("attendance")
+        if (cleanClass == null) {
+            var sq: Query = sessions
+            if (cleanFrom != null) sq = sq.whereGreaterThanOrEqualTo("date", cleanFrom)
+            if (cleanTo != null) sq = sq.whereLessThanOrEqualTo("date", cleanTo)
+            val sessRefs = sq.get().await().documents.map { it.reference }
+            for (chunk in sessRefs.chunked(400)) {
+                val batch = db.batch()
+                for (ref in chunk) batch.delete(ref)
+                batch.commit().await()
+            }
+            deletedSessions = sessRefs.size
+        } else {
+            val checkDates = LinkedHashSet(touchedDates)
+            if (cleanFrom != null && cleanFrom == cleanTo) checkDates.add(cleanFrom)
+            for (dt in checkDates) {
+                val remaining = marks().whereEqualTo("date", dt).limit(1).get().await()
+                if (remaining.isEmpty) {
+                    val batch = db.batch()
+                    batch.delete(sessions.document(dt))
+                    batch.commit().await()
+                    deletedSessions += 1
+                }
+            }
+        }
+
+        return AttendanceResetResult(deletedMarks = refs.size, deletedSessions = deletedSessions)
+    }
+}
+
+data class AttendanceResetResult(
+    val deletedMarks: Int,
+    val deletedSessions: Int,
+)
+
+private val DATE_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+/**
+ * Start date (YYYY-MM-DD) for active-session attendance calculations.
+ * Twin of effectiveAttendanceStartDate() in web/src/data/attendance.ts.
+ */
+fun effectiveAttendanceStartDate(
+    today: String,
+    settings: SchoolSettings?,
+): String {
+    val calJan1 = today.take(4) + "-01-01"
+    val manual = settings?.attendanceStartDate?.trim()?.takeIf { DATE_RE.matches(it) }.orEmpty()
+    if (settings?.attendanceAutoResetJan1 == false) {
+        return manual.ifEmpty { calJan1 }
+    }
+    val sessYear = normalizeSessionYear(settings?.sessionLabel, "")
+    val sessJan1 = if (Regex("^\\d{4}$").matches(sessYear)) "$sessYear-01-01" else ""
+    return listOf(calJan1, sessJan1, manual).filter { it.isNotEmpty() }.maxOrNull() ?: calJan1
+}
+
+/**
+ * Start of month clamped to effectiveAttendanceStartDate(), so switching to
+ * Session 2027 on Dec 31 or setting a manual start date also starts cleanly.
+ */
+fun effectiveAttendanceMonthStart(
+    today: String,
+    settings: SchoolSettings?,
+): String {
+    val monthStart = today.take(7) + "-01"
+    val cutoff = effectiveAttendanceStartDate(today, settings)
+    return if (monthStart >= cutoff) monthStart else cutoff
 }

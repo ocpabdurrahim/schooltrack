@@ -34,7 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceSummary
+import io.github.ocpabdurrahim.schooltrack.data.effectiveAttendanceMonthStart
+import io.github.ocpabdurrahim.schooltrack.data.effectiveAttendanceStartDate
 import io.github.ocpabdurrahim.schooltrack.data.ClassAbove
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.Exam
@@ -70,6 +73,7 @@ fun StudentScreen(
     onAddAnother: (() -> Unit)? = null,
     access: Access? = null,
     people: PeopleRepository = remember { PeopleRepository() },
+    attendanceRepo: AttendanceRepository = remember { AttendanceRepository() },
     examsRepo: ExamsRepository = remember { ExamsRepository() },
     docsRepo: DocumentsRepository = remember { DocumentsRepository() },
     adminRepo: AdminRepository = remember { AdminRepository() },
@@ -149,10 +153,14 @@ fun StudentScreen(
     LaunchedEffect(studentId, thisMonth) {
         summary = null
         try {
-            summary = people.attendanceFor(
-                studentId,
-                if (thisMonth) people.startOfMonth() else people.startOfYear(),
-            )
+            val settings = runCatching { adminRepo.getSettings() }.getOrNull()
+            val today = attendanceRepo.todayInDhaka()
+            val from = if (thisMonth) {
+                effectiveAttendanceMonthStart(today, settings)
+            } else {
+                effectiveAttendanceStartDate(today, settings)
+            }
+            summary = people.attendanceFor(studentId, from)
         } catch (_: Exception) {
             // The bio is still worth showing without the attendance — the same
             // rule as the dashboard: one refusal must not empty the screen.

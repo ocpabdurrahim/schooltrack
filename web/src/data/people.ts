@@ -11,7 +11,8 @@ import {
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
 import { matchesStudent, searchNeedle } from './studentsearch';
-import { type Status, todayInDhaka } from './attendance';
+import { type Status, effectiveAttendanceStartDate, todayInDhaka } from './attendance';
+import type { SchoolSettings } from './admin';
 import type { StudentEnrollmentStatus } from './studentstatus';
 
 export type StudentDetail = {
@@ -137,6 +138,16 @@ export type AttendanceSummary = {
  * started marking in March would otherwise show every student as hopeless.
  */
 export async function attendanceFor(studentId: string, from: string): Promise<AttendanceSummary> {
+  if (from > todayInDhaka()) {
+    return {
+      marked: 0,
+      present: 0,
+      absent: 0,
+      percent: null,
+      absentPercent: null,
+      recent: [],
+    };
+  }
   const snap = await getDocs(query(
     collection(school(), 'attendanceMarks'),
     where('studentId', '==', studentId),
@@ -192,13 +203,28 @@ export async function schoolStats(): Promise<SchoolStats> {
   const today = todayInDhaka();
   const marks = collection(school(), 'attendanceMarks');
 
-  const [students, staff, classes, marked, present, session] = await Promise.all([
+  const [students, staff, classes, settingsSnap] = await Promise.all([
     count(async () =>
       (await getCountFromServer(query(collection(school(), 'students'), where('status', '==', 'A')))).data().count),
     count(async () =>
       (await getCountFromServer(query(collection(school(), 'staff'), where('staffStatus', 'in', ['ACTIVE', 'ON_LEAVE'])))).data().count),
     count(async () =>
       (await getCountFromServer(collection(school(), 'classes'))).data().count),
+    getDoc(doc(school(), 'settings', 'school')).catch(() => null),
+  ]);
+
+  const settings = settingsSnap?.exists() ? (settingsSnap.data() as SchoolSettings) : null;
+  const cutoff = effectiveAttendanceStartDate(today, settings);
+  if (today < cutoff) {
+    return {
+      students, staff, classes,
+      markedToday: 0,
+      presentToday: 0,
+      takenToday: false,
+    };
+  }
+
+  const [marked, present, session] = await Promise.all([
     count(async () =>
       (await getCountFromServer(query(marks, where('date', '==', today)))).data().count),
     count(async () =>

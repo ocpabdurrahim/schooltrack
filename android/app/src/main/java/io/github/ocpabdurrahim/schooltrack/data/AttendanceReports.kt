@@ -262,8 +262,9 @@ class AttendanceReportsRepository(
      * the date range second -- so a year costs one query rather than one per
      * student. The twin of marksBetween() in web/src/data/attendanceReports.ts.
      */
-    suspend fun marksBetween(classId: String, from: String, to: String): List<MonthMark> =
-        school().collection("attendanceMarks")
+    suspend fun marksBetween(classId: String, from: String, to: String): List<MonthMark> {
+        if (from > to) return emptyList()
+        return school().collection("attendanceMarks")
             .whereEqualTo("classId", classId)
             .whereGreaterThanOrEqualTo("date", from)
             .whereLessThanOrEqualTo("date", to)
@@ -277,6 +278,7 @@ class AttendanceReportsRepository(
                     status = status,
                 )
             }
+    }
 
     suspend fun marksForMonth(classId: String, month: String): List<MonthMark> {
         val days = daysInMonth(month)

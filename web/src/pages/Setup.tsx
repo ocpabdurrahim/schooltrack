@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  type ClassRow,
   DEFAULT_SETTINGS,
   type SchoolSettings,
   getSettings,
+  listAllClasses,
   saveSettings,
 } from '../data/admin';
+import { resetAttendance } from '../data/attendance';
 import { getIntegrations, maskKey, saveIntegrations } from '../data/integrations';
 import { listModels, rankVisionModels } from '../data/gemini';
 import { BUILD, isStale, liveBuild } from '../data/freshness';
@@ -17,6 +20,16 @@ export default function Setup() {
   const [busy, setBusy] = useState(true);
   const [saved, setSaved] = useState('');
   const [problem, setProblem] = useState('');
+
+  // Attendance reset (clear demo marks or start a clean year).
+  const [allClasses, setAllClasses] = useState<ClassRow[]>([]);
+  const [resetClassId, setResetClassId] = useState('');
+  const [resetFrom, setResetFrom] = useState('');
+  const [resetTo, setResetTo] = useState('');
+  const [confirmResetAtt, setConfirmResetAtt] = useState(false);
+  const [resetAttBusy, setResetAttBusy] = useState(false);
+  const [resetAttMsg, setResetAttMsg] = useState('');
+  const [resetAttErr, setResetAttErr] = useState('');
 
   // The Gemini key, for reading photographed mark sheets. Kept apart from the
   // settings above because it is kept apart in the database too: settings are
@@ -41,6 +54,7 @@ export default function Setup() {
       .then((got) => { if (got) setS({ ...DEFAULT_SETTINGS, ...got }); })
       .catch(() => setProblem('Could not read the settings.'))
       .finally(() => setBusy(false));
+    listAllClasses().then(setAllClasses).catch(() => {});
     getIntegrations().then((i) => {
       setKeyOnFile(i.geminiApiKey);
       setModel(i.geminiModel);
@@ -162,6 +176,142 @@ export default function Setup() {
         <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
         {saved && <span style={{ marginLeft: 12, color: 'var(--accent)' }}>{saved}</span>}
         {problem && <div className="err">{problem}</div>}
+      </div>
+
+      <div className="card">
+        <h2>Attendance year &amp; reset</h2>
+        <p className="muted small">
+          When auto-reset is on, attendance summaries start fresh every 1 January
+          (and on 1 January of the active session if a future session is selected
+          early, e.g. Session 2027 starting 2027-01-01). Set an optional start
+          date if classes open later than 1 January.
+        </p>
+
+        <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '10px 0' }}>
+          <input
+            type="checkbox"
+            style={{ width: 'auto' }}
+            checked={s.attendanceAutoResetJan1 !== false}
+            onChange={(e) => setS({ ...s, attendanceAutoResetJan1: e.target.checked })}
+          />
+          Auto-reset attendance summaries every 1 January
+        </label>
+
+        <label htmlFor="att-start">Attendance start date (optional, YYYY-MM-DD)</label>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <input
+            id="att-start"
+            type="date"
+            style={{ flex: '1 1 180px' }}
+            value={s.attendanceStartDate ?? ''}
+            onChange={(e) => setS({ ...s, attendanceStartDate: e.target.value })}
+          />
+          {s.attendanceStartDate && (
+            <button
+              type="button"
+              className="ghost"
+              onClick={() => setS({ ...s, attendanceStartDate: '' })}
+            >
+              Clear date
+            </button>
+          )}
+        </div>
+
+        <button onClick={save} disabled={busy} style={{ marginTop: 10 }}>
+          {busy ? 'Saving…' : 'Save settings'}
+        </button>
+
+        <hr style={{ margin: '18px 0', border: 'none', borderTop: '1px solid var(--border, #e2e8f0)' }} />
+
+        <h3 style={{ margin: '0 0 6px' }}>Reset recorded attendance (demo / year start)</h3>
+        <p className="muted small" style={{ marginTop: 0 }}>
+          Deletes recorded attendance marks and day registers in the chosen range
+          so students no longer show as absent from earlier demo or trial entries.
+          Leave dates empty to delete all recorded marks for the chosen scope.
+        </p>
+
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 180px' }}>
+            <label htmlFor="rst-cls">Section</label>
+            <select
+              id="rst-cls"
+              value={resetClassId}
+              onChange={(e) => { setResetClassId(e.target.value); setConfirmResetAtt(false); }}
+            >
+              <option value="">All sections</option>
+              {allClasses.map((c) => (
+                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ flex: '1 1 150px' }}>
+            <label htmlFor="rst-from">From date (optional)</label>
+            <input
+              id="rst-from"
+              type="date"
+              value={resetFrom}
+              onChange={(e) => { setResetFrom(e.target.value); setConfirmResetAtt(false); }}
+            />
+          </div>
+          <div style={{ flex: '1 1 150px' }}>
+            <label htmlFor="rst-to">To date (optional)</label>
+            <input
+              id="rst-to"
+              type="date"
+              value={resetTo}
+              onChange={(e) => { setResetTo(e.target.value); setConfirmResetAtt(false); }}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="ghost"
+            disabled={resetAttBusy}
+            onClick={async () => {
+              if (!confirmResetAtt) {
+                setConfirmResetAtt(true);
+                setResetAttMsg('');
+                setResetAttErr('');
+                return;
+              }
+              setResetAttBusy(true);
+              setResetAttMsg('');
+              setResetAttErr('');
+              try {
+                const { deletedMarks, deletedSessions } = await resetAttendance({
+                  classId: resetClassId || undefined,
+                  fromDate: resetFrom || undefined,
+                  toDate: resetTo || undefined,
+                });
+                setConfirmResetAtt(false);
+                setResetAttMsg(
+                  deletedMarks > 0 || deletedSessions > 0
+                    ? `Cleared ${deletedMarks} mark(s) and ${deletedSessions} day register(s).`
+                    : 'No matching attendance marks were found.',
+                );
+              } catch {
+                setResetAttErr('Could not reset attendance. Only an administrator can delete marks.');
+              } finally {
+                setResetAttBusy(false);
+              }
+            }}
+          >
+            {resetAttBusy
+              ? 'Resetting…'
+              : confirmResetAtt
+                ? 'Confirm reset — delete matching marks'
+                : 'Reset attendance'}
+          </button>
+          {confirmResetAtt && !resetAttBusy && (
+            <button type="button" className="ghost" onClick={() => setConfirmResetAtt(false)}>
+              Cancel
+            </button>
+          )}
+        </div>
+        {resetAttMsg && <p style={{ color: 'var(--accent)', marginTop: 8 }}>{resetAttMsg}</p>}
+        {resetAttErr && <div className="err" style={{ marginTop: 8 }}>{resetAttErr}</div>}
       </div>
 
       <div className="card">

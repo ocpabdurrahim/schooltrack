@@ -2467,3 +2467,34 @@ describe('subjects and settings/classRoutine', () => {
     await assertFails(getDoc(doc(nobody(), p('settings', 'classRoutine'))));
   });
 });
+
+describe('deleting attendance day-session and marks', () => {
+  it('ADMIN can delete attendance/{date} and attendanceMarks/{markId} to reset attendance', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, p('attendance', '2026-11-15')), {
+        date: '2026-11-15',
+        updatedAt: new Date(),
+      });
+    });
+
+    await assertSucceeds(deleteDoc(doc(admin(), p('attendance', '2026-11-15'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('attendanceMarks', '2026-11-15_76'))));
+  });
+
+  it('non-admin roles (teacher, classTeacher, office, accounts, guardian) CANNOT delete attendance/{date} or attendanceMarks/{markId}', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, p('attendance', '2026-11-15')), {
+        date: '2026-11-15',
+        updatedAt: new Date(),
+      });
+    });
+
+    const nonAdmins = [teacher, classTeacher, office, accounts, parent];
+    for (const actor of nonAdmins) {
+      await assertFails(deleteDoc(doc(actor(), p('attendance', '2026-11-15'))));
+      await assertFails(deleteDoc(doc(actor(), p('attendanceMarks', '2026-11-15_76'))));
+    }
+  });
+});

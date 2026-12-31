@@ -85,4 +85,52 @@ class DashboardTest {
         assertEquals("Thursday, 1 January 2026", longDate("2026-01-01"))
         assertEquals("November 2026", longMonth("2026-11"))
     }
+
+    @Test
+    fun `effectiveAttendanceStartDate resets every Jan 1 and respects future sessions or manual dates`() {
+        assertEquals("2026-01-01", effectiveAttendanceStartDate("2026-12-31", null))
+        assertEquals(
+            "2027-01-01",
+            effectiveAttendanceStartDate(
+                "2026-12-31",
+                SchoolSettings(sessionLabel = "2027", attendanceAutoResetJan1 = true),
+            ),
+        )
+        assertEquals(
+            "2027-01-01",
+            effectiveAttendanceMonthStart(
+                "2026-12-31",
+                SchoolSettings(sessionLabel = "2027", attendanceAutoResetJan1 = true),
+            ),
+        )
+        assertEquals(
+            "2027-01-05",
+            effectiveAttendanceStartDate(
+                "2027-01-15",
+                SchoolSettings(
+                    sessionLabel = "2027",
+                    attendanceAutoResetJan1 = true,
+                    attendanceStartDate = "2027-01-05",
+                ),
+            ),
+        )
+        assertEquals(
+            "2028-01-01",
+            effectiveAttendanceStartDate(
+                "2028-01-02",
+                SchoolSettings(
+                    sessionLabel = "2028",
+                    attendanceAutoResetJan1 = true,
+                    attendanceStartDate = "2027-01-05",
+                ),
+            ),
+        )
+        assertEquals(
+            "2026-01-01",
+            effectiveAttendanceStartDate(
+                "2026-12-31",
+                SchoolSettings(sessionLabel = "2027", attendanceAutoResetJan1 = false),
+            ),
+        )
+    }
 }

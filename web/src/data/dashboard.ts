@@ -1,7 +1,7 @@
 import { collection, doc, getCountFromServer, query, where } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
 import { getSettings } from './admin';
-import { todayInDhaka } from './attendance';
+import { effectiveAttendanceStartDate, todayInDhaka } from './attendance';
 import { type DayKind, holidayMap, kindOf, listHolidays } from './attendanceReports';
 import { type Expense, expensesBetween, monthRange } from './expenses';
 import { type Payment, paymentsBetween } from './fees';
@@ -116,17 +116,22 @@ export async function attendanceTrend(days = 7): Promise<TrendDay[] | null> {
   // they just lose the weekend and holiday shading.
   const settings = await getSettings();
   const weekendDays = settings?.weekendDays?.length ? settings.weekendDays : ['FRI', 'SAT'];
+  const cutoff = effectiveAttendanceStartDate(today, settings);
   const holidays = holidayMap(await listHolidays(dates[0], today).catch(() => []));
 
   try {
     return await Promise.all(dates.map(async (date) => {
+      const kind = kindOf(date, weekendDays, holidays);
+      if (date < cutoff) {
+        return { date, kind, marked: 0, present: 0, percent: null };
+      }
       const [all, here] = await Promise.all([
         getCountFromServer(query(marks, where('date', '==', date))),
         getCountFromServer(query(marks, where('date', '==', date), where('status', 'in', ['P', 'L']))),
       ]);
       const marked = all.data().count;
       const present = here.data().count;
-      return { date, kind: kindOf(date, weekendDays, holidays), marked, present, percent: percentOf(present, marked) };
+      return { date, kind, marked, present, percent: percentOf(present, marked) };
     }));
   } catch {
     return null;   // a role that cannot read marks gets no chart, not an error

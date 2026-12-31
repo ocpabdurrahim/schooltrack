@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { type ClassRow, listAllClasses, moveStudentClass } from '../data/admin';
-import { STATUS_LABEL, type SchoolClass, type Status, listClasses } from '../data/attendance';
+import { type ClassRow, getSettings, listAllClasses, moveStudentClass } from '../data/admin';
+import {
+  STATUS_LABEL,
+  type SchoolClass,
+  type Status,
+  effectiveAttendanceMonthStart,
+  effectiveAttendanceStartDate,
+  listClasses,
+  todayInDhaka,
+} from '../data/attendance';
 import { canEditStudentInClass } from '../data/classteacher';
 import {
   type AttendanceSummary, type StudentDetail,
-  attendanceFor, findStudents, getStudent, startOfMonth, startOfYear,
+  attendanceFor, findStudents, getStudent,
 } from '../data/people';
 import { nextClassBelow, nextFreeRoll } from '../data/promotion';
 import { type StudentFees, currentYear, money, studentFees } from '../data/fees';
@@ -63,9 +71,11 @@ export default function Student() {
           }
         }
         setStudent(s);
+        const settings = await getSettings().catch(() => null);
+        const today = todayInDhaka();
         const [y, m] = await Promise.all([
-          attendanceFor(studentId, startOfYear()),
-          attendanceFor(studentId, startOfMonth()),
+          attendanceFor(studentId, effectiveAttendanceStartDate(today, settings)),
+          attendanceFor(studentId, effectiveAttendanceMonthStart(today, settings)),
         ]);
         setYear(y); setMonth(m);
         setState('ready');

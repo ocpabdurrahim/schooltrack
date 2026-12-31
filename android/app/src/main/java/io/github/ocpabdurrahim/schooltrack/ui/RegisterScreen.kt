@@ -63,6 +63,10 @@ fun RegisterScreen(
     var expanded by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    var confirmReset by remember { mutableStateOf(false) }
+    var resetting by remember { mutableStateOf(false) }
+    var resetNote by remember { mutableStateOf("") }
+    val isAdmin = (access as? Access.Staff)?.role == "ADMIN"
     /** Only to put a name to the class teacher. Staff may read the roster. */
     var staff by remember { mutableStateOf<List<MemberRow>>(emptyList()) }
 
@@ -104,12 +108,41 @@ fun RegisterScreen(
         val cls = selected ?: return@LaunchedEffect
         busy = true
         problem = ""
+        confirmReset = false
         try {
             rows = repo.loadRegister(cls.classId, today)
         } catch (_: Exception) {
             problem = "Could not load the register."
         }
         busy = false
+    }
+
+    fun clearToday() {
+        val cls = selected ?: return
+        if (!isAdmin || resetting) return
+        if (!confirmReset) {
+            confirmReset = true
+            resetNote = ""
+            return
+        }
+        resetting = true
+        problem = ""
+        resetNote = ""
+        scope.launch {
+            try {
+                val res = repo.resetAttendance(classId = cls.classId, fromDate = today, toDate = today)
+                confirmReset = false
+                resetNote = if (res.deletedMarks > 0 || res.deletedSessions > 0) {
+                    "Reset ${res.deletedMarks} mark(s) for $today."
+                } else {
+                    "No attendance marks on $today."
+                }
+                rows = repo.loadRegister(cls.classId, today)
+            } catch (_: Exception) {
+                problem = "Could not reset attendance. Only an administrator can delete marks."
+            }
+            resetting = false
+        }
     }
 
     fun setStatus(row: RegisterRow, status: Status) {
@@ -175,6 +208,37 @@ fun RegisterScreen(
                         "only an administrator can mark it."
                 },
                 style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            if (isAdmin) {
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.OutlinedButton(
+                        enabled = !resetting,
+                        onClick = { clearToday() },
+                    ) {
+                        Text(
+                            when {
+                                resetting -> "Resetting…"
+                                confirmReset -> "Tap again to reset today"
+                                else -> "Reset today's register"
+                            },
+                        )
+                    }
+                    if (confirmReset && !resetting) {
+                        TextButton(onClick = { confirmReset = false }) { Text("Cancel") }
+                    }
+                }
+            }
+        }
+        if (resetNote.isNotEmpty()) {
+            Text(
+                resetNote,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
