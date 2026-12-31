@@ -340,4 +340,13 @@ describe('feeStatement', () => {
     expect(ineligible.charged).toBe(0);
     expect(ineligible.outstanding).toBe(0);
   });
+
+  it('excludes future-session and future-admission students from past-session billing', async () => {
+    const { isStudentEnrolledInSession } = await import('./fees');
+    expect(isStudentEnrolledInSession({ session: '2027' }, '2026')).toBe(false);
+    expect(isStudentEnrolledInSession({ admissionDate: '2027-01-05' }, '2026')).toBe(false);
+    expect(isStudentEnrolledInSession({ session: '2027', admissionDate: '2027-01-05' }, '2027')).toBe(true);
+    expect(isStudentEnrolledInSession({ session: '2026' }, '2026')).toBe(true);
+    expect(isStudentEnrolledInSession({}, '2026')).toBe(true);
+  });
 });

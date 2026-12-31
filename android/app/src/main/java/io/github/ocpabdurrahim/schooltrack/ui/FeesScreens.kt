@@ -42,6 +42,7 @@ import io.github.ocpabdurrahim.schooltrack.data.breakdown
 import io.github.ocpabdurrahim.schooltrack.data.feeClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.money
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.structureId
 import kotlinx.coroutines.launch
 
@@ -569,26 +570,33 @@ fun DuesScreen(
     fees: FeesRepository = remember { FeesRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
 ) {
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var classId by remember { mutableStateOf("") }
     var year by remember { mutableStateOf(fees.currentYear()) }
+    var ready by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<List<Dues>>(emptyList()) }
     var onlyOwing by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
 
     LaunchedEffect(access) {
+        val activeYear = runCatching {
+            normalizeSessionYear(admin.getSettings()?.sessionLabel, fees.currentYear())
+        }.getOrDefault(fees.currentYear())
+        year = activeYear
         val all = try { attendance.listClasses() } catch (_: Exception) { emptyList() }
         classes = if (access != null) access.feeClassesFor(all) { it.classTeacher } else all
         classId = classes.firstOrNull()?.classId.orEmpty()
         if (access?.isClassTeacherRole == true && classes.isEmpty()) {
             problem = "No class has been assigned to you yet. Ask the head to assign you in Classes."
         }
+        ready = true
     }
 
-    LaunchedEffect(classId, year) {
-        if (classId.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(ready, classId, year) {
+        if (!ready || classId.isEmpty()) return@LaunchedEffect
         busy = true
         try {
             rows = fees.duesFor(people.findStudents(classId, ""), year)

@@ -270,4 +270,20 @@ class FeesTest {
         assertTrue(unpaid.isUnpaid())
         assertEquals(550.0, unpaid.billedTotal(), 0.001)
     }
+
+    @Test
+    fun `isStudentEnrolledInSession excludes future-session and future-admission students`() {
+        val futureSess = StudentDetail(
+            studentId = "g7-1", fullName = "Tariq", rollNo = 1, regNo = null,
+            classId = "g7a", className = "Grade 7", section = "A",
+            groupName = null, religion = null, gender = null, dob = null,
+            fatherName = null, motherName = null, bloodGroup = null, mobileNo = null,
+            status = "A", session = "2027",
+        )
+        val futureAdm = futureSess.copy(session = null, admissionDate = "2027-01-10")
+        assertFalse(isStudentEnrolledInSession(futureSess, "2026"))
+        assertFalse(isStudentEnrolledInSession(futureAdm, "2026"))
+        assertTrue(isStudentEnrolledInSession(futureSess, "2027"))
+        assertTrue(isStudentEnrolledInSession(futureSess.copy(session = "2026"), "2026"))
+    }
 }

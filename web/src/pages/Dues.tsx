@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { getSettings } from '../data/admin';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { feeClassesFor } from '../data/classteacher';
 import { type Dues as Row, currentYear, duesFor, money } from '../data/fees';
 import { findStudents } from '../data/people';
+import { normalizeSessionYear } from '../data/session';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
 export default function Dues() {
@@ -12,14 +14,17 @@ export default function Dues() {
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classId, setClassId] = useState('');
   const [year, setYear] = useState(currentYear());
+  const [ready, setReady] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [onlyOwing, setOnlyOwing] = useState(true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    listClasses()
-      .then((c) => {
+    Promise.all([listClasses(), getSettings().catch(() => null)])
+      .then(([c, settings]) => {
+        const activeYear = normalizeSessionYear(settings?.sessionLabel, currentYear());
+        setYear(activeYear);
         const visible = feeClassesFor(access, c);
         setClasses(visible);
         if (visible.length) setClassId(visible[0].classId);
@@ -27,11 +32,12 @@ export default function Dues() {
           setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
         }
       })
-      .catch(() => setProblem('Could not read the class list.'));
+      .catch(() => setProblem('Could not read the class list.'))
+      .finally(() => setReady(true));
   }, [access]);
 
   useEffect(() => {
-    if (!classId) return;
+    if (!ready || !classId) return;
     let live = true;
     setBusy(true);
     (async () => {

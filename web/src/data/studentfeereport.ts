@@ -15,7 +15,7 @@ import {
 } from './categoryreport';
 import type { Exam } from './exams';
 import type { FeeHead, Payment, StructureRow } from './fees';
-import { isHeadChargedToStudent, totalAbsentDaysFor } from './fees';
+import { isHeadChargedToStudent, isStudentEnrolledInSession, totalAbsentDaysFor } from './fees';
 import type { StudentDetail } from './people';
 import { PRIVILEGES, netRate, normalPrivilege } from './privileges';
 import { type StudentEnrollmentStatus, isFeeEligibleStudent, normalStudentStatus } from './studentstatus';
@@ -163,6 +163,7 @@ export function buildStudentFeeReport(input: {
     let baseExpected = 0;
     let fineExpected = 0;
     for (const sess of sessions) {
+      if (!isStudentEnrolledInSession(st, sess)) continue;
       const months = monthsCountedForSession(sess);
       const tuitionMonths = monthsCountedForSession(sess, st.admissionDate);
       const examCount = examCountForSession(exams, sess);

@@ -144,13 +144,16 @@ export default function Students() {
   // The money, for anybody allowed to see it. Three queries however many
   // students are listed, so this one does not need a section first.
   useEffect(() => {
-    if (!maySeeMoney || allRows.length === 0) { setFees(new Map()); return; }
+    if (!maySeeMoney || !classesLoaded || allRows.length === 0) {
+      setFees(new Map());
+      return;
+    }
     let live = true;
-    duesFor(allRows, currentYear())
+    duesFor(allRows, activeSession || currentYear())
       .then((d) => { if (live) setFees(new Map(d.map((x) => [x.student.studentId, x]))); })
       .catch(() => { if (live) setProblem('The list is here, but the fees could not be read.'); });
     return () => { live = false; };
-  }, [allRows, maySeeMoney]);
+  }, [allRows, maySeeMoney, classesLoaded, activeSession]);
 
   const setFilter = <K extends keyof StudentFilters>(key: K, value: StudentFilters[K]) =>
     setFilters((prev) => ({ ...prev, [key]: value }));

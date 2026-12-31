@@ -188,13 +188,14 @@ fun StudentsScreen(
     // The money: three queries however many students are listed, so it does
     // not need a section first. ADMIN and ACCOUNTS only -- /payments is closed
     // to everybody else, so asking would only earn a refusal.
-    LaunchedEffect(allRows, canSeeMoney) {
-        if (!canSeeMoney || allRows.isEmpty()) {
+    LaunchedEffect(allRows, canSeeMoney, classesLoaded, activeSession) {
+        if (!canSeeMoney || !classesLoaded || allRows.isEmpty()) {
             owed = emptyMap()
             return@LaunchedEffect
         }
         owed = try {
-            fees.duesFor(allRows, fees.currentYear()).associateBy { it.student.studentId }
+            fees.duesFor(allRows, activeSession.ifEmpty { fees.currentYear() })
+                .associateBy { it.student.studentId }
         } catch (_: Exception) {
             emptyMap()
         }

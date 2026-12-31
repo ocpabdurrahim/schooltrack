@@ -254,6 +254,20 @@ val MONTHS = listOf(
 fun monthPeriod(monthIndex: Int, year: String) = MONTHS[monthIndex] + "-" + year
 fun sessionPeriod(year: String) = "SESSION-$year"
 
+/**
+ * True unless the student's explicit session year or admission year is strictly
+ * after [sessionYear] (e.g. a 2027-session student queried against 2026 dues).
+ */
+fun isStudentEnrolledInSession(student: StudentDetail, sessionYear: String): Boolean {
+    val targetNum = sessionYear.trim().toIntOrNull() ?: return true
+    if (targetNum <= 0) return true
+    val exp = student.session?.trim().orEmpty()
+    if (Regex("^\\d{4}$").matches(exp) && exp.toInt() > targetNum) return false
+    val admY = student.admissionDate?.trim()?.take(4).orEmpty()
+    if (Regex("^\\d{4}$").matches(admY) && admY.toInt() > targetNum) return false
+    return true
+}
+
 /** Money for display: no decimals when it is a whole number, which it nearly
  *  always is here — "600" reads better than "600.00" on a receipt. */
 fun money(n: Double): String =
@@ -586,6 +600,12 @@ class FeesRepository(
         val examCount = exams.size
 
         return students.map { student ->
+            val (paid, discount) = perStudent[student.studentId] ?: (0.0 to 0.0)
+            if (!isStudentEnrolledInSession(student, sessionYear) ||
+                !isFeeEligibleStudent(student.status, student.studentStatus)
+            ) {
+                return@map Dues(student, 0.0, paid, discount, 0.0)
+            }
             var expected = 0.0
             for (head in heads) {
                 val row = structure.firstOrNull {
@@ -604,7 +624,6 @@ class FeesRepository(
             }
             // A discount is not a debt: it reduces what is owed, exactly as on
             // the collect screen, so the two can never disagree.
-            val (paid, discount) = perStudent[student.studentId] ?: (0.0 to 0.0)
             Dues(student, expected, paid, discount, (expected - paid - discount).coerceAtLeast(0.0))
         }
     }

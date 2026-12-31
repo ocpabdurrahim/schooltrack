@@ -420,4 +420,24 @@ describe('buildStudentFeeReport', () => {
     });
     expect(onlyInactivePaid.rows.map((r) => r.studentId)).toEqual(['s3']);
   });
+
+  it('shows 0 expected and 0 due for a future-session student queried on an earlier session', () => {
+    const nextYr = String(Number(YR) + 1);
+    const rep = buildStudentFeeReport({
+      heads: [heads[2]],
+      structure: [
+        { id: `SESSION_Grade 7_${YR}`, feeHeadId: 'SESSION', className: 'Grade 7', sessionYear: YR, amount: 4880 },
+      ],
+      exams,
+      students: [
+        { studentId: 'g7-1', fullName: 'Nadia', rollNo: 1, classId: 'g7a', className: 'Grade 7', section: 'A', status: 'A', session: nextYr },
+        { studentId: 'g7-2', fullName: 'Rafi', rollNo: 2, classId: 'g7a', className: 'Grade 7', section: 'A', status: 'A', admissionDate: `${nextYr}-01-02`, newAdmission: false },
+      ],
+      payments: [],
+      filters: baseFilters({ className: 'Grade 7' }),
+    });
+    expect(rep.totalExpected).toBe(0);
+    expect(rep.totalDue).toBe(0);
+    expect(rep.rows.every((r) => r.expected === 0 && r.due === 0)).toBe(true);
+  });
 });

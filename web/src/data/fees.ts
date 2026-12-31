@@ -168,6 +168,23 @@ export const isHeadChargedToStudent = (
   return !(isAdm && student?.newAdmission === false);
 };
 
+/**
+ * True unless the student's explicit session year or admission year is strictly
+ * after `sessionYear` (e.g. a 2027-session student queried against 2026 dues).
+ */
+export function isStudentEnrolledInSession(
+  student: Pick<StudentDetail, 'session' | 'admissionDate'>,
+  sessionYear: string,
+): boolean {
+  const targetNum = Number((sessionYear ?? '').trim());
+  if (!Number.isFinite(targetNum) || targetNum <= 0) return true;
+  const exp = (student.session ?? '').trim();
+  if (/^\d{4}$/.test(exp) && Number(exp) > targetNum) return false;
+  const admY = (student.admissionDate ?? '').trim().slice(0, 4);
+  if (/^\d{4}$/.test(admY) && Number(admY) > targetNum) return false;
+  return true;
+}
+
 export const currentYear = () => todayInDhaka().slice(0, 4);
 export const currentMonthIndex = () => Number(todayInDhaka().slice(5, 7)) - 1;
 
@@ -439,7 +456,7 @@ export async function collectablesFor(
     ? await absentDatesForStudent(student.studentId, sessionYear)
     : [];
 
-  const eligible = isFeeEligibleStudent(student);
+  const eligible = isFeeEligibleStudent(student) && isStudentEnrolledInSession(student, sessionYear);
   const fullMonthIndices = billableMonthIndices(sessionYear);
   const tuitionMonthIndices = billableMonthIndices(sessionYear, student.admissionDate);
   const out: Collectable[] = [];
@@ -802,7 +819,7 @@ export async function duesFor(
 
   return students.map((student) => {
     const { paid, discount } = perStudent.get(student.studentId) ?? { paid: 0, discount: 0 };
-    if (!isFeeEligibleStudent(student)) {
+    if (!isFeeEligibleStudent(student) || !isStudentEnrolledInSession(student, sessionYear)) {
       return { student, expected: 0, paid, discount, due: 0 };
     }
     const tuitionMonths = monthsCountedFor(sessionYear, student.admissionDate);

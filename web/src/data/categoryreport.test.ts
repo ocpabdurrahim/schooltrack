@@ -247,4 +247,22 @@ describe('buildCategoryReport', () => {
     expect(rep.inactiveCollected).toBe(400);
     expect(rep.totalDue).toBe(1000);
   });
+
+  it('does not charge expected fees in an earlier session for next-session students', () => {
+    const nextYr = String(Number(YR) + 1);
+    const rep = buildCategoryReport({
+      heads: [heads[2]],
+      structure: [
+        { id: `SESSION_Class 7_${YR}`, feeHeadId: 'SESSION', className: 'Class 7', sessionYear: YR, amount: 1000 },
+      ],
+      exams,
+      students: [
+        { studentId: 's7', fullName: 'Tariq', rollNo: 1, classId: 'c7a', className: 'Class 7', section: 'A', status: 'A', session: nextYr },
+      ],
+      payments: [],
+      filters: { sessionYear: YR, className: 'Class 7', classId: '', method: '', fromDate: '', toDate: '' },
+    });
+    expect(rep.totalExpected).toBe(0);
+    expect(rep.totalDue).toBe(0);
+  });
 });

@@ -17,6 +17,7 @@ import {
   money,
 } from '../data/fees';
 import { type StudentDetail, findStudents } from '../data/people';
+import { normalizeSessionYear } from '../data/session';
 import {
   type StudentSortOrder,
   type StudentStatusFilter,
@@ -74,6 +75,8 @@ export default function StudentFeeReport() {
           : new Map();
         if (!live) return;
         setSchool(s);
+        const activeSession = normalizeSessionYear(s?.sessionLabel, '');
+        if (activeSession) setSessionYear((prev) => prev || activeSession);
         setClasses(c);
         setHeads(h);
         setStructure(st);
@@ -92,8 +95,14 @@ export default function StudentFeeReport() {
     return () => { live = false; };
   }, []);
 
+  const defaultSessionYear = useMemo(
+    () => normalizeSessionYear(school?.sessionLabel, ''),
+    [school],
+  );
+
   const sessions = useMemo(() => {
     const yrs = new Set<string>([
+      ...(defaultSessionYear ? [defaultSessionYear] : []),
       String(Number(currentYear()) + 1),
       currentYear(),
       String(Number(currentYear()) - 1),
@@ -101,7 +110,7 @@ export default function StudentFeeReport() {
       ...payments.flatMap((p) => (p.lines ?? []).map((l) => l.sessionYear)),
     ]);
     return [...yrs].filter(Boolean).sort().reverse();
-  }, [structure, payments]);
+  }, [defaultSessionYear, structure, payments]);
 
   const classNames = useMemo(
     () => [...new Set(classes.map((c) => c.className))],
@@ -163,7 +172,7 @@ export default function StudentFeeReport() {
           : 'All Dates';
 
   function resetFilters() {
-    setSessionYear('');
+    setSessionYear(defaultSessionYear);
     setClassName('');
     setClassId('');
     setMethod('');

@@ -5,6 +5,7 @@ import {
   type StructureRow,
   currentYear,
   isHeadChargedToStudent,
+  isStudentEnrolledInSession,
   isTuitionHead,
   monthsCountedFor,
   totalAbsentDaysFor,
@@ -219,6 +220,7 @@ export function buildCategoryReport(input: {
     const examCount = examCountForSession(exams, sess);
     const absForSess = absencesBySession?.get(sess);
     for (const st of scopedStudents) {
+      if (!isStudentEnrolledInSession(st, sess)) continue;
       const tuitionMonths = monthsCountedForSession(sess, st.admissionDate);
       const absentDays = totalAbsentDaysFor(st, sess, absForSess?.get(st.studentId) ?? 0);
       for (const h of heads.filter((x) => x.active !== false)) {
