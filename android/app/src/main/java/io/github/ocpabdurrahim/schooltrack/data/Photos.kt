@@ -72,11 +72,11 @@ class PhotosRepository(
                 "updatedBy" to by,
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
-        ).await()
+        ).awaitWrite()
     }
 
     suspend fun remove(studentId: String) {
-        photos().document(studentId).delete().await()
+        photos().document(studentId).delete().awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -108,10 +108,10 @@ class PhotosRepository(
                 "updatedBy" to by,
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
-        ).await()
+        ).awaitWrite()
     }
 
     suspend fun removeStaff(staffId: String) {
-        staffPhotos().document(staffId).delete().await()
+        staffPhotos().document(staffId).delete().awaitWrite()
     }
 }

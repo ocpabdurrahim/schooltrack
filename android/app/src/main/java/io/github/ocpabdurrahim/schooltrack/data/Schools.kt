@@ -7,6 +7,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -173,6 +175,7 @@ object Schools {
         current = school
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_CHOSEN, school.id).apply()
+        OfflineSync.refreshSchool()
     }
 
     /**
@@ -196,6 +199,17 @@ object Schools {
         // Before any sign-in, never after: an app that was not pointed at the
         // emulators talks to the school's REAL records instead.
         Emulators.wire(app)
+        // Ensure persistent offline cache (100 MB) is active before queries/writes run.
+        runCatching {
+            val fs = FirebaseFirestore.getInstance(app)
+            fs.firestoreSettings = FirebaseFirestoreSettings.Builder()
+                .setLocalCacheSettings(
+                    PersistentCacheSettings.newBuilder()
+                        .setSizeBytes(100L * 1024L * 1024L)
+                        .build(),
+                )
+                .build()
+        }
         return app
     }
 

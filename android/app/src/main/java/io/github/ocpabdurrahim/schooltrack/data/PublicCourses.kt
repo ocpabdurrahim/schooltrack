@@ -172,12 +172,12 @@ class PublicCoursesRepository(
                     "open" to c.open,
                 ),
             ),
-        ).await()
+        ).awaitWrite()
         return id
     }
 
     suspend fun deleteCourse(courseId: String) {
-        school().collection("publicCourses").document(courseId).delete().await()
+        school().collection("publicCourses").document(courseId).delete().awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -218,12 +218,12 @@ class PublicCoursesRepository(
                     "open" to b.open,
                 ),
             ),
-        ).await()
+        ).awaitWrite()
         return id
     }
 
     suspend fun deleteBatch(batchId: String) {
-        school().collection("publicBatches").document(batchId).delete().await()
+        school().collection("publicBatches").document(batchId).delete().awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -252,7 +252,7 @@ class PublicCoursesRepository(
     suspend fun setSignupStatus(id: String, status: SignupStatus) {
         school().collection("courseSignups").document(id)
             .set(stamp(mapOf("status" to status.name)), com.google.firebase.firestore.SetOptions.merge())
-            .await()
+            .awaitWrite()
     }
 
     /**
@@ -263,6 +263,6 @@ class PublicCoursesRepository(
      * exists is refused.
      */
     suspend fun deleteSignup(id: String) {
-        school().collection("courseSignups").document(id).delete().await()
+        school().collection("courseSignups").document(id).delete().awaitWrite()
     }
 }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 
 /**
@@ -97,6 +98,23 @@ val Access.canSeeFinance: Boolean
 suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->
     addOnSuccessListener { cont.resume(it) }
     addOnFailureListener { cont.resumeWithException(it) }
+}
+
+/**
+ * Awaits a Firestore write [Task] safely when offline:
+ * - Firestore writes hit the local disk cache synchronously before returning the
+ *   Task, so returning when offline lets the UI proceed immediately while
+ *   [OfflineSync.trackWrite] keeps count until the server acknowledges it.
+ * - When online, briefly awaits (up to [timeoutMs]) so immediate rejections
+ *   such as PERMISSION_DENIED still surface to the caller; if the connection
+ *   drops mid-write or times out, it falls back cleanly to local persistence.
+ */
+suspend fun Task<Void>.awaitWrite(timeoutMs: Long = 2_500L) {
+    OfflineSync.trackWrite(this)
+    if (!OfflineSync.currentlyOnline()) return
+    withTimeoutOrNull(timeoutMs) {
+        await()
+    }
 }
 
 class AccessRepository(

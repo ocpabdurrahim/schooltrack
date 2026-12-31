@@ -192,7 +192,7 @@ class AdminRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -277,7 +277,7 @@ class AdminRepository(
             }
         }
 
-        batch.commit().await()
+        batch.commit().awaitWrite()
         return promoted to archived
     }
 
@@ -317,7 +317,7 @@ class AdminRepository(
             if (m.action == PendingDecision.PROMOTE) promoted += 1 else restored += 1
         }
 
-        batch.commit().await()
+        batch.commit().awaitWrite()
         return promoted to restored
     }
 
@@ -338,7 +338,7 @@ class AdminRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     suspend fun listAllClasses(): List<ClassRow> =
@@ -374,7 +374,7 @@ class AdminRepository(
                 "classTeacher" to c.classTeacher.trim().lowercase()
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     /**
@@ -416,7 +416,7 @@ class AdminRepository(
      * a school.
      */
     suspend fun removeClass(classId: String) {
-        school().collection("classes").document(classId).delete().await()
+        school().collection("classes").document(classId).delete().awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -542,6 +542,21 @@ class AdminRepository(
      * beside the name.
      */
     suspend fun saveStudent(s: StudentDetail, classes: List<ClassRow>): String {
+        if (s.studentId.isBlank() && !OfflineSync.currentlyOnline()) {
+            return OfflineSync.enqueueCreateStudent(s, classes)
+        }
+        return try {
+            saveStudentOnServer(s, classes)
+        } catch (e: Exception) {
+            if (s.studentId.isBlank() && OfflineSync.isNetworkError(e)) {
+                OfflineSync.enqueueCreateStudent(s, classes)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    internal suspend fun saveStudentOnServer(s: StudentDetail, classes: List<ClassRow>): String {
         val cls = classes.firstOrNull { it.classId == s.classId }
         val studentId = s.studentId.ifBlank { nextNumber("students") }
         val resolvedStatus = normalStudentStatus(s.status, s.studentStatus)
@@ -574,7 +589,7 @@ class AdminRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
 
         return studentId
     }
@@ -665,7 +680,7 @@ class AdminRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
         return staffId
     }
 
@@ -723,7 +738,7 @@ class AdminRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     suspend fun saveMyMemberName(email: String, name: String) {
@@ -731,7 +746,7 @@ class AdminRepository(
         school().collection("members").document(addr).set(
             stamp(mapOf("name" to name.trim())),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -771,7 +786,7 @@ class AdminRepository(
                 "teaches" to if (m.role == "TEACHER" || m.role == "CLASS_TEACHER") m.teaches else emptyList()
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     /**
@@ -789,7 +804,7 @@ class AdminRepository(
                 ),
             ) + ("teaches" to emptyList<String>()),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     suspend fun listGuardians(): List<GuardianRow> =
@@ -818,7 +833,7 @@ class AdminRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     /** Removes a parent/guardian from sign-in access (`active = false`, `deleted = true`). */
@@ -833,7 +848,7 @@ class AdminRepository(
                 ),
             ) + ("studentIds" to emptyList<String>()),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 }
 

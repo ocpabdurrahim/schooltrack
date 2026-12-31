@@ -358,6 +358,14 @@ fun ReceiptScreen(
     }
 
     AdminScaffold("Fee Receipt & 3-Part Challan", receiptNo, onBack) {
+        if (receiptNo.startsWith("OFFLINE-")) {
+            Text(
+                "Saved offline — official receipt number will be assigned automatically when online.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
         Problem(problem)
         p?.let { r ->
             val unpaid = r.isUnpaid()

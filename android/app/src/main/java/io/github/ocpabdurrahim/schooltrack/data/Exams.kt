@@ -331,13 +331,13 @@ class ExamsRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
         return examId
     }
 
     suspend fun publishExam(examId: String, published: Boolean) {
         school().collection("exams").document(examId)
-            .set(stamp(mapOf("published" to published)), SetOptions.merge()).await()
+            .set(stamp(mapOf("published" to published)), SetOptions.merge()).awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -428,12 +428,12 @@ class ExamsRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
         return subjectId
     }
 
     suspend fun deleteSubject(subjectId: String) {
-        school().collection("subjects").document(subjectId).delete().await()
+        school().collection("subjects").document(subjectId).delete().awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -538,7 +538,7 @@ class ExamsRepository(
                 SetOptions.merge(),
             )
         }
-        batch.commit().await()
+        batch.commit().awaitWrite()
     }
 }
 

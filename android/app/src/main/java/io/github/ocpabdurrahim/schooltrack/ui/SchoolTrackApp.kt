@@ -1,6 +1,10 @@
 package io.github.ocpabdurrahim.schooltrack.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import io.github.ocpabdurrahim.schooltrack.data.NoSchoolForAccount
 import io.github.ocpabdurrahim.schooltrack.data.SchoolEntry
@@ -129,6 +134,9 @@ fun SchoolTrackApp(
                 isStaff || (current is Access.Guardian && id in current.studentIds)
             }
 
+            Column(Modifier.fillMaxSize()) {
+                OfflineSyncBanner()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 screen == Screen.Scan && current is Access.Staff -> ScanScreen(
                     email = current.email,
@@ -474,6 +482,8 @@ fun SchoolTrackApp(
                         scope.launch { refresh() }
                     },
                 )
+            }
+                }
             }
         }
     }

@@ -74,7 +74,7 @@ class JoinRequestRepository(
                     "status" to "PENDING",
                 ),
             ),
-        ).await()
+        ).awaitWrite()
     }
 
     /** Their own request, so the screen can say "still waiting" rather than ask twice. */
@@ -109,11 +109,11 @@ class JoinRequestRepository(
         queue().document(email).set(
             stamp(mapOf("status" to "DECLINED")),
             com.google.firebase.firestore.SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     /** Once they are a member the note has done its job. */
     suspend fun remove(email: String) {
-        queue().document(email).delete().await()
+        queue().document(email).delete().awaitWrite()
     }
 }

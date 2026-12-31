@@ -28,6 +28,18 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import {
+  awaitQueuedWrite,
+  currentlyOnline,
+  enqueueCollectPayment,
+  enqueueMarkReceiptPaid,
+  getOfflinePaymentPreview,
+  isNetworkError,
+  markOfflineChallanPaid,
+  offlinePaymentsForStudent,
+  pendingMarkPaidFor,
+  removeOfflineOp,
+} from './offline';
 import { todayInDhaka } from './attendance';
 import { type Exam, listExams, periodLabelFor } from './exams';
 import type { StudentDetail } from './people';
@@ -626,8 +638,31 @@ export async function settledByPeriod(
 
   const sums = new Map<string, { paid: number; discount: number }>();
   for (const d of snap.docs) {
-    if (d.data().status === 'UNPAID') continue;
-    for (const line of (d.data().lines ?? []) as PaymentLine[]) {
+    const data = d.data() as Payment;
+    const pendingPaid = pendingMarkPaidFor(d.id);
+    if (data.status === 'UNPAID' && !pendingPaid) continue;
+    for (const line of (data.lines ?? []) as PaymentLine[]) {
+      const key = `${line.feeHeadId}|${line.periodLabel}`;
+      const cur = sums.get(key) ?? { paid: 0, discount: 0 };
+      if (data.status === 'UNPAID') {
+        const disc = line.pendingDiscount !== undefined
+          ? Number(line.pendingDiscount) || 0
+          : Number(line.discountAmount) || 0;
+        const paid = line.billedAmount !== undefined
+          ? Number(line.billedAmount) || 0
+          : (Number(line.amountPaid) || Math.max(0, (Number(line.grossAmount) || 0) - disc));
+        cur.paid += paid;
+        cur.discount += disc;
+      } else {
+        cur.paid += Number(line.amountPaid) || 0;
+        cur.discount += Number(line.discountAmount) || 0;
+      }
+      sums.set(key, cur);
+    }
+  }
+  for (const offline of offlinePaymentsForStudent(studentId)) {
+    if (offline.status === 'UNPAID') continue;
+    for (const line of offline.lines ?? []) {
       const key = `${line.feeHeadId}|${line.periodLabel}`;
       const cur = sums.get(key) ?? { paid: 0, discount: 0 };
       cur.paid += Number(line.amountPaid) || 0;
@@ -647,6 +682,30 @@ export async function settledByPeriod(
  * copy of the same receipt.
  */
 export async function collectPayment(input: {
+  student: StudentDetail;
+  lines: PaymentLine[];
+  method: string;
+  paymentDate: string;
+  remarks?: string;
+  createdBy: string;
+  status?: PaymentStatus;
+}): Promise<string> {
+  if (!input.lines.length) throw new Error('nothing to collect');
+  const status: PaymentStatus = input.status === 'UNPAID' ? 'UNPAID' : 'PAID';
+  if (!currentlyOnline()) {
+    return enqueueCollectPayment({ ...input, status });
+  }
+  try {
+    return await collectPaymentOnServer({ ...input, status });
+  } catch (err) {
+    if (isNetworkError(err)) {
+      return enqueueCollectPayment({ ...input, status });
+    }
+    throw err;
+  }
+}
+
+export async function collectPaymentOnServer(input: {
   student: StudentDetail;
   lines: PaymentLine[];
   method: string;
@@ -715,8 +774,79 @@ export async function collectPayment(input: {
   });
 }
 
+function applySettledPayment(
+  cur: Payment,
+  input: { method: string; paymentDate: string; remarks?: string },
+): Payment {
+  const settledLines: PaymentLine[] = (cur.lines ?? []).map((l) => {
+    const disc = l.pendingDiscount !== undefined
+      ? Number(l.pendingDiscount) || 0
+      : Number(l.discountAmount) || 0;
+    const paid = l.billedAmount !== undefined
+      ? Number(l.billedAmount) || 0
+      : (Number(l.amountPaid) || Math.max(0, (Number(l.grossAmount) || 0) - disc));
+    return {
+      feeHeadId: l.feeHeadId,
+      headName: l.headName,
+      sessionYear: l.sessionYear,
+      periodLabel: l.periodLabel,
+      grossAmount: Number(l.grossAmount) || 0,
+      discountAmount: disc,
+      amountPaid: paid,
+    };
+  });
+
+  const totalAmount = Math.round(
+    settledLines.reduce((t, l) => t + l.amountPaid, 0) * 100,
+  ) / 100;
+  const remarks = input.remarks?.trim() || cur.remarks || undefined;
+
+  return {
+    ...cur,
+    status: 'PAID',
+    totalAmount,
+    method: input.method,
+    paymentDate: input.paymentDate,
+    remarks,
+    lines: settledLines,
+  };
+}
+
 /** Collects / marks an UNPAID challan as PAID in a single transaction. */
 export async function markReceiptPaid(input: {
+  receiptNo: string;
+  method: string;
+  paymentDate: string;
+  remarks?: string;
+  paidBy: string;
+}): Promise<Payment> {
+  if (input.receiptNo.startsWith('OFFLINE-')) {
+    const updated = markOfflineChallanPaid(input);
+    if (!updated) throw new Error('Receipt not found');
+    return updated;
+  }
+  if (!currentlyOnline()) {
+    const cached = await getPayment(input.receiptNo);
+    if (!cached) throw new Error('Receipt not found');
+    if (cached.status !== 'UNPAID') throw new Error('Receipt is already paid');
+    enqueueMarkReceiptPaid(input);
+    return applySettledPayment(cached, input);
+  }
+  try {
+    return await markReceiptPaidOnServer(input);
+  } catch (err) {
+    if (isNetworkError(err)) {
+      const cached = await getPayment(input.receiptNo);
+      if (!cached) throw err;
+      if (cached.status !== 'UNPAID') throw new Error('Receipt is already paid');
+      enqueueMarkReceiptPaid(input);
+      return applySettledPayment(cached, input);
+    }
+    throw err;
+  }
+}
+
+export async function markReceiptPaidOnServer(input: {
   receiptNo: string;
   method: string;
   paymentDate: string;
@@ -730,63 +860,47 @@ export async function markReceiptPaid(input: {
     const cur = snap.data() as Payment;
     if (cur.status !== 'UNPAID') throw new Error('Receipt is already paid');
 
-    const settledLines: PaymentLine[] = (cur.lines ?? []).map((l) => {
-      const disc = l.pendingDiscount !== undefined
-        ? Number(l.pendingDiscount) || 0
-        : Number(l.discountAmount) || 0;
-      const paid = l.billedAmount !== undefined
-        ? Number(l.billedAmount) || 0
-        : (Number(l.amountPaid) || Math.max(0, (Number(l.grossAmount) || 0) - disc));
-      return {
-        feeHeadId: l.feeHeadId,
-        headName: l.headName,
-        sessionYear: l.sessionYear,
-        periodLabel: l.periodLabel,
-        grossAmount: Number(l.grossAmount) || 0,
-        discountAmount: disc,
-        amountPaid: paid,
-      };
-    });
-
-    const totalAmount = Math.round(
-      settledLines.reduce((t, l) => t + l.amountPaid, 0) * 100,
-    ) / 100;
-    const remarks = input.remarks?.trim() || cur.remarks || null;
+    const settled = applySettledPayment(cur, input);
 
     tx.update(ref, {
       status: 'PAID',
-      totalAmount,
-      method: input.method,
-      paymentDate: input.paymentDate,
-      remarks,
-      lines: settledLines,
+      totalAmount: settled.totalAmount,
+      method: settled.method,
+      paymentDate: settled.paymentDate,
+      remarks: settled.remarks ?? null,
+      lines: settled.lines,
       paidAt: serverTimestamp(),
       paidBy: input.paidBy,
     });
 
-    return {
-      ...cur,
-      status: 'PAID',
-      totalAmount,
-      method: input.method,
-      paymentDate: input.paymentDate,
-      remarks: remarks ?? undefined,
-      lines: settledLines,
-    };
+    return settled;
   });
 }
 
 /** Deletes a fee receipt/challan document. */
 export async function deletePayment(receiptNo: string): Promise<void> {
-  await deleteDoc(doc(school(), 'payments', receiptNo));
+  if (receiptNo.startsWith('OFFLINE-')) {
+    removeOfflineOp(receiptNo);
+    return;
+  }
+  await awaitQueuedWrite(deleteDoc(doc(school(), 'payments', receiptNo)));
 }
 
 // ---------------------------------------------------------------------------
 // reading back
 
 export async function getPayment(receiptNo: string): Promise<Payment | null> {
+  if (receiptNo.startsWith('OFFLINE-')) {
+    return getOfflinePaymentPreview(receiptNo);
+  }
   const snap = await getDoc(doc(school(), 'payments', receiptNo));
-  return snap.exists() ? (snap.data() as Payment) : null;
+  if (!snap.exists()) return null;
+  const payment = snap.data() as Payment;
+  const pendingPaid = pendingMarkPaidFor(receiptNo);
+  if (pendingPaid && payment.status === 'UNPAID') {
+    return applySettledPayment(payment, pendingPaid);
+  }
+  return payment;
 }
 
 export async function paymentsBetween(from: string, to: string): Promise<Payment[]> {
@@ -804,8 +918,12 @@ export async function paymentsFor(studentId: string): Promise<Payment[]> {
     collection(school(), 'payments'),
     where('studentId', '==', studentId),
   ));
-  return snap.docs
-    .map((d) => d.data() as Payment)
+  const server = snap.docs.map((d) => {
+    const p = d.data() as Payment;
+    const pendingPaid = pendingMarkPaidFor(p.receiptNo);
+    return pendingPaid && p.status === 'UNPAID' ? applySettledPayment(p, pendingPaid) : p;
+  });
+  return [...offlinePaymentsForStudent(studentId), ...server]
     .sort((a, b) => b.paymentDate.localeCompare(a.paymentDate));
 }
 

@@ -350,7 +350,7 @@ class FeesRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     suspend fun listStructure(): List<StructureRow> =
@@ -375,7 +375,7 @@ class FeesRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     // -----------------------------------------------------------------------
@@ -392,8 +392,26 @@ class FeesRepository(
 
         val sums = mutableMapOf<String, Pair<Double, Double>>()
         for (d in docs) {
-            if (d.getString("status") == "UNPAID") continue
+            if (d.getString("status") == "UNPAID" && OfflineSync.pendingMarkPaidFor(d.id) == null) continue
             for (line in readLines(d.get("lines"))) {
+                val key = line.feeHeadId + "|" + line.periodLabel
+                val cur = sums[key] ?: (0.0 to 0.0)
+                val paidAmt = line.billedAmount ?: line.amountPaid
+                val discAmt = if (line.billedAmount != null || line.pendingDiscount > 0.0) {
+                    line.pendingDiscount
+                } else {
+                    line.discountAmount
+                }
+                sums[key] = if (d.getString("status") == "UNPAID") {
+                    (cur.first + paidAmt) to (cur.second + discAmt)
+                } else {
+                    (cur.first + line.amountPaid) to (cur.second + line.discountAmount)
+                }
+            }
+        }
+        for (offline in OfflineSync.offlinePaymentsForStudent(studentId)) {
+            if (offline.isUnpaid()) continue
+            for (line in offline.lines) {
                 val key = line.feeHeadId + "|" + line.periodLabel
                 val cur = sums[key] ?: (0.0 to 0.0)
                 sums[key] = (cur.first + line.amountPaid) to (cur.second + line.discountAmount)
@@ -585,6 +603,55 @@ class FeesRepository(
     ): String {
         require(lines.isNotEmpty()) { "nothing to collect" }
         val cleanStatus = if (status == "UNPAID") "UNPAID" else "PAID"
+        if (!OfflineSync.currentlyOnline()) {
+            return OfflineSync.enqueueCollectPayment(
+                student = student,
+                lines = lines,
+                method = method,
+                paymentDate = paymentDate,
+                remarks = remarks,
+                createdBy = createdBy,
+                status = cleanStatus,
+            )
+        }
+        return try {
+            collectPaymentOnServer(
+                student = student,
+                lines = lines,
+                method = method,
+                paymentDate = paymentDate,
+                remarks = remarks,
+                createdBy = createdBy,
+                status = cleanStatus,
+            )
+        } catch (e: Exception) {
+            if (OfflineSync.isNetworkError(e)) {
+                OfflineSync.enqueueCollectPayment(
+                    student = student,
+                    lines = lines,
+                    method = method,
+                    paymentDate = paymentDate,
+                    remarks = remarks,
+                    createdBy = createdBy,
+                    status = cleanStatus,
+                )
+            } else {
+                throw e
+            }
+        }
+    }
+
+    internal suspend fun collectPaymentOnServer(
+        student: StudentDetail,
+        lines: List<PaymentLine>,
+        method: String,
+        paymentDate: String,
+        remarks: String?,
+        createdBy: String,
+        status: String = "PAID",
+    ): String {
+        require(lines.isNotEmpty()) { "nothing to collect" }
+        val cleanStatus = if (status == "UNPAID") "UNPAID" else "PAID"
         val billed = kotlin.math.round(lines.sumOf { it.amountPaid } * 100.0) / 100.0
         val counterRef = school().collection("counters").document("receipts")
 
@@ -646,11 +713,83 @@ class FeesRepository(
         }.await()
     }
 
+    private fun applySettledPayment(
+        cur: Payment,
+        method: String,
+        paymentDate: String,
+        remarks: String?,
+    ): Payment {
+        val settledLines = cur.lines.map { l ->
+            val disc = if (l.billedAmount != null || l.pendingDiscount > 0.0) {
+                l.pendingDiscount
+            } else {
+                l.discountAmount
+            }
+            val paid = l.billedAmount ?: l.amountPaid
+            PaymentLine(
+                feeHeadId = l.feeHeadId,
+                headName = l.headName,
+                sessionYear = l.sessionYear,
+                periodLabel = l.periodLabel,
+                grossAmount = l.grossAmount,
+                discountAmount = disc,
+                amountPaid = paid,
+            )
+        }
+        val totalAmount = kotlin.math.round(settledLines.sumOf { it.amountPaid } * 100.0) / 100.0
+        val cleanRemarks = remarks?.trim()?.takeIf { it.isNotEmpty() }
+            ?: cur.remarks?.takeIf { it.isNotBlank() }
+        return cur.copy(
+            status = "PAID",
+            totalAmount = totalAmount,
+            method = method,
+            paymentDate = paymentDate,
+            remarks = cleanRemarks,
+            lines = settledLines,
+        )
+    }
+
     /**
      * Collects / marks an UNPAID challan as PAID in a single transaction.
      * Twin of markReceiptPaid() in web/src/data/fees.ts and matches firestore.rules.
      */
     suspend fun markReceiptPaid(
+        receiptNo: String,
+        method: String,
+        paymentDate: String,
+        remarks: String?,
+        paidBy: String,
+    ): Payment {
+        if (receiptNo.startsWith("OFFLINE-")) {
+            return OfflineSync.markOfflineChallanPaid(
+                tempReceiptId = receiptNo,
+                method = method,
+                paymentDate = paymentDate,
+                remarks = remarks,
+                paidBy = paidBy,
+            ) ?: throw IllegalStateException("Receipt not found")
+        }
+        if (!OfflineSync.currentlyOnline()) {
+            val cached = getPayment(receiptNo) ?: throw IllegalStateException("Receipt not found")
+            if (!cached.isUnpaid()) throw IllegalStateException("Receipt is already paid")
+            OfflineSync.enqueueMarkReceiptPaid(receiptNo, method, paymentDate, remarks, paidBy)
+            return applySettledPayment(cached, method, paymentDate, remarks)
+        }
+        return try {
+            markReceiptPaidOnServer(receiptNo, method, paymentDate, remarks, paidBy)
+        } catch (e: Exception) {
+            if (OfflineSync.isNetworkError(e)) {
+                val cached = getPayment(receiptNo) ?: throw e
+                if (!cached.isUnpaid()) throw IllegalStateException("Receipt is already paid")
+                OfflineSync.enqueueMarkReceiptPaid(receiptNo, method, paymentDate, remarks, paidBy)
+                applySettledPayment(cached, method, paymentDate, remarks)
+            } else {
+                throw e
+            }
+        }
+    }
+
+    internal suspend fun markReceiptPaidOnServer(
         receiptNo: String,
         method: String,
         paymentDate: String,
@@ -664,36 +803,17 @@ class FeesRepository(
             val cur = toPayment(snap)
             if (!cur.isUnpaid()) throw IllegalStateException("Receipt is already paid")
 
-            val settledLines = cur.lines.map { l ->
-                val disc = if (l.billedAmount != null || l.pendingDiscount > 0.0) {
-                    l.pendingDiscount
-                } else {
-                    l.discountAmount
-                }
-                val paid = l.billedAmount ?: l.amountPaid
-                PaymentLine(
-                    feeHeadId = l.feeHeadId,
-                    headName = l.headName,
-                    sessionYear = l.sessionYear,
-                    periodLabel = l.periodLabel,
-                    grossAmount = l.grossAmount,
-                    discountAmount = disc,
-                    amountPaid = paid,
-                )
-            }
-            val totalAmount = kotlin.math.round(settledLines.sumOf { it.amountPaid } * 100.0) / 100.0
-            val cleanRemarks = remarks?.trim()?.takeIf { it.isNotEmpty() }
-                ?: cur.remarks?.takeIf { it.isNotBlank() }
+            val settled = applySettledPayment(cur, method, paymentDate, remarks)
 
             tx.update(
                 ref,
                 mapOf(
                     "status" to "PAID",
-                    "totalAmount" to totalAmount,
-                    "method" to method,
-                    "paymentDate" to paymentDate,
-                    "remarks" to cleanRemarks,
-                    "lines" to settledLines.map { l ->
+                    "totalAmount" to settled.totalAmount,
+                    "method" to settled.method,
+                    "paymentDate" to settled.paymentDate,
+                    "remarks" to settled.remarks,
+                    "lines" to settled.lines.map { l ->
                         mapOf(
                             "feeHeadId" to l.feeHeadId,
                             "headName" to l.headName,
@@ -709,14 +829,7 @@ class FeesRepository(
                 ),
             )
 
-            cur.copy(
-                status = "PAID",
-                totalAmount = totalAmount,
-                method = method,
-                paymentDate = paymentDate,
-                remarks = cleanRemarks,
-                lines = settledLines,
-            )
+            settled
         }.await()
     }
 
@@ -755,12 +868,26 @@ class FeesRepository(
     )
 
     suspend fun getPayment(receiptNo: String): Payment? {
+        if (receiptNo.startsWith("OFFLINE-")) {
+            return OfflineSync.getOfflinePaymentPreview(receiptNo)
+        }
         val d = school().collection("payments").document(receiptNo).get().await()
-        return if (d.exists()) toPayment(d) else null
+        if (!d.exists()) return null
+        val payment = toPayment(d)
+        val pendingPaid = OfflineSync.pendingMarkPaidFor(receiptNo)
+        return if (pendingPaid != null && payment.isUnpaid()) {
+            applySettledPayment(payment, pendingPaid.method, pendingPaid.paymentDate, pendingPaid.remarks)
+        } else {
+            payment
+        }
     }
 
     suspend fun deletePayment(receiptNo: String) {
-        school().collection("payments").document(receiptNo).delete().await()
+        if (receiptNo.startsWith("OFFLINE-")) {
+            OfflineSync.removeOp(receiptNo)
+            return
+        }
+        school().collection("payments").document(receiptNo).delete().awaitWrite()
     }
 
     suspend fun paymentsBetween(from: String, to: String): List<Payment> =
@@ -798,11 +925,21 @@ class FeesRepository(
         null
     }
 
-    suspend fun paymentsForStudent(studentId: String): List<Payment> =
-        school().collection("payments")
+    suspend fun paymentsForStudent(studentId: String): List<Payment> {
+        val server = school().collection("payments")
             .whereEqualTo("studentId", studentId)
             .get().await().documents.map(::toPayment)
-            .sortedByDescending { it.paymentDate }
+            .map { p ->
+                val pendingPaid = OfflineSync.pendingMarkPaidFor(p.receiptNo)
+                if (pendingPaid != null && p.isUnpaid()) {
+                    applySettledPayment(p, pendingPaid.method, pendingPaid.paymentDate, pendingPaid.remarks)
+                } else {
+                    p
+                }
+            }
+        val offline = OfflineSync.offlinePaymentsForStudent(studentId)
+        return (offline + server).sortedByDescending { it.paymentDate }
+    }
 
     /**
      * Dues for a whole section in three queries, not three per student: the

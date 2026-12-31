@@ -13,6 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import { awaitQueuedWrite } from './offline';
 import { normalizeSessionYear } from './session';
 
 export type Status = 'P' | 'A' | 'L' | 'E';
@@ -224,11 +225,11 @@ export async function sessionOpened(date: string): Promise<boolean> {
 }
 
 export async function openSession(date: string, email: string) {
-  await setDoc(
+  await awaitQueuedWrite(setDoc(
     doc(schoolRef(), 'attendance', date),
     { date, openedBy: email, openedAt: serverTimestamp(), updatedAt: serverTimestamp() },
     { merge: true },
-  );
+  ));
 }
 
 /**
@@ -239,7 +240,7 @@ export async function openSession(date: string, email: string) {
  */
 export async function mark(student: Student, date: string, status: Status,
                            via: 'SCAN' | 'MANUAL', email: string) {
-  await setDoc(doc(marksRef(), markId(date, student.studentId)), {
+  await awaitQueuedWrite(setDoc(doc(marksRef(), markId(date, student.studentId)), {
     studentId: student.studentId,
     classId: student.classId,
     className: student.className,
@@ -250,7 +251,7 @@ export async function mark(student: Student, date: string, status: Status,
     markedVia: via,
     markedBy: email,
     markedAt: serverTimestamp(),
-  });
+  }));
 }
 
 // ---------------------------------------------------------------------------

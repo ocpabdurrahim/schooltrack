@@ -11,6 +11,7 @@ import { type Subject, listSubjects } from '../data/exams';
 import { type StudentDetail, findStudents, getStudent, validateRollInSection } from '../data/people';
 import { fileToCardPhoto } from '../data/photoFile';
 import { deleteStudentPhoto, getStudentPhoto, saveStudentPhoto } from '../data/photos';
+import { attachPendingStudentPhoto } from '../data/offline';
 import { normalizeSessionYear } from '../data/session';
 
 type Form = {
@@ -211,8 +212,13 @@ export default function StudentEdit() {
       // photo under until the save has handed one back.
       if (photoChanged) {
         const who = access.kind === 'staff' ? access.email : '';
-        if (photo) await saveStudentPhoto(id, photo, who);
-        else await deleteStudentPhoto(id);
+        if (id.startsWith('OFFLINE-')) {
+          if (photo) attachPendingStudentPhoto(id, photo, who);
+        } else if (photo) {
+          await saveStudentPhoto(id, photo, who);
+        } else {
+          await deleteStudentPhoto(id);
+        }
       }
 
       if (addAnother && isNew) {

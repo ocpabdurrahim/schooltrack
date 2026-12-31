@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
+import io.github.ocpabdurrahim.schooltrack.data.OfflineSync
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.PhotosRepository
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
@@ -436,8 +437,15 @@ fun StudentEditScreen(
                             // until the save has handed one back.
                             if (photoChanged) {
                                 val jpeg = photo
-                                if (jpeg != null) photos.save(id, jpeg, email)
-                                else photos.remove(id)
+                                if (id.startsWith("OFFLINE-")) {
+                                    if (jpeg != null) {
+                                        OfflineSync.attachPendingStudentPhoto(id, jpeg, email)
+                                    }
+                                } else if (jpeg != null) {
+                                    photos.save(id, jpeg, email)
+                                } else {
+                                    photos.remove(id)
+                                }
                             }
 
                             if (addAnother && studentId.isEmpty()) {
@@ -446,7 +454,12 @@ fun StudentEditScreen(
                                         form.copy(studentId = id)
                                 }
                                 val rollText = if (form.rollNo > 0) " (Roll ${form.rollNo})" else ""
-                                savedNote = "Saved $trimmedName$rollText — Student #$id. Ready for next student."
+                                val idNote = if (id.startsWith("OFFLINE-")) {
+                                    "Saved offline (syncs when online)."
+                                } else {
+                                    "Student #$id."
+                                }
+                                savedNote = "Saved $trimmedName$rollText — $idNote Ready for next student."
                                 form = blank().copy(
                                     classId = form.classId,
                                     session = form.session?.ifBlank { activeSession } ?: activeSession,

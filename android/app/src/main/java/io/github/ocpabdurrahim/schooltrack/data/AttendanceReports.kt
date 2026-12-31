@@ -227,14 +227,14 @@ class AttendanceReportsRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     /** Holidays are the one thing in this app that CAN be deleted: a day marked
      *  as a holiday by mistake has to come back, and nothing points at the
      *  record. The rules allow delete for an ADMIN outside the stamp guard. */
     suspend fun removeHoliday(date: String) {
-        school().collection("holidays").document(date).delete().await()
+        school().collection("holidays").document(date).delete().awaitWrite()
     }
 
     /** One student's marks for a month. Ordered to match the index the

@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Nav from './components/Nav';
+import OfflineBanner from './components/OfflineBanner';
 import UpdateBar from './components/UpdateBar';
 import { useAuth } from './auth';
 import AdmitCards from './pages/AdmitCards';
@@ -140,6 +141,7 @@ export default function App() {
       {/* Above everything, because a page running last week's code is the one
           thing the screen cannot otherwise tell you. */}
       <UpdateBar />
+      <OfflineBanner />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/profile" element={staffOnly(<Profile />)} />

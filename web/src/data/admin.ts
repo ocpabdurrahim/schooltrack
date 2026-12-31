@@ -31,6 +31,12 @@ import { legacyStatusFor, normalStudentStatus, parseStudentStatus } from './stud
 import type { ClassUse } from './classuse';
 import type { Move, PendingMove } from './promotion';
 import { canonicalScale, cleanIndexNo } from './staffscale';
+import {
+  awaitQueuedWrite,
+  currentlyOnline,
+  enqueueCreateStudent,
+  isNetworkError,
+} from './offline';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
 
@@ -331,10 +337,24 @@ export type StudentInput = Omit<StudentDetail, 'studentId'> & { studentId?: stri
  * class beside the name, and this saves a second read per row.
  */
 export async function saveStudent(input: StudentInput, classes: ClassRow[]): Promise<string> {
+  if (!input.studentId && !currentlyOnline()) {
+    return enqueueCreateStudent(input, classes);
+  }
+  try {
+    return await saveStudentOnServer(input, classes);
+  } catch (err) {
+    if (!input.studentId && isNetworkError(err)) {
+      return enqueueCreateStudent(input, classes);
+    }
+    throw err;
+  }
+}
+
+export async function saveStudentOnServer(input: StudentInput, classes: ClassRow[]): Promise<string> {
   const cls = classes.find((c) => c.classId === input.classId);
   const studentId = input.studentId ?? (await nextNumber('students'));
 
-  await setDoc(
+  await awaitQueuedWrite(setDoc(
     doc(school(), 'students', studentId),
     stamp(clean({
       fullName: input.fullName.trim(),
@@ -362,7 +382,7 @@ export async function saveStudent(input: StudentInput, classes: ClassRow[]): Pro
       status: legacyStatusFor(normalStudentStatus({ status: input.status, studentStatus: input.studentStatus })),
     })),
     { merge: true },
-  );
+  ));
 
   return studentId;
 }

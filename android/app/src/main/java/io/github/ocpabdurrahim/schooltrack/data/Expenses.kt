@@ -129,7 +129,7 @@ class ExpensesRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     /**

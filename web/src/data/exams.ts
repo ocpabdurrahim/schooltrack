@@ -21,6 +21,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import { awaitQueuedWrite } from './offline';
 import {
   type Component,
   type Parts,
@@ -456,7 +457,7 @@ export async function saveMarks(rows: ResultRow[]) {
       { merge: true },
     );
   }
-  await batch.commit();
+  await awaitQueuedWrite(batch.commit());
 }
 
 // ---------------------------------------------------------------------------

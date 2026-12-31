@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import io.github.ocpabdurrahim.schooltrack.data.OfflineSync
 import io.github.ocpabdurrahim.schooltrack.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ class SchoolTrackApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        OfflineSync.init(this, scope)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 updater.onAppForeground()
@@ -32,6 +34,7 @@ class SchoolTrackApp : Application() {
                 // every morning, which is often enough to need no alarm, no
                 // background worker and no extra permission.
                 scope.launch { updater.checkAndDownload() }
+                OfflineSync.triggerSync()
             }
 
             override fun onStop(owner: LifecycleOwner) = updater.onAppBackground()

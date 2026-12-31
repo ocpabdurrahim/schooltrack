@@ -87,6 +87,6 @@ class IntegrationsRepository(
         apiKey?.let { data["geminiApiKey"] = it.trim() }
         model?.let { data["geminiModel"] = it.trim() }
         models?.let { list -> data["geminiModels"] = list.map { it.trim() } }
-        ref().set(data, SetOptions.merge()).await()
+        ref().set(data, SetOptions.merge()).awaitWrite()
     }
 }

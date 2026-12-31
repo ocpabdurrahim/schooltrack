@@ -145,7 +145,7 @@ class PayrollRepository(
                 ),
             ),
             SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     private fun toPayment(d: com.google.firebase.firestore.DocumentSnapshot) = SalaryPayment(
@@ -239,6 +239,6 @@ class PayrollRepository(
                 ),
             )
         }
-        batch.commit().await()
+        batch.commit().awaitWrite()
     }
 }

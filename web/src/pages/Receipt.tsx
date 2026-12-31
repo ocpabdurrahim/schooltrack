@@ -193,6 +193,11 @@ export default function Receipt() {
               {unpaid ? 'UNPAID CHALLAN' : 'PAID'}
             </span>
           </p>
+          {p.receiptNo.startsWith('OFFLINE-') && (
+            <p className="hint" style={{ marginTop: 4, color: 'var(--warn-ink, #7a4b00)' }}>
+              Saved offline — official receipt number will be assigned automatically once synced online.
+            </p>
+          )}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           {unpaid && (

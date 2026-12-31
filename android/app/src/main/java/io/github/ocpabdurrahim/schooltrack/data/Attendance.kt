@@ -123,7 +123,7 @@ class AttendanceRepository(
                 "updatedAt" to FieldValue.serverTimestamp(),
             ),
             com.google.firebase.firestore.SetOptions.merge(),
-        ).await()
+        ).awaitWrite()
     }
 
     /**
@@ -137,7 +137,7 @@ class AttendanceRepository(
      * than duplicate.
      */
     suspend fun mark(student: Student, date: String, status: Status, via: String, email: String) {
-        markTask(student, date, status, via, email).await()
+        markTask(student, date, status, via, email).awaitWrite()
     }
 
     /**

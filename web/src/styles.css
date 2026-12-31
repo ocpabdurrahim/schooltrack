@@ -755,6 +755,29 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
 .update-bar span { flex: 1 1 260px; }
 .update-bar button { padding: 6px 12px; font-size: 13px; }
 
+.offline-bar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.offline-bar.offline { background: #fff3cd; color: #664d03; }
+.offline-bar.syncing { background: var(--info-soft); color: var(--ink); }
+.offline-bar.error { background: #fde8e8; color: #842029; }
+.offline-bar-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.offline-bar-text { flex: 1 1 240px; font-weight: 500; }
+.offline-bar button { padding: 5px 10px; font-size: 12px; }
+.offline-bar-list {
+  margin: 8px 0 0; padding: 8px 0 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  list-style: none;
+}
+.offline-bar-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 2px 0;
+}
+
 /* ---------------------------------------------------------------------------
    Ruled tables -- the result sheets
 
