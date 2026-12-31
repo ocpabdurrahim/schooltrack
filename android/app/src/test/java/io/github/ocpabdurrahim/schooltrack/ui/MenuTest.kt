@@ -133,14 +133,18 @@ class MenuTest {
     }
 
     @Test
-    fun `a class teacher can open add student screens without seeing office or money menus`() {
+    fun `a class teacher can open add student and fee collection screens without seeing office or finance menus`() {
         assertEquals(
-            listOf("Students", "Attendance", "Exams", "Results", "Archive"),
+            listOf("Students", "Attendance", "Exams", "Results", "Archive", "Fees"),
             groups(staff("CLASS_TEACHER")),
         )
         assertEquals(
             listOf("All students", "Add a student", "Add many students", "Subjects", "Class routine"),
             items(staff("CLASS_TEACHER"), "Students"),
+        )
+        assertEquals(
+            listOf("Collect a fee", "Receipts", "Dues"),
+            items(staff("CLASS_TEACHER"), "Fees"),
         )
     }
 }

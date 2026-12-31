@@ -128,6 +128,12 @@ export default function App() {
       ? el
       : <Navigate to="/" replace />;
 
+  const feeCollectOnly = (el: JSX.Element) =>
+    access.kind === 'staff'
+      && (access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER')
+      ? el
+      : <Navigate to="/" replace />;
+
   return (
     <>
       <Nav />
@@ -170,10 +176,10 @@ export default function App() {
             only the head may change them */}
         <Route path="/attendance/holidays" element={adminOnly(<Holidays />)} />
         <Route path="/scan" element={staffOnly(<Scan />)} />
-        <Route path="/fees/collect" element={moneyOnly(<Collect />)} />
-        <Route path="/fees/receipts" element={moneyOnly(<Receipts />)} />
-        <Route path="/fees/receipts/:receiptNo" element={moneyOnly(<Receipt />)} />
-        <Route path="/fees/dues" element={moneyOnly(<Dues />)} />
+        <Route path="/fees/collect" element={feeCollectOnly(<Collect />)} />
+        <Route path="/fees/receipts" element={feeCollectOnly(<Receipts />)} />
+        <Route path="/fees/receipts/:receiptNo" element={feeCollectOnly(<Receipt />)} />
+        <Route path="/fees/dues" element={feeCollectOnly(<Dues />)} />
         <Route path="/fees/category-report" element={moneyOnly(<CategoryCollection />)} />
         <Route path="/fees/student-report" element={moneyOnly(<StudentFeeReport />)} />
         <Route path="/fees/setup" element={adminOnly(<FeeSetup />)} />

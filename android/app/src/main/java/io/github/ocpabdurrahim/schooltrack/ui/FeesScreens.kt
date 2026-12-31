@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
@@ -35,6 +36,8 @@ import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.StructureRow
 import io.github.ocpabdurrahim.schooltrack.data.breakdown
+import io.github.ocpabdurrahim.schooltrack.data.feeClassesFor
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.structureId
 import kotlinx.coroutines.launch
@@ -325,7 +328,9 @@ private fun KeyValue(k: String, v: String) {
 fun ReceiptsScreen(
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
+    access: Access? = null,
     fees: FeesRepository = remember { FeesRepository() },
+    attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     var from by remember { mutableStateOf(fees.todayDate()) }
     var to by remember { mutableStateOf(fees.todayDate()) }
@@ -333,13 +338,25 @@ fun ReceiptsScreen(
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(from, to) {
+    LaunchedEffect(from, to, access) {
         busy = true
         try {
-            rows = fees.paymentsBetween(from, to)
+            val all = fees.paymentsBetween(from, to)
+            rows = if (access?.isClassTeacherRole == true) {
+                val allowedLabels = access.feeClassesFor(attendance.listClasses()) { it.classTeacher }
+                    .map { it.displayName }
+                    .toSet()
+                val staffEmail = (access as? Access.Staff)?.email?.trim()?.lowercase().orEmpty()
+                all.filter { p ->
+                    p.classLabel in allowedLabels ||
+                        (staffEmail.isNotEmpty() && p.createdBy.trim().lowercase() == staffEmail)
+                }
+            } else {
+                all
+            }
             problem = ""
         } catch (_: Exception) {
-            problem = "Could not read the receipts. Only the head and accounts may."
+            problem = "Could not read the receipts."
         }
         busy = false
     }
@@ -427,6 +444,7 @@ fun ReceiptsScreen(
 @Composable
 fun DuesScreen(
     onBack: () -> Unit,
+    access: Access? = null,
     fees: FeesRepository = remember { FeesRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
@@ -439,9 +457,13 @@ fun DuesScreen(
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        classes = try { attendance.listClasses() } catch (_: Exception) { emptyList() }
+    LaunchedEffect(access) {
+        val all = try { attendance.listClasses() } catch (_: Exception) { emptyList() }
+        classes = if (access != null) access.feeClassesFor(all) { it.classTeacher } else all
         classId = classes.firstOrNull()?.classId.orEmpty()
+        if (access?.isClassTeacherRole == true && classes.isEmpty()) {
+            problem = "No class has been assigned to you yet. Ask the head to assign you in Classes."
+        }
     }
 
     LaunchedEffect(classId, year) {
@@ -451,7 +473,7 @@ fun DuesScreen(
             rows = fees.duesFor(people.findStudents(classId, ""), year)
             problem = ""
         } catch (_: Exception) {
-            problem = "Could not work out the dues. Only the head and accounts may see them."
+            problem = "Could not work out the dues."
         }
         busy = false
     }

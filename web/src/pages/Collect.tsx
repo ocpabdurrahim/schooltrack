@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
+import { feeClassesFor } from '../data/classteacher';
 import {
   type BuilderRowState,
   type CustomFeeItem,
@@ -83,8 +84,17 @@ export default function Collect() {
       getSettings().catch(() => null),
     ])
       .then(([c, allStudents, fh, settings]) => {
-        setClasses(c);
-        setStudents(allStudents);
+        const scopedClasses = feeClassesFor(access, c);
+        const allowedIds = new Set(scopedClasses.map((x) => x.classId));
+        const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+        setClasses(scopedClasses);
+        setStudents(isCt ? allStudents.filter((s) => allowedIds.has(s.classId)) : allStudents);
+        if (isCt && scopedClasses.length > 0) {
+          setClassName(scopedClasses[0].className);
+          if (scopedClasses.length === 1) setClassId(scopedClasses[0].classId);
+        } else if (isCt && scopedClasses.length === 0) {
+          setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
+        }
         setHeads(fh.filter((h) => h.active !== false));
         setSessionLabel(settings?.sessionLabel);
         const activeYear = normalizeSessionYear(settings?.sessionLabel, '');

@@ -85,11 +85,15 @@ describe('who sees which menus', () => {
     expect(found?.item.label).toBe('Staff ID cards');
   });
 
-  it('gives a class teacher add-student menus alongside teaching without money or setup', () => {
+  it('gives a class teacher add-student and fee collection menus without finance or setup', () => {
     expect(labels(staffAs('CLASS_TEACHER')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Fees']);
     expect(items(staffAs('CLASS_TEACHER'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students', 'Subjects', 'Class routine']);
+    expect(items(staffAs('CLASS_TEACHER'), 'Fees'))
+      .toEqual(['Collect a fee', 'Receipts', 'Dues']);
+    expect(labels(staffAs('CLASS_TEACHER'))).not.toContain('Finance');
+    expect(labels(staffAs('CLASS_TEACHER'))).not.toContain('Setup');
   });
 
   it('gives a guardian and an unknown account no menus whatsoever', () => {

@@ -29,7 +29,7 @@ import { createStaffAccount, sendResetLink } from '../data/staffaccounts';
 
 const ROLES: Record<MemberRow['role'], string> = {
   ADMIN: 'Administrator — everything, including these permissions',
-  CLASS_TEACHER: 'Class Teacher — attendance, papers, plus add & edit students of their assigned class only',
+  CLASS_TEACHER: 'Class Teacher — attendance, papers, students & fee collection of their assigned class only',
   TEACHER: 'Teacher — attendance, student lookup, and marks for their own papers',
   ACCOUNTS: 'Accounts — fees and expenses',
   OFFICE: 'Office — student records and documents',

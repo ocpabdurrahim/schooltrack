@@ -85,9 +85,12 @@ val Access.canEditStudents: Boolean
 val Access.canAddOrEditStudents: Boolean
     get() = this is Access.Staff && (role == "ADMIN" || role == "OFFICE" || role == "CLASS_TEACHER")
 
-/** Money is the head's and the accounts user's. A teacher cannot read a
- *  payment at all, so showing them the screen would only produce a refusal. */
+/** Fee collection and class-level dues/receipts: ADMIN, ACCOUNTS, and CLASS_TEACHER. */
 val Access.canCollectFees: Boolean
+    get() = this is Access.Staff && (role == "ADMIN" || role == "ACCOUNTS" || role == "CLASS_TEACHER")
+
+/** School-wide financial reports, expenses, and cash snapshots: ADMIN and ACCOUNTS only. */
+val Access.canSeeFinance: Boolean
     get() = this is Access.Staff && (role == "ADMIN" || role == "ACCOUNTS")
 
 /** Minimal Task -> coroutine bridge, so no extra dependency is needed for it. */

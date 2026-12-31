@@ -109,10 +109,12 @@ export default function Receipt() {
       </div></div>
     );
   }
+  const canDeleteReceipt = access.kind === 'staff'
+    && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
   if (state === 'error' || !p) {
     return (
       <div className="wrap"><div className="card"><div className="err">
-        Could not read that receipt. Only the head and the accounts user may.
+        Could not read that receipt. Only authorized staff or the student&apos;s guardian may.
       </div></div></div>
     );
   }
@@ -210,15 +212,17 @@ export default function Receipt() {
             </button>
           )}
           <Link to="/fees/collect" className="collect-btn-outline">Collect Another</Link>
-          <button
-            type="button"
-            className="collect-btn-outline danger"
-            style={{ marginTop: 0 }}
-            onClick={() => { setShowPayBox(false); setConfirmDelete((v) => !v); }}
-            disabled={busyAction}
-          >
-            Delete
-          </button>
+          {canDeleteReceipt && (
+            <button
+              type="button"
+              className="collect-btn-outline danger"
+              style={{ marginTop: 0 }}
+              onClick={() => { setShowPayBox(false); setConfirmDelete((v) => !v); }}
+              disabled={busyAction}
+            >
+              Delete
+            </button>
+          )}
         </div>
       </div>
 

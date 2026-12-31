@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth';
 import { type SchoolClass, listClasses } from '../data/attendance';
+import { feeClassesFor } from '../data/classteacher';
 import { type Dues as Row, currentYear, duesFor, money } from '../data/fees';
 import { findStudents } from '../data/people';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
 export default function Dues() {
+  const { access } = useAuth();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classId, setClassId] = useState('');
   const [year, setYear] = useState(currentYear());
@@ -16,9 +19,16 @@ export default function Dues() {
 
   useEffect(() => {
     listClasses()
-      .then((c) => { setClasses(c); if (c.length) setClassId(c[0].classId); })
+      .then((c) => {
+        const visible = feeClassesFor(access, c);
+        setClasses(visible);
+        if (visible.length) setClassId(visible[0].classId);
+        else if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
+          setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
+        }
+      })
       .catch(() => setProblem('Could not read the class list.'));
-  }, []);
+  }, [access]);
 
   useEffect(() => {
     if (!classId) return;

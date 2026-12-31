@@ -124,3 +124,29 @@ export function classTeacherName(
   if (!m || m.active === false) return '';
   return (m.name ?? '').trim() || addr;
 }
+
+/** Whether this role may collect fees (ADMIN/ACCOUNTS school-wide, CLASS_TEACHER for their class). */
+export function canCollectFeeRole(who: RegisterTaker): boolean {
+  if (who.kind !== 'staff') return false;
+  const role = (who as { role: string }).role;
+  return role === 'ADMIN' || role === 'ACCOUNTS' || role === 'CLASS_TEACHER';
+}
+
+/** Whether this role may view school-wide finance reports, expenses, and payroll. */
+export function canSeeFinanceRole(who: RegisterTaker): boolean {
+  if (who.kind !== 'staff') return false;
+  const role = (who as { role: string }).role;
+  return role === 'ADMIN' || role === 'ACCOUNTS';
+}
+
+/** Sections this person may collect fees and view dues for. */
+export function feeClassesFor<T extends TaughtClass>(
+  who: RegisterTaker,
+  classes: readonly T[],
+): T[] {
+  if (who.kind !== 'staff') return [];
+  const staff = who as { role: string; email: string };
+  if (staff.role === 'ADMIN' || staff.role === 'ACCOUNTS') return [...classes];
+  if (staff.role === 'CLASS_TEACHER') return classes.filter((c) => same(staff.email, c.classTeacher));
+  return [];
+}

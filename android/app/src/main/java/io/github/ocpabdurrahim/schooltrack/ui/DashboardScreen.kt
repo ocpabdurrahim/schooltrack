@@ -86,6 +86,7 @@ import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.TrendDay
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
+import io.github.ocpabdurrahim.schooltrack.data.canSeeFinance
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.longDate
@@ -148,7 +149,11 @@ fun HomeScreen(
         if (access is Access.Staff) {
             stats = try { people.schoolStats() } catch (_: Exception) { null }
             trend = try { dash.attendanceTrend() } catch (_: Exception) { null }
-            cash = try { dash.moneySnapshot() } catch (_: Exception) { null }
+            cash = if (access.canSeeFinance) {
+                try { dash.moneySnapshot() } catch (_: Exception) { null }
+            } else {
+                null
+            }
         }
         if (access is Access.Guardian) {
             children = access.studentIds.mapNotNull { id ->
@@ -162,7 +167,8 @@ fun HomeScreen(
         loading = false
     }
 
-    val money = access.canCollectFees
+    val money = access.canSeeFinance
+    val canCollect = access.canCollectFees
     val records = access.canEditStudents
     val admins = access.isAdmin
     val staff = access is Access.Staff
@@ -390,7 +396,7 @@ fun HomeScreen(
                 onOpenStudents = onOpenStudents,
                 onOpenStaff = if (admins) { { onOpen(Screen.StaffAdmin) } } else null,
                 onOpenClasses = if (admins) { { onOpen(Screen.Classes) } } else null,
-                onOpenReceipts = if (money) { { onOpen(Screen.Receipts) } } else null,
+                onOpenReceipts = if (canCollect) { { onOpen(Screen.Receipts) } } else null,
             )
 
             trend?.let { TrendCard(it, today) }
@@ -407,8 +413,8 @@ fun HomeScreen(
                         add("Mark attendance" to onOpenRegister)
                         add("Scan ID cards" to onOpenScan)
                         add("Monthly sheet" to { onOpen(Screen.MonthlySheet) })
-                        if (money) add("Collect fee" to { onOpen(Screen.Collect) })
-                        if (money) add("Dues" to { onOpen(Screen.Dues) })
+                        if (canCollect) add("Collect fee" to { onOpen(Screen.Collect) })
+                        if (canCollect) add("Dues" to { onOpen(Screen.Dues) })
                         add("Enter marks" to { onOpen(Screen.MarkEntry) })
                         add("Subjects" to { onOpen(Screen.Subjects) })
                         add("Class routine" to { onOpen(Screen.ClassRoutine) })

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Collectable
@@ -31,6 +32,8 @@ import io.github.ocpabdurrahim.schooltrack.data.FeeHead
 import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
 import io.github.ocpabdurrahim.schooltrack.data.PaymentLine
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
+import io.github.ocpabdurrahim.schooltrack.data.feeClassesFor
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.sessionPickYears
@@ -53,6 +56,7 @@ fun CollectScreen(
     email: String,
     onCollected: (String) -> Unit,
     onBack: () -> Unit,
+    access: Access? = null,
     fees: FeesRepository = remember { FeesRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
@@ -100,10 +104,18 @@ fun CollectScreen(
     val classNames = classes.map { it.className }.distinct()
     val sections = classes.filter { it.className == className }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(access) {
         try {
-            classes = attendance.listClasses()
+            val all = attendance.listClasses()
+            classes = if (access != null) {
+                access.feeClassesFor(all) { it.classTeacher }
+            } else {
+                all
+            }
             className = classes.firstOrNull()?.className.orEmpty()
+            if (access?.isClassTeacherRole == true && classes.isEmpty()) {
+                problem = "No class has been assigned to you yet. Ask the head to assign you in Classes."
+            }
         } catch (_: Exception) {
             problem = "Could not read the class list."
         }
@@ -127,10 +139,16 @@ fun CollectScreen(
         }
     }
 
-    LaunchedEffect(search) {
+    LaunchedEffect(search, classes) {
         if (search.trim().length < 2) { found = emptyList(); return@LaunchedEffect }
         delay(250)
-        found = try { people.findStudents(null, search).take(8) } catch (_: Exception) { emptyList() }
+        val raw = try { people.findStudents(null, search) } catch (_: Exception) { emptyList() }
+        found = if (access?.isClassTeacherRole == true) {
+            val allowedIds = classes.map { it.classId }.toSet()
+            raw.filter { it.classId in allowedIds }.take(8)
+        } else {
+            raw.take(8)
+        }
     }
 
     fun key(c: Collectable) = c.head.feeHeadId + "|" + c.periodLabel
@@ -267,7 +285,10 @@ fun CollectScreen(
                     )
                 }
 
-                Field("Or search the whole school", search) { search = it }
+                Field(
+                    if (access?.isClassTeacherRole == true) "Or search your class" else "Or search the whole school",
+                    search,
+                ) { search = it }
                 found.forEach { s ->
                     Row(
                         Modifier.fillMaxWidth().clickable { choose(s) }.padding(vertical = 10.dp),

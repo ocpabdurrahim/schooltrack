@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { todayInDhaka } from '../data/attendance';
+import { useAuth } from '../auth';
+import { listClasses, todayInDhaka } from '../data/attendance';
+import { feeClassesFor } from '../data/classteacher';
 import { type Payment, breakdown, isPaymentUnpaid, money, paymentsBetween, receiptBilledTotal } from '../data/fees';
 
 /**
@@ -8,6 +10,9 @@ import { type Payment, breakdown, isPaymentUnpaid, money, paymentsBetween, recei
  * ways — what came in, and which receipts make it up. Defaults to today.
  */
 export default function Receipts() {
+  const { access } = useAuth();
+  const isClassTeacher = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+  const myEmail = access.kind === 'staff' ? access.email.trim().toLowerCase() : '';
   const [from, setFrom] = useState(todayInDhaka());
   const [to, setTo] = useState(todayInDhaka());
   const [rows, setRows] = useState<Payment[]>([]);
@@ -17,14 +22,27 @@ export default function Receipts() {
   useEffect(() => {
     let live = true;
     setBusy(true);
-    paymentsBetween(from, to)
-      .then((r) => { if (live) { setRows(r); setProblem(''); } })
+    Promise.all([
+      paymentsBetween(from, to),
+      isClassTeacher ? listClasses().catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([r, cls]) => {
+        if (!live) return;
+        if (isClassTeacher) {
+          const mine = feeClassesFor(access, cls);
+          const labels = new Set(mine.map((c) => `${c.className} - ${c.section}`));
+          setRows(r.filter((p) => labels.has(p.classLabel) || p.createdBy.trim().toLowerCase() === myEmail));
+        } else {
+          setRows(r);
+        }
+        setProblem('');
+      })
       .catch(() => {
-        if (live) setProblem('Could not read the receipts. Only the head and accounts may.');
+        if (live) setProblem('Could not read the receipts. Only authorized staff may.');
       })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [from, to]);
+  }, [from, to, isClassTeacher, access, myEmail]);
 
   const sum = breakdown(rows);
   const sameDay = from === to;

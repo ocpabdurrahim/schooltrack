@@ -4,6 +4,7 @@ import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.canAddOrEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
+import io.github.ocpabdurrahim.schooltrack.data.canSeeFinance
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
 
 /**
@@ -21,7 +22,7 @@ import io.github.ocpabdurrahim.schooltrack.data.isAdmin
  * how a teacher ends up with three sections rather than six, two of them empty.
  */
 
-enum class Need { STAFF, ADMIN, MONEY, RECORDS, CLASS_OR_RECORDS }
+enum class Need { STAFF, ADMIN, MONEY, FEE_COLLECT, RECORDS, CLASS_OR_RECORDS }
 
 data class MenuItem(
     val label: String,
@@ -109,9 +110,9 @@ private val ALL = listOf(
     MenuGroup(
         "Fees",
         listOf(
-            MenuItem("Collect a fee", Screen.Collect, Need.MONEY),
-            MenuItem("Receipts", Screen.Receipts, Need.MONEY, "a day's collection"),
-            MenuItem("Dues", Screen.Dues, Need.MONEY),
+            MenuItem("Collect a fee", Screen.Collect, Need.FEE_COLLECT),
+            MenuItem("Receipts", Screen.Receipts, Need.FEE_COLLECT, "a day's collection"),
+            MenuItem("Dues", Screen.Dues, Need.FEE_COLLECT),
             MenuItem("Fee setup", Screen.FeeSetup, Need.ADMIN, "heads and what each class pays"),
         ),
     ),
@@ -154,7 +155,8 @@ fun allows(access: Access, needs: Need): Boolean = when (needs) {
     Need.STAFF -> access is Access.Staff
     Need.ADMIN -> access.isAdmin
     // a teacher cannot read a payment at all, so the screen would only refuse
-    Need.MONEY -> access.canCollectFees
+    Need.MONEY -> access.canSeeFinance
+    Need.FEE_COLLECT -> access.canCollectFees
     // student records are the office's work school-wide; a class teacher
     // may add and edit students of their own assigned class
     Need.RECORDS -> access.canEditStudents

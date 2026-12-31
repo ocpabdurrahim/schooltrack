@@ -82,6 +82,7 @@ export default function Home() {
 
   const role: Role | null = access.kind === 'staff' ? access.role : null;
   const money$ = role === 'ADMIN' || role === 'ACCOUNTS';
+  const canCollect = money$ || role === 'CLASS_TEACHER';
   const records = role === 'ADMIN' || role === 'OFFICE';
   const classTeacher = role === 'CLASS_TEACHER';
   const admin = role === 'ADMIN';
@@ -160,8 +161,8 @@ export default function Home() {
                 <Action to="/attendance" label="Mark attendance" icon={<IconCheck />} />
                 <Action to="/scan" label="Scan ID cards" icon={<IconScan />} />
                 <Action to="/attendance/monthly" label="Monthly sheet" icon={<IconSheet />} />
-                {money$ && <Action to="/fees/collect" label="Collect fee" icon={<IconMoney />} />}
-                {money$ && <Action to="/fees/dues" label="Dues" icon={<IconDues />} />}
+                {canCollect && <Action to="/fees/collect" label="Collect fee" icon={<IconMoney />} />}
+                {canCollect && <Action to="/fees/dues" label="Dues" icon={<IconDues />} />}
                 <Action to="/marks" label="Enter marks" icon={<IconMarks />} />
                 <Action to="/subjects" label="Subjects" icon={<IconSheet />} />
                 <Action to="/routine" label="Class routine" icon={<IconSheet />} />

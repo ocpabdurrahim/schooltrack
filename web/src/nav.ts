@@ -12,7 +12,7 @@ import type { Access } from './auth';
  * teacher's bar ends up with four menus rather than seven empty ones.
  */
 
-export type Need = 'staff' | 'admin' | 'money' | 'records' | 'classOrRecords';
+export type Need = 'staff' | 'admin' | 'money' | 'feeCollect' | 'records' | 'classOrRecords';
 
 export type NavItem = {
   label: string;
@@ -104,9 +104,9 @@ const ALL: NavGroup[] = [
   {
     label: 'Fees',
     items: [
-      { label: 'Collect a fee', to: '/fees/collect', needs: 'money' },
-      { label: 'Receipts', to: '/fees/receipts', needs: 'money', hint: "a day's collection" },
-      { label: 'Dues', to: '/fees/dues', needs: 'money' },
+      { label: 'Collect a fee', to: '/fees/collect', needs: 'feeCollect' },
+      { label: 'Receipts', to: '/fees/receipts', needs: 'feeCollect', hint: "a day's collection" },
+      { label: 'Dues', to: '/fees/dues', needs: 'feeCollect' },
       { label: 'Category report', to: '/fees/category-report', needs: 'money',
         hint: 'collection breakdown by fee head' },
       { label: 'Student report', to: '/fees/student-report', needs: 'money',
@@ -185,6 +185,8 @@ export function allows(access: Access, needs: Need): boolean {
     case 'admin': return access.role === 'ADMIN';
     // a teacher cannot read a payment at all, so the screen would only refuse
     case 'money': return access.role === 'ADMIN' || access.role === 'ACCOUNTS';
+    case 'feeCollect':
+      return access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER';
     // student records are the office's work school-wide; a class teacher
     // may add and edit students of their own assigned class
     case 'records': return access.role === 'ADMIN' || access.role === 'OFFICE';

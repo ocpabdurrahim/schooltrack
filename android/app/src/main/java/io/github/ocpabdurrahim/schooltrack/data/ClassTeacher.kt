@@ -75,6 +75,13 @@ fun <T> Access.managedClassesFor(classes: List<T>, classTeacherOf: (T) -> String
     return emptyList()
 }
 
+fun <T> Access.feeClassesFor(classes: List<T>, classTeacherOf: (T) -> String?): List<T> {
+    val staff = this as? Access.Staff ?: return emptyList()
+    if (staff.role == "ADMIN" || staff.role == "ACCOUNTS") return classes
+    if (staff.role == "CLASS_TEACHER") return classes.filter { same(staff.email, classTeacherOf(it)) }
+    return emptyList()
+}
+
 /** Whether this person may add or edit a student in a section with [classTeacher]. */
 fun Access.canEditStudentInClass(classId: String?, classTeacher: String?): Boolean {
     val staff = this as? Access.Staff ?: return false

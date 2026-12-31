@@ -46,7 +46,7 @@ export default function Students() {
   // ADMIN and ACCOUNTS only, exactly as the rules have it: /payments is closed
   // to OFFICE, so offering them the columns would only earn a refusal.
   const maySeeMoney = access.kind === 'staff'
-    && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
+    && (access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER');
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classesLoaded, setClassesLoaded] = useState(false);

@@ -179,4 +179,23 @@ class ClassTeacherTest {
         assertEquals(3, office.managedClassesFor(all) { it.classTeacher }.size)
         assertTrue(head().canEditStudentInClass(nine.classId, nine.classTeacher))
     }
+
+    @Test
+    fun `feeClassesFor and role gates separate fee collection from school finance`() {
+        val roleCt = Access.Staff("CLASS_TEACHER", "Rahim", "rahim@school.bd")
+        val accounts = Access.Staff("ACCOUNTS", "Acc", "acc@school.bd")
+        val teacher = Access.Staff("TEACHER", "Plain", "t@school.bd")
+        val all = listOf(six, seven, nine)
+
+        assertTrue(roleCt.canCollectFees)
+        assertFalse(roleCt.canSeeFinance)
+        assertTrue(accounts.canCollectFees)
+        assertTrue(accounts.canSeeFinance)
+        assertFalse(teacher.canCollectFees)
+        assertFalse(teacher.canSeeFinance)
+
+        assertEquals(listOf("61"), roleCt.feeClassesFor(all) { it.classTeacher }.map { it.classId })
+        assertEquals(listOf("61", "62", "91"), accounts.feeClassesFor(all) { it.classTeacher }.map { it.classId })
+        assertTrue(teacher.feeClassesFor(all) { it.classTeacher }.isEmpty())
+    }
 }

@@ -49,7 +49,7 @@ import kotlinx.coroutines.launch
 
 private val ROLE_TEXT = mapOf(
     "ADMIN" to "Administrator — everything, including permissions",
-    "CLASS_TEACHER" to "Class Teacher — attendance, papers, plus add & edit students of their assigned class only",
+    "CLASS_TEACHER" to "Class Teacher — attendance, papers, students & fee collection of their assigned class only",
     "TEACHER" to "Teacher — attendance and student lookup",
     "ACCOUNTS" to "Accounts — fees and expenses",
     "OFFICE" to "Office — student records and documents",

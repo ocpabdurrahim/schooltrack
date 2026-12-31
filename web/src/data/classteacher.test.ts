@@ -164,3 +164,23 @@ describe('CLASS_TEACHER scoped student management', () => {
     expect(canEditStudentInClass(admin, '91', all)).toBe(true);
   });
 });
+
+describe('CLASS_TEACHER fee collection access', () => {
+  const ct = { kind: 'staff' as const, role: 'CLASS_TEACHER', email: 'rahim@school.bd' };
+  const accounts = { kind: 'staff' as const, role: 'ACCOUNTS', email: 'cash@school.bd' };
+  const all = [six, seven, nine];
+
+  it('allows fee collection only for assigned class while keeping finance restricted', async () => {
+    const { canCollectFeeRole, canSeeFinanceRole, feeClassesFor } = await import('./classteacher');
+    expect(canCollectFeeRole(ct)).toBe(true);
+    expect(canSeeFinanceRole(ct)).toBe(false);
+    expect(feeClassesFor(ct, all).map((c) => c.classId)).toEqual(['61']);
+
+    expect(canCollectFeeRole(accounts)).toBe(true);
+    expect(canSeeFinanceRole(accounts)).toBe(true);
+    expect(feeClassesFor(accounts, all)).toHaveLength(3);
+
+    expect(canCollectFeeRole(teacher('rahim@school.bd'))).toBe(false);
+    expect(feeClassesFor(teacher('rahim@school.bd'), all)).toEqual([]);
+  });
+});

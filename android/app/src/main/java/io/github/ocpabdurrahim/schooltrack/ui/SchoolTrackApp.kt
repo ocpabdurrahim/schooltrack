@@ -18,6 +18,7 @@ import io.github.ocpabdurrahim.schooltrack.data.AccessRepository
 import io.github.ocpabdurrahim.schooltrack.data.canAddOrEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
+import io.github.ocpabdurrahim.schooltrack.data.canSeeFinance
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
 import kotlinx.coroutines.launch
 
@@ -224,11 +225,13 @@ fun SchoolTrackApp(
                 screen == Screen.Collect && current is Access.Staff &&
                     current.canCollectFees -> CollectScreen(
                     email = current.email,
+                    access = current,
                     onCollected = { openReceipt = it; replaceWith(Screen.Receipt) },
                     onBack = { back() },
                 )
 
                 screen == Screen.Receipts && current.canCollectFees -> ReceiptsScreen(
+                    access = current,
                     onOpen = { openReceipt = it; go(Screen.Receipt) },
                     onBack = { back() },
                 )
@@ -239,7 +242,7 @@ fun SchoolTrackApp(
                 )
 
                 screen == Screen.Dues && current.canCollectFees ->
-                    DuesScreen(onBack = { back() })
+                    DuesScreen(access = current, onBack = { back() })
 
                 screen == Screen.MarkEntry && isStaff ->
                     MarkEntryScreen(access = current, onBack = { back() })
@@ -292,7 +295,7 @@ fun SchoolTrackApp(
                     onBack = { back() },
                 )
 
-                screen == Screen.ArchiveFees && current.canCollectFees -> ArchiveScreen(
+                screen == Screen.ArchiveFees && current.canSeeFinance -> ArchiveScreen(
                     initialTab = ArchiveTab.FEES,
                     access = current,
                     onOpenStudent = { openStudent = it; go(Screen.Student) },
@@ -326,13 +329,13 @@ fun SchoolTrackApp(
                 )
 
                 screen == Screen.Expenses && current is Access.Staff &&
-                    current.canCollectFees -> ExpensesScreen(
+                    current.canSeeFinance -> ExpensesScreen(
                     email = current.email,
                     isAdmin = current.isAdmin,
                     onBack = { back() },
                 )
 
-                screen == Screen.IncomeExpense && current.canCollectFees ->
+                screen == Screen.IncomeExpense && current.canSeeFinance ->
                     IncomeExpenseScreen(onBack = { back() })
 
                 screen == Screen.Payroll && current.isAdmin ->

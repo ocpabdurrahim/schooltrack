@@ -198,6 +198,10 @@ beforeEach(async () => {
       amount: 300, updatedAt: now,
     });
 
+    await setDoc(doc(db, p('discounts', 'DISC-81')), {
+      studentId: '81', feeHeadId: 'TUITION', amount: 100, updatedAt: now,
+    });
+
     // A section with nothing pointing at it, for the removal rule.
     await setDoc(doc(db, p('classes', '62')), {
       className: 'Class 7', section: 'A', displayName: 'Class 7 - A',
@@ -1809,6 +1813,285 @@ describe('CLASS_TEACHER role scoped to assigned class', () => {
       setDoc(doc(retiredClassTeacher(), p('studentPhotos', '91')), {
         jpeg: validPhoto(), bytes: 750,
         updatedBy: 'retiredct@school.test', updatedAt: new Date(),
+      }),
+    );
+  });
+
+  it('can read feeHeads, feeStructure, discounts, and payments, and collect/settle payments ONLY for their assigned class', async () => {
+    const sampleLine = {
+      feeHeadId: 'TUITION',
+      headName: 'Tuition Fee',
+      sessionYear: '2026',
+      periodLabel: 'JAN-2026',
+      grossAmount: 300,
+      discountAmount: 0,
+      amountPaid: 300,
+    };
+
+    // Reads allowed on feeHeads, feeStructure, discounts, payments
+    await assertSucceeds(getDoc(doc(classTeacher(), p('feeHeads', 'TUITION'))));
+    await assertSucceeds(getDocs(collection(classTeacher(), p('feeHeads'))));
+    await assertSucceeds(getDoc(doc(classTeacher(), p('feeStructure', 'TUITION_Class 6_2026'))));
+    await assertSucceeds(getDocs(collection(classTeacher(), p('feeStructure'))));
+    await assertSucceeds(getDoc(doc(classTeacher(), p('discounts', 'DISC-81'))));
+    await assertSucceeds(getDocs(collection(classTeacher(), p('discounts'))));
+    await assertSucceeds(getDoc(doc(classTeacher(), p('payments', 'RCPT-000001'))));
+    await assertSucceeds(getDocs(collection(classTeacher(), p('payments'))));
+
+    // Cannot mutate rate card or discounts
+    await assertFails(
+      setDoc(doc(classTeacher(), p('feeHeads', 'EXTRA')), {
+        headCode: 'EXTRA', headName: 'Extra', frequency: 'MONTHLY',
+        active: true, sortOrder: 2, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('feeStructure', 'EXTRA_Class 8_2026')), {
+        feeHeadId: 'EXTRA', className: 'Class 8', sessionYear: '2026',
+        amount: 100, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('discounts', 'DISC-81')), {
+        studentId: '81', feeHeadId: 'TUITION', amount: 200, updatedAt: serverTimestamp(),
+      }),
+    );
+
+    // CAN create a PAID payment for Student '81' (in class '63')
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('payments', 'RCPT-000101')), {
+        receiptNo: 'RCPT-000101',
+        studentId: '81',
+        studentName: 'Student 81',
+        classLabel: 'Class 8 - A',
+        rollNo: 81,
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-16',
+        status: 'PAID',
+        lines: [sampleLine],
+        createdBy: 'classteacher@school.test',
+      }),
+    );
+
+    // CAN create an UNPAID challan for Student '81' (in class '63') and settle it to PAID
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('payments', 'RCPT-000102')), {
+        receiptNo: 'RCPT-000102',
+        studentId: '81',
+        studentName: 'Student 81',
+        classLabel: 'Class 8 - A',
+        rollNo: 81,
+        totalAmount: 0,
+        billedTotal: 300,
+        method: 'Bank',
+        paymentDate: '2026-12-16',
+        status: 'UNPAID',
+        lines: [{ ...sampleLine, amountPaid: 0, billedAmount: 300, pendingDiscount: 0 }],
+        createdBy: 'classteacher@school.test',
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(classTeacher(), p('payments', 'RCPT-000102')), {
+        status: 'PAID',
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-17',
+        remarks: 'Collected by class teacher',
+        paidBy: 'classteacher@school.test',
+        paidAt: serverTimestamp(),
+        lines: [sampleLine],
+      }),
+    );
+
+    // Once settled to PAID, cannot be edited again
+    await assertFails(
+      updateDoc(doc(classTeacher(), p('payments', 'RCPT-000102')), {
+        totalAmount: 1,
+      }),
+    );
+
+    // CANNOT create a payment with spoofed createdBy
+    await assertFails(
+      setDoc(doc(classTeacher(), p('payments', 'RCPT-000103')), {
+        receiptNo: 'RCPT-000103',
+        studentId: '81',
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-16',
+        status: 'PAID',
+        lines: [sampleLine],
+        createdBy: 'accounts@school.test',
+      }),
+    );
+
+    // CANNOT create a PAID or UNPAID payment for Student '76' (in class '61') or nonexistent student
+    await assertFails(
+      setDoc(doc(classTeacher(), p('payments', 'RCPT-000104')), {
+        receiptNo: 'RCPT-000104',
+        studentId: '76',
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-16',
+        status: 'PAID',
+        lines: [sampleLine],
+        createdBy: 'classteacher@school.test',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('payments', 'RCPT-000105')), {
+        receiptNo: 'RCPT-000105',
+        studentId: '76',
+        totalAmount: 0,
+        method: 'Bank',
+        paymentDate: '2026-12-16',
+        status: 'UNPAID',
+        lines: [{ ...sampleLine, amountPaid: 0 }],
+        createdBy: 'classteacher@school.test',
+      }),
+    );
+    await assertFails(
+      setDoc(doc(classTeacher(), p('payments', 'RCPT-000106')), {
+        receiptNo: 'RCPT-000106',
+        studentId: '999',
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-16',
+        status: 'PAID',
+        lines: [sampleLine],
+        createdBy: 'classteacher@school.test',
+      }),
+    );
+
+    // CANNOT settle an UNPAID challan belonging to Student '76' (in class '61')
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('payments', 'RCPT-000107')), {
+        receiptNo: 'RCPT-000107',
+        studentId: '76',
+        totalAmount: 0,
+        method: 'Bank',
+        paymentDate: '2026-12-16',
+        status: 'UNPAID',
+        lines: [{ ...sampleLine, amountPaid: 0 }],
+        createdBy: 'accounts@school.test',
+      });
+    });
+    await assertFails(
+      updateDoc(doc(classTeacher(), p('payments', 'RCPT-000107')), {
+        status: 'PAID',
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-17',
+        lines: [sampleLine],
+      }),
+    );
+
+    // CANNOT delete a payment (even one they created for Student '81')
+    await assertFails(deleteDoc(doc(classTeacher(), p('payments', 'RCPT-000101'))));
+    await assertFails(deleteDoc(doc(classTeacher(), p('payments', 'RCPT-000001'))));
+  });
+
+  it('plain TEACHER and retired CLASS_TEACHER still CANNOT read or write feeHeads, feeStructure, discounts, or payments', async () => {
+    const sampleLine = {
+      feeHeadId: 'TUITION',
+      headName: 'Tuition Fee',
+      sessionYear: '2026',
+      periodLabel: 'JAN-2026',
+      grossAmount: 300,
+      discountAmount: 0,
+      amountPaid: 300,
+    };
+
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, p('classes', '64')), {
+        className: 'Class 9', section: 'A', displayName: 'Class 9 - A',
+        sortOrder: 4, active: true, classTeacher: 'retiredct@school.test', updatedAt: new Date(),
+      });
+      await setDoc(doc(db, p('students', '91')), {
+        fullName: 'Student 91', rollNo: 91, classId: '64', updatedAt: new Date(),
+      });
+      await setDoc(doc(db, p('payments', 'RCPT-000201')), {
+        receiptNo: 'RCPT-000201', studentId: '76', totalAmount: 0,
+        method: 'Bank', paymentDate: '2026-12-16', status: 'UNPAID',
+        lines: [{ ...sampleLine, amountPaid: 0 }], createdBy: 'accounts@school.test',
+      });
+      await setDoc(doc(db, p('payments', 'RCPT-000202')), {
+        receiptNo: 'RCPT-000202', studentId: '91', totalAmount: 0,
+        method: 'Bank', paymentDate: '2026-12-16', status: 'UNPAID',
+        lines: [{ ...sampleLine, amountPaid: 0 }], createdBy: 'accounts@school.test',
+      });
+    });
+
+    // Plain TEACHER (even though named classTeacher on classes/61 for attendance)
+    await assertFails(getDoc(doc(teacher(), p('feeHeads', 'TUITION'))));
+    await assertFails(getDoc(doc(teacher(), p('feeStructure', 'TUITION_Class 6_2026'))));
+    await assertFails(getDoc(doc(teacher(), p('discounts', 'DISC-81'))));
+    await assertFails(getDoc(doc(teacher(), p('payments', 'RCPT-000001'))));
+    await assertFails(
+      setDoc(doc(teacher(), p('feeHeads', 'NEW')), {
+        headCode: 'NEW', headName: 'New', frequency: 'MONTHLY',
+        active: true, sortOrder: 2, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(teacher(), p('feeStructure', 'NEW_Class 6_2026')), {
+        feeHeadId: 'NEW', className: 'Class 6', sessionYear: '2026',
+        amount: 100, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(teacher(), p('discounts', 'DISC-76')), {
+        studentId: '76', feeHeadId: 'TUITION', amount: 50, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(teacher(), p('payments', 'RCPT-000203')), {
+        receiptNo: 'RCPT-000203', studentId: '76', totalAmount: 300,
+        method: 'Cash', paymentDate: '2026-12-16', status: 'PAID',
+        lines: [sampleLine], createdBy: 'teacher@school.test',
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(teacher(), p('payments', 'RCPT-000201')), {
+        status: 'PAID', totalAmount: 300, method: 'Cash',
+        paymentDate: '2026-12-17', lines: [sampleLine],
+      }),
+    );
+
+    // Retired CLASS_TEACHER
+    await assertFails(getDoc(doc(retiredClassTeacher(), p('feeHeads', 'TUITION'))));
+    await assertFails(getDoc(doc(retiredClassTeacher(), p('feeStructure', 'TUITION_Class 6_2026'))));
+    await assertFails(getDoc(doc(retiredClassTeacher(), p('discounts', 'DISC-81'))));
+    await assertFails(getDoc(doc(retiredClassTeacher(), p('payments', 'RCPT-000001'))));
+    await assertFails(
+      setDoc(doc(retiredClassTeacher(), p('feeHeads', 'NEW')), {
+        headCode: 'NEW', headName: 'New', frequency: 'MONTHLY',
+        active: true, sortOrder: 2, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(retiredClassTeacher(), p('feeStructure', 'NEW_Class 9_2026')), {
+        feeHeadId: 'NEW', className: 'Class 9', sessionYear: '2026',
+        amount: 100, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(retiredClassTeacher(), p('discounts', 'DISC-91')), {
+        studentId: '91', feeHeadId: 'TUITION', amount: 50, updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      setDoc(doc(retiredClassTeacher(), p('payments', 'RCPT-000204')), {
+        receiptNo: 'RCPT-000204', studentId: '91', totalAmount: 300,
+        method: 'Cash', paymentDate: '2026-12-16', status: 'PAID',
+        lines: [sampleLine], createdBy: 'retiredct@school.test',
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(retiredClassTeacher(), p('payments', 'RCPT-000202')), {
+        status: 'PAID', totalAmount: 300, method: 'Cash',
+        paymentDate: '2026-12-17', lines: [sampleLine],
       }),
     );
   });

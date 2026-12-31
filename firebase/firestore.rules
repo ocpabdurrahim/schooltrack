@@ -151,6 +151,12 @@ service cloud.firestore {
       return stu != null && isClassTeacherForClass(s, stu.data.get('classId', ''));
     }
 
+    function isClassTeacherForStudent(s, studentId) {
+      let stu = get(/databases/$(database)/documents/schools/$(s)/students/$(studentId));
+      return studentId is string && studentId != '' &&
+             stu != null && isClassTeacherForClass(s, stu.data.get('classId', ''));
+    }
+
     function isMyStaffDoc(s, staffId) {
       let p = get(/databases/$(database)/documents/schools/$(s)/staff/$(staffId));
       return p != null && p.data.get('email', '') == myEmail();
@@ -526,19 +532,19 @@ service cloud.firestore {
       // teacher's business here, and that was true before this line.
       // Per-student discounts stay in /discounts, which no guardian can read.
       match /feeHeads/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']) || isGuardian(s);
+        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE', 'CLASS_TEACHER']) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if isAdmin(s);
       }
 
       match /feeStructure/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']) || isGuardian(s);
+        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE', 'CLASS_TEACHER']) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if isAdmin(s);
       }
 
       match /discounts/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS']);
+        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'CLASS_TEACHER']);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if clearing(s);
       }
@@ -571,7 +577,7 @@ service cloud.firestore {
             && (!('paidBy' in data) || data.paidBy == null || (data.paidBy is string && data.paidBy.size() <= 120));
         }
 
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS']) ||
+        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'CLASS_TEACHER']) ||
                        guardianSees(s, resource.data.studentId);
 
         // "§5 Sequential receipt and voucher numbers" -- the receipt number
@@ -579,8 +585,9 @@ service cloud.firestore {
         // the gross and discount AS COLLECTED (§4), so a later rate change
         // cannot rewrite an old receipt. `status` is optional (defaults to
         // PAID for legacy receipts); new documents may be PAID or UNPAID.
-        allow create: if hasRole(s, ['ADMIN', 'ACCOUNTS'])
-          && isValidPaymentWrite(request.resource.data)
+        allow create: if isValidPaymentWrite(request.resource.data)
+          && (hasRole(s, ['ADMIN', 'ACCOUNTS']) ||
+              isClassTeacherForStudent(s, request.resource.data.studentId))
           && request.resource.data.createdBy == myEmail();
 
         // Only an UNPAID challan may be settled to PAID, and only once
@@ -588,8 +595,9 @@ service cloud.firestore {
         // and legacy receipts without `status` remain strictly non-editable.
         // Core identity and snapshot fields stay immutable; only settlement
         // fields may change.
-        allow update: if hasRole(s, ['ADMIN', 'ACCOUNTS'])
-          && isValidPaymentWrite(request.resource.data)
+        allow update: if isValidPaymentWrite(request.resource.data)
+          && (hasRole(s, ['ADMIN', 'ACCOUNTS']) ||
+              isClassTeacherForStudent(s, resource.data.get('studentId', '')))
           && resource.data.get('status', 'PAID') == 'UNPAID'
           && request.resource.data.status == 'PAID'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
