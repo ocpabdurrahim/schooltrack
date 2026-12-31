@@ -1986,9 +1986,39 @@ describe('CLASS_TEACHER role scoped to assigned class', () => {
       }),
     );
 
-    // CANNOT delete a payment (even one they created for Student '81')
+    // CAN delete an UNPAID payment for Student '81' (in their assigned class '63')
+    await assertSucceeds(
+      setDoc(doc(classTeacher(), p('payments', 'RCPT-000108')), {
+        receiptNo: 'RCPT-000108',
+        studentId: '81',
+        totalAmount: 0,
+        method: 'Bank',
+        paymentDate: '2026-12-16',
+        status: 'UNPAID',
+        lines: [{ ...sampleLine, amountPaid: 0 }],
+        createdBy: 'classteacher@school.test',
+      }),
+    );
+    await assertSucceeds(deleteDoc(doc(classTeacher(), p('payments', 'RCPT-000108'))));
+
+    // CANNOT delete a PAID payment for Student '81', nor a legacy payment without `status`
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('payments', 'RCPT-000109')), {
+        receiptNo: 'RCPT-000109',
+        studentId: '81',
+        totalAmount: 300,
+        method: 'Cash',
+        paymentDate: '2026-12-16',
+        lines: [sampleLine],
+        createdBy: 'accounts@school.test',
+      });
+    });
     await assertFails(deleteDoc(doc(classTeacher(), p('payments', 'RCPT-000101'))));
+    await assertFails(deleteDoc(doc(classTeacher(), p('payments', 'RCPT-000109'))));
     await assertFails(deleteDoc(doc(classTeacher(), p('payments', 'RCPT-000001'))));
+
+    // CANNOT delete an UNPAID payment for Student '76' (in class '61', not their class)
+    await assertFails(deleteDoc(doc(classTeacher(), p('payments', 'RCPT-000107'))));
   });
 
   it('plain TEACHER and retired CLASS_TEACHER still CANNOT read or write feeHeads, feeStructure, discounts, or payments', async () => {
@@ -2058,6 +2088,7 @@ describe('CLASS_TEACHER role scoped to assigned class', () => {
         paymentDate: '2026-12-17', lines: [sampleLine],
       }),
     );
+    await assertFails(deleteDoc(doc(teacher(), p('payments', 'RCPT-000201'))));
 
     // Retired CLASS_TEACHER
     await assertFails(getDoc(doc(retiredClassTeacher(), p('feeHeads', 'TUITION'))));
@@ -2094,6 +2125,7 @@ describe('CLASS_TEACHER role scoped to assigned class', () => {
         paymentDate: '2026-12-17', lines: [sampleLine],
       }),
     );
+    await assertFails(deleteDoc(doc(retiredClassTeacher(), p('payments', 'RCPT-000202'))));
   });
 });
 

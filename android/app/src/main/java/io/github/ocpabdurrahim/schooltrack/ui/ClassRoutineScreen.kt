@@ -46,8 +46,10 @@ import io.github.ocpabdurrahim.schooltrack.data.WeekDayCode
 import io.github.ocpabdurrahim.schooltrack.data.activeWeekDays
 import io.github.ocpabdurrahim.schooltrack.data.findRoutineConflicts
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.sortPeriods
 import io.github.ocpabdurrahim.schooltrack.data.subjectsForClass
+import io.github.ocpabdurrahim.schooltrack.data.visibleClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.teacherTimetable
 import kotlinx.coroutines.launch
 
@@ -95,7 +97,12 @@ fun ClassRoutineScreen(
     LaunchedEffect(Unit) {
         try {
             val rt = routineRepo.getClassRoutine()
-            val cls = admin.listAllClasses().filter { it.active }
+            val activeCls = admin.listAllClasses().filter { it.active }
+            val cls = if (access.isClassTeacherRole) {
+                access.visibleClassesFor(activeCls) { it.classTeacher }
+            } else {
+                activeCls
+            }
             val subs = examsRepo.listSubjects()
             val set = runCatching { admin.getSettings() }.getOrNull()
             val mems = if (isStaff) runCatching { admin.listMembers() }.getOrDefault(emptyList()) else emptyList()

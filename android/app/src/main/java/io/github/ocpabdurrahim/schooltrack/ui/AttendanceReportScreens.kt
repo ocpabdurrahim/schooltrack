@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
@@ -37,8 +38,10 @@ import io.github.ocpabdurrahim.schooltrack.data.WEEKDAY_CODES
 import io.github.ocpabdurrahim.schooltrack.data.belowThreshold
 import io.github.ocpabdurrahim.schooltrack.data.forReport
 import io.github.ocpabdurrahim.schooltrack.data.holidayMap
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.monthlySheet
 import io.github.ocpabdurrahim.schooltrack.data.percentText
+import io.github.ocpabdurrahim.schooltrack.data.visibleClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.weekdayOf
 import io.github.ocpabdurrahim.schooltrack.data.workingDays
 import kotlinx.coroutines.launch
@@ -60,6 +63,7 @@ private fun monthNow(): String = java.time.YearMonth.now().toString()
 @Composable
 fun MonthlySheetScreen(
     onBack: () -> Unit,
+    access: Access? = null,
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
@@ -74,11 +78,15 @@ fun MonthlySheetScreen(
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(access) {
         try {
-            classes = attendance.listClasses()
+            val loaded = attendance.listClasses()
+            classes = if (access != null) access.visibleClassesFor(loaded) { it.classTeacher } else loaded
             settings = admin.getSettings()
             classId = classes.firstOrNull()?.classId.orEmpty()
+            if (access?.isClassTeacherRole == true && classes.isEmpty()) {
+                problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
+            }
         } catch (_: Exception) {
             problem = "Could not read the class list."
         }
@@ -226,10 +234,12 @@ fun MonthlySheetScreen(
 fun LowAttendanceScreen(
     onOpenStudent: (String) -> Unit,
     onBack: () -> Unit,
+    access: Access? = null,
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
 ) {
+    val isClassTeacherOnly = access?.isClassTeacherRole == true
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var classId by remember { mutableStateOf("") }          // "" = every section
     var month by remember { mutableStateOf(monthNow()) }
@@ -239,9 +249,16 @@ fun LowAttendanceScreen(
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(access) {
         try {
-            classes = attendance.listClasses()
+            val loaded = attendance.listClasses()
+            classes = if (access != null) access.visibleClassesFor(loaded) { it.classTeacher } else loaded
+            if (isClassTeacherOnly) {
+                classId = classes.firstOrNull()?.classId.orEmpty()
+                if (classes.isEmpty()) {
+                    problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
+                }
+            }
         } catch (_: Exception) {
             problem = "Could not read the class list."
         }
@@ -281,11 +298,13 @@ fun LowAttendanceScreen(
     AdminScaffold("Low attendance", "Below $threshold% in $month", onBack) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Picker(
-                    "Section",
-                    listOf("" to "Every section") + classes.map { it.classId to it.displayName },
-                    classId,
-                ) { classId = it }
+                val sectionOptions = buildList {
+                    if (!isClassTeacherOnly || classes.size > 1) {
+                        add("" to if (isClassTeacherOnly) "All my sections" else "Every section")
+                    }
+                    classes.forEach { add(it.classId to it.displayName) }
+                }
+                Picker("Section", sectionOptions, classId) { classId = it }
                 Field("Month (YYYY-MM)", month) { month = it }
                 Field("Below %", threshold, numeric = true) { threshold = it }
                 Problem(problem)

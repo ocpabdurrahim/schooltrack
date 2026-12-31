@@ -976,6 +976,7 @@ fun studentResultsPrintHtml(
 // 7. Fee Receipt, Student Fee Statement, Certificate, Admit Cards, Seat Plan, Payslip
 
 fun receiptPrintHtml(settings: SchoolSettings?, payment: Payment): String {
+    val unpaid = payment.isUnpaid()
     val body = buildString {
         append(
             schoolHeaderHtml(
@@ -993,19 +994,23 @@ fun receiptPrintHtml(settings: SchoolSettings?, payment: Payment): String {
         )
         append("<table><thead><tr>")
         append("<th class=\"lft\">Fee Head</th><th class=\"lft\">Period</th>")
-        append("<th>Gross</th><th>Discount</th><th>Paid</th>")
-        append("</tr></thead><tbody>")
+        append("<th>Gross</th><th>Discount</th><th>")
+        append(if (unpaid) "Payable" else "Paid")
+        append("</th></tr></thead><tbody>")
         for (l in payment.lines) {
+            val disc = if (unpaid) l.pendingDiscount else l.discountAmount
+            val amt = if (unpaid) (l.billedAmount ?: l.amountPaid) else l.amountPaid
             append("<tr>")
             append("<td class=\"lft bold\">").append(esc(l.headName)).append("</td>")
             append("<td class=\"lft\">").append(esc(l.periodLabel)).append("</td>")
             append("<td class=\"num\">").append(esc(money(l.grossAmount))).append("</td>")
-            append("<td class=\"num\">").append(esc(money(l.discountAmount))).append("</td>")
-            append("<td class=\"num bold\">").append(esc(money(l.amountPaid))).append("</td>")
+            append("<td class=\"num\">").append(esc(money(disc))).append("</td>")
+            append("<td class=\"num bold\">").append(esc(money(amt))).append("</td>")
             append("</tr>")
         }
-        append("<tr><td colspan=\"4\" class=\"num bold\">Total</td>")
-        append("<td class=\"num bold\">").append(esc(money(payment.totalAmount))).append("</td></tr>")
+        append("<tr><td colspan=\"4\" class=\"num bold\">")
+        append(if (unpaid) "Total Payable (Unpaid)" else "Total")
+        append("</td><td class=\"num bold\">").append(esc(money(payment.billedTotal()))).append("</td></tr>")
         append("</tbody></table>")
         if (!payment.remarks.isNullOrBlank()) {
             append("<p class=\"note\">Remarks: ").append(esc(payment.remarks)).append("</p>")
@@ -1057,10 +1062,12 @@ fun studentFeesPrintHtml(
             append("<table><thead><tr><th class=\"lft\">Receipt No</th><th>Date</th><th>Method</th><th>Amount</th></tr></thead><tbody>")
             for (r in receipts) {
                 append("<tr>")
-                append("<td class=\"lft bold\">").append(esc(r.receiptNo)).append("</td>")
+                append("<td class=\"lft bold\">").append(esc(r.receiptNo))
+                if (r.isUnpaid()) append(" (UNPAID)")
+                append("</td>")
                 append("<td class=\"ctr\">").append(esc(r.paymentDate)).append("</td>")
                 append("<td class=\"ctr\">").append(esc(r.method)).append("</td>")
-                append("<td class=\"num bold\">").append(esc(money(r.totalAmount))).append("</td>")
+                append("<td class=\"num bold\">").append(esc(money(r.billedTotal()))).append("</td>")
                 append("</tr>")
             }
             append("</tbody></table>")

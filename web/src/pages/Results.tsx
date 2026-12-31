@@ -2,6 +2,8 @@ import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
+import { visibleClassesFor } from '../data/classteacher';
+import { normalizeSessionYear } from '../data/session';
 import { shortGroup } from '../data/groups';
 import {
   type Exam,
@@ -163,14 +165,28 @@ export default function Results() {
   useEffect(() => {
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, set]) => {
-        setExams(e); setSubjects(s); setClasses(c); setSchool(set);
-        setExamId(e[0]?.examId ?? '');
-        setClassId(c[0]?.classId ?? '');
+        const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+        const activeSession = normalizeSessionYear(set?.sessionLabel, '');
+        const scopedClasses = isCt
+          ? visibleClassesFor(access, c.filter((x) => x.active !== false))
+          : c;
+        const scopedExams = isCt && activeSession
+          ? e.filter((x) => x.examYear.trim() === activeSession)
+          : e;
+        setExams(scopedExams);
+        setSubjects(s);
+        setClasses(scopedClasses);
+        setSchool(set);
+        setExamId(scopedExams[0]?.examId ?? '');
+        setClassId(scopedClasses[0]?.classId ?? '');
+        if (isCt && scopedClasses.length === 0) {
+          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+        }
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
     listPublicExams().then(setPublicExams).catch(() => {});
-  }, []);
+  }, [access]);
 
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);

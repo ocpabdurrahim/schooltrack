@@ -96,7 +96,9 @@ export default function QuickBySubject() {
   // lines only spare a teacher from being offered a paper that would be
   // refused at Save. An ADMIN sees everything, as they always did.
   const myClasses = classesFor(access, classes);
-  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const noPapers = access.kind === 'staff'
+    && (access.role === 'TEACHER' || access.role === 'CLASS_TEACHER')
+    && !myClasses.length;
   const classNames = [...new Set(myClasses.map((c) => c.className))];
   const sections = myClasses.filter((c) => c.className === className);
   const mySubjects = subjectsFor(access, classId, subjectsForClass(subjects, className));

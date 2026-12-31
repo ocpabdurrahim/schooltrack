@@ -83,7 +83,9 @@ export default function ScanMarks() {
   // The RULE is the control (teachesPaper in firestore.rules); these lines
   // only spare a teacher from being offered a paper that would be refused.
   const myClasses = classesFor(access, classes);
-  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const noPapers = access.kind === 'staff'
+    && (access.role === 'TEACHER' || access.role === 'CLASS_TEACHER')
+    && !myClasses.length;
   const classSubjects = subjectsFor(
     access,
     classId,

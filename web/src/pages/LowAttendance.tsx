@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
+import { visibleClassesFor } from '../data/classteacher';
 import {
   type MonthlyRow,
   belowThreshold,
@@ -18,6 +20,8 @@ import { type StudentDetail, findStudents } from '../data/people';
  * is left out rather than shown at 0% — unmarked is not absent.
  */
 export default function LowAttendance() {
+  const { access } = useAuth();
+  const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
 
@@ -32,10 +36,19 @@ export default function LowAttendance() {
 
   useEffect(() => {
     Promise.all([listClasses(), getSettings()])
-      .then(([c, s]) => { setClasses(c); setSchool(s); })
+      .then(([c, s]) => {
+        const visible = visibleClassesFor(access, c);
+        setClasses(visible); setSchool(s);
+        if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
+          setClassId(visible[0]?.classId ?? '');
+          if (visible.length === 0) {
+            setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+          }
+        }
+      })
       .catch(() => setProblem('Could not read the class list.'))
       .finally(() => setBusy(false));
-  }, []);
+  }, [access]);
 
   useEffect(() => {
     if (!classes.length) return;
@@ -87,7 +100,9 @@ export default function LowAttendance() {
           <div style={{ flex: '2 1 200px' }}>
             <label htmlFor="cl">Section</label>
             <select id="cl" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              <option value="">Every section</option>
+              {(!isClassTeacherOnly || classes.length > 1) && (
+                <option value="">{isClassTeacherOnly ? 'All my sections' : 'Every section'}</option>
+              )}
               {classes.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.displayName}</option>
               ))}

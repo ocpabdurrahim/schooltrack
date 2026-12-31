@@ -150,3 +150,30 @@ export function feeClassesFor<T extends TaughtClass>(
   if (staff.role === 'CLASS_TEACHER') return classes.filter((c) => same(staff.email, c.classTeacher));
   return [];
 }
+
+/**
+ * Sections visible in reports, results, routine, archive, and attendance
+ * views: CLASS_TEACHER sees strictly their assigned class(es) and never falls
+ * back to other classes; all other roles keep existing visibility.
+ */
+export function visibleClassesFor<T extends TaughtClass>(
+  who: RegisterTaker,
+  classes: readonly T[],
+): T[] {
+  if (who.kind !== 'staff') return [];
+  const staff = who as { role: string; email: string };
+  if (staff.role === 'CLASS_TEACHER') return classes.filter((c) => same(staff.email, c.classTeacher));
+  return [...classes];
+}
+
+/** True when a student's stamped session matches the active session year (or has no 4-digit year tag). */
+export function studentMatchesSession(
+  studentSession: string | undefined | null,
+  activeSession: string,
+): boolean {
+  const target = activeSession.trim();
+  if (!target) return true;
+  const exp = (studentSession ?? '').trim();
+  if (/^\d{4}$/.test(exp) && exp !== target) return false;
+  return true;
+}

@@ -1,7 +1,10 @@
 import { Fragment, useEffect, useState } from 'react';
+import { useAuth } from '../auth';
 import { todayInDhaka } from '../data/attendance';
 import { type AttendanceStats, attendanceBreakdown, marksBetween } from '../data/attendanceReports';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
+import { visibleClassesFor } from '../data/classteacher';
+import { normalizeSessionYear } from '../data/session';
 import {
   type Exam,
   type StudentResult,
@@ -33,6 +36,7 @@ import { findStudents } from '../data/people';
  * sheet: who to compare, and how it prints.
  */
 export default function ProgressReport() {
+  const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<ClassRow[]>([]);
@@ -65,16 +69,27 @@ export default function ProgressReport() {
   useEffect(() => {
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, settings]) => {
-        setExams(e); setSubjects(s); setClasses(c); setSchool(settings);
+        const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+        const activeSession = normalizeSessionYear(settings?.sessionLabel, '');
+        const scopedClasses = isCt
+          ? visibleClassesFor(access, c.filter((x) => x.active !== false))
+          : c;
+        const scopedExams = isCt && activeSession
+          ? e.filter((x) => x.examYear.trim() === activeSession)
+          : e;
+        setExams(scopedExams); setSubjects(s); setClasses(scopedClasses); setSchool(settings);
         // listExams is newest first, so the later exam is the first of them
         // and the earlier one the next: the pair a school usually wants.
-        setAfterId(e[0]?.examId ?? '');
-        setBeforeId(e[1]?.examId ?? e[0]?.examId ?? '');
-        setClassId(c[0]?.classId ?? '');
+        setAfterId(scopedExams[0]?.examId ?? '');
+        setBeforeId(scopedExams[1]?.examId ?? scopedExams[0]?.examId ?? '');
+        setClassId(scopedClasses[0]?.classId ?? '');
+        if (isCt && scopedClasses.length === 0) {
+          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+        }
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
-  }, []);
+  }, [access]);
 
   useEffect(() => {
     if (!beforeId || !afterId || !classId) {

@@ -63,7 +63,7 @@ val Access.hasPapers: Boolean
 /** The classes worth offering this person, out of the ones that exist. */
 fun <T> Access.classesFor(classes: List<T>, classIdOf: (T) -> String): List<T> {
     val staff = this as? Access.Staff ?: return emptyList()
-    if (staff.role != "TEACHER") return classes
+    if (staff.role != "TEACHER" && staff.role != "CLASS_TEACHER") return classes
     val mine = staff.teaches.map { teachParts(it).first }.toSet()
     return classes.filter { classIdOf(it) in mine }
 }
@@ -75,6 +75,6 @@ fun <T> Access.subjectsFor(
     subjectIdOf: (T) -> String,
 ): List<T> {
     val staff = this as? Access.Staff ?: return emptyList()
-    if (staff.role != "TEACHER") return subjects
+    if (staff.role != "TEACHER" && staff.role != "CLASS_TEACHER") return subjects
     return subjects.filter { teachesPaper(staff.teaches, classId, subjectIdOf(it)) }
 }

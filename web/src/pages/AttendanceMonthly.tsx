@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../auth';
 import { type SchoolSettings, getSettings } from '../data/admin';
+import { visibleClassesFor } from '../data/classteacher';
 import {
   STATUS_LABEL,
   type SchoolClass,
@@ -27,6 +29,7 @@ import {
  * left blank, so a reader can tell a day off from a day nobody marked.
  */
 export default function AttendanceMonthly() {
+  const { access } = useAuth();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
@@ -42,12 +45,16 @@ export default function AttendanceMonthly() {
   useEffect(() => {
     Promise.all([listClasses(), getSettings()])
       .then(([c, s]) => {
-        setClasses(c); setSchool(s);
-        setClassId(c[0]?.classId ?? '');
+        const visible = visibleClassesFor(access, c);
+        setClasses(visible); setSchool(s);
+        setClassId(visible[0]?.classId ?? '');
+        if (access.kind === 'staff' && access.role === 'CLASS_TEACHER' && visible.length === 0) {
+          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+        }
       })
       .catch(() => setProblem('Could not read the class list.'))
       .finally(() => setBusy(false));
-  }, []);
+  }, [access]);
 
   useEffect(() => {
     const days = daysInMonth(month);

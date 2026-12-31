@@ -610,10 +610,15 @@ service cloud.firestore {
           && request.resource.data.method is string
           && request.resource.data.paymentDate is string;
 
-        // Admin and Accounts staff can delete receipts/challans from the
-        // Receipt screen, or Admin during an armed school reset; teachers,
-        // office staff, and guardians cannot.
-        allow delete: if hasRole(s, ['ADMIN', 'ACCOUNTS']) || clearing(s);
+        // Admin and Accounts staff can delete any receipt/challan from the
+        // Receipt screen, or Admin during an armed school reset; a
+        // CLASS_TEACHER may delete strictly UNPAID challans for students in
+        // their assigned class(es); plain teachers, office staff, and guardians
+        // cannot.
+        allow delete: if hasRole(s, ['ADMIN', 'ACCOUNTS'])
+          || (resource.data.get('status', 'PAID') == 'UNPAID'
+              && isClassTeacherForStudent(s, resource.data.get('studentId', '')))
+          || clearing(s);
       }
 
       match /counters/{counterId} {

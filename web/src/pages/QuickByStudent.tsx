@@ -92,7 +92,9 @@ export default function QuickByStudent() {
   // must show only their own papers: the rest would be refused, and saveMarks
   // writes the lot or nothing. An ADMIN still sees them all.
   const myClasses = classesFor(access, classes);
-  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const noPapers = access.kind === 'staff'
+    && (access.role === 'TEACHER' || access.role === 'CLASS_TEACHER')
+    && !myClasses.length;
   const mySubjects = subjectsFor(
     access,
     classId,

@@ -198,4 +198,20 @@ class ClassTeacherTest {
         assertEquals(listOf("61", "62", "91"), accounts.feeClassesFor(all) { it.classTeacher }.map { it.classId })
         assertTrue(teacher.feeClassesFor(all) { it.classTeacher }.isEmpty())
     }
+
+    @Test
+    fun `visibleClassesFor and studentMatchesSession scope CLASS_TEACHER strictly`() {
+        val roleCt = Access.Staff("CLASS_TEACHER", "Rahim", "rahim@school.bd")
+        val unassigned = Access.Staff("CLASS_TEACHER", "Other", "none@school.bd")
+        val all = listOf(six, seven, nine)
+
+        assertEquals(listOf("61"), roleCt.visibleClassesFor(all) { it.classTeacher }.map { it.classId })
+        assertTrue(unassigned.visibleClassesFor(all) { it.classTeacher }.isEmpty())
+        assertEquals(3, head().visibleClassesFor(all) { it.classTeacher }.size)
+
+        assertTrue(studentMatchesSession("2027", "2027"))
+        assertFalse(studentMatchesSession("2026", "2027"))
+        assertTrue(studentMatchesSession(null, "2027"))
+        assertTrue(studentMatchesSession("", "2027"))
+    }
 }

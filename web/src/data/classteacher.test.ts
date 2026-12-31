@@ -184,3 +184,21 @@ describe('CLASS_TEACHER fee collection access', () => {
     expect(feeClassesFor(teacher('rahim@school.bd'), all)).toEqual([]);
   });
 });
+
+describe('CLASS_TEACHER visible classes and active session scoping', () => {
+  const ct = { kind: 'staff' as const, role: 'CLASS_TEACHER', email: 'rahim@school.bd' };
+  const unassigned = { kind: 'staff' as const, role: 'CLASS_TEACHER', email: 'nobody@school.bd' };
+  const all = [six, seven, nine];
+
+  it('shows CLASS_TEACHER strictly their assigned class(es) with no all-classes fallback', async () => {
+    const { visibleClassesFor, studentMatchesSession } = await import('./classteacher');
+    expect(visibleClassesFor(ct, all).map((c) => c.classId)).toEqual(['61']);
+    expect(visibleClassesFor(unassigned, all)).toEqual([]);
+    expect(visibleClassesFor(admin, all)).toHaveLength(3);
+
+    expect(studentMatchesSession('2027', '2027')).toBe(true);
+    expect(studentMatchesSession('2026', '2027')).toBe(false);
+    expect(studentMatchesSession(undefined, '2027')).toBe(true);
+    expect(studentMatchesSession('', '2027')).toBe(true);
+  });
+});

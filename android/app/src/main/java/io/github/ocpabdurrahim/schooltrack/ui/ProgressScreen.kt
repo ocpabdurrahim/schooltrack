@@ -32,12 +32,15 @@ import io.github.ocpabdurrahim.schooltrack.data.Progress
 import io.github.ocpabdurrahim.schooltrack.data.ProgressFilter
 import io.github.ocpabdurrahim.schooltrack.data.ProgressSort
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
+import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.StudentResult
 import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.Weights
 import io.github.ocpabdurrahim.schooltrack.data.attendanceBreakdown
 import io.github.ocpabdurrahim.schooltrack.data.filterProgressResults
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.overallPercent
 import io.github.ocpabdurrahim.schooltrack.data.pctText
 import io.github.ocpabdurrahim.schooltrack.data.percentText
@@ -45,6 +48,7 @@ import io.github.ocpabdurrahim.schooltrack.data.progressFor
 import io.github.ocpabdurrahim.schooltrack.data.sheetFor
 import io.github.ocpabdurrahim.schooltrack.data.signed
 import io.github.ocpabdurrahim.schooltrack.data.sortProgressResults
+import io.github.ocpabdurrahim.schooltrack.data.visibleClassesFor
 
 /**
  * One student, two exams, side by side.
@@ -56,6 +60,7 @@ import io.github.ocpabdurrahim.schooltrack.data.sortProgressResults
  */
 @Composable
 fun ProgressScreen(
+    access: Access? = null,
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     classesRepo: AttendanceRepository = remember { AttendanceRepository() },
@@ -78,19 +83,36 @@ fun ProgressScreen(
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        settings = admin.getSettings()
+    LaunchedEffect(access) {
+        val loadedSettings = admin.getSettings()
+        settings = loadedSettings
         try {
-            exams = repo.listExams()
+            val allExams = repo.listExams()
             subjects = repo.listSubjects()
-            classes = admin.listAllClasses().map {
+            val rawClasses = admin.listAllClasses()
+            val isCt = access?.isClassTeacherRole == true
+            val activeSession = normalizeSessionYear(loadedSettings?.sessionLabel, "")
+            val baseClasses = (if (isCt) rawClasses.filter { it.active } else rawClasses).map {
                 SchoolClass(it.classId, it.displayName, it.className, it.section, it.classTeacher)
+            }
+            classes = if (access != null) {
+                access.visibleClassesFor(baseClasses) { it.classTeacher }
+            } else {
+                baseClasses
+            }
+            exams = if (isCt && activeSession.isNotEmpty()) {
+                allExams.filter { it.examYear.trim() == activeSession }
+            } else {
+                allExams
             }
             // listExams is newest first, so the later exam is the first of
             // them and the earlier one the next: the pair usually wanted.
             afterId = exams.firstOrNull()?.examId.orEmpty()
             beforeId = (exams.getOrNull(1) ?: exams.firstOrNull())?.examId.orEmpty()
             classId = classes.firstOrNull()?.classId.orEmpty()
+            if (isCt && classes.isEmpty()) {
+                problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
+            }
         } catch (_: Exception) {
             problem = "Could not read the exams."
         }

@@ -109,8 +109,12 @@ export default function Receipt() {
       </div></div>
     );
   }
-  const canDeleteReceipt = access.kind === 'staff'
-    && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
+  const unpaid = isPaymentUnpaid(p);
+  const canDeleteReceipt = access.kind === 'staff' && (
+    access.role === 'ADMIN' ||
+    access.role === 'ACCOUNTS' ||
+    (unpaid && access.role === 'CLASS_TEACHER')
+  );
   if (state === 'error' || !p) {
     return (
       <div className="wrap"><div className="card"><div className="err">
@@ -118,8 +122,6 @@ export default function Receipt() {
       </div></div></div>
     );
   }
-
-  const unpaid = isPaymentUnpaid(p);
   const billedTotal = receiptBilledTotal(p);
   const totalGross = Math.round(p.lines.reduce((t, l) => t + (Number(l.grossAmount) || 0), 0) * 100) / 100;
   const discount = Math.round(
@@ -158,7 +160,7 @@ export default function Receipt() {
       setP(updated);
       setShowPayBox(false);
     } catch {
-      setActionErr('Could not mark receipt as paid. Ensure you have Accounts or Admin access and rules are deployed.');
+      setActionErr('Could not mark receipt as paid. Ensure you have permission and rules are deployed.');
     } finally {
       setBusyAction(false);
     }
@@ -172,7 +174,7 @@ export default function Receipt() {
       await deletePayment(p.receiptNo);
       navigate('/fees/receipts', { replace: true });
     } catch {
-      setActionErr('Could not delete receipt. Ensure you have Accounts or Admin access and rules are deployed.');
+      setActionErr('Could not delete receipt. Ensure you have permission and rules are deployed.');
       setBusyAction(false);
     }
   }
@@ -220,7 +222,7 @@ export default function Receipt() {
               onClick={() => { setShowPayBox(false); setConfirmDelete((v) => !v); }}
               disabled={busyAction}
             >
-              Delete
+              {unpaid ? 'Delete Unpaid Receipt' : 'Delete'}
             </button>
           )}
         </div>
@@ -656,7 +658,7 @@ export default function Receipt() {
 
       <p className="no-print" style={{ color: 'var(--muted)', fontSize: 12.5, marginTop: 12 }}>
         {unpaid
-          ? 'This challan is currently UNPAID and does not reduce dues or appear in collected totals until marked Paid. Admin/Accounts staff can mark it Paid or delete it.'
+          ? 'This challan is currently UNPAID and does not reduce dues or appear in collected totals until marked Paid. Authorized staff can mark it Paid or delete it.'
           : 'Paid receipts remain locked against edits to preserve audit integrity. Authorized Admin/Accounts staff may delete a receipt if issued in error.'}
       </p>
     </div>

@@ -89,4 +89,12 @@ describe('what to offer on screen', () => {
   it('offers a guardian nothing', () => {
     expect(classesFor({ kind: 'guardian' }, CLASSES)).toEqual([]);
   });
+
+  it('scopes CLASS_TEACHER mark entry classes to their taught papers too', () => {
+    const ct = { kind: 'staff', role: 'CLASS_TEACHER', teaches: ['class-8-a|ENGLISH_1ST_PAPER'] };
+    expect(classesFor(ct, CLASSES).map((c) => c.classId)).toEqual(['class-8-a']);
+    expect(subjectsFor(ct, 'class-8-a', SUBJECTS).map((s) => s.subjectId))
+      .toEqual(['ENGLISH_1ST_PAPER']);
+    expect(classesFor({ kind: 'staff', role: 'CLASS_TEACHER', teaches: [] }, CLASSES)).toEqual([]);
+  });
 });

@@ -41,7 +41,9 @@ import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.SubjectFilter
 import io.github.ocpabdurrahim.schooltrack.data.filterSubjectsCatalog
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
+import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.subjectSummaryCounts
+import io.github.ocpabdurrahim.schooltrack.data.visibleClassesFor
 import kotlinx.coroutines.launch
 
 private val CATALOG_PART_PATTERNS: List<Pair<String, List<Component>>> = listOf(
@@ -66,6 +68,7 @@ fun SubjectsScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     val isAdmin = access.isAdmin
+    val isClassTeacherOnly = access.isClassTeacherRole
     val scope = rememberCoroutineScope()
 
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
@@ -95,8 +98,19 @@ fun SubjectsScreen(
         busy = true
         try {
             subjects = examsRepo.listSubjects()
-            classes = admin.listAllClasses().filter { it.active }
+            val activeClasses = admin.listAllClasses().filter { it.active }
+            classes = if (isClassTeacherOnly) {
+                access.visibleClassesFor(activeClasses) { it.classTeacher }
+            } else {
+                activeClasses
+            }
             members = runCatching { admin.listMembers() }.getOrDefault(emptyList())
+            if (isClassTeacherOnly) {
+                val allowedNames = classes.map { it.className }.distinct()
+                if (filter.className !in allowedNames) {
+                    filter = filter.copy(className = allowedNames.firstOrNull().orEmpty())
+                }
+            }
             problem = ""
         } catch (_: Exception) {
             problem = "Could not load subjects."
@@ -129,7 +143,14 @@ fun SubjectsScreen(
         out
     }
 
-    val filtered = remember(subjects, filter) { filterSubjectsCatalog(subjects, filter) }
+    val filtered = remember(subjects, filter, isClassTeacherOnly, classNames) {
+        val base = filterSubjectsCatalog(subjects, filter)
+        if (!isClassTeacherOnly) base
+        else {
+            val allowed = classNames.toSet()
+            base.filter { sub -> sub.classNames.any { it in allowed } }
+        }
+    }
     val summary = remember(filtered) { subjectSummaryCounts(filtered) }
 
     fun startNew() {
@@ -178,9 +199,15 @@ fun SubjectsScreen(
                     TextButton(onClick = onOpenRoutine) { Text("Class routine") }
                 }
 
+                val classOptions = buildList {
+                    if (!isClassTeacherOnly || classNames.size > 1) {
+                        add("" to if (isClassTeacherOnly) "All my classes" else "All classes")
+                    }
+                    classNames.forEach { add(it to it) }
+                }
                 Picker(
                     "Class",
-                    listOf("" to "All classes") + classNames.map { it to it },
+                    classOptions,
                     filter.className,
                 ) { filter = filter.copy(className = it) }
 

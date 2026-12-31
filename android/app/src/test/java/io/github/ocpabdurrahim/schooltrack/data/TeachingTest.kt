@@ -116,6 +116,16 @@ class TeachingTest {
     }
 
     @Test
+    fun `class teacher sees only classes and subjects they teach in mark entry`() {
+        val classes = listOf(C("61"), C("62"), C("91"))
+        val subjects = listOf(S("ENG1"), S("MATH"))
+        val ct = Access.Staff("CLASS_TEACHER", "R", "r@x", listOf("61|ENG1"))
+        assertEquals(listOf("61"), ct.classesFor(classes) { it.classId }.map { it.classId })
+        assertEquals(listOf("ENG1"), ct.subjectsFor("61", subjects) { it.subjectId }.map { it.subjectId })
+        assertTrue(Access.Staff("CLASS_TEACHER", "R", "r@x").classesFor(classes) { it.classId }.isEmpty())
+    }
+
+    @Test
     fun `an administrator is offered every subject`() {
         val subjects = listOf(S("ENG1"), S("MATH"))
         assertEquals(2, admin().subjectsFor("61", subjects) { it.subjectId }.size)

@@ -82,6 +82,25 @@ fun <T> Access.feeClassesFor(classes: List<T>, classTeacherOf: (T) -> String?): 
     return emptyList()
 }
 
+/**
+ * Classes visible in general, attendance report, results, routine, and archive
+ * views: a CLASS_TEACHER sees strictly their assigned class(es), never all classes.
+ */
+fun <T> Access.visibleClassesFor(classes: List<T>, classTeacherOf: (T) -> String?): List<T> {
+    val staff = this as? Access.Staff ?: return emptyList()
+    if (staff.role == "CLASS_TEACHER") return classes.filter { same(staff.email, classTeacherOf(it)) }
+    return classes
+}
+
+/** True when a student's stamped session matches [activeSession] (or has no 4-digit year tag). */
+fun studentMatchesSession(studentSession: String?, activeSession: String): Boolean {
+    val target = activeSession.trim()
+    if (target.isEmpty()) return true
+    val exp = studentSession?.trim().orEmpty()
+    if (Regex("^\\d{4}$").matches(exp) && exp != target) return false
+    return true
+}
+
 /** Whether this person may add or edit a student in a section with [classTeacher]. */
 fun Access.canEditStudentInClass(classId: String?, classTeacher: String?): Boolean {
     val staff = this as? Access.Staff ?: return false

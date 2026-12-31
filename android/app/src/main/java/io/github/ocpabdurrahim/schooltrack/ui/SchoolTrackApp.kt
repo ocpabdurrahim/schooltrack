@@ -258,12 +258,14 @@ fun SchoolTrackApp(
 
                 screen == Screen.Results && isStaff -> ResultsScreen(
                     isAdmin = current.isAdmin,
+                    access = current,
                     onOpenStudent = { openStudent = it; go(Screen.Student) },
                     onEnterMarks = { go(Screen.MarkEntry) },
                     onBack = { back() },
                 )
 
                 screen == Screen.ProgressReport && isStaff -> ProgressScreen(
+                    access = current,
                     onOpenStudent = { openStudent = it; go(Screen.Student) },
                     onBack = { back() },
                 )
@@ -373,7 +375,7 @@ fun SchoolTrackApp(
                     AdmitCardsScreen(onBack = { back() })
 
                 screen == Screen.MonthlySheet && isStaff ->
-                    MonthlySheetScreen(onBack = { back() })
+                    MonthlySheetScreen(access = current, onBack = { back() })
 
                 // a parent opens these for their own child; staff for anyone
                 screen == Screen.StudentAttendance && mayOpen(openStudent) ->
@@ -390,6 +392,7 @@ fun SchoolTrackApp(
                 )
 
                 screen == Screen.LowAttendance && isStaff -> LowAttendanceScreen(
+                    access = current,
                     onOpenStudent = { openStudent = it; go(Screen.Student) },
                     onBack = { back() },
                 )

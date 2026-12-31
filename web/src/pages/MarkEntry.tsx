@@ -105,7 +105,9 @@ export default function MarkEntry() {
   // may save. The rule refuses the rest anyway; this spares a teacher from
   // typing forty marks into a paper that was never going to be accepted.
   const myClasses = classesFor(access, classes);
-  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && myClasses.length === 0;
+  const noPapers = access.kind === 'staff'
+    && (access.role === 'TEACHER' || access.role === 'CLASS_TEACHER')
+    && myClasses.length === 0;
   const classSubjects = subjectsFor(
     access,
     classId,

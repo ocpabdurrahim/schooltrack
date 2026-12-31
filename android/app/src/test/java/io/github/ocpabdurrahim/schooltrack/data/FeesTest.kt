@@ -238,4 +238,36 @@ class FeesTest {
         assertEquals(150.0, tuition.paid, 0.001)
         assertEquals(0.0, tuition.balance, 0.001)
     }
+
+    @Test
+    fun `unpaid receipt reports billed total and unpaid status`() {
+        val unpaid = Payment(
+            receiptNo = "RCPT-U1",
+            studentId = "s1",
+            studentName = "Sadia",
+            classLabel = "Class 6 - A",
+            rollNo = 1,
+            paymentDate = "2026-04-01",
+            totalAmount = 0.0,
+            method = "Cash",
+            remarks = null,
+            lines = listOf(
+                PaymentLine(
+                    feeHeadId = "TUITION",
+                    headName = "Tuition",
+                    sessionYear = "2026",
+                    periodLabel = "APR-2026",
+                    grossAmount = 600.0,
+                    discountAmount = 0.0,
+                    amountPaid = 0.0,
+                    billedAmount = 550.0,
+                    pendingDiscount = 50.0,
+                ),
+            ),
+            createdBy = "ct@school",
+            status = "UNPAID",
+        )
+        assertTrue(unpaid.isUnpaid())
+        assertEquals(550.0, unpaid.billedTotal(), 0.001)
+    }
 }

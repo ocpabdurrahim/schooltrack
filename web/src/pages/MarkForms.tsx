@@ -100,7 +100,9 @@ export default function MarkForms() {
   // A form is for filling in, so offering a teacher a paper they cannot
   // enter is a trap: they would write the marks out and be refused at Save.
   const myClasses = classesFor(access, classes);
-  const noPapers = access.kind === 'staff' && access.role === 'TEACHER' && !myClasses.length;
+  const noPapers = access.kind === 'staff'
+    && (access.role === 'TEACHER' || access.role === 'CLASS_TEACHER')
+    && !myClasses.length;
   const classSubjects = subjectsFor(
     access,
     classId,

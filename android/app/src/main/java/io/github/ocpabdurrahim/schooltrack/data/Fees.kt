@@ -51,6 +51,8 @@ data class PaymentLine(
     val grossAmount: Double,
     val discountAmount: Double,
     val amountPaid: Double,
+    val billedAmount: Double? = null,
+    val pendingDiscount: Double = 0.0,
 )
 
 data class Payment(
@@ -66,7 +68,15 @@ data class Payment(
     val lines: List<PaymentLine>,
     val createdBy: String,
     val status: String = "PAID",
-)
+) {
+    fun isUnpaid(): Boolean = status.equals("UNPAID", ignoreCase = true)
+
+    fun billedTotal(): Double {
+        if (!isUnpaid()) return totalAmount
+        val raw = lines.sumOf { it.billedAmount ?: it.amountPaid }
+        return kotlin.math.round(raw * 100.0) / 100.0
+    }
+}
 
 data class Collectable(
     val head: FeeHead,
@@ -480,6 +490,8 @@ class FeesRepository(
                 grossAmount = (m["grossAmount"] as? Number)?.toDouble() ?: 0.0,
                 discountAmount = (m["discountAmount"] as? Number)?.toDouble() ?: 0.0,
                 amountPaid = (m["amountPaid"] as? Number)?.toDouble() ?: 0.0,
+                billedAmount = (m["billedAmount"] as? Number)?.toDouble(),
+                pendingDiscount = (m["pendingDiscount"] as? Number)?.toDouble() ?: 0.0,
             )
         }
 
@@ -501,6 +513,10 @@ class FeesRepository(
     suspend fun getPayment(receiptNo: String): Payment? {
         val d = school().collection("payments").document(receiptNo).get().await()
         return if (d.exists()) toPayment(d) else null
+    }
+
+    suspend fun deletePayment(receiptNo: String) {
+        school().collection("payments").document(receiptNo).delete().await()
     }
 
     suspend fun paymentsBetween(from: String, to: String): List<Payment> =

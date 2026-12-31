@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { listClasses, todayInDhaka } from '../data/attendance';
 import { feeClassesFor } from '../data/classteacher';
-import { type Payment, breakdown, isPaymentUnpaid, money, paymentsBetween, receiptBilledTotal } from '../data/fees';
+import { type Payment, breakdown, deletePayment, isPaymentUnpaid, money, paymentsBetween, receiptBilledTotal } from '../data/fees';
 
 /**
  * Receipts and the day's collection on one page: the same question asked two
@@ -12,12 +12,30 @@ import { type Payment, breakdown, isPaymentUnpaid, money, paymentsBetween, recei
 export default function Receipts() {
   const { access } = useAuth();
   const isClassTeacher = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+  const canDeleteUnpaid = access.kind === 'staff'
+    && (access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER');
   const myEmail = access.kind === 'staff' ? access.email.trim().toLowerCase() : '';
   const [from, setFrom] = useState(todayInDhaka());
   const [to, setTo] = useState(todayInDhaka());
   const [rows, setRows] = useState<Payment[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
+  const [confirmReceiptNo, setConfirmReceiptNo] = useState<string | null>(null);
+  const [deletingNo, setDeletingNo] = useState<string | null>(null);
+
+  async function handleDeleteUnpaid(receiptNo: string) {
+    setDeletingNo(receiptNo);
+    setProblem('');
+    try {
+      await deletePayment(receiptNo);
+      setRows((prev) => prev.filter((item) => item.receiptNo !== receiptNo));
+      setConfirmReceiptNo(null);
+    } catch {
+      setProblem(`Could not delete unpaid receipt ${receiptNo}. Ensure you have permission and rules are deployed.`);
+    } finally {
+      setDeletingNo(null);
+    }
+  }
 
   useEffect(() => {
     let live = true;
@@ -108,8 +126,10 @@ export default function Receipts() {
         {rows.map((p) => {
           const unpaid = isPaymentUnpaid(p);
           const displayAmount = unpaid ? receiptBilledTotal(p) : p.totalAmount;
+          const confirming = confirmReceiptNo === p.receiptNo;
+          const deleting = deletingNo === p.receiptNo;
           return (
-            <div className="row" key={p.receiptNo}>
+            <div className="row" key={p.receiptNo} style={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <Link to={`/fees/receipts/${p.receiptNo}`}>{p.receiptNo}</Link>
                 {unpaid && <span className="collect-badge bad">UNPAID</span>}
@@ -117,13 +137,46 @@ export default function Receipts() {
                   {p.studentName} · {p.classLabel}
                 </span>
               </span>
-              <span>
-                <span style={{ color: 'var(--muted)', marginRight: 12 }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <span style={{ color: 'var(--muted)' }}>
                   {p.paymentDate} · {p.method}
                 </span>
                 <strong style={{ color: unpaid ? 'var(--bad)' : undefined }}>
                   {unpaid ? `৳${money(displayAmount)} due` : money(displayAmount)}
                 </strong>
+                {unpaid && canDeleteUnpaid && !confirming && (
+                  <button
+                    type="button"
+                    className="collect-btn-sm danger"
+                    style={{ marginTop: 0 }}
+                    disabled={deletingNo !== null}
+                    onClick={() => setConfirmReceiptNo(p.receiptNo)}
+                  >
+                    Delete
+                  </button>
+                )}
+                {unpaid && canDeleteUnpaid && confirming && (
+                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="collect-btn-sm danger"
+                      style={{ marginTop: 0 }}
+                      disabled={deleting}
+                      onClick={() => void handleDeleteUnpaid(p.receiptNo)}
+                    >
+                      {deleting ? 'Deleting…' : 'Confirm'}
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost"
+                      style={{ marginTop: 0, padding: '4px 10px', fontSize: 12 }}
+                      disabled={deleting}
+                      onClick={() => setConfirmReceiptNo(null)}
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                )}
               </span>
             </div>
           );

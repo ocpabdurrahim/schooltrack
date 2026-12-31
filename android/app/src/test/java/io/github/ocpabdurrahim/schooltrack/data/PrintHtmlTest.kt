@@ -273,4 +273,39 @@ class PrintHtmlTest {
         )
         assertTrue(payslipPrintHtml(settings, salary).contains("March 2026"))
     }
+
+    @Test
+    fun `unpaid receipt prints payable amount cleanly on white background`() {
+        val unpaid = Payment(
+            receiptNo = "RCP-000011",
+            studentId = "s1",
+            studentName = "Sadia",
+            classLabel = "Class 9 - A",
+            rollNo = 5,
+            paymentDate = "2026-04-02",
+            totalAmount = 0.0,
+            method = "Cash",
+            remarks = null,
+            lines = listOf(
+                PaymentLine(
+                    feeHeadId = "TUITION",
+                    headName = "Tuition Fee",
+                    sessionYear = "2026",
+                    periodLabel = "APR-2026",
+                    grossAmount = 600.0,
+                    discountAmount = 0.0,
+                    amountPaid = 0.0,
+                    billedAmount = 500.0,
+                    pendingDiscount = 100.0,
+                ),
+            ),
+            createdBy = "ct@school",
+            status = "UNPAID",
+        )
+        val html = receiptPrintHtml(settings, unpaid)
+        assertTrue(html.contains("Payable"))
+        assertTrue(html.contains("Total Payable (Unpaid)"))
+        assertTrue(html.contains("500"))
+        assertTrue(html.contains("background: #ffffff !important"))
+    }
 }

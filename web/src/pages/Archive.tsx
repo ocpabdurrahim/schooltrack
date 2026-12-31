@@ -213,11 +213,19 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
     [payments, sessionYear],
   );
 
-  const visibleClasses = useMemo(() => {
-    if (!isClassTeacherOnly) return classes;
-    const managed = managedClassesFor(access, classes);
-    return managed.length ? managed : classes;
-  }, [isClassTeacherOnly, access, classes]);
+  const visibleClasses = useMemo(
+    () => (isClassTeacherOnly ? managedClassesFor(access, classes) : classes),
+    [isClassTeacherOnly, access, classes],
+  );
+
+  useEffect(() => {
+    if (!isClassTeacherOnly) return;
+    setClassId((prev) => (
+      visibleClasses.some((c) => c.classId === prev)
+        ? prev
+        : (visibleClasses[0]?.classId ?? '')
+    ));
+  }, [isClassTeacherOnly, visibleClasses]);
 
   const sessionStudents = useMemo(() => {
     const list = archiveStudentsForSession({
@@ -504,7 +512,9 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
           <div style={{ flex: '1 1 180px' }}>
             <label htmlFor="arch-cls">Section</label>
             <select id="arch-cls" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              {tab !== 'results' && <option value="">All sections</option>}
+              {tab !== 'results' && (!isClassTeacherOnly || visibleClasses.length > 1) && (
+                <option value="">{isClassTeacherOnly ? 'All my sections' : 'All sections'}</option>
+              )}
               {visibleClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.displayName}</option>
               ))}

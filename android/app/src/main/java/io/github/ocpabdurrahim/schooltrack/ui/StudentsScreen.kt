@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceTotal
@@ -65,7 +66,9 @@ import io.github.ocpabdurrahim.schooltrack.data.normalGroup
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalReligion
 import io.github.ocpabdurrahim.schooltrack.data.normalSex
+import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.sexLabel
+import io.github.ocpabdurrahim.schooltrack.data.studentMatchesSession
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -81,9 +84,11 @@ fun StudentsScreen(
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
     fees: FeesRepository = remember { FeesRepository() },
     exams: ExamsRepository = remember { ExamsRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
 ) {
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var classesLoaded by remember { mutableStateOf(false) }
+    var activeSession by remember { mutableStateOf("") }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var selected by remember { mutableStateOf<SchoolClass?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -114,18 +119,21 @@ fun StudentsScreen(
         } catch (_: Exception) {
             problem = "Could not read the class list."
         }
+        activeSession = runCatching {
+            normalizeSessionYear(admin.getSettings()?.sessionLabel, "")
+        }.getOrDefault("")
         classesLoaded = true
         subjects = try { exams.listSubjects() } catch (_: Exception) { emptyList() }
     }
 
     // Fetch once per section / active-toggle; typing and attribute filters run
     // in memory over the loaded list so narrowing costs zero extra reads.
-    LaunchedEffect(selected, includeLeft, classesLoaded, isClassTeacherOnly) {
+    LaunchedEffect(selected, includeLeft, classesLoaded, isClassTeacherOnly, activeSession) {
         if (isClassTeacherOnly && !classesLoaded) return@LaunchedEffect
         busy = true
         problem = ""
         try {
-            allRows = if (isClassTeacherOnly) {
+            val loadedRows = if (isClassTeacherOnly) {
                 val pick = selected
                 when {
                     pick != null -> people.findStudents(pick.classId, "", includeLeft)
@@ -136,6 +144,11 @@ fun StudentsScreen(
                 }
             } else {
                 people.findStudents(selected?.classId, "", includeLeft)
+            }
+            allRows = if (isClassTeacherOnly) {
+                loadedRows.filter { studentMatchesSession(it.session, activeSession) }
+            } else {
+                loadedRows
             }
         } catch (_: Exception) {
             problem = "Could not search the students."

@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -222,10 +225,13 @@ fun ReceiptScreen(
     fees: FeesRepository = remember { FeesRepository() },
     admin: AdminRepository = remember { AdminRepository() },
 ) {
+    val scope = rememberCoroutineScope()
     var p by remember { mutableStateOf<Payment?>(null) }
     var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var schoolName by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     val printHtml = rememberHtmlPrinter()
 
     LaunchedEffect(receiptNo) {
@@ -241,21 +247,29 @@ fun ReceiptScreen(
     AdminScaffold("Receipt", receiptNo, onBack) {
         Problem(problem)
         p?.let { r ->
+            val unpaid = r.isUnpaid()
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     if (schoolName.isNotEmpty()) {
                         Text(schoolName, style = MaterialTheme.typography.titleLarge)
                     }
-                    Text("MONEY RECEIPT", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        if (unpaid) "UNPAID CHALLAN" else "MONEY RECEIPT",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (unpaid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
 
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
                     KeyValue("Receipt no.", r.receiptNo)
+                    KeyValue("Status", if (unpaid) "UNPAID" else "PAID")
                     KeyValue("Date", r.paymentDate)
                     KeyValue("Student", r.studentName)
                     KeyValue("Class", r.classLabel + " · Roll " + r.rollNo)
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
                     r.lines.forEach { l ->
+                        val disc = if (unpaid) l.pendingDiscount else l.discountAmount
+                        val amt = if (unpaid) (l.billedAmount ?: l.amountPaid) else l.amountPaid
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -264,12 +278,12 @@ fun ReceiptScreen(
                                 Text(l.headName, style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     l.periodLabel +
-                                        if (l.discountAmount > 0) "  ·  less " + money(l.discountAmount) else "",
+                                        if (disc > 0) "  ·  less " + money(disc) else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Text(money(l.amountPaid), style = MaterialTheme.typography.bodyMedium)
+                            Text(money(amt), style = MaterialTheme.typography.bodyMedium)
                         }
                         HorizontalDivider()
                     }
@@ -278,8 +292,8 @@ fun ReceiptScreen(
                         Modifier.fillMaxWidth().padding(top = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Total", fontWeight = FontWeight.Bold)
-                        Text(money(r.totalAmount), fontWeight = FontWeight.Bold)
+                        Text(if (unpaid) "Total payable" else "Total", fontWeight = FontWeight.Bold)
+                        Text(money(r.billedTotal()), fontWeight = FontWeight.Bold)
                     }
 
                     KeyValue("Paid by", r.method)
@@ -287,8 +301,12 @@ fun ReceiptScreen(
                     KeyValue("Received by", r.createdBy)
 
                     Text(
-                        "A receipt cannot be edited or deleted. If this one is wrong, collect " +
-                            "a correcting entry instead — the ledger keeps both.",
+                        if (unpaid) {
+                            "This challan is unpaid and does not reduce dues until settled. You can delete it if issued in error."
+                        } else {
+                            "A receipt cannot be edited or deleted. If this one is wrong, collect " +
+                                "a correcting entry instead — the ledger keeps both."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 12.dp),
@@ -302,6 +320,54 @@ fun ReceiptScreen(
                             io.github.ocpabdurrahim.schooltrack.data.receiptPrintHtml(settings, r),
                             false,
                         )
+                    }
+                    if (unpaid) {
+                        if (!confirmDelete) {
+                            OutlinedButton(
+                                onClick = { confirmDelete = true; problem = "" },
+                                enabled = !deleting,
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                                modifier = Modifier.padding(top = 10.dp),
+                            ) {
+                                Text("Delete unpaid receipt")
+                            }
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Button(
+                                    onClick = {
+                                        deleting = true
+                                        problem = ""
+                                        scope.launch {
+                                            try {
+                                                fees.deletePayment(r.receiptNo)
+                                                onBack()
+                                            } catch (_: Exception) {
+                                                problem = "Could not delete unpaid receipt."
+                                                deleting = false
+                                                confirmDelete = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !deleting,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                    ),
+                                ) {
+                                    Text(if (deleting) "Deleting…" else "Confirm delete")
+                                }
+                                TextButton(
+                                    onClick = { confirmDelete = false },
+                                    enabled = !deleting,
+                                ) {
+                                    Text("Cancel")
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -332,11 +398,14 @@ fun ReceiptsScreen(
     fees: FeesRepository = remember { FeesRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
+    val scope = rememberCoroutineScope()
     var from by remember { mutableStateOf(fees.todayDate()) }
     var to by remember { mutableStateOf(fees.todayDate()) }
     var rows by remember { mutableStateOf<List<Payment>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
+    var confirmReceiptNo by remember { mutableStateOf<String?>(null) }
+    var deletingNo by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(from, to, access) {
         busy = true
@@ -416,20 +485,72 @@ fun ReceiptsScreen(
             Column(Modifier.padding(16.dp)) {
                 if (!busy && rows.isEmpty()) Text("Nothing was collected in this period.")
                 rows.forEach { p ->
+                    val unpaid = p.isUnpaid()
+                    val confirming = confirmReceiptNo == p.receiptNo
+                    val deleting = deletingNo == p.receiptNo
                     Row(
                         Modifier.fillMaxWidth().clickable { onOpen(p.receiptNo) }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(p.receiptNo, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (unpaid) "${p.receiptNo} · UNPAID" else p.receiptNo,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (unpaid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            )
                             Text(
                                 p.studentName + "  ·  " + p.classLabel + "  ·  " + p.method,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(money(p.totalAmount), fontWeight = FontWeight.Bold)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                if (unpaid) "${money(p.billedTotal())} due" else money(p.totalAmount),
+                                fontWeight = FontWeight.Bold,
+                                color = if (unpaid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (unpaid && !confirming) {
+                                TextButton(
+                                    onClick = { confirmReceiptNo = p.receiptNo; problem = "" },
+                                    enabled = deletingNo == null,
+                                ) {
+                                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                                }
+                            } else if (unpaid) {
+                                TextButton(
+                                    onClick = {
+                                        deletingNo = p.receiptNo
+                                        problem = ""
+                                        scope.launch {
+                                            try {
+                                                fees.deletePayment(p.receiptNo)
+                                                rows = rows.filterNot { it.receiptNo == p.receiptNo }
+                                                confirmReceiptNo = null
+                                            } catch (_: Exception) {
+                                                problem = "Could not delete unpaid receipt ${p.receiptNo}."
+                                            } finally {
+                                                deletingNo = null
+                                            }
+                                        }
+                                    },
+                                    enabled = !deleting,
+                                ) {
+                                    Text(if (deleting) "Deleting…" else "Confirm", color = MaterialTheme.colorScheme.error)
+                                }
+                                TextButton(
+                                    onClick = { confirmReceiptNo = null },
+                                    enabled = !deleting,
+                                ) {
+                                    Text("Cancel")
+                                }
+                            }
+                        }
                     }
                     HorizontalDivider()
                 }

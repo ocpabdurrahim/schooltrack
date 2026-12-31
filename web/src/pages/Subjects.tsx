@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type ClassRow, type MemberRow, listAllClasses, listMembers } from '../data/admin';
+import { visibleClassesFor } from '../data/classteacher';
 import { type Subject, deleteSubject, listSubjects, saveSubject } from '../data/exams';
 import type { Component } from '../data/grading';
 import { GROUPS } from '../data/groups';
@@ -30,6 +31,7 @@ const blankForm = {
 export default function Subjects() {
   const { access } = useAuth();
   const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
+  const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<ClassRow[]>([]);
@@ -54,8 +56,17 @@ export default function Subjects() {
         listMembers().catch(() => [] as MemberRow[]),
       ]);
       setSubjects(subList);
-      setClasses(clsList.filter((c) => c.active !== false));
+      const activeClasses = clsList.filter((c) => c.active !== false);
+      const scoped = isClassTeacherOnly ? visibleClassesFor(access, activeClasses) : activeClasses;
+      setClasses(scoped);
       setMembers(memList);
+      if (isClassTeacherOnly) {
+        const names = [...new Set(scoped.map((c) => c.className))];
+        setFilter((f) => ({
+          ...f,
+          className: names.includes(f.className) ? f.className : (names[0] ?? ''),
+        }));
+      }
       setProblem('');
     } catch {
       setProblem('Could not load subjects.');
@@ -94,7 +105,12 @@ export default function Subjects() {
     return out;
   }, [members, classLabelById]);
 
-  const filtered = useMemo(() => filterSubjects(subjects, filter), [subjects, filter]);
+  const filtered = useMemo(() => {
+    const base = filterSubjects(subjects, filter);
+    if (!isClassTeacherOnly) return base;
+    const allowedNames = new Set(classNames);
+    return base.filter((s) => (s.classNames ?? []).some((n) => allowedNames.has(n)));
+  }, [subjects, filter, isClassTeacherOnly, classNames]);
   const summary = useMemo(() => subjectSummaryCounts(filtered), [filtered]);
 
   function startNew() {
@@ -222,7 +238,9 @@ export default function Subjects() {
               value={filter.className}
               onChange={(e) => setFilter((f) => ({ ...f, className: e.target.value }))}
             >
-              <option value="">All classes</option>
+              {(!isClassTeacherOnly || classNames.length > 1) && (
+                <option value="">{isClassTeacherOnly ? 'All my classes' : 'All classes'}</option>
+              )}
               {classNames.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </div>

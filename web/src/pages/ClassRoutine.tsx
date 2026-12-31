@@ -9,6 +9,7 @@ import {
   listAllClasses,
   listMembers,
 } from '../data/admin';
+import { visibleClassesFor } from '../data/classteacher';
 import {
   type ClassRoutineDoc,
   type ClassRoutineSlot,
@@ -76,17 +77,20 @@ export default function ClassRoutine() {
         ]);
         if (!live) return;
         const activeClasses = cls.filter((c) => c.active !== false);
+        const scopedClasses = access.kind === 'staff' && access.role === 'CLASS_TEACHER'
+          ? visibleClassesFor(access, activeClasses)
+          : activeClasses;
         setRoutine(rt);
         setDraftPeriods(rt.periods);
-        setClasses(activeClasses);
+        setClasses(scopedClasses);
         setSubjects(subs);
         setSettings(set);
         setMembers(mems);
         setRooms(rms);
         setClassId((prev) => (
-          prev && activeClasses.some((c) => c.classId === prev)
+          prev && scopedClasses.some((c) => c.classId === prev)
             ? prev
-            : (activeClasses[0]?.classId ?? '')
+            : (scopedClasses[0]?.classId ?? '')
         ));
       } catch {
         if (live) setProblem('Could not load the class routine.');

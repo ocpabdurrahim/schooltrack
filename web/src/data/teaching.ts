@@ -63,7 +63,7 @@ export function classesFor<T extends { classId: string }>(
 ): T[] {
   if (who.kind !== 'staff') return [];
   const staff = who as { role: string; teaches?: readonly string[] };
-  if (staff.role !== 'TEACHER') return [...classes];
+  if (staff.role !== 'TEACHER' && staff.role !== 'CLASS_TEACHER') return [...classes];
   const mine = new Set((staff.teaches ?? []).map((k) => teachParts(k).classId));
   return classes.filter((c) => mine.has(c.classId));
 }
@@ -76,6 +76,6 @@ export function subjectsFor<T extends { subjectId: string }>(
 ): T[] {
   if (who.kind !== 'staff') return [];
   const staff = who as { role: string; teaches?: readonly string[] };
-  if (staff.role !== 'TEACHER') return [...subjects];
+  if (staff.role !== 'TEACHER' && staff.role !== 'CLASS_TEACHER') return [...subjects];
   return subjects.filter((s) => teachesPaper(staff.teaches, classId, s.subjectId));
 }

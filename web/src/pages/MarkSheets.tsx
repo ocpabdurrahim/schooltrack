@@ -1,5 +1,8 @@
 import { Fragment, useEffect, useState } from 'react';
+import { useAuth } from '../auth';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
+import { visibleClassesFor } from '../data/classteacher';
+import { normalizeSessionYear } from '../data/session';
 import {
   type Exam,
   type StudentResult,
@@ -32,6 +35,7 @@ import { type StudentDetail, findStudents } from '../data/people';
 type Shape = 'detailed' | 'brief';
 
 export default function MarkSheets() {
+  const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<ClassRow[]>([]);
@@ -50,16 +54,27 @@ export default function MarkSheets() {
   useEffect(() => {
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, settings]) => {
-        setExams(e);
+        const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
+        const activeSession = normalizeSessionYear(settings?.sessionLabel, '');
+        const scopedClasses = isCt
+          ? visibleClassesFor(access, c.filter((x) => x.active !== false))
+          : c;
+        const scopedExams = isCt && activeSession
+          ? e.filter((x) => x.examYear.trim() === activeSession)
+          : e;
+        setExams(scopedExams);
         setSubjects(s);
-        setClasses(c);
+        setClasses(scopedClasses);
         setSchool(settings);
-        setExamId(e[0]?.examId ?? '');
-        setClassId(c[0]?.classId ?? '');
+        setExamId(scopedExams[0]?.examId ?? '');
+        setClassId(scopedClasses[0]?.classId ?? '');
+        if (isCt && scopedClasses.length === 0) {
+          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+        }
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
-  }, []);
+  }, [access]);
 
   useEffect(() => {
     if (!examId || !classId) { setRows([]); return; }

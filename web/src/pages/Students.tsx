@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
-import { canEditStudentInClass, managedClassesFor } from '../data/classteacher';
+import { getSettings } from '../data/admin';
+import {
+  canEditStudentInClass,
+  managedClassesFor,
+  studentMatchesSession,
+} from '../data/classteacher';
+import { normalizeSessionYear } from '../data/session';
 import { type AttendanceTotal, attendanceTotals, marksBetween } from '../data/attendanceReports';
 import { type Subject, listSubjects } from '../data/exams';
 import { type Dues, currentYear, duesFor, money } from '../data/fees';
@@ -50,6 +56,7 @@ export default function Students() {
 
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classesLoaded, setClassesLoaded] = useState(false);
+  const [activeSession, setActiveSession] = useState('');
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const myManagedClasses = isClassTeacherOnly ? managedClassesFor(access, classes) : [];
   const visibleClasses = isClassTeacherOnly ? myManagedClasses : classes;
@@ -68,9 +75,10 @@ export default function Students() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    listClasses()
-      .then((cs) => {
+    Promise.all([listClasses(), getSettings().catch(() => null)])
+      .then(([cs, settings]) => {
         setClasses(cs);
+        setActiveSession(normalizeSessionYear(settings?.sessionLabel, ''));
         if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
           const mine = managedClassesFor(access, cs);
           setClassId((prev) => (mine.some((c) => c.classId === prev) ? prev : (mine[0]?.classId ?? '')));
@@ -93,11 +101,18 @@ export default function Students() {
           : Promise.resolve([] as StudentDetail[]))
       : findStudents(classId || null, '', includeLeft);
     loadStudents
-      .then((r) => { if (live) { setAllRows(r); setProblem(''); } })
+      .then((r) => {
+        if (!live) return;
+        const scoped = isClassTeacherOnly
+          ? r.filter((s) => studentMatchesSession(s.session, activeSession))
+          : r;
+        setAllRows(scoped);
+        setProblem('');
+      })
       .catch(() => { if (live) setProblem('Could not read the student list.'); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [classId, includeLeft, isClassTeacherOnly, classesLoaded, classes]);
+  }, [classId, includeLeft, isClassTeacherOnly, classesLoaded, classes, activeSession]);
 
   const options = useMemo(() => filterOptionsFor(allRows), [allRows]);
   const rows = useMemo(() => filterStudents(allRows, filters), [allRows, filters]);

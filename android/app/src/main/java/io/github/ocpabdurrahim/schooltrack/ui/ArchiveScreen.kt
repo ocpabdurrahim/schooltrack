@@ -228,7 +228,13 @@ fun ArchiveScreen(
 
     val visibleClasses = remember(classes, isClassTeacherOnly, access) {
         if (!isClassTeacherOnly) classes
-        else access.managedClassesFor(classes) { it.classTeacher }.ifEmpty { classes }
+        else access.managedClassesFor(classes) { it.classTeacher }
+    }
+
+    LaunchedEffect(isClassTeacherOnly, visibleClasses) {
+        if (isClassTeacherOnly && visibleClasses.none { it.classId == classId }) {
+            classId = visibleClasses.firstOrNull()?.classId.orEmpty()
+        }
     }
 
     val sessionStudents = remember(
@@ -358,7 +364,9 @@ fun ArchiveScreen(
                 }
 
                 val classOptions = buildList {
-                    if (tab != ArchiveTab.RESULTS) add("" to "All sections")
+                    if (tab != ArchiveTab.RESULTS && (!isClassTeacherOnly || visibleClasses.size > 1)) {
+                        add("" to if (isClassTeacherOnly) "All my sections" else "All sections")
+                    }
                     visibleClasses.forEach { add(it.classId to it.displayName) }
                 }
                 Picker("Section", classOptions, if (tab == ArchiveTab.RESULTS) resultClassId else classId) {
