@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.RegisterRow
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.Status
@@ -55,6 +57,7 @@ fun RegisterScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     val today = remember { repo.todayInDhaka() }
 
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
@@ -288,7 +291,10 @@ fun RegisterScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(end = 10.dp),
                         )
-                        Text(row.student.fullName, style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            AppI18n.studentDisplayName(row.student.fullName, row.student.fullNameBn, lang),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                         if (row.via == "SCAN") {
                             Text(
                                 "  scanned",

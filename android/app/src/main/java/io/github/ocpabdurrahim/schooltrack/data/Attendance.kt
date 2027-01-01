@@ -39,6 +39,7 @@ data class SchoolClass(
 data class Student(
     val studentId: String,
     val fullName: String,
+    val fullNameBn: String? = null,
     val rollNo: Long,
     val classId: String,
     val className: String,
@@ -87,6 +88,7 @@ class AttendanceRepository(
                 Student(
                     studentId = it.id,
                     fullName = it.getString("fullName").orEmpty(),
+                    fullNameBn = it.getString("fullNameBn"),
                     rollNo = it.getLong("rollNo") ?: 0,
                     classId = it.getString("classId").orEmpty(),
                     className = it.getString("className").orEmpty(),

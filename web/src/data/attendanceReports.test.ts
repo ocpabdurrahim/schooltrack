@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { studentDisplayName } from '../i18n';
 import type { Status } from './attendance';
 import {
   belowThreshold,
@@ -258,5 +259,15 @@ describe('attendanceBreakdown', () => {
       presentPercent: null,
       absentPercent: null,
     });
+  });
+
+  it('monthlySheet preserves saved fullNameBn so attendance sheets prefer edited Bangla names', () => {
+    const rows = monthlySheet(
+      [{ studentId: 's9', fullName: 'Rahim', fullNameBn: 'রহিম উদ্দিন', rollNo: 9 }],
+      [],
+    );
+    expect(rows[0].fullNameBn).toBe('রহিম উদ্দিন');
+    expect(studentDisplayName(rows[0], 'bn')).toBe('রহিম উদ্দিন');
+    expect(studentDisplayName(rows[0], 'en')).toBe('Rahim');
   });
 });

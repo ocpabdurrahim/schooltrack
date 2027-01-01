@@ -62,6 +62,7 @@ fun holidayMap(holidays: List<Holiday>): Map<String, String> =
 data class MonthlyRow(
     val studentId: String,
     val fullName: String,
+    val fullNameBn: String? = null,
     val rollNo: Long,
     val byDay: Map<String, Status>,
     val present: Int,     // P and L both count as present
@@ -79,6 +80,7 @@ data class MonthMark(val studentId: String, val date: String, val status: Status
 fun StudentDetail.forReport(): Student = Student(
     studentId = studentId,
     fullName = fullName,
+    fullNameBn = fullNameBn,
     rollNo = rollNo,
     classId = classId,
     className = className,
@@ -102,6 +104,7 @@ fun monthlySheet(
     MonthlyRow(
         studentId = s.studentId,
         fullName = s.fullName,
+        fullNameBn = s.fullNameBn,
         rollNo = s.rollNo,
         byDay = mine.associate { it.date to it.status },
         present = present,

@@ -62,6 +62,7 @@ class ScanRepository(
         return Student(
             studentId = studentId,
             fullName = doc.getString("fullName").orEmpty(),
+            fullNameBn = doc.getString("fullNameBn"),
             rollNo = doc.getLong("rollNo") ?: 0,
             classId = doc.getString("classId").orEmpty(),
             className = doc.getString("className").orEmpty(),

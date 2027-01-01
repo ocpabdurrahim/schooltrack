@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { studentDisplayName, useLang } from '../i18n';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
 import { visibleClassesFor } from '../data/classteacher';
@@ -20,6 +21,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  * is left out rather than shown at 0% — unmarked is not absent.
  */
 export default function LowAttendance() {
+  const lang = useLang();
   const { access } = useAuth();
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -67,7 +69,7 @@ export default function LowAttendance() {
           for (const s of roll) seen[s.studentId] = s;
           all.push(...monthlySheet(
             roll.map((s) => ({
-              studentId: s.studentId, fullName: s.fullName, rollNo: s.rollNo,
+              studentId: s.studentId, fullName: s.fullName, fullNameBn: s.fullNameBn, rollNo: s.rollNo,
             })),
             marks,
           ));
@@ -179,7 +181,7 @@ export default function LowAttendance() {
                       <td style={{ padding: '5px 4px' }}>{i + 1}</td>
                       <td style={{ padding: '5px 4px' }}>
                         {/* prints as plain text, so the sheet reads the same on paper */}
-                        <Link to={`/students/${r.studentId}`}>{r.fullName}</Link>
+                        <Link to={`/students/${r.studentId}`}>{studentDisplayName(s ?? r, lang)}</Link>
                       </td>
                       <td style={{ padding: '5px 4px' }}>
                         {s ? `${s.className} - ${s.section}` : '—'}

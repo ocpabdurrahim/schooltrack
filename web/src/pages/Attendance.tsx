@@ -201,7 +201,7 @@ export default function Attendance() {
           <div className="row" key={r.studentId} style={{ alignItems: 'center' }}>
             <span style={{ color: 'var(--ink)' }}>
               <strong style={{ display: 'inline-block', width: 38 }}>{fmtNum(r.rollNo, lang)}</strong>
-              {studentDisplayName(r.fullName, lang)}
+              {studentDisplayName(r, lang)}
               {r.via === 'SCAN' && <span className="pill" style={{ marginLeft: 8 }}>scanned</span>}
             </span>
             <span style={{ display: 'flex', gap: 6 }}>

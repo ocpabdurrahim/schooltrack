@@ -259,4 +259,45 @@ class AttendanceReportsTest {
         assertNull(b.presentPercent)
         assertNull(b.absentPercent)
     }
+
+    @Test
+    fun `monthlySheet and forReport preserve saved fullNameBn`() {
+        val detail = StudentDetail(
+            studentId = "s9",
+            fullName = "Rahim",
+            fullNameBn = "রহিম উদ্দিন",
+            rollNo = 9,
+            regNo = null,
+            classId = "61",
+            className = "Class 6",
+            section = "A",
+            groupName = null,
+            religion = null,
+            gender = null,
+            dob = null,
+            fatherName = null,
+            motherName = null,
+            bloodGroup = null,
+            mobileNo = null,
+            status = "A",
+        )
+        val rows = monthlySheet(listOf(detail.forReport()), emptyList())
+        assertEquals("রহিম উদ্দিন", rows[0].fullNameBn)
+        assertEquals(
+            "রহিম উদ্দিন",
+            AppI18n.studentDisplayName(
+                rows[0].fullName,
+                rows[0].fullNameBn,
+                AppLang.BN,
+            ),
+        )
+        assertEquals(
+            "Rahim",
+            AppI18n.studentDisplayName(
+                rows[0].fullName,
+                rows[0].fullNameBn,
+                AppLang.EN,
+            ),
+        )
+    }
 }

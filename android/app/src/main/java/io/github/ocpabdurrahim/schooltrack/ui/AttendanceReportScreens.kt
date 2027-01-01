@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Holiday
@@ -69,6 +71,7 @@ fun MonthlySheetScreen(
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
     admin: AdminRepository = remember { AdminRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var settings by remember { mutableStateOf<SchoolSettings?>(null) }
     var classId by remember { mutableStateOf("") }
@@ -172,7 +175,7 @@ fun MonthlySheetScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(r.fullName, style = MaterialTheme.typography.titleMedium)
+                            Text(AppI18n.studentDisplayName(r.fullName, r.fullNameBn, lang), style = MaterialTheme.typography.titleMedium)
                             Text(
                                 "Roll " + r.rollNo + "  ·  " + r.present + " of " +
                                     r.marked + " marked",
@@ -239,6 +242,7 @@ fun LowAttendanceScreen(
     people: PeopleRepository = remember { PeopleRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     val isClassTeacherOnly = access?.isClassTeacherRole == true
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var classId by remember { mutableStateOf("") }          // "" = every section
@@ -342,7 +346,7 @@ fun LowAttendanceScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    "${i + 1}.  " + r.fullName,
+                                    "${i + 1}.  " + AppI18n.studentDisplayName(r.fullName, r.fullNameBn, lang),
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                                 Text(

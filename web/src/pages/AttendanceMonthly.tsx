@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth';
+import { studentDisplayName, useLang } from '../i18n';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { visibleClassesFor } from '../data/classteacher';
 import {
@@ -29,6 +30,7 @@ import {
  * left blank, so a reader can tell a day off from a day nobody marked.
  */
 export default function AttendanceMonthly() {
+  const lang = useLang();
   const { access } = useAuth();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
@@ -36,7 +38,7 @@ export default function AttendanceMonthly() {
 
   const [classId, setClassId] = useState('');
   const [month, setMonth] = useState(todayInDhaka().slice(0, 7));
-  const [students, setStudents] = useState<{ studentId: string; fullName: string; rollNo: number }[]>([]);
+  const [students, setStudents] = useState<{ studentId: string; fullName: string; fullNameBn?: string; rollNo: number }[]>([]);
   const [marks, setMarks] = useState<{ studentId: string; date: string; status: Status }[]>([]);
 
   const [busy, setBusy] = useState(true);
@@ -71,7 +73,7 @@ export default function AttendanceMonthly() {
       .then(([roll, m]) => {
         if (!live) return;
         setStudents(roll.map((s) => ({
-          studentId: s.studentId, fullName: s.fullName, rollNo: s.rollNo,
+          studentId: s.studentId, fullName: s.fullName, fullNameBn: s.fullNameBn, rollNo: s.rollNo,
         })));
         setMarks(m);
         setProblem('');
@@ -199,7 +201,7 @@ export default function AttendanceMonthly() {
                     <td style={{ border: '1px solid var(--line)', padding: '2px 3px',
                                  textAlign: 'center' }}>{r.rollNo}</td>
                     <td style={{ border: '1px solid var(--line)', padding: '2px 4px',
-                                 whiteSpace: 'nowrap' }}>{r.fullName}</td>
+                                 whiteSpace: 'nowrap' }}>{studentDisplayName(r, lang)}</td>
                     {days.map((d) => (
                       <td key={d} style={{
                         border: '1px solid var(--line)', padding: '2px 1px',

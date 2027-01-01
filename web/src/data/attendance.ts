@@ -24,6 +24,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 export type Student = {
   studentId: string;
   fullName: string;
+  fullNameBn?: string;
   rollNo: number;
   classId: string;
   className: string;

@@ -45,6 +45,8 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.ScanOutcome
 import io.github.ocpabdurrahim.schooltrack.data.ScanRepository
@@ -69,6 +71,7 @@ fun ScanScreen(
     val scope = rememberCoroutineScope()
     val today = remember { attendance.todayInDhaka() }
     val pending by scans.pending.collectAsState()
+    val lang by AppI18n.lang.collectAsState()
 
     /**
      * Which sections this scanner may mark. Null is the GATE -- any child who
@@ -170,7 +173,7 @@ fun ScanScreen(
             )
         }
 
-        MessageCard(outcome)
+        MessageCard(outcome, lang)
 
         if (granted) {
             CameraPreview(
@@ -222,18 +225,19 @@ fun ScanScreen(
 }
 
 @Composable
-private fun MessageCard(outcome: ScanOutcome?) {
+private fun MessageCard(outcome: ScanOutcome?, lang: AppLang) {
     val (text, colour) = when (outcome) {
         null -> "Hold a card up to the camera." to Color(0xFFEEF0F4)
         is ScanOutcome.Marked -> {
-            val who = outcome.student.fullName + " (" + outcome.student.className + " - " +
+            val who = AppI18n.studentDisplayName(outcome.student.fullName, outcome.student.fullNameBn, lang) +
+                " (" + outcome.student.className + " - " +
                 outcome.student.section + ", Roll " + outcome.student.rollNo + ")"
             val what = if (outcome.status == Status.L) " — LATE" else " — Present"
             val queued = if (outcome.queued) "  ·  saved, will sync" else ""
             (who + what + queued) to Color(0xFFE6F4EA)
         }
         is ScanOutcome.Already ->
-            (outcome.student.fullName + " was already marked.") to Color(0xFFFFF4E5)
+            (AppI18n.studentDisplayName(outcome.student.fullName, outcome.student.fullNameBn, lang) + " was already marked.") to Color(0xFFFFF4E5)
         is ScanOutcome.Refused -> outcome.message to Color(0xFFFDECEA)
     }
 

@@ -101,6 +101,7 @@ export const holidayMap = (holidays: Holiday[]) =>
 export type MonthlyRow = {
   studentId: string;
   fullName: string;
+  fullNameBn?: string;
   rollNo: number;
   byDay: Record<string, Status>;
   present: number;     // P and L both count as present
@@ -231,7 +232,7 @@ export function attendanceTotals(
  * for a fortnight would otherwise show every child as a truant.
  */
 export function monthlySheet(
-  students: { studentId: string; fullName: string; rollNo: number }[],
+  students: { studentId: string; fullName: string; fullNameBn?: string; rollNo: number }[],
   marks: { studentId: string; date: string; status: Status }[],
 ): MonthlyRow[] {
   return students.map((s) => {

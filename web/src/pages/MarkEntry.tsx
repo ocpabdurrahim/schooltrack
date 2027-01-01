@@ -799,7 +799,7 @@ export default function MarkEntry() {
               padding: '6px 0', borderBottom: '1px solid var(--line)',
             }}>
               <strong style={{ width: 34 }}>{fmtNum(s.rollNo, lang)}</strong>
-              <span style={{ flex: '2 1 180px' }}>{studentDisplayName(s.fullName, lang)}</span>
+              <span style={{ flex: '2 1 180px' }}>{studentDisplayName(s, lang)}</span>
 
               {comps.length === 0 ? (() => {
                 const fieldErr = e.absent || !subject ? null : markFieldError(subject.fullMarks, e.marks);
