@@ -2498,3 +2498,104 @@ describe('deleting attendance day-session and marks', () => {
     }
   });
 });
+
+describe('issued documents deletion', () => {
+  const seedDocuments = async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      const now = new Date();
+      await setDoc(doc(db, p('documents', 'TST-000001')), {
+        serialNo: 'TST-000001',
+        type: 'TESTIMONIAL',
+        studentId: '76',
+        studentName: 'Student 76',
+        classLabel: 'Class 6 - A',
+        rollNo: 76,
+        issueDate: '2026-12-16',
+        issuedBy: 'office@school.test',
+        updatedAt: now,
+      });
+      await setDoc(doc(db, p('documents', 'TST-000002')), {
+        serialNo: 'TST-000002',
+        type: 'TESTIMONIAL',
+        studentId: '77',
+        studentName: 'Student 77',
+        classLabel: 'Class 6 - A',
+        rollNo: 77,
+        issueDate: '2026-12-16',
+        issuedBy: 'admin@school.test',
+        updatedAt: now,
+      });
+      await setDoc(doc(db, p('documents', 'TC-000001')), {
+        serialNo: 'TC-000001',
+        type: 'TRANSFER',
+        studentId: '76',
+        studentName: 'Student 76',
+        classLabel: 'Class 6 - A',
+        rollNo: 76,
+        issueDate: '2026-12-16',
+        issuedBy: 'office@school.test',
+        dateOfLeaving: '2026-12-16',
+        updatedAt: now,
+      });
+      await setDoc(doc(db, p('documents', 'CHR-000001')), {
+        serialNo: 'CHR-000001',
+        type: 'CHARACTER',
+        studentId: '76',
+        studentName: 'Student 76',
+        classLabel: 'Class 6 - A',
+        rollNo: 76,
+        issueDate: '2026-12-16',
+        issuedBy: 'office@school.test',
+        updatedAt: now,
+      });
+    });
+  };
+
+  it('ADMIN and OFFICE can delete a TESTIMONIAL document in schools/{s}/documents/{id}', async () => {
+    await seedDocuments();
+    await assertSucceeds(deleteDoc(doc(admin(), p('documents', 'TST-000001'))));
+    await assertSucceeds(deleteDoc(doc(office(), p('documents', 'TST-000002'))));
+  });
+
+  it('ADMIN and OFFICE cannot delete a TRANSFER or CHARACTER document outside clearing(s)', async () => {
+    await seedDocuments();
+    await assertFails(deleteDoc(doc(admin(), p('documents', 'TC-000001'))));
+    await assertFails(deleteDoc(doc(office(), p('documents', 'TC-000001'))));
+    await assertFails(deleteDoc(doc(admin(), p('documents', 'CHR-000001'))));
+    await assertFails(deleteDoc(doc(office(), p('documents', 'CHR-000001'))));
+
+    // When settings/reset is armed, ADMIN can still clear TRANSFER and CHARACTER via clearing(s)
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('settings', 'reset')), {
+        armed: true,
+        armedAt: new Date(),
+        updatedAt: new Date(),
+      });
+    });
+    await assertSucceeds(deleteDoc(doc(admin(), p('documents', 'TC-000001'))));
+    await assertSucceeds(deleteDoc(doc(admin(), p('documents', 'CHR-000001'))));
+    // OFFICE still cannot delete TRANSFER/CHARACTER even while reset is armed
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), p('documents', 'TC-000002')), {
+        serialNo: 'TC-000002',
+        type: 'TRANSFER',
+        studentId: '76',
+        studentName: 'Student 76',
+        classLabel: 'Class 6 - A',
+        rollNo: 76,
+        issueDate: '2026-12-16',
+        issuedBy: 'office@school.test',
+        updatedAt: new Date(),
+      });
+    });
+    await assertFails(deleteDoc(doc(office(), p('documents', 'TC-000002'))));
+  });
+
+  it('TEACHER, CLASS_TEACHER, and ACCOUNTS cannot delete a TESTIMONIAL document', async () => {
+    await seedDocuments();
+    for (const actor of [teacher, classTeacher, accounts]) {
+      await assertFails(deleteDoc(doc(actor(), p('documents', 'TST-000001'))));
+    }
+  });
+});

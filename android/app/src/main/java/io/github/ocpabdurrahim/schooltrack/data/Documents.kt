@@ -52,15 +52,13 @@ fun conductLabelFor(conduct: String?, language: AppLang = AppI18n.current()): St
 fun classLabelFor(classLabel: String?, language: AppLang = AppI18n.current()): String {
     val raw = classLabel?.trim().orEmpty()
     if (raw.isEmpty()) return "—"
-    if (language == AppLang.EN) return raw
     val sep = raw.indexOf(" - ")
-    if (sep > 0) {
-        val cls = raw.substring(0, sep).trim()
-        val sec = raw.substring(sep + 3).trim()
-        val clsBn = AppI18n.trClassName(cls, AppLang.BN)
-        return if (sec.isNotEmpty()) "$clsBn - ${AppI18n.toBanglaDigits(sec)}" else clsBn
-    }
-    return AppI18n.trClassName(raw, AppLang.BN)
+    val cls = (if (sep > 0) raw.substring(0, sep) else raw).replace(Regex("\\s*-\\s*$"), "").trim()
+    val secRaw = if (sep > 0) raw.substring(sep + 3).trim() else ""
+    val sec = if (secRaw == "-" || secRaw == "—") "" else secRaw
+    if (language == AppLang.EN) return if (sec.isNotEmpty()) "$cls - $sec" else cls
+    val clsBn = AppI18n.trClassName(cls, AppLang.BN)
+    return if (sec.isNotEmpty()) "$clsBn - ${AppI18n.toBanglaDigits(sec)}" else clsBn
 }
 
 data class IssuedDocument(
@@ -205,4 +203,9 @@ class DocumentsRepository(
             .whereEqualTo("studentId", studentId)
             .get().await().documents.map(::toDoc)
             .sortedByDescending { it.issueDate }
+
+    /** Deletes an issued testimonial from the register (ADMIN or OFFICE only per rules). */
+    suspend fun delete(serialNo: String) {
+        school().collection("documents").document(serialNo).delete().awaitWrite()
+    }
 }

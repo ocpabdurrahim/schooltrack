@@ -342,4 +342,27 @@ class PrintHtmlTest {
         assertTrue(html.contains("প্রধান শিক্ষক"))
         assertTrue(html.contains("২০২৭-০১-০১"))
     }
+
+    @Test
+    fun `testimonial omits section cleanly when class has no section`() {
+        val noSectionDoc = IssuedDocument(
+            serialNo = "TST-000003",
+            type = DocumentType.TESTIMONIAL,
+            studentId = "s3",
+            studentName = "Tariq",
+            studentNameBn = "তারিক",
+            classLabel = "Class 8 - ",
+            rollNo = 2,
+            issueDate = "2027-01-01",
+            issuedBy = "head@school",
+            conduct = "Good",
+        )
+        val enHtml = certificatePrintHtml(settings, noSectionDoc, AppLang.EN)
+        assertTrue(enHtml.contains("in <b>Class 8</b>"))
+        assertFalse(enHtml.contains("Class 8 -"))
+
+        val bnHtml = certificatePrintHtml(settings, noSectionDoc, AppLang.BN)
+        assertTrue(bnHtml.contains("<b>৮ম শ্রেণি</b>-এর"))
+        assertFalse(bnHtml.contains("৮ম শ্রেণি -"))
+    }
 }

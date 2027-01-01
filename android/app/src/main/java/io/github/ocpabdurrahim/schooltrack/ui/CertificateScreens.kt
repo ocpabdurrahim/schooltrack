@@ -20,7 +20,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AppLang
+import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.CONDUCTS
 import io.github.ocpabdurrahim.schooltrack.data.DocumentType
 import io.github.ocpabdurrahim.schooltrack.data.DocumentsRepository
@@ -52,6 +55,7 @@ import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
 import io.github.ocpabdurrahim.schooltrack.data.IssuedDocument
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.PhotosRepository
+import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
 import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.cardCode
@@ -59,8 +63,9 @@ import io.github.ocpabdurrahim.schooltrack.data.classLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.conductLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.decodePhoto
 import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
+import io.github.ocpabdurrahim.schooltrack.data.matches
 import io.github.ocpabdurrahim.schooltrack.data.qrBitmap
-import kotlinx.coroutines.delay
+import io.github.ocpabdurrahim.schooltrack.data.searchNeedle
 import kotlinx.coroutines.launch
 
 // ===========================================================================
@@ -74,11 +79,18 @@ fun CertificatesScreen(
     docs: DocumentsRepository = remember { DocumentsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     fees: FeesRepository = remember { FeesRepository() },
+    attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     val scope = rememberCoroutineScope()
     val lang by AppI18n.lang.collectAsState()
+    var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
+    var students by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
+    var loadingRoster by remember { mutableStateOf(true) }
+
+    var className by remember { mutableStateOf("") }
+    var classId by remember { mutableStateOf("") }
+    var rollFilter by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
-    var found by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var student by remember { mutableStateOf<StudentDetail?>(null) }
 
     var type by remember { mutableStateOf(DocumentType.TESTIMONIAL) }
@@ -89,10 +101,11 @@ fun CertificatesScreen(
     var remarks by remember { mutableStateOf("") }
 
     var register by remember { mutableStateOf<List<IssuedDocument>>(emptyList()) }
+    var confirmDeleteSerial by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    suspend fun load() {
+    suspend fun loadRegister() {
         register = try {
             docs.list()
         } catch (_: Exception) {
@@ -102,18 +115,94 @@ fun CertificatesScreen(
         busy = false
     }
 
-    LaunchedEffect(Unit) { load() }
-
-    LaunchedEffect(search) {
-        if (search.trim().length < 2) { found = emptyList(); return@LaunchedEffect }
-        delay(250)
-        // students who have LEFT are included: a transfer certificate is
-        // usually asked for after they have gone
-        found = try {
-            people.findStudents(null, search, includeLeft = true).take(8)
+    LaunchedEffect(Unit) {
+        loadRegister()
+        try {
+            classes = attendance.listClasses()
+            students = people.findStudents(null, "", includeLeft = true)
         } catch (_: Exception) {
+            // register error banner covers access refusal
+        }
+        loadingRoster = false
+    }
+
+    val classNames = remember(classes) { classes.map { it.className }.distinct() }
+    val sectionOptions = remember(classes, className) {
+        if (className.isEmpty()) classes else classes.filter { it.className == className }
+    }
+    val hasAnySection = remember(sectionOptions) {
+        sectionOptions.any { it.section.isNotBlank() }
+    }
+    val scopeByClassSection = remember(students, className, classId) {
+        students.filter {
+            (className.isEmpty() || it.className == className) &&
+                (classId.isEmpty() || it.classId == classId)
+        }
+    }
+    val rollOptions = remember(scopeByClassSection) {
+        scopeByClassSection.groupBy { it.rollNo }.entries.sortedBy { it.key }
+    }
+    val matchingStudents = remember(scopeByClassSection, rollFilter, search) {
+        val needle = searchNeedle(search)
+        scopeByClassSection.filter { s ->
+            (rollFilter.isEmpty() || s.rollNo.toString() == rollFilter) &&
+                s.matches(needle)
+        }
+    }
+
+    fun pickClass(nextClassName: String) {
+        className = nextClassName
+        val matchingSecs = if (nextClassName.isNotEmpty()) {
+            classes.filter { it.className == nextClassName }
+        } else {
             emptyList()
         }
+        classId = if (matchingSecs.size == 1 && matchingSecs[0].section.isBlank()) {
+            matchingSecs[0].classId
+        } else {
+            ""
+        }
+        rollFilter = ""
+        if (student != null && nextClassName.isNotEmpty() && student?.className != nextClassName) {
+            student = null
+        }
+    }
+
+    fun pickSection(nextClassId: String) {
+        classId = nextClassId
+        rollFilter = ""
+        if (student != null && nextClassId.isNotEmpty() && student?.classId != nextClassId) {
+            student = null
+        }
+    }
+
+    fun pickRoll(nextRoll: String) {
+        rollFilter = nextRoll
+        if (nextRoll.isEmpty()) return
+        val matches = scopeByClassSection.filter { it.rollNo.toString() == nextRoll }
+        if (matches.size == 1) {
+            student = matches[0]
+            problem = ""
+        }
+    }
+
+    fun chooseStudent(id: String) {
+        val picked = students.firstOrNull { it.studentId == id }
+        student = picked
+        problem = ""
+        if (picked != null) {
+            className = picked.className
+            classId = picked.classId
+        }
+    }
+
+    fun resetFilters() {
+        className = ""
+        classId = ""
+        rollFilter = ""
+        search = ""
+        student = null
+        problem = ""
     }
 
     AdminScaffold(
@@ -126,30 +215,76 @@ fun CertificatesScreen(
     ) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        AppI18n.bi("Find student", "শিক্ষার্থী নির্বাচন", lang),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    TextButton(onClick = ::resetFilters) {
+                        Text(AppI18n.bi("Reset", "রিসেট", lang))
+                    }
+                }
+
+                Picker(
+                    AppI18n.tr("Class", lang),
+                    listOf("" to AppI18n.bi("All Classes", "সব শ্রেণি", lang)) +
+                        classNames.map { it to AppI18n.trClassName(it, lang) },
+                    className,
+                ) { pickClass(it) }
+
+                if (hasAnySection || sectionOptions.size > 1) {
+                    Picker(
+                        AppI18n.tr("Section", lang),
+                        listOf("" to AppI18n.bi("All Sections", "সব শাখা", lang)) +
+                            sectionOptions.map { c ->
+                                c.classId to if (className.isNotEmpty()) {
+                                    c.section.ifBlank { AppI18n.bi("No section", "শাখা নেই", lang) }
+                                } else {
+                                    c.displayName
+                                }
+                            },
+                        classId,
+                    ) { pickSection(it) }
+                }
+
+                Picker(
+                    AppI18n.tr("Roll No", lang),
+                    listOf("" to AppI18n.bi("All Rolls", "সব রোল", lang)) +
+                        rollOptions.map { (roll, list) ->
+                            roll.toString() to if (list.size == 1) {
+                                "${AppI18n.tr("Roll", lang)} #${AppI18n.fmtNum(roll, lang)} — ${AppI18n.studentDisplayName(list[0].fullName, list[0].fullNameBn, lang)}"
+                            } else {
+                                "${AppI18n.tr("Roll", lang)} #${AppI18n.fmtNum(roll, lang)} (${AppI18n.fmtNum(list.size, lang)})"
+                            }
+                        },
+                    rollFilter,
+                ) { pickRoll(it) }
+
                 Field(
-                    AppI18n.bi("Name, roll or student number", "নাম, রোল বা শিক্ষার্থী আইডি", lang),
+                    AppI18n.bi("Search (name, reg# or roll)", "খুঁজুন (নাম, রেজি নং বা রোল)", lang),
                     search,
                 ) { search = it }
-                found.forEach { s ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable { student = s; search = ""; found = emptyList() }
-                            .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang) +
-                                "  ·  " + formatClassLabel(AppI18n.trClassName(s.className, lang), s.section) +
-                                if (s.status != "A") AppI18n.bi("  ·  left", "  ·  ত্যাগ করেছে", lang) else "",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            AppI18n.bi("choose", "নির্বাচন", lang),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    HorizontalDivider()
-                }
+
+                Picker(
+                    "${AppI18n.tr("Student", lang)} (${AppI18n.fmtNum(matchingStudents.size, lang)})",
+                    listOf(
+                        "" to when {
+                            loadingRoster -> AppI18n.bi("Loading students…", "শিক্ষার্থী লোড হচ্ছে…", lang)
+                            matchingStudents.isNotEmpty() -> AppI18n.bi("Select Student", "শিক্ষার্থী নির্বাচন করুন", lang)
+                            else -> AppI18n.bi("No matching students", "কোনো শিক্ষার্থী পাওয়া যায়নি", lang)
+                        },
+                    ) + matchingStudents.map { s ->
+                        val cls = formatClassLabel(AppI18n.trClassName(s.className, lang), s.section)
+                        val left = if (s.status != "A") AppI18n.bi(" · left", " · ত্যাগ করেছে", lang) else ""
+                        s.studentId to "${AppI18n.tr("Roll", lang)} #${AppI18n.fmtNum(s.rollNo, lang)} — ${AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang)} ($cls$left)"
+                    },
+                    student?.studentId.orEmpty(),
+                ) { chooseStudent(it) }
+
                 Problem(problem)
             }
         }
@@ -267,20 +402,71 @@ fun CertificatesScreen(
                         Modifier.fillMaxWidth().clickable { onOpen(d.serialNo) }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(d.serialNo, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 AppI18n.studentDisplayName(d.studentName, d.studentNameBn, lang) +
-                                    "  ·  " + d.type.labelFor(lang) + "  ·  " + AppI18n.fmtNum(d.issueDate, lang),
+                                    "  ·  " + classLabelFor(d.classLabel, lang) +
+                                    "  ·  " + d.type.labelFor(lang) +
+                                    "  ·  " + AppI18n.fmtNum(d.issueDate, lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            AppI18n.bi("open", "খুলুন", lang),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (d.type == DocumentType.TESTIMONIAL) {
+                                if (confirmDeleteSerial == d.serialNo) {
+                                    TextButton(
+                                        enabled = !busy,
+                                        onClick = {
+                                            busy = true; problem = ""
+                                            scope.launch {
+                                                try {
+                                                    docs.delete(d.serialNo)
+                                                    confirmDeleteSerial = null
+                                                    loadRegister()
+                                                } catch (_: Exception) {
+                                                    problem = AppI18n.bi(
+                                                        "Could not delete this testimonial.",
+                                                        "প্রশংসাপত্রটি মুছা যায়নি।",
+                                                        lang,
+                                                    )
+                                                    busy = false
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        Text(
+                                            AppI18n.bi("Confirm", "নিশ্চিত", lang),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                    TextButton(
+                                        enabled = !busy,
+                                        onClick = { confirmDeleteSerial = null },
+                                    ) {
+                                        Text(AppI18n.bi("Cancel", "বাতিল", lang))
+                                    }
+                                } else {
+                                    TextButton(
+                                        enabled = !busy,
+                                        onClick = { confirmDeleteSerial = d.serialNo },
+                                    ) {
+                                        Text(
+                                            AppI18n.bi("Delete", "মুছুন", lang),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                AppI18n.bi("open", "খুলুন", lang),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
                     }
                     HorizontalDivider()
                 }
@@ -300,11 +486,14 @@ fun CertificateScreen(
     admin: AdminRepository = remember { AdminRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
 ) {
+    val scope = rememberCoroutineScope()
     val lang by AppI18n.lang.collectAsState()
     var d by remember { mutableStateOf<IssuedDocument?>(null) }
     var fallbackBnName by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var schoolName by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
     val printHtml = rememberHtmlPrinter()
 
@@ -381,7 +570,7 @@ fun CertificateScreen(
                                 } else {
                                     "This is to certify that " + doc.studentName + ", son/daughter of " +
                                         (doc.fatherName ?: "—") + " and " + (doc.motherName ?: "—") +
-                                        ", was a student of this institution in " + doc.classLabel +
+                                        ", was a student of this institution in " + displayClass +
                                         ", roll " + doc.rollNo + ". He/She left this institution on " +
                                         (doc.dateOfLeaving ?: "—") +
                                         (doc.reason?.let { " on account of $it" } ?: "") +
@@ -395,7 +584,7 @@ fun CertificateScreen(
                                 } else {
                                     "This is to certify that " + doc.studentName + ", son/daughter of " +
                                         (doc.fatherName ?: "—") + " and " + (doc.motherName ?: "—") +
-                                        ", was a student of this institution in " + doc.classLabel +
+                                        ", was a student of this institution in " + displayClass +
                                         ", roll " + doc.rollNo + ". According to the records of this " +
                                         "institution, conduct was " + (doc.conduct ?: "—") + "."
                                 }
@@ -404,7 +593,7 @@ fun CertificateScreen(
                                     "এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, $displayName, পিতা: $displayFather, অত্র প্রতিষ্ঠানের $displayClass-এর একজন শিক্ষার্থী। তার নৈতিক চরিত্র $displayConduct। আমার জানামতে সে প্রতিষ্ঠানের শৃঙ্খলা পরিপন্থী কোনো কর্মকাণ্ডে জড়িত ছিল না।"
                                 } else {
                                     "This is to certify that " + doc.studentName + ", a student of " +
-                                        doc.classLabel + " of this institution, bears a " +
+                                        displayClass + " of this institution, bears a " +
                                         (doc.conduct?.lowercase() ?: "good") + " moral character."
                                 }
                         },
@@ -440,6 +629,59 @@ fun CertificateScreen(
                             io.github.ocpabdurrahim.schooltrack.data.certificatePrintHtml(settings, effectiveDoc, lang),
                             false,
                         )
+                    }
+                    if (doc.type == DocumentType.TESTIMONIAL) {
+                        if (!confirmDelete) {
+                            OutlinedButton(
+                                onClick = { confirmDelete = true },
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                Text(
+                                    AppI18n.bi("Delete testimonial", "প্রশংসাপত্র মুছুন", lang),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Button(
+                                    enabled = !deleting,
+                                    onClick = {
+                                        deleting = true; problem = ""
+                                        scope.launch {
+                                            try {
+                                                docs.delete(doc.serialNo)
+                                                onBack()
+                                            } catch (_: Exception) {
+                                                problem = AppI18n.bi(
+                                                    "Could not delete this testimonial. Only the head or office may.",
+                                                    "প্রশংসাপত্রটি মুছা যায়নি। শুধুমাত্র প্রধান শিক্ষক বা অফিস এটি মুছতে পারবেন।",
+                                                    lang,
+                                                )
+                                                deleting = false
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        if (deleting) {
+                                            AppI18n.bi("Deleting…", "মুছা হচ্ছে…", lang)
+                                        } else {
+                                            AppI18n.bi("Confirm delete", "মুছুন নিশ্চিত করুন", lang)
+                                        },
+                                    )
+                                }
+                                TextButton(
+                                    enabled = !deleting,
+                                    onClick = { confirmDelete = false },
+                                ) {
+                                    Text(AppI18n.bi("Cancel", "বাতিল", lang))
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import {
   type IssuedDocument,
   classLabelFor,
   conductLabelFor,
+  deleteDocument,
   getDocument,
   typeLabel,
 } from '../data/documents';
@@ -21,11 +22,15 @@ import {
 /** The printed certificate itself. One layout, three wordings (EN / BN). */
 export default function Certificate() {
   const lang = useLang();
+  const navigate = useNavigate();
   const { serialNo = '' } = useParams();
   const [d, setD] = useState<IssuedDocument | null>(null);
   const [fallbackBnName, setFallbackBnName] = useState<string | undefined>(undefined);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState('');
 
   useEffect(() => {
     (async () => {
@@ -81,6 +86,25 @@ export default function Certificate() {
   const name = <strong>{displayName}</strong>;
   const pronoun = 'he/she';
 
+  async function handleDelete() {
+    if (!d || d.type !== 'TESTIMONIAL') return;
+    setDeleting(true);
+    setDeleteErr('');
+    try {
+      await deleteDocument(d.serialNo);
+      navigate('/certificates');
+    } catch {
+      setDeleteErr(
+        bi(
+          'Could not delete this testimonial. Only the head or office may delete testimonials.',
+          'প্রশংসাপত্রটি মুছা যায়নি। শুধুমাত্র প্রধান শিক্ষক বা অফিস এটি মুছতে পারবেন।',
+          lang,
+        ),
+      );
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="wrap">
       <div className="card no-print">
@@ -89,7 +113,43 @@ export default function Certificate() {
           <Link to="/certificates">{bi('the register', 'রেজিস্টার', lang)}</Link>
           {' · '}<Link to={`/students/${d.studentId}`}>{displayName}</Link>
         </h2>
-        <button onClick={() => window.print()}>{bi('Print', 'প্রিন্ট করুন', lang)}</button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button onClick={() => window.print()}>{bi('Print', 'প্রিন্ট করুন', lang)}</button>
+          {d.type === 'TESTIMONIAL' && !confirmDelete && (
+            <button
+              type="button"
+              className="link"
+              style={{ color: '#b42318' }}
+              onClick={() => setConfirmDelete(true)}
+            >
+              {bi('Delete testimonial', 'প্রশংসাপত্র মুছুন', lang)}
+            </button>
+          )}
+        </div>
+        {d.type === 'TESTIMONIAL' && confirmDelete && (
+          <div className="callout bad" style={{ marginTop: 12 }}>
+            <p style={{ marginTop: 0 }}>
+              {bi(
+                `Delete testimonial ${d.serialNo} for ${displayName}? This cannot be undone.`,
+                `${displayName}-এর প্রশংসাপত্র (${d.serialNo}) মুছে ফেলবেন? এটি আর ফিরিয়ে আনা যাবে না।`,
+                lang,
+              )}
+            </p>
+            <button type="button" onClick={handleDelete} disabled={deleting}>
+              {deleting ? bi('Deleting…', 'মুছা হচ্ছে…', lang) : bi('Yes, delete', 'হ্যাঁ, মুছুন', lang)}
+            </button>
+            <button
+              type="button"
+              className="link"
+              style={{ marginLeft: 12 }}
+              disabled={deleting}
+              onClick={() => setConfirmDelete(false)}
+            >
+              {bi('Cancel', 'বাতিল', lang)}
+            </button>
+          </div>
+        )}
+        {deleteErr && <div className="err">{deleteErr}</div>}
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
           {bi(
             `This is a record of what was issued, not a live view of the student: the class, roll and parents' names are as they were on ${d.issueDate}.`,

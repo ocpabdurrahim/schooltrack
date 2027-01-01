@@ -106,5 +106,9 @@ describe('bilingual certificates', () => {
 
     expect(classLabelFor('Class 8 - A', 'bn')).toBe('৮ম শ্রেণি - A');
     expect(classLabelFor('Class 8 - A', 'en')).toBe('Class 8 - A');
+    expect(classLabelFor('Class 8 - ', 'en')).toBe('Class 8');
+    expect(classLabelFor('Class 8 - ', 'bn')).toBe('৮ম শ্রেণি');
+    expect(classLabelFor('Class 8', 'en')).toBe('Class 8');
+    expect(classLabelFor('Class 8', 'bn')).toBe('৮ম শ্রেণি');
   });
 });

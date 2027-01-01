@@ -12,6 +12,7 @@
  */
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -57,19 +58,20 @@ export function conductLabelFor(conduct?: string | null, lang: Lang = 'en'): str
   return CONDUCT_BN[raw.toLowerCase()] ?? raw;
 }
 
-/** Localizes a snapshotted classLabel such as "Class 8 - A" for [lang]. */
+/**
+ * Strips empty section placeholders ("Class 8 - ", "Class 8 - -") and localizes
+ * a snapshotted classLabel such as "Class 8 - A" for [lang].
+ */
 export function classLabelFor(classLabel?: string | null, lang: Lang = 'en'): string {
   const raw = (classLabel ?? '').trim();
   if (!raw) return '—';
-  if (lang === 'en') return raw;
   const sep = raw.indexOf(' - ');
-  if (sep > 0) {
-    const cls = raw.slice(0, sep).trim();
-    const sec = raw.slice(sep + 3).trim();
-    const clsBn = trClassName(cls, 'bn');
-    return sec ? `${clsBn} - ${toBanglaDigits(sec)}` : clsBn;
-  }
-  return trClassName(raw, 'bn');
+  const cls = (sep > 0 ? raw.slice(0, sep) : raw).replace(/\s*-\s*$/, '').trim();
+  const secRaw = sep > 0 ? raw.slice(sep + 3).trim() : '';
+  const sec = secRaw === '-' || secRaw === '—' ? '' : secRaw;
+  if (lang === 'en') return sec ? `${cls} - ${sec}` : cls;
+  const clsBn = trClassName(cls, 'bn');
+  return sec ? `${clsBn} - ${toBanglaDigits(sec)}` : clsBn;
 }
 
 export type IssuedDocument = {
@@ -167,6 +169,11 @@ export async function listDocuments(max = 50): Promise<IssuedDocument[]> {
     limit(max),
   ));
   return snap.docs.map((d) => d.data() as IssuedDocument);
+}
+
+/** Deletes an issued testimonial from the register (ADMIN or OFFICE only per rules). */
+export async function deleteDocument(serialNo: string): Promise<void> {
+  await deleteDoc(doc(school(), 'documents', serialNo));
 }
 
 export async function documentsFor(studentId: string): Promise<IssuedDocument[]> {

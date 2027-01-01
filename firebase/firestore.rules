@@ -688,7 +688,10 @@ service cloud.firestore {
       match /documents/{id} {
         allow read: if hasRole(s, ['ADMIN', 'OFFICE']);
         allow create, update: if hasRole(s, ['ADMIN', 'OFFICE']) && stamped();
-        allow delete: if clearing(s);
+        allow delete: if (hasRole(s, ['ADMIN', 'OFFICE']) &&
+                          resource != null &&
+                          resource.data.get('type', '') == 'TESTIMONIAL') ||
+                         clearing(s);
       }
 
       // ---- the public noticeboard -------------------------------------------

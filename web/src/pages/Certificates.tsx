@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { formatClassLabel, todayInDhaka } from '../data/attendance';
+import { type SchoolClass, formatClassLabel, listClasses, todayInDhaka } from '../data/attendance';
 import {
   CONDUCTS,
   DOCUMENT_TYPES,
@@ -9,11 +9,13 @@ import {
   type IssuedDocument,
   classLabelFor,
   conductLabelFor,
+  deleteDocument,
   issueDocument,
   listDocuments,
   typeLabel,
 } from '../data/documents';
 import { type StudentDetail, findStudents } from '../data/people';
+import { matchesStudent, searchNeedle } from '../data/studentsearch';
 import { bi, fmtNum, studentDisplayName, tr, trClassName, useLang } from '../i18n';
 
 export default function Certificates() {
@@ -21,8 +23,15 @@ export default function Certificates() {
   const { access } = useAuth();
   const navigate = useNavigate();
 
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [students, setStudents] = useState<StudentDetail[]>([]);
+  const [loadingRoster, setLoadingRoster] = useState(true);
+
+  // Cascading student pickers + quick search
+  const [className, setClassName] = useState('');
+  const [classId, setClassId] = useState('');
+  const [rollFilter, setRollFilter] = useState('');
   const [search, setSearch] = useState('');
-  const [found, setFound] = useState<StudentDetail[]>([]);
   const [student, setStudent] = useState<StudentDetail | null>(null);
 
   const [type, setType] = useState<DocumentType>('TESTIMONIAL');
@@ -33,27 +42,119 @@ export default function Certificates() {
   const [remarks, setRemarks] = useState('');
 
   const [register, setRegister] = useState<IssuedDocument[]>([]);
+  const [confirmDeleteSerial, setConfirmDeleteSerial] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
 
-  const load = () =>
+  const loadRegister = () =>
     listDocuments()
       .then(setRegister)
       .catch(() => setProblem('Could not read the register. Only the head and the office may.'))
       .finally(() => setBusy(false));
 
-  useEffect(() => { load(); }, []);
-
   useEffect(() => {
-    if (search.trim().length < 2) { setFound([]); return; }
-    let live = true;
-    const t = setTimeout(() => {
-      findStudents(null, search, true)
-        .then((r) => { if (live) setFound(r.slice(0, 8)); })
-        .catch(() => { if (live) setFound([]); });
-    }, 250);
-    return () => { live = false; clearTimeout(t); };
-  }, [search]);
+    loadRegister();
+    Promise.all([listClasses(), findStudents(null, '', true)])
+      .then(([c, allStudents]) => {
+        setClasses(c);
+        setStudents(allStudents);
+      })
+      .catch(() => { /* register error banner already covers auth failures */ })
+      .finally(() => setLoadingRoster(false));
+  }, []);
+
+  const classNames = useMemo(
+    () => [...new Set(classes.map((c) => c.className))],
+    [classes],
+  );
+
+  const sectionOptions = useMemo(
+    () => (className ? classes.filter((c) => c.className === className) : classes),
+    [classes, className],
+  );
+
+  const hasAnySection = useMemo(
+    () => sectionOptions.some((c) => c.section.trim() !== ''),
+    [sectionOptions],
+  );
+
+  const scopeByClassSection = useMemo(
+    () => students.filter((s) =>
+      (!className || s.className === className) &&
+      (!classId || s.classId === classId),
+    ),
+    [students, className, classId],
+  );
+
+  const rollOptions = useMemo(() => {
+    const byRoll = new Map<number, StudentDetail[]>();
+    for (const s of scopeByClassSection) {
+      const list = byRoll.get(s.rollNo);
+      if (list) list.push(s);
+      else byRoll.set(s.rollNo, [s]);
+    }
+    return [...byRoll.entries()].sort((a, b) => a[0] - b[0]);
+  }, [scopeByClassSection]);
+
+  const matchingStudents = useMemo(() => {
+    const needle = searchNeedle(search);
+    return scopeByClassSection.filter((s) => {
+      if (rollFilter && String(s.rollNo) !== rollFilter) return false;
+      return matchesStudent(s, needle);
+    });
+  }, [scopeByClassSection, rollFilter, search]);
+
+  function pickClass(nextClassName: string) {
+    setClassName(nextClassName);
+    const matchingSecs = nextClassName
+      ? classes.filter((c) => c.className === nextClassName)
+      : [];
+    const autoClassId = matchingSecs.length === 1 && !matchingSecs[0].section.trim()
+      ? matchingSecs[0].classId
+      : '';
+    setClassId(autoClassId);
+    setRollFilter('');
+    if (student && nextClassName && student.className !== nextClassName) {
+      setStudent(null);
+    }
+  }
+
+  function pickSection(nextClassId: string) {
+    setClassId(nextClassId);
+    setRollFilter('');
+    if (student && nextClassId && student.classId !== nextClassId) {
+      setStudent(null);
+    }
+  }
+
+  function pickRoll(nextRoll: string) {
+    setRollFilter(nextRoll);
+    if (!nextRoll) return;
+    const matches = scopeByClassSection.filter((s) => String(s.rollNo) === nextRoll);
+    if (matches.length === 1) {
+      setStudent(matches[0]);
+      setProblem('');
+    }
+  }
+
+  function chooseStudent(id: string) {
+    const picked = students.find((s) => s.studentId === id) ?? null;
+    setStudent(picked);
+    setProblem('');
+    if (picked) {
+      setClassName(picked.className);
+      setClassId(picked.classId);
+    }
+  }
+
+  function resetFilters() {
+    setClassName('');
+    setClassId('');
+    setRollFilter('');
+    setSearch('');
+    setStudent(null);
+    setProblem('');
+  }
 
   async function issue() {
     if (!student) { setProblem('Find the student first.'); return; }
@@ -81,41 +182,129 @@ export default function Certificates() {
     }
   }
 
+  async function removeTestimonial(serialNo: string) {
+    setBusy(true);
+    setProblem('');
+    try {
+      await deleteDocument(serialNo);
+      setConfirmDeleteSerial(null);
+      await loadRegister();
+    } catch {
+      setProblem(
+        bi(
+          'Could not delete that testimonial. Only the head or office may.',
+          'প্রশংসাপত্রটি মুছা যায়নি। শুধুমাত্র প্রধান শিক্ষক বা অফিস এটি মুছতে পারবেন।',
+          lang,
+        ),
+      );
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="wrap">
       <div className="card">
-        <h1>{tr('Certificates', lang)}</h1>
-        <h2>
-          {student
-            ? `${studentDisplayName(student, lang)} · ${formatClassLabel(trClassName(student.className, lang), student.section)} · ${tr('Roll', lang)} ${fmtNum(student.rollNo, lang)}`
-            : bi('Find the student first', 'প্রথমে শিক্ষার্থী খুঁজুন', lang)}
-        </h2>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <h1 style={{ marginBottom: 4 }}>{tr('Certificates', lang)}</h1>
+            <h2 style={{ margin: 0 }}>
+              {student
+                ? `${studentDisplayName(student, lang)} · ${formatClassLabel(trClassName(student.className, lang), student.section)} · ${tr('Roll', lang)} ${fmtNum(student.rollNo, lang)}`
+                : bi('Find the student first', 'প্রথমে শিক্ষার্থী খুঁজুন', lang)}
+            </h2>
+          </div>
+          <button type="button" className="collect-btn-sm" onClick={resetFilters}>
+            {bi('Reset Filters', 'ফিল্টার রিসেট', lang)}
+          </button>
+        </div>
 
-        <label htmlFor="q">{tr('Student', lang)}</label>
-        <input id="q" autoComplete="off"
-               placeholder={bi('name, roll or student number', 'নাম, রোল বা শিক্ষার্থী আইডি', lang)}
-               value={search} onChange={(e) => setSearch(e.target.value)} />
-        <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
+        <div className="collect-grid-5" style={{ marginTop: 14 }}>
+          <div className="collect-field">
+            <label htmlFor="cc-cls">{tr('Class', lang)}</label>
+            <select id="cc-cls" value={className} onChange={(e) => pickClass(e.target.value)}>
+              <option value="">{bi('All Classes', 'সব শ্রেণি', lang)}</option>
+              {classNames.map((n) => (
+                <option key={n} value={n}>{trClassName(n, lang)}</option>
+              ))}
+            </select>
+          </div>
+          <div className="collect-field">
+            <label htmlFor="cc-sec">{tr('Section', lang)}</label>
+            <select
+              id="cc-sec"
+              value={classId}
+              disabled={!hasAnySection && sectionOptions.length <= 1}
+              onChange={(e) => pickSection(e.target.value)}
+            >
+              <option value="">{bi('All Sections', 'সব শাখা', lang)}</option>
+              {sectionOptions.map((c) => (
+                <option key={c.classId} value={c.classId}>
+                  {className ? (c.section || bi('No section', 'শাখা নেই', lang)) : c.displayName}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="collect-field">
+            <label htmlFor="cc-rol">{tr('Roll No', lang)}</label>
+            <select id="cc-rol" value={rollFilter} onChange={(e) => pickRoll(e.target.value)}>
+              <option value="">{bi('All Rolls', 'সব রোল', lang)}</option>
+              {rollOptions.map(([roll, list]) => (
+                <option key={roll} value={String(roll)}>
+                  {list.length === 1
+                    ? `${tr('Roll', lang)} #${fmtNum(roll, lang)} — ${studentDisplayName(list[0], lang)}`
+                    : `${tr('Roll', lang)} #${fmtNum(roll, lang)} (${fmtNum(list.length, lang)})`}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="collect-field" style={{ gridColumn: 'span 2' }}>
+            <label htmlFor="q">{bi('Search', 'খুঁজুন', lang)}</label>
+            <input
+              id="q"
+              autoComplete="off"
+              placeholder={bi('Name, Reg#, or Roll...', 'নাম, রেজি নং বা রোল...', lang)}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div style={{ marginTop: 10 }}>
+          <label htmlFor="cc-stu">
+            {tr('Student', lang)}{' '}
+            <span className="collect-badge info">
+              {fmtNum(matchingStudents.length, lang)} {bi(matchingStudents.length === 1 ? 'student' : 'students', 'জন', lang)}
+            </span>
+          </label>
+          <select
+            id="cc-stu"
+            value={student?.studentId ?? ''}
+            onChange={(e) => chooseStudent(e.target.value)}
+            disabled={loadingRoster}
+          >
+            <option value="">
+              {loadingRoster
+                ? bi('Loading students…', 'শিক্ষার্থী লোড হচ্ছে…', lang)
+                : matchingStudents.length
+                  ? bi('--------- Select Student ---------', '--------- শিক্ষার্থী নির্বাচন করুন ---------', lang)
+                  : bi('No matching students found', 'কোনো শিক্ষার্থী পাওয়া যায়নি', lang)}
+            </option>
+            {matchingStudents.map((s) => (
+              <option key={s.studentId} value={s.studentId}>
+                {tr('Roll', lang)} #{fmtNum(s.rollNo, lang)} — {studentDisplayName(s, lang)} ({formatClassLabel(trClassName(s.className, lang), s.section)}
+                {s.status === 'I' ? ` · ${bi('left', 'ত্যাগ করেছে', lang)}` : ''})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <p style={{ color: 'var(--muted)', fontSize: 13, margin: '8px 0 0' }}>
           {bi(
             'Students who have left are included — a transfer certificate is usually asked for after they have gone.',
             'বিদ্যালয় ত্যাগ করা শিক্ষার্থীরাও তালিকায় রয়েছে — সাধারণত ছাড়পত্র বিদ্যালয় ত্যাগের পরেই চাওয়া হয়।',
             lang,
           )}
         </p>
-        {found.map((s) => (
-          <div className="row" key={s.studentId}>
-            <span style={{ color: 'var(--ink)' }}>
-              {studentDisplayName(s, lang)}
-              <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {formatClassLabel(trClassName(s.className, lang), s.section)} · {tr('Roll', lang)} {fmtNum(s.rollNo, lang)}
-              </span>
-              {s.status === 'I' && <span className="pill none" style={{ marginLeft: 8 }}>{bi('left', 'ত্যাগ করেছে', lang)}</span>}
-            </span>
-            <button className="link" onClick={() => { setStudent(s); setSearch(''); setFound([]); }}>
-              {bi('choose', 'নির্বাচন করুন', lang)}
-            </button>
-          </div>
-        ))}
         {problem && <div className="err">{problem}</div>}
       </div>
 
@@ -188,16 +377,49 @@ export default function Certificates() {
           <p style={{ color: 'var(--muted)', margin: 0 }}>{bi('Nothing has been issued yet.', 'এখনও কোনো সনদ ইস্যু করা হয়নি।', lang)}</p>
         )}
         {register.map((d) => (
-          <div className="row" key={d.serialNo}>
+          <div className="row" key={d.serialNo} style={{ flexWrap: 'wrap', gap: 8 }}>
             <span style={{ color: 'var(--ink)' }}>
               <Link to={`/certificates/${d.serialNo}`}>{d.serialNo}</Link>
               <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
                 {studentDisplayName(d.studentName, d.studentNameBn, lang)} · {classLabelFor(d.classLabel, lang)}
               </span>
             </span>
-            <span>
-              <span style={{ color: 'var(--muted)', marginRight: 12 }}>{typeLabel(d.type, lang)}</span>
-              {fmtNum(d.issueDate, lang)}
+            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ color: 'var(--muted)' }}>{typeLabel(d.type, lang)}</span>
+              <span>{fmtNum(d.issueDate, lang)}</span>
+              {d.type === 'TESTIMONIAL' && (
+                confirmDeleteSerial === d.serialNo ? (
+                  <>
+                    <button
+                      type="button"
+                      className="link"
+                      style={{ color: '#b42318', fontWeight: 700 }}
+                      disabled={busy}
+                      onClick={() => removeTestimonial(d.serialNo)}
+                    >
+                      {bi('confirm delete', 'মুছুন নিশ্চিত করুন', lang)}
+                    </button>
+                    <button
+                      type="button"
+                      className="link"
+                      disabled={busy}
+                      onClick={() => setConfirmDeleteSerial(null)}
+                    >
+                      {bi('cancel', 'বাতিল', lang)}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="link"
+                    style={{ color: '#b42318' }}
+                    disabled={busy}
+                    onClick={() => setConfirmDeleteSerial(d.serialNo)}
+                  >
+                    {bi('delete', 'মুছুন', lang)}
+                  </button>
+                )
+              )}
             </span>
           </div>
         ))}

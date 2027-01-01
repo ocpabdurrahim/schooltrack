@@ -1416,7 +1416,7 @@ fun certificatePrintHtml(
             ).joinToString(" ")
             append("This is to certify that <b>").append(esc(doc.studentName)).append("</b>")
             if (parents.isNotBlank()) append(", ").append(esc(parents))
-            append(", was a student of this institution in <b>").append(esc(doc.classLabel)).append("</b>, Roll No. <b>")
+            append(", was a student of this institution in <b>").append(esc(displayClass)).append("</b>, Roll No. <b>")
                 .append(doc.rollNo).append("</b>")
             doc.regNo?.takeIf { it.isNotBlank() }?.let { append(", Registration No. <b>").append(esc(it)).append("</b>") }
             doc.dob?.takeIf { it.isNotBlank() }?.let { append(", born on <b>").append(esc(it)).append("</b>") }
