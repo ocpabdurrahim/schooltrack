@@ -165,15 +165,15 @@ export default function SalaryStructure() {
 
           <div className="tiles" style={{ marginTop: 16 }}>
             <div className="tile">
-              <div className="tile-value">{money(computeSalary(editing).gross)}</div>
+              <div className="tile-value">{fmtMoney(computeSalary(editing).gross, lang)}</div>
               <div className="tile-label">{bi('gross', 'মোট বেতন', lang)}</div>
             </div>
             <div className="tile">
-              <div className="tile-value">{money(computeSalary(editing).totalDeduction)}</div>
+              <div className="tile-value">{fmtMoney(computeSalary(editing).totalDeduction, lang)}</div>
               <div className="tile-label">{bi('deductions', 'কর্তন', lang)}</div>
             </div>
             <div className="tile">
-              <div className="tile-value">{money(computeSalary(editing).net)}</div>
+              <div className="tile-value">{fmtMoney(computeSalary(editing).net, lang)}</div>
               <div className="tile-label">{bi('net', 'নিট বেতন', lang)}</div>
             </div>
           </div>

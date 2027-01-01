@@ -94,7 +94,7 @@ export default function IncomeExpense() {
                 <span>
                   <span style={{ color: 'var(--accent)' }}>{fmtMoney(r.income, lang)}</span>
                   {' − '}
-                  <span style={{ color: 'var(--bad)' }}>{money(spentPerMonth(r))}</span>
+                  <span style={{ color: 'var(--bad)' }}>{fmtMoney(spentPerMonth(r), lang)}</span>
                   {r.salary !== null && r.salary > 0 && (
                     <span style={{ color: 'var(--muted)', fontSize: 12 }}>
                       {' '}{bi(`(incl. ${fmtMoney(r.salary, 'en')} salary)`, `(বেতন ${fmtMoney(r.salary, lang)}সহ)`, lang)}
