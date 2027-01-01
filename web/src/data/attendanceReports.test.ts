@@ -3,6 +3,7 @@ import { studentDisplayName } from '../i18n';
 import type { Status } from './attendance';
 import {
   belowThreshold,
+  datesInRange,
   daysInMonth,
   kindOf,
   monthlySheet,
@@ -269,5 +270,27 @@ describe('attendanceBreakdown', () => {
     expect(rows[0].fullNameBn).toBe('রহিম উদ্দিন');
     expect(studentDisplayName(rows[0], 'bn')).toBe('রহিম উদ্দিন');
     expect(studentDisplayName(rows[0], 'en')).toBe('Rahim');
+  });
+});
+
+describe('datesInRange', () => {
+  it('returns single date when `to` is omitted or equals `from`', () => {
+    expect(datesInRange('2027-03-26')).toEqual(['2027-03-26']);
+    expect(datesInRange('2027-03-26', '2027-03-26')).toEqual(['2027-03-26']);
+  });
+
+  it('expands an inclusive range across month and year boundaries', () => {
+    expect(datesInRange('2027-12-30', '2028-01-02')).toEqual([
+      '2027-12-30',
+      '2027-12-31',
+      '2028-01-01',
+      '2028-01-02',
+    ]);
+  });
+
+  it('returns empty for reversed, invalid, or oversized (>366 days) ranges', () => {
+    expect(datesInRange('2027-06-10', '2027-06-05')).toEqual([]);
+    expect(datesInRange('2027-02-30', '2027-03-02')).toEqual([]);
+    expect(datesInRange('2027-01-01', '2028-01-03')).toEqual([]);
   });
 });

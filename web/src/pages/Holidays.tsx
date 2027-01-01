@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { type SchoolSettings, getSettings, saveSettings } from '../data/admin';
 import { todayInDhaka } from '../data/attendance';
 import {
+  MAX_HOLIDAY_RANGE_DAYS,
   WEEKDAY_CODES,
   type Holiday,
+  datesInRange,
   holidayMap,
   listHolidays,
   removeHoliday,
-  saveHoliday,
+  saveHolidays,
   weekdayOf,
   workingDays,
 } from '../data/attendanceReports';
@@ -26,7 +28,8 @@ export default function Holidays() {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [year, setYear] = useState(todayInDhaka().slice(0, 4));
 
-  const [date, setDate] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [name, setName] = useState('');
 
   const [busy, setBusy] = useState(true);
@@ -63,15 +66,35 @@ export default function Holidays() {
     return out;
   }, [year, weekend, map]);
 
+  const rangeDates = useMemo(
+    () => (fromDate ? datesInRange(fromDate, toDate) : []),
+    [fromDate, toDate],
+  );
+
   async function add() {
-    if (!date || !name.trim()) { setProblem('A holiday needs a date and a name.'); return; }
+    const trimmed = name.trim();
+    if (!fromDate || !trimmed) { setProblem('A holiday needs a date and a name.'); return; }
+    if (toDate && toDate < fromDate) {
+      setProblem('End date must not be before start date.');
+      return;
+    }
+    if (rangeDates.length === 0) {
+      setProblem(`Enter valid dates within ${MAX_HOLIDAY_RANGE_DAYS} days.`);
+      return;
+    }
     setBusy(true); setProblem(''); setNote('');
     try {
-      await saveHoliday({ date, name });
-      await reload(date.slice(0, 4));
-      if (date.slice(0, 4) !== year) setYear(date.slice(0, 4));
-      setNote(`${name.trim()} saved for ${date}.`);
+      await saveHolidays(rangeDates, trimmed);
+      const targetYear = fromDate.slice(0, 4);
+      await reload(targetYear);
+      if (targetYear !== year) setYear(targetYear);
+      setNote(
+        rangeDates.length === 1
+          ? `${trimmed} saved for ${rangeDates[0]}.`
+          : `${trimmed} saved for ${rangeDates[0]} to ${rangeDates[rangeDates.length - 1]} (${rangeDates.length} days).`,
+      );
       setName('');
+      setToDate('');
     } catch {
       setProblem('That was refused. Only an administrator may change the calendar.');
     }
@@ -155,23 +178,52 @@ export default function Holidays() {
       </div>
 
       <div className="card">
-        <h2>Add a holiday</h2>
+        <h2>Add a holiday or date range</h2>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="dt">Date</label>
-            <input id="dt" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <div style={{ flex: '1 1 150px' }}>
+            <label htmlFor="dt-from">From date</label>
+            <input
+              id="dt-from"
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+            />
+          </div>
+          <div style={{ flex: '1 1 150px' }}>
+            <label htmlFor="dt-to">To date (optional)</label>
+            <input
+              id="dt-to"
+              type="date"
+              min={fromDate || undefined}
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+            />
           </div>
           <div style={{ flex: '2 1 220px' }}>
             <label htmlFor="nm">Name</label>
-            <input id="nm" placeholder="Victory Day" value={name}
+            <input id="nm" placeholder="Victory Day or Eid Vacation" value={name}
                    onChange={(e) => setName(e.target.value)} />
           </div>
         </div>
-        <button onClick={add} disabled={busy}>Save holiday</button>
-        {date && (
+        <button onClick={add} disabled={busy}>
+          {rangeDates.length > 1 ? `Save ${rangeDates.length} holidays` : 'Save holiday'}
+        </button>
+        {fromDate && (!toDate || toDate === fromDate) && (
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-            {date} is a {weekdayOf(date)}
-            {weekend.includes(weekdayOf(date)) ? ' — already a weekend, so this changes nothing.' : '.'}
+            {fromDate} is a {weekdayOf(fromDate)}
+            {weekend.includes(weekdayOf(fromDate)) ? ' — already a weekend, so this changes nothing.' : '.'}
+          </p>
+        )}
+        {fromDate && toDate && toDate < fromDate && (
+          <p style={{ color: '#b42318', fontSize: 13, marginBottom: 0 }}>
+            End date is before start date.
+          </p>
+        )}
+        {fromDate && toDate && toDate > fromDate && (
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
+            {rangeDates.length === 0
+              ? `Range cannot exceed ${MAX_HOLIDAY_RANGE_DAYS} days.`
+              : `${rangeDates.length} days (${fromDate} to ${toDate}) — ${rangeDates.filter((d) => !weekend.includes(weekdayOf(d))).length} non-weekend day(s) affected.`}
           </p>
         )}
       </div>

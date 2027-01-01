@@ -6,6 +6,7 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 /**
@@ -55,6 +56,24 @@ fun workingDays(
     weekendDays: List<String>,
     holidays: Map<String, String>,
 ): List<String> = daysInMonth(month).filter { kindOf(it, weekendDays, holidays) == DayKind.WORKING }
+
+const val MAX_HOLIDAY_RANGE_DAYS = 366
+
+/**
+ * Inclusive list of YYYY-MM-DD dates from [from] through [to].
+ * If [to] is blank, returns listOf(from) when valid.
+ * Returns emptyList() on invalid dates, reversed ranges, or spans > MAX_HOLIDAY_RANGE_DAYS.
+ */
+fun datesInRange(from: String, to: String? = null): List<String> {
+    val startStr = from.trim()
+    val endStr = to?.trim().orEmpty().ifEmpty { startStr }
+    val startDate = runCatching { LocalDate.parse(startStr) }.getOrNull() ?: return emptyList()
+    val endDate = runCatching { LocalDate.parse(endStr) }.getOrNull() ?: return emptyList()
+    if (endDate.isBefore(startDate)) return emptyList()
+    val totalDays = ChronoUnit.DAYS.between(startDate, endDate) + 1
+    if (totalDays > MAX_HOLIDAY_RANGE_DAYS) return emptyList()
+    return (0 until totalDays.toInt()).map { startDate.plusDays(it.toLong()).toString() }
+}
 
 fun holidayMap(holidays: List<Holiday>): Map<String, String> =
     holidays.associate { it.date to it.name }
@@ -231,6 +250,28 @@ class AttendanceReportsRepository(
             ),
             SetOptions.merge(),
         ).awaitWrite()
+    }
+
+    /** Save one holiday name across multiple YYYY-MM-DD dates in Firestore batches. */
+    suspend fun saveHolidays(dates: List<String>, name: String, source: String = "SCHOOL") {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || dates.isEmpty()) return
+        for (chunk in dates.chunked(400)) {
+            val batch = db.batch()
+            for (date in chunk) {
+                batch.set(
+                    school().collection("holidays").document(date),
+                    mapOf(
+                        "date" to date,
+                        "name" to trimmed,
+                        "source" to source,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                    SetOptions.merge(),
+                )
+            }
+            batch.commit().awaitWrite()
+        }
     }
 
     /** Holidays are the one thing in this app that CAN be deleted: a day marked

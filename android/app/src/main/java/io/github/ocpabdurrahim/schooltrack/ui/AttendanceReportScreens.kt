@@ -31,6 +31,7 @@ import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Holiday
+import io.github.ocpabdurrahim.schooltrack.data.MAX_HOLIDAY_RANGE_DAYS
 import io.github.ocpabdurrahim.schooltrack.data.MonthlyRow
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolClass
@@ -38,6 +39,7 @@ import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.WEEKDAY_CODES
 import io.github.ocpabdurrahim.schooltrack.data.belowThreshold
+import io.github.ocpabdurrahim.schooltrack.data.datesInRange
 import io.github.ocpabdurrahim.schooltrack.data.forReport
 import io.github.ocpabdurrahim.schooltrack.data.holidayMap
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
@@ -384,7 +386,8 @@ fun HolidaysScreen(
     var settings by remember { mutableStateOf<SchoolSettings?>(null) }
     var holidays by remember { mutableStateOf<List<Holiday>>(emptyList()) }
     var year by remember { mutableStateOf(java.time.Year.now().value.toString()) }
-    var date by remember { mutableStateOf("") }
+    var fromDate by remember { mutableStateOf("") }
+    var toDate by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
@@ -465,16 +468,23 @@ fun HolidaysScreen(
             }
         }
 
+        val rangeDates = if (fromDate.length == 10 && (toDate.isBlank() || toDate.length == 10)) {
+            datesInRange(fromDate, toDate)
+        } else {
+            emptyList()
+        }
+
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Add a holiday", style = MaterialTheme.typography.titleMedium)
-                Field("Date (YYYY-MM-DD)", date) { date = it }
+                Text("Add a holiday or date range", style = MaterialTheme.typography.titleMedium)
+                Field("From date (YYYY-MM-DD)", fromDate) { fromDate = it }
+                Field("To date (optional, YYYY-MM-DD)", toDate) { toDate = it }
                 Field("Name", name) { name = it }
-                if (date.length == 10) {
-                    val day = runCatching { weekdayOf(date) }.getOrNull()
+                if (fromDate.length == 10 && (toDate.isBlank() || toDate.trim() == fromDate.trim())) {
+                    val day = runCatching { weekdayOf(fromDate.trim()) }.getOrNull()
                     if (day != null) {
                         Text(
-                            "$date is a $day" + if (weekend.contains(day)) {
+                            "${fromDate.trim()} is a $day" + if (weekend.contains(day)) {
                                 " — already a weekend, so this changes nothing."
                             } else {
                                 "."
@@ -484,21 +494,65 @@ fun HolidaysScreen(
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
+                } else if (fromDate.length == 10 && toDate.length == 10) {
+                    val fromTrim = fromDate.trim()
+                    val toTrim = toDate.trim()
+                    when {
+                        toTrim < fromTrim -> Text(
+                            "End date is before start date.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        rangeDates.isEmpty() -> Text(
+                            "Enter valid dates within $MAX_HOLIDAY_RANGE_DAYS days.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        else -> {
+                            val affected = rangeDates.count { !weekend.contains(weekdayOf(it)) }
+                            Text(
+                                "${rangeDates.size} days ($fromTrim to $toTrim) — $affected non-weekend day(s) affected.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                    }
                 }
                 Button(
                     enabled = !busy,
                     onClick = {
-                        if (date.isBlank() || name.isBlank()) {
+                        val trimmedName = name.trim()
+                        val fromTrim = fromDate.trim()
+                        val toTrim = toDate.trim()
+                        if (fromTrim.isBlank() || trimmedName.isBlank()) {
                             problem = "A holiday needs a date and a name."
+                            return@Button
+                        }
+                        if (toTrim.isNotEmpty() && toTrim < fromTrim) {
+                            problem = "End date must not be before start date."
+                            return@Button
+                        }
+                        val dates = datesInRange(fromTrim, toTrim)
+                        if (dates.isEmpty()) {
+                            problem = "Enter valid YYYY-MM-DD dates within $MAX_HOLIDAY_RANGE_DAYS days."
                             return@Button
                         }
                         busy = true; problem = ""; note = ""
                         scope.launch {
                             try {
-                                reports.saveHoliday(Holiday(date, name))
-                                if (date.take(4) != year) year = date.take(4)
-                                note = name.trim() + " saved for " + date + "."
+                                reports.saveHolidays(dates, trimmedName)
+                                val targetYear = dates.first().take(4)
+                                if (targetYear != year) year = targetYear
+                                note = if (dates.size == 1) {
+                                    "$trimmedName saved for ${dates.first()}."
+                                } else {
+                                    "$trimmedName saved for ${dates.first()} to ${dates.last()} (${dates.size} days)."
+                                }
                                 name = ""
+                                toDate = ""
                                 load()
                             } catch (_: Exception) {
                                 problem = "That was refused. Only an administrator " +
@@ -508,7 +562,11 @@ fun HolidaysScreen(
                         }
                     },
                     modifier = Modifier.padding(top = 12.dp),
-                ) { Text("Save holiday") }
+                ) {
+                    Text(
+                        if (rangeDates.size > 1) "Save ${rangeDates.size} holidays" else "Save holiday",
+                    )
+                }
             }
         }
 

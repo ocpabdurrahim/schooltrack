@@ -300,4 +300,17 @@ class AttendanceReportsTest {
             ),
         )
     }
+
+    @Test
+    fun `datesInRange handles single day, cross-year ranges, and invalid inputs`() {
+        assertEquals(listOf("2027-03-26"), datesInRange("2027-03-26"))
+        assertEquals(listOf("2027-03-26"), datesInRange("2027-03-26", "2027-03-26"))
+        assertEquals(
+            listOf("2027-12-30", "2027-12-31", "2028-01-01", "2028-01-02"),
+            datesInRange("2027-12-30", "2028-01-02"),
+        )
+        assertTrue(datesInRange("2027-06-10", "2027-06-05").isEmpty())
+        assertTrue(datesInRange("2027-02-30", "2027-03-02").isEmpty())
+        assertTrue(datesInRange("2027-01-01", "2028-01-03").isEmpty())
+    }
 }

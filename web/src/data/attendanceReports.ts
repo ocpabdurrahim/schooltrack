@@ -16,6 +16,7 @@ import {
   serverTimestamp,
   setDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
 import type { Status } from './attendance';
@@ -66,6 +67,42 @@ export function workingDays(
   return daysInMonth(month).filter((d) => kindOf(d, weekendDays, holidays) === 'working');
 }
 
+export const MAX_HOLIDAY_RANGE_DAYS = 366;
+
+function parseUtcIsoDate(raw: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const [y, m, d] = raw.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y
+    || dt.getUTCMonth() !== m - 1
+    || dt.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return dt.getTime();
+}
+
+/**
+ * Inclusive list of YYYY-MM-DD dates from `from` through `to`.
+ * If `to` is blank, returns `[from]` when valid.
+ * Returns `[]` on invalid dates, reversed ranges, or spans > MAX_HOLIDAY_RANGE_DAYS.
+ */
+export function datesInRange(from: string, to?: string): string[] {
+  const startStr = from.trim();
+  const endStr = (to ?? '').trim() || startStr;
+  const startMs = parseUtcIsoDate(startStr);
+  const endMs = parseUtcIsoDate(endStr);
+  if (startMs === null || endMs === null || endMs < startMs) return [];
+  const totalDays = Math.round((endMs - startMs) / 86_400_000) + 1;
+  if (totalDays > MAX_HOLIDAY_RANGE_DAYS) return [];
+  const out: string[] = [];
+  for (let i = 0; i < totalDays; i++) {
+    out.push(new Date(startMs + i * 86_400_000).toISOString().slice(0, 10));
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // holidays
 
@@ -84,6 +121,27 @@ export async function saveHoliday(h: Holiday) {
     { date: h.date, name: h.name.trim(), source: h.source ?? 'SCHOOL', updatedAt: serverTimestamp() },
     { merge: true },
   );
+}
+
+/** Save one holiday name across multiple YYYY-MM-DD dates in Firestore batches. */
+export async function saveHolidays(
+  dates: readonly string[],
+  name: string,
+  source = 'SCHOOL',
+) {
+  const trimmed = name.trim();
+  if (!trimmed || dates.length === 0) return;
+  for (let i = 0; i < dates.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const date of dates.slice(i, i + 400)) {
+      batch.set(
+        doc(school(), 'holidays', date),
+        { date, name: trimmed, source, updatedAt: serverTimestamp() },
+        { merge: true },
+      );
+    }
+    await batch.commit();
+  }
 }
 
 /** Holidays are the one thing here that CAN be deleted: a day wrongly marked
