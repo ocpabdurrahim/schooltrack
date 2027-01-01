@@ -99,7 +99,7 @@ export default function StudentEdit() {
           getStudentPhoto(studentId).then((j) => { if (live) setPhoto(j); }).catch(() => {});
           setForm({
             fullName: s.fullName ?? '',
-            fullNameBn: s.fullNameBn ?? '',
+            fullNameBn: (s.fullNameBn ?? '').trim() || transliterateNameToBn(s.fullName ?? ''),
             rollNo: s.rollNo ?? 0,
             classId: s.classId ?? '',
             regNo: s.regNo ?? '',
@@ -330,6 +330,16 @@ export default function StudentEdit() {
               placeholder={transliterateNameToBn(form.fullName) || 'মোঃ আবদুর রহিম'}
               {...text('fullNameBn')}
             />
+            {!(form.fullNameBn ?? '').trim() && form.fullName.trim() && (
+              <button
+                type="button"
+                className="link"
+                style={{ fontSize: 12, marginTop: 4 }}
+                onClick={() => setForm((f) => ({ ...f, fullNameBn: transliterateNameToBn(f.fullName) }))}
+              >
+                Fill from English name
+              </button>
+            )}
           </div>
           <div style={{ flex: '1 1 120px' }}>
             <label htmlFor="roll">Roll</label>

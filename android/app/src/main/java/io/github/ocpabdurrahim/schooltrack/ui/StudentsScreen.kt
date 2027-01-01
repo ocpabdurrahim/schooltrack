@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -21,6 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,9 +30,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.SpanStyle
@@ -109,6 +114,16 @@ fun StudentsScreen(
     var totals by remember { mutableStateOf<Map<String, AttendanceTotal>>(emptyMap()) }
     var owed by remember { mutableStateOf<Map<String, Dues>>(emptyMap()) }
     val lang by AppI18n.lang.collectAsState()
+    val scope = rememberCoroutineScope()
+    var editingBn by remember { mutableStateOf(false) }
+    val bnDrafts = remember { mutableStateMapOf<String, String>() }
+    var bnSaving by remember { mutableStateOf(false) }
+    var bnNote by remember { mutableStateOf("") }
+
+    fun canEditStudent(s: StudentDetail): Boolean {
+        val rowTeacher = classes.firstOrNull { it.classId == s.classId }?.classTeacher
+        return onEdit != null && (access == null || access.canEditStudentInClass(s.classId, rowTeacher))
+    }
 
     val isClassTeacherOnly = access?.isClassTeacherRole == true
     val managedClasses = if (isClassTeacherOnly && access != null) {
@@ -396,6 +411,108 @@ fun StudentsScreen(
             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
 
+        if (!busy && rows.any(::canEditStudent)) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!editingBn) {
+                    OutlinedButton(
+                        onClick = {
+                            bnDrafts.clear()
+                            for (s in allRows) {
+                                if (!canEditStudent(s)) continue
+                                val cur = s.fullNameBn?.trim()?.takeIf { it.isNotEmpty() }
+                                    ?: AppI18n.transliterateNameToBn(s.fullName)
+                                bnDrafts[s.studentId] = cur
+                            }
+                            bnNote = ""
+                            editingBn = true
+                        },
+                    ) {
+                        Text(AppI18n.bi("Fill & Edit Bangla names", "বাংলা নাম পূরণ ও সম্পাদনা", lang))
+                    }
+                } else {
+                    Button(
+                        enabled = !bnSaving,
+                        onClick = {
+                            val updates = allRows.mapNotNull { s ->
+                                if (!canEditStudent(s)) return@mapNotNull null
+                                if (s.studentId !in bnDrafts) return@mapNotNull null
+                                val nextVal = bnDrafts[s.studentId].orEmpty().trim()
+                                val prevVal = s.fullNameBn.orEmpty().trim()
+                                if (nextVal != prevVal) s.studentId to nextVal else null
+                            }
+                            if (updates.isEmpty()) {
+                                editingBn = false
+                                bnNote = AppI18n.bi(
+                                    "No Bangla name changes to save.",
+                                    "সংরক্ষণের মতো কোনো পরিবর্তন নেই।",
+                                    lang,
+                                )
+                                return@Button
+                            }
+                            bnSaving = true
+                            problem = ""
+                            bnNote = ""
+                            scope.launch {
+                                try {
+                                    for ((id, value) in updates) {
+                                        admin.saveStudentBanglaName(id, value)
+                                    }
+                                    val byId = updates.toMap()
+                                    allRows = allRows.map { s ->
+                                        byId[s.studentId]?.let { v ->
+                                            s.copy(fullNameBn = v.ifBlank { null })
+                                        } ?: s
+                                    }
+                                    editingBn = false
+                                    bnNote = AppI18n.bi(
+                                        "Saved ${updates.size} Bangla name(s).",
+                                        "${AppI18n.fmtNum(updates.size, lang)}টি বাংলা নাম সংরক্ষিত হয়েছে।",
+                                        lang,
+                                    )
+                                } catch (_: Exception) {
+                                    problem = "Could not save some Bangla names."
+                                }
+                                bnSaving = false
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (bnSaving) AppI18n.bi("Saving…", "সংরক্ষণ হচ্ছে…", lang)
+                            else AppI18n.bi("Save Bangla names", "বাংলা নাম সংরক্ষণ", lang),
+                        )
+                    }
+                    OutlinedButton(
+                        enabled = !bnSaving,
+                        onClick = {
+                            for (s in allRows) {
+                                if (!canEditStudent(s)) continue
+                                if (bnDrafts[s.studentId].isNullOrBlank()) {
+                                    bnDrafts[s.studentId] = AppI18n.transliterateNameToBn(s.fullName)
+                                }
+                            }
+                        },
+                    ) {
+                        Text(AppI18n.bi("Fill blank", "খালি ঘর পূরণ", lang))
+                    }
+                    TextButton(enabled = !bnSaving, onClick = { editingBn = false }) {
+                        Text(AppI18n.tr("Cancel", lang))
+                    }
+                }
+            }
+            if (bnNote.isNotEmpty()) {
+                Text(
+                    bnNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+            }
+        }
+
         Row(
             Modifier.fillMaxWidth().padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -431,7 +548,7 @@ fun StudentsScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onOpen(s.studentId) }
+                        .clickable(enabled = !editingBn) { onOpen(s.studentId) }
                         .padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -445,18 +562,29 @@ fun StudentsScreen(
                         val enrollStatus = io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus(s.status, s.studentStatus)
                         val bnName = s.fullNameBn?.trim()?.takeIf { it.isNotEmpty() }
                             ?: AppI18n.transliterateNameToBn(s.fullName)
-                        Row(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 s.fullName + if (enrollStatus != "Running") "  ($enrollStatus)" else "",
                                 Modifier.weight(1.05f),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
-                            Text(
-                                bnName.ifBlank { "—" },
-                                Modifier.weight(0.95f).padding(start = 8.dp),
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (lang == AppLang.BN) FontWeight.SemiBold else FontWeight.Normal,
-                            )
+                            if (editingBn && canEditStudent(s)) {
+                                OutlinedTextField(
+                                    value = bnDrafts[s.studentId] ?: "",
+                                    onValueChange = { bnDrafts[s.studentId] = it },
+                                    singleLine = true,
+                                    enabled = !bnSaving,
+                                    placeholder = { Text(bnName.ifBlank { "বাংলা নাম" }) },
+                                    modifier = Modifier.weight(0.95f).padding(start = 8.dp),
+                                )
+                            } else {
+                                Text(
+                                    bnName.ifBlank { "—" },
+                                    Modifier.weight(0.95f).padding(start = 8.dp),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (lang == AppLang.BN) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
                         }
                         val grp = normalGroup(s.groupName)
                         val sex = normalSex(s.gender)

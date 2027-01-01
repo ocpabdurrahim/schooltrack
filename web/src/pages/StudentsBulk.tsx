@@ -13,6 +13,7 @@ import { type Subject, listSubjects } from '../data/exams';
 import type { Cells } from '../data/gridedit';
 import { type StudentDetail, findStudents } from '../data/people';
 import { normalStudentStatus } from '../data/studentstatus';
+import { transliterateNameToBn } from '../i18n';
 import SheetGrid, { type Column } from '../components/SheetGrid';
 
 /**
@@ -253,6 +254,27 @@ export default function StudentsBulk() {
     storeColumns(next);
   }
 
+  function fillEmptyBanglaNames() {
+    const bnAt = COLUMNS.findIndex((c) => c.field === 'fullNameBn');
+    if (bnAt < 0) return;
+    if (!picked.has('bangla name')) {
+      choose(new Set([...picked, 'bangla name']));
+    }
+    let filled = 0;
+    setCells((now) => now.map((row, idx) => {
+      if ((row[bnAt] ?? '').trim() !== '') return row;
+      const auto = transliterateNameToBn(loaded[idx]?.fullName);
+      if (!auto) return row;
+      filled += 1;
+      const copy = [...row];
+      copy[bnAt] = auto;
+      return copy;
+    }));
+    setNote(filled > 0
+      ? `Pre-filled ${filled} Bangla name${filled === 1 ? '' : 's'} — edit any issues below and press Save.`
+      : 'All loaded students already have Bangla names in the grid.');
+  }
+
   function clearFilters() {
     setRolls('');
     setText('');
@@ -443,6 +465,9 @@ export default function StudentsBulk() {
                 all {COLUMN_KEYS.length}
               </button>
             )}
+            <button type="button" className="link" disabled={busy} onClick={fillEmptyBanglaNames}>
+              fill empty bangla names
+            </button>
           </div>
 
           {rows.length === 0 ? (

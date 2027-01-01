@@ -607,6 +607,20 @@ class AdminRepository(
         return studentId
     }
 
+    /**
+     * Updates only a student's Bangla name (`fullNameBn`), leaving all other
+     * fields untouched. A blank value removes the field so auto-transliteration
+     * applies again.
+     */
+    suspend fun saveStudentBanglaName(studentId: String, fullNameBn: String) {
+        val clean = fullNameBn.trim()
+        val value: Any = if (clean.isEmpty()) FieldValue.delete() else clean
+        school().collection("students").document(studentId).set(
+            stamp(mapOf("fullNameBn" to value)),
+            SetOptions.merge(),
+        ).awaitWrite()
+    }
+
     // -----------------------------------------------------------------------
     // staff
 

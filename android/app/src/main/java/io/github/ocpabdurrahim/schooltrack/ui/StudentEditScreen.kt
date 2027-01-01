@@ -155,6 +155,8 @@ fun StudentEditScreen(
                         }
                     }
                     form = s.copy(
+                        fullNameBn = s.fullNameBn?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: AppI18n.transliterateNameToBn(s.fullName).ifBlank { null },
                         groupName = normalGroup(s.groupName).ifEmpty { null },
                         religion = normalReligion(s.religion).ifEmpty { null },
                         privilege = normalPrivilege(s.privilege),
@@ -272,12 +274,21 @@ fun StudentEditScreen(
                     form = form.copy(fullNameBn = it)
                 }
                 if (form.fullNameBn.isNullOrBlank() && form.fullName.isNotBlank()) {
-                    Text(
-                        "Auto Bangla: ${AppI18n.transliterateNameToBn(form.fullName)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Auto Bangla: ${AppI18n.transliterateNameToBn(form.fullName)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                form = form.copy(fullNameBn = AppI18n.transliterateNameToBn(form.fullName))
+                            },
+                        ) {
+                            Text("Fill")
+                        }
+                    }
                 }
                 // Shown empty rather than "0" on a new record: a prefilled zero
                 // has to be deleted before every single student is typed in.

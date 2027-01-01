@@ -8,7 +8,7 @@ import {
   listClasses,
   todayInDhaka,
 } from '../data/attendance';
-import { type SchoolSettings, getSettings } from '../data/admin';
+import { type SchoolSettings, getSettings, saveStudentEdits } from '../data/admin';
 import {
   canEditStudentInClass,
   managedClassesFor,
@@ -82,6 +82,78 @@ export default function Students() {
   const [busy, setBusy] = useState(true);
   const [extras, setExtras] = useState(false);
   const [problem, setProblem] = useState('');
+  const [editingBn, setEditingBn] = useState(false);
+  const [bnDrafts, setBnDrafts] = useState<Record<string, string>>({});
+  const [bnSaving, setBnSaving] = useState(false);
+  const [bnNote, setBnNote] = useState('');
+
+  const canEditRow = (s: StudentDetail) => mayEdit || canEditStudentInClass(access, s.classId, classes);
+
+  function startEditBanglaNames() {
+    const next: Record<string, string> = {};
+    for (const s of allRows) {
+      if (!canEditRow(s)) continue;
+      next[s.studentId] = s.fullNameBn?.trim() || transliterateNameToBn(s.fullName);
+    }
+    setBnDrafts(next);
+    setBnNote('');
+    setEditingBn(true);
+  }
+
+  function refillEmptyBanglaDrafts() {
+    setBnDrafts((prev) => {
+      const next = { ...prev };
+      for (const s of allRows) {
+        if (!canEditRow(s)) continue;
+        if (!(next[s.studentId] ?? '').trim()) {
+          next[s.studentId] = transliterateNameToBn(s.fullName);
+        }
+      }
+      return next;
+    });
+  }
+
+  async function saveBanglaNames() {
+    const updates: { id: string; value: string }[] = [];
+    for (const s of allRows) {
+      if (!canEditRow(s)) continue;
+      if (!(s.studentId in bnDrafts)) continue;
+      const nextVal = bnDrafts[s.studentId].trim();
+      const prevVal = (s.fullNameBn ?? '').trim();
+      if (nextVal !== prevVal) {
+        updates.push({ id: s.studentId, value: nextVal });
+      }
+    }
+    if (updates.length === 0) {
+      setEditingBn(false);
+      setBnNote(bi('No Bangla name changes to save.', 'সংরক্ষণের মতো কোনো পরিবর্তন নেই।', lang));
+      return;
+    }
+    setBnSaving(true);
+    setProblem('');
+    setBnNote('');
+    try {
+      for (const u of updates) {
+        await saveStudentEdits(u.id, { fullNameBn: u.value });
+      }
+      const byId = new Map(updates.map((u) => [u.id, u.value]));
+      setAllRows((prev) => prev.map((s) => (
+        byId.has(s.studentId)
+          ? { ...s, fullNameBn: byId.get(s.studentId) || undefined }
+          : s
+      )));
+      setEditingBn(false);
+      setBnNote(bi(
+        `Saved ${updates.length} Bangla name${updates.length === 1 ? '' : 's'}.`,
+        `${fmtNum(updates.length, lang)}টি বাংলা নাম সংরক্ষিত হয়েছে।`,
+        lang,
+      ));
+    } catch {
+      setProblem('Could not save some Bangla names.');
+    } finally {
+      setBnSaving(false);
+    }
+  }
 
   useEffect(() => {
     Promise.all([listClasses(), getSettings().catch(() => null)])
@@ -422,6 +494,31 @@ export default function Students() {
       {problem && <div className="card"><div className="err">{problem}</div></div>}
 
       <div className="card">
+        {!busy && rows.some(canEditRow) && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+            {!editingBn ? (
+              <button type="button" className="ghost" style={{ marginTop: 0 }} onClick={startEditBanglaNames}>
+                {bi('Fill & Edit Bangla names', 'বাংলা নাম পূরণ ও সম্পাদনা', lang)}
+              </button>
+            ) : (
+              <>
+                <button type="button" style={{ marginTop: 0 }} disabled={bnSaving} onClick={() => void saveBanglaNames()}>
+                  {bnSaving
+                    ? bi('Saving…', 'সংরক্ষণ হচ্ছে…', lang)
+                    : bi('Save Bangla names', 'বাংলা নাম সংরক্ষণ', lang)}
+                </button>
+                <button type="button" className="ghost" style={{ marginTop: 0 }} disabled={bnSaving} onClick={refillEmptyBanglaDrafts}>
+                  {bi('Fill blank with transliteration', 'খালি ঘর স্বয়ংক্রিয়ভাবে পূরণ', lang)}
+                </button>
+                <button type="button" className="ghost" style={{ marginTop: 0 }} disabled={bnSaving} onClick={() => setEditingBn(false)}>
+                  {bi('Cancel', 'বাতিল', lang)}
+                </button>
+              </>
+            )}
+            {bnNote && <span style={{ color: 'var(--accent)', fontSize: 13.5, fontWeight: 600 }}>{bnNote}</span>}
+          </div>
+        )}
+
         {!busy && rows.length === 0 && (
           <p style={{ color: 'var(--muted)', margin: 0 }}>
             Nobody matches that.
@@ -507,9 +604,25 @@ export default function Students() {
                     <td
                       data-label="Bangla Name"
                       lang="bn"
-                      title={autoBn ? 'Auto-transliterated from English — click Edit to customize' : 'Saved Bangla name'}
+                      title={autoBn ? 'Auto-transliterated from English — edit or save to customize' : 'Saved Bangla name'}
                     >
-                      <Link to={`/students/${s.studentId}`}>{banglaName || '—'}</Link>
+                      {editingBn && canEditRow(s) ? (
+                        <input
+                          lang="bn"
+                          type="text"
+                          value={bnDrafts[s.studentId] ?? ''}
+                          disabled={bnSaving}
+                          aria-label={`Bangla name for ${s.fullName}`}
+                          placeholder={transliterateNameToBn(s.fullName) || 'বাংলা নাম'}
+                          style={{ width: '100%', minWidth: 150, margin: 0 }}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBnDrafts((prev) => ({ ...prev, [s.studentId]: val }));
+                          }}
+                        />
+                      ) : (
+                        <Link to={`/students/${s.studentId}`}>{banglaName || '—'}</Link>
+                      )}
                     </td>
                     <td data-label="Class" className="muted">{trClassName(`${s.className} - ${s.section}`, lang)}</td>
                     <td data-label="Session">{s.session?.trim() || <span className="muted">—</span>}</td>
