@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.Component
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
@@ -79,6 +82,7 @@ fun SubjectsScreen(
     var editorOpen by remember { mutableStateOf(false) }
     var editingId by remember { mutableStateOf("") }
     var subName by remember { mutableStateOf("") }
+    var subNameBn by remember { mutableStateOf("") }
     var subCode by remember { mutableStateOf("") }
     var fullMarks by remember { mutableStateOf("100") }
     var selectedClasses by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -156,6 +160,7 @@ fun SubjectsScreen(
     fun startNew() {
         editingId = ""
         subName = ""
+        subNameBn = ""
         subCode = ""
         fullMarks = "100"
         selectedClasses = if (filter.className.isNotEmpty()) setOf(filter.className) else emptySet()
@@ -171,6 +176,7 @@ fun SubjectsScreen(
     fun startEdit(s: Subject) {
         editingId = s.subjectId
         subName = s.subjectName
+        subNameBn = s.subjectNameBn.orEmpty()
         subCode = s.subjectCode.orEmpty()
         fullMarks = s.fullMarks.toInt().toString()
         selectedClasses = s.classNames.toSet()
@@ -183,44 +189,47 @@ fun SubjectsScreen(
         problem = ""; note = ""
     }
 
+    val lang by AppI18n.lang.collectAsState()
     AdminScaffold(
-        title = "Subjects",
-        subtitle = "Curriculum, codes, mark parts and assigned teachers",
+        title = AppI18n.tr("Subjects", lang),
+        subtitle = AppI18n.tr("Curriculum, codes, mark parts and assigned teachers", lang),
         onBack = onBack,
     ) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${summary.total} subject(s) · ${summary.compulsory} compulsory · ${summary.optional} 4th",
+                        "${AppI18n.fmtNum(summary.total, lang)} ${AppI18n.bi("subject(s)", "টি বিষয়", lang)} · " +
+                            "${AppI18n.fmtNum(summary.compulsory, lang)} ${AppI18n.bi("compulsory", "আবশ্যিক", lang)} · " +
+                            "${AppI18n.fmtNum(summary.optional, lang)} ${AppI18n.bi("4th", "৪র্থ", lang)}",
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = onOpenRoutine) { Text("Class routine") }
+                    TextButton(onClick = onOpenRoutine) { Text(AppI18n.tr("Class routine", lang)) }
                 }
 
                 val classOptions = buildList {
                     if (!isClassTeacherOnly || classNames.size > 1) {
-                        add("" to if (isClassTeacherOnly) "All my classes" else "All classes")
+                        add("" to AppI18n.tr(if (isClassTeacherOnly) "All my classes" else "All classes", lang))
                     }
-                    classNames.forEach { add(it to it) }
+                    classNames.forEach { add(it to AppI18n.trClassName(it, lang)) }
                 }
                 Picker(
-                    "Class",
+                    AppI18n.tr("Class", lang),
                     classOptions,
                     filter.className,
                 ) { filter = filter.copy(className = it) }
 
                 Picker(
-                    "Group",
-                    listOf("" to "All groups") + GROUPS.map { it to it },
+                    AppI18n.tr("Group", lang),
+                    listOf("" to AppI18n.tr("All groups", lang)) + GROUPS.map { it to AppI18n.tr(it, lang) },
                     filter.groupName,
                 ) { filter = filter.copy(groupName = it) }
 
                 OutlinedTextField(
                     value = filter.query,
                     onValueChange = { filter = filter.copy(query = it) },
-                    label = { Text("Search subject, code, or tag") },
+                    label = { Text(AppI18n.bi("Search subject, code, or tag", "বিষয়, কোড বা বাংলা নাম খুঁজুন", lang)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 )
@@ -229,11 +238,11 @@ fun SubjectsScreen(
                     FilterChip(
                         selected = filter.optionalOnly,
                         onClick = { filter = filter.copy(optionalOnly = !filter.optionalOnly) },
-                        label = { Text("4th subject only") },
+                        label = { Text(AppI18n.tr("4th subject only", lang)) },
                     )
                     Spacer(Modifier.weight(1f))
                     if (isAdmin && !editorOpen) {
-                        Button(onClick = { startNew() }) { Text("+ Add subject") }
+                        Button(onClick = { startNew() }) { Text(AppI18n.tr("+ Add subject", lang)) }
                     }
                 }
 
@@ -248,10 +257,14 @@ fun SubjectsScreen(
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        if (editingId.isBlank()) "Add subject" else "Edit $subName",
+                        if (editingId.isBlank()) AppI18n.tr("Add subject", lang) else "${AppI18n.tr("Edit", lang)} ${AppI18n.subjectDisplayName(subName, subNameBn, lang)}",
                         style = MaterialTheme.typography.titleMedium,
                     )
-                    Field("Subject name", subName) { subName = it }
+                    Field(AppI18n.tr("Subject name", lang), subName) { subName = it }
+                    Field(
+                        AppI18n.bi("Bangla name (বাংলা নাম)", "বাংলা নাম", lang),
+                        subNameBn,
+                    ) { subNameBn = it }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = subCode,
@@ -352,6 +365,7 @@ fun SubjectsScreen(
                                                 combineGroup = combineGroup.trim().uppercase().ifBlank { null },
                                                 groupNames = groups,
                                                 religions = rels,
+                                                subjectNameBn = subNameBn.trim().ifBlank { null },
                                             ),
                                         )
                                         note = if (editingId.isBlank()) "Added ${subName.trim()}." else "Saved ${subName.trim()}."
@@ -383,24 +397,31 @@ fun SubjectsScreen(
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
+                                    val bnTitle = s.subjectNameBn?.trim()?.takeIf { it.isNotEmpty() }
+                                        ?: AppI18n.autoBanglaSubjectName(s.subjectName)
+                                    val primaryName = if (lang == AppLang.BN && bnTitle.isNotEmpty()) bnTitle else s.subjectName
+                                    val secondaryName = if (lang == AppLang.BN) s.subjectName else bnTitle
                                     Text(
-                                        s.subjectName +
-                                            (s.subjectCode?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: "") +
-                                            (if (s.isOptional) " · 4th" else ""),
+                                        primaryName +
+                                            (secondaryName.takeIf { it.isNotBlank() && it != primaryName }?.let { " · $it" } ?: "") +
+                                            (s.subjectCode?.takeIf { it.isNotBlank() }?.let { " (${AppI18n.fmtNum(it, lang)})" } ?: "") +
+                                            (if (s.isOptional) " · ${AppI18n.bi("4th", "৪র্থ", lang)}" else ""),
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     val partsDesc = if (s.components.isNotEmpty()) {
-                                        s.components.joinToString(" + ") { "${it.name} ${it.max.toInt()}" }
+                                        s.components.joinToString(" + ") {
+                                            "${AppI18n.trPart(it.name, lang)} ${AppI18n.fmtNum(it.max.toInt(), lang)}"
+                                        }
                                     } else {
-                                        "${s.fullMarks.toInt()} marks"
+                                        "${AppI18n.fmtNum(s.fullMarks.toInt(), lang)} ${AppI18n.bi("marks", "নম্বর", lang)}"
                                     }
                                     Text(
                                         listOfNotNull(
-                                            s.classNames.joinToString(", ").ifBlank { "No class" },
+                                            s.classNames.joinToString(", ") { AppI18n.trClassName(it, lang) }.ifBlank { "—" },
                                             partsDesc,
                                             s.combineGroup?.takeIf { it.isNotBlank() }?.let { "Combined: $it" },
-                                            s.groupNames.takeIf { it.isNotEmpty() && it.size < GROUPS.size }?.joinToString("/"),
-                                            s.religions.takeIf { it.isNotEmpty() && it.size < RELIGIONS.size }?.joinToString("/"),
+                                            s.groupNames.takeIf { it.isNotEmpty() && it.size < GROUPS.size }?.joinToString("/") { AppI18n.tr(it, lang) },
+                                            s.religions.takeIf { it.isNotEmpty() && it.size < RELIGIONS.size }?.joinToString("/") { AppI18n.tr(it, lang) },
                                         ).joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Muted,
