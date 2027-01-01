@@ -82,6 +82,26 @@ fun shortName(subjectName: String?): String {
     return if (one.length <= 4) one else one.take(4)
 }
 
+private val RELIGION_SHORT_BN: List<Pair<Regex, String>> = listOf(
+    Regex("""\bISLAM|ইসলাম""", RegexOption.IGNORE_CASE) to "ইসলাম",
+    Regex("""\bHINDU|হিন্দু""", RegexOption.IGNORE_CASE) to "হিন্দু",
+    Regex("""\bCHRIST|খ্রিষ্ট|খ্রিস্ট""", RegexOption.IGNORE_CASE) to "খ্রিষ্ট",
+    Regex("""\bBUDDH|বৌদ্ধ""", RegexOption.IGNORE_CASE) to "বৌদ্ধ",
+)
+
+/**
+ * Compact Bangla heading label for a religion paper (e.g. "ইসলাম", "হিন্দু"),
+ * used on the tabulation sheet where English renders "ISL/HIN".
+ */
+fun shortReligionBn(subjectName: String?): String? {
+    val raw = subjectName.orEmpty().trim()
+    if (raw.isEmpty()) return null
+    for ((pattern, label) in RELIGION_SHORT_BN) {
+        if (pattern.containsMatchIn(raw)) return label
+    }
+    return null
+}
+
 /**
  * Short names for a whole sheet, each one different from the others.
  *

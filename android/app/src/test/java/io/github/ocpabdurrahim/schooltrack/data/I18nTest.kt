@@ -26,6 +26,15 @@ class I18nTest {
         assertEquals("বাংলা ১ম পত্র", AppI18n.subjectDisplayName("Bangla 1st Paper", null, AppLang.BN))
         assertEquals("ইংরেজি ২য় পত্র", AppI18n.subjectDisplayName("English 2nd Paper", null, AppLang.BN))
         assertEquals("পদার্থবিজ্ঞান", AppI18n.subjectDisplayName("Physics", null, AppLang.BN))
+        assertEquals("উচ্চতর গণিত", AppI18n.subjectDisplayName("Higher Maths", null, AppLang.BN))
+        assertEquals("কৃষি শিক্ষা", AppI18n.subjectDisplayName("Agriculture", null, AppLang.BN))
+        assertEquals("কৃষি শিক্ষা", AppI18n.subjectDisplayName("Agriculture Studies", null, AppLang.BN))
+        assertEquals(
+            "ইসলাম/হিন্দু",
+            listOf("Islam and Morality Education", "Hindu Religion")
+                .mapNotNull { shortReligionBn(it) }
+                .joinToString("/"),
+        )
     }
 
     @Test

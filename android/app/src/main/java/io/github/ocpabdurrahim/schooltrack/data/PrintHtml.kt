@@ -245,7 +245,11 @@ private fun tabCellHtml(g: GradedSubject?, named: Boolean): String {
         append("<td class=\"ctr\">")
         val lang = AppI18n.current()
         if (named) {
-            val sLabel = if (lang == AppLang.BN) AppI18n.subjectDisplayName(g.mark.subjectName, null, lang) else shortName(g.mark.subjectName)
+            val sLabel = if (lang == AppLang.BN) {
+                shortReligionBn(g.mark.subjectName) ?: AppI18n.subjectDisplayName(g.mark.subjectName, null, lang)
+            } else {
+                shortName(g.mark.subjectName)
+            }
             append("<div class=\"tab-name\">").append(esc(sLabel)).append("</div>")
         }
         if (cell.parts.isNotEmpty()) {
@@ -277,14 +281,25 @@ fun tabulationPrintHtml(
     results: List<StudentResult>,
     cols: List<SubjectMark>,
 ): String {
+    val lang = AppI18n.current()
     val ordered = results.sortedBy { it.student.rollNo }
     val layout = layout(ordered.map { it.tabulation }, className)
-    val commonNames = shortNames(layout.common.map { it.second })
+    val commonNames = if (lang == AppLang.BN) {
+        layout.common.map { AppI18n.subjectDisplayName(it.second, null, lang) }
+    } else {
+        shortNames(layout.common.map { it.second })
+    }
     val relAt = layout.religionAt.coerceIn(0, commonNames.size)
     val relHeader = if (layout.religion.isNotEmpty()) {
-        layout.religion.joinToString("/") { shortName(it) }
+        layout.religion.joinToString("/") {
+            if (lang == AppLang.BN) {
+                shortReligionBn(it) ?: AppI18n.subjectDisplayName(it, null, lang)
+            } else {
+                shortName(it)
+            }
+        }
     } else null
-    val optHeader = if (layout.optional.isNotEmpty()) "4th Sub" else null
+    val optHeader = if (layout.optional.isNotEmpty()) AppI18n.bi("4th Sub", "৪র্থ বিষয়", lang) else null
 
     val extraCss = """
       .tab-tbl th, .tab-tbl td { padding: 3px 3px; font-size: 10.5px; }
@@ -317,7 +332,13 @@ fun tabulationPrintHtml(
             append("<th>").append(esc(relHeader)).append("</th>")
         }
         for (slot in layout.groupSlots) {
-            val h = slot.joinToString("/") { shortName(it) }.ifEmpty { "Grp" }
+            val h = slot.joinToString("/") {
+                if (lang == AppLang.BN) {
+                    shortReligionBn(it) ?: AppI18n.subjectDisplayName(it, null, lang)
+                } else {
+                    shortName(it)
+                }
+            }.ifEmpty { AppI18n.bi("Grp", "বিভাগ", lang) }
             append("<th>").append(esc(h)).append("</th>")
         }
         if (optHeader != null) append("<th>").append(esc(optHeader)).append("</th>")

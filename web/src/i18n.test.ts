@@ -14,6 +14,7 @@ import {
   trExamName,
   transliterateNameToBn,
 } from './i18n';
+import { shortReligionBn } from './data/shortnames';
 import { gpaText, gradeFor } from './data/grading';
 
 describe('bilingual i18n helpers', () => {
@@ -41,6 +42,12 @@ describe('bilingual i18n helpers', () => {
     expect(subjectDisplayName({ subjectName: 'Bangla 1st Paper' }, 'bn')).toBe('বাংলা ১ম পত্র');
     expect(subjectDisplayName({ subjectName: 'English 2nd Paper' }, 'bn')).toBe('ইংরেজি ২য় পত্র');
     expect(subjectDisplayName({ subjectName: 'Physics' }, 'bn')).toBe('পদার্থবিজ্ঞান');
+    expect(subjectDisplayName({ subjectName: 'Higher Maths' }, 'bn')).toBe('উচ্চতর গণিত');
+    expect(subjectDisplayName({ subjectName: 'Agriculture' }, 'bn')).toBe('কৃষি শিক্ষা');
+    expect(subjectDisplayName({ subjectName: 'Agriculture Studies' }, 'bn')).toBe('কৃষি শিক্ষা');
+    expect(shortReligionBn('Islam and Moral Education')).toBe('ইসলাম');
+    expect(shortReligionBn('Hindu Religion')).toBe('হিন্দু');
+    expect(['Islam and Morality Education', 'Hindu Religion'].map((n) => shortReligionBn(n)).join('/')).toBe('ইসলাম/হিন্দু');
     expect(autoBanglaSubjectName('Biology CQ')).toBe('জীববিজ্ঞান সৃজনশীল');
   });
 

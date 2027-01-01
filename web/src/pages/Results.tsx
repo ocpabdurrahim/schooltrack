@@ -32,7 +32,7 @@ import {
 } from '../data/publicsite';
 import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
-import { shortName, shortNames } from '../data/shortnames';
+import { shortName, shortNames, shortReligionBn } from '../data/shortnames';
 import { findStudents } from '../data/people';
 import { type TabulationSort, filterAndSortTabulation, groupCellForSlot, isAbsentFromExam, layout, slot } from '../data/tabsheet';
 import { subjectRank } from '../data/subjectorder';
@@ -246,8 +246,13 @@ export default function Results() {
     [...shape.common.map((c) => c.subjectName), ...shape.religion,
       ...shape.groupSlots.flat(), ...shape.optional].map((name, i) => [name, heads[i]]),
   );
+  const subjectByName = new Map(subjects.map((s) => [s.subjectName, s]));
   /** A slot's heading: the subjects it holds, shortened and joined. */
-  const slotHead = (names: string[]) => names.map((n) => short.get(n) ?? n).join('/');
+  const slotHead = (names: string[]) => (
+    lang === 'bn'
+      ? names.map((n) => shortReligionBn(n) ?? subjectDisplayName(subjectByName.get(n) ?? n, lang)).join('/')
+      : names.map((n) => short.get(n) ?? n).join('/')
+  );
   // The religion column is not a column for the end of the sheet: it is the
   // sixth subject of the school's order, so the common columns are split
   // around it. See Layout.religionAt.
@@ -852,7 +857,7 @@ export default function Results() {
                         style={{ padding: '6px 4px', textAlign: 'right' }}
                         title={`${tiePaper.subjectName} — the first paper of the school's order`}
                       >
-                        {shortName(tiePaper.subjectName)}
+                        {lang === 'bn' ? subjectDisplayName(tiePaper, lang) : shortName(tiePaper.subjectName)}
                       </th>
                     )}
                   </tr>

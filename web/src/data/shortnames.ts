@@ -79,6 +79,26 @@ export function shortName(subjectName: string): string {
   return one.length <= 4 ? one : one.slice(0, 4);
 }
 
+const RELIGION_SHORT_BN: [RegExp, string][] = [
+  [/\bISLAM|ইসলাম/i, 'ইসলাম'],
+  [/\bHINDU|হিন্দু/i, 'হিন্দু'],
+  [/\bCHRIST|খ্রিষ্ট|খ্রিস্ট/i, 'খ্রিষ্ট'],
+  [/\bBUDDH|বৌদ্ধ/i, 'বৌদ্ধ'],
+];
+
+/**
+ * Compact Bangla heading label for a religion paper (e.g. "ইসলাম", "হিন্দু"),
+ * used on the tabulation sheet where English renders "ISL/HIN".
+ */
+export function shortReligionBn(subjectName: string): string | null {
+  const raw = (subjectName ?? '').trim();
+  if (!raw) return null;
+  for (const [pattern, label] of RELIGION_SHORT_BN) {
+    if (pattern.test(raw)) return label;
+  }
+  return null;
+}
+
 /**
  * Short names for a whole sheet, each one different from the others.
  *
