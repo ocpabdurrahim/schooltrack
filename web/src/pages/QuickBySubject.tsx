@@ -41,7 +41,7 @@ import {
 } from '../data/quickentry';
 import { findStudents } from '../data/people';
 import { gradeForSubject, passRate } from '../data/grading';
-import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
+import { bi, fmtMark, fmtNum, studentDisplayName, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 
 /**
  * Quick entry, one subject at a time — the APEX "Quick Mark Entry" page as
@@ -102,7 +102,7 @@ export default function QuickBySubject() {
         setClassName(first?.className ?? '');
         setClassId(first?.classId ?? '');
       })
-      .catch(() => setProblem('Could not read the exams.'))
+      .catch(() => setProblem(bi('Could not read the exams.', 'পরীক্ষার তালিকা লোড করা যায়নি।', lang)))
       .finally(() => setLoading(false));
   }, []);
 
@@ -118,7 +118,21 @@ export default function QuickBySubject() {
   const mySubjects = subjectsFor(access, classId, subjectsForClass(subjects, className));
   const exam = exams.find((e) => e.examId === examId);
   const lockReason = examEntryLockReason(exam, activeSession);
-  const lockMessage = examLockMessage(exam, activeSession);
+  const rawLockMessage = examLockMessage(exam, activeSession);
+  const lockMessage = !rawLockMessage
+    ? null
+    : bi(
+        rawLockMessage,
+        lockReason === 'published'
+          ? 'এই পরীক্ষাটি প্রকাশিত। অ্যাডমিন প্রকাশনা প্রত্যাহার না করা পর্যন্ত নম্বর এন্ট্রি বন্ধ থাকবে।'
+          : exam
+            ? `${trExamName(`${exam.examName} ${exam.examYear}`, 'bn')} পূর্ববর্তী শিক্ষাবর্ষের (বর্তমান শিক্ষাবর্ষ ${fmtNum(normalizeSessionYear(activeSession, ''), 'bn')})। পূর্ববর্তী শিক্ষাবর্ষের নম্বর এন্ট্রি বন্ধ।`
+            : rawLockMessage,
+        lang,
+      );
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
+    : trClassName(raw, lang));
   const section = classes.find((c) => c.classId === classId);
   const subject = mySubjects.find((s) => s.subjectId === subjectId);
 
@@ -185,7 +199,7 @@ export default function QuickBySubject() {
         ));
         setProblem('');
       })
-      .catch(() => { if (live) setProblem('Could not read the roll for that section.'); })
+      .catch(() => { if (live) setProblem(bi('Could not read the roll for that section.', 'ওই শাখার শিক্ষার্থী তালিকা পড়া যায়নি।', lang)); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
   }, [examId, classId, subjectId, subjects]);
@@ -239,7 +253,7 @@ export default function QuickBySubject() {
     if (got.kind === 'blank') { setOpen(null); return; }
     if (got.kind === 'notFound') {
       setOpen(null);
-      setProblem(`No roll ${got.roll} in ${section?.displayName ?? 'this section'}.`);
+      setProblem(bi(`No roll ${got.roll} in ${section?.displayName ?? 'this section'}.`, `${section ? trClassDisplay(section.displayName) : 'এই শাখায়'} ${fmtNum(got.roll, lang)} রোল নেই।`, lang));
       backToRoll();
       return;
     }
@@ -249,8 +263,11 @@ export default function QuickBySubject() {
       const why = by === 'religion' ? got.row.religion
         : by === 'group' ? got.row.groupName
           : got.row.className;
-      setProblem(`${got.row.fullName} is ${why}, which does not sit ` +
-        `${subject?.subjectName ?? 'this subject'}.`);
+      setProblem(bi(
+        `${got.row.fullName} is ${why}, which does not sit ${subject?.subjectName ?? 'this subject'}.`,
+        `${studentDisplayName(got.row.fullName, lang)} ${by === 'religion' || by === 'group' ? tr(why, lang) : trClassName(why, lang)}-এর শিক্ষার্থী, তাই ${subject ? subjectDisplayName(subject, lang) : 'এই বিষয়ে'} পরীক্ষা দেয় না।`,
+        lang,
+      ));
       backToRoll();
       return;
     }
@@ -297,9 +314,9 @@ export default function QuickBySubject() {
       setProblem(lockMessage);
       return;
     }
-    if (anyBad) { setProblem('A mark is above what that part is out of.'); return; }
+    if (anyBad) { setProblem(bi('A mark is above what that part is out of.', 'একটি নম্বর ওই অংশের পূর্ণমানের চেয়ে বেশি।', lang)); return; }
     if (!canEnterMarks(access, classId, subject.subjectId)) {
-      setProblem('That paper is not yours to enter. Ask an administrator to add it to your papers.');
+      setProblem(bi('That paper is not yours to enter. Ask an administrator to add it to your papers.', 'এই বিষয়ের নম্বর এন্ট্রির অনুমতি আপনার নেই। অ্যাডমিনকে আপনার বিষয় তালিকায় যোগ করতে বলুন।', lang));
       return;
     }
 
@@ -320,13 +337,13 @@ export default function QuickBySubject() {
           savedAt: Date.now(),
         },
       }));
-      setNote(`Saved roll ${open.rollNo} — ${open.fullName}.`);
+      setNote(bi(`Saved roll ${open.rollNo} — ${open.fullName}.`, `রোল ${fmtNum(open.rollNo, lang)} — ${studentDisplayName(open.fullName, lang)} সংরক্ষিত হয়েছে।`, lang));
       setOpen(null);
       setTyped(blankTyped());
       setRoll('');
       backToRoll();
     } catch {
-      setProblem('That save was refused. Only a teacher or the head may enter marks.');
+      setProblem(bi('That save was refused. Only a teacher or the head may enter marks.', 'সংরক্ষণ বাতিল হয়েছে। শুধু শিক্ষক বা প্রধান শিক্ষক নম্বর এন্ট্রি করতে পারেন।', lang));
     }
     setBusy(false);
   }
@@ -341,10 +358,12 @@ export default function QuickBySubject() {
       <div className="card">
         {noPapers && (
           <p className="callout bad" style={{ marginTop: 0 }}>
-            <strong>No papers have been given to you yet.</strong>{' '}
-            Marks are entered one paper at a time, and an administrator decides
-            which are yours on “Who can sign in”. Attendance and student lookup
-            work as usual meanwhile.
+            <strong>{bi('No papers have been given to you yet.', 'আপনাকে এখনো কোনো বিষয়ের দায়িত্ব দেওয়া হয়নি।', lang)}</strong>{' '}
+            {bi(
+              'Marks are entered one paper at a time, and an administrator decides which are yours on “Who can sign in”. Attendance and student lookup work as usual meanwhile.',
+              'নম্বর এন্ট্রি বিষয়ভিত্তিক হয় এবং “ব্যবহারকারী ও অ্যাক্সেস” পাতায় অ্যাডমিন আপনার বিষয় নির্ধারণ করে দেবেন। তবে উপস্থিতি ও শিক্ষার্থী তালিকা স্বাভাবিকভাবে কাজ করবে।',
+              lang,
+            )}
           </p>
         )}
 
@@ -395,8 +414,11 @@ export default function QuickBySubject() {
 
         {!loading && !mySubjects.length && (
           <div className="err">
-            No subject is set up for {className || 'this class'} yet — add them under
-            Exams and subjects.
+            {bi(
+              `No subject is set up for ${className || 'this class'} yet — add them under Exams and subjects.`,
+              `${className ? trClassName(className, lang) : 'এই শ্রেণির'} জন্য এখনো কোনো বিষয় নির্ধারিত হয়নি — ‘পরীক্ষা ও বিষয় সেটআপ’ থেকে যোগ করুন।`,
+              lang,
+            )}
           </div>
         )}
         {lockMessage && (
@@ -407,14 +429,17 @@ export default function QuickBySubject() {
         {subject && (
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '10px 0 0' }}>
             {subject.components?.length
-              ? subject.components.map((c) => `${c.name} ${c.max} (pass ${c.pass})`).join(' · ')
-              : `one mark out of ${subject.fullMarks}`}
-            {subject.combineGroup ? ` · graded with ${subject.combineGroup}` : ''}
+              ? subject.components.map((c) => `${trPart(c.name, lang)} ${fmtNum(c.max, lang)} (${bi('pass', 'পাস', lang)} ${fmtNum(c.pass, lang)})`).join(' · ')
+              : bi(`one mark out of ${subject.fullMarks}`, `পূর্ণমান ${fmtNum(subject.fullMarks, lang)}-এর মধ্যে একক নম্বর`, lang)}
+            {subject.combineGroup ? bi(` · graded with ${subject.combineGroup}`, ` · ${subject.combineGroup}-এর সাথে যুক্ত গ্রেড`, lang) : ''}
             {(subject.groupNames?.length || subject.religions?.length)
-              ? ` · ${[...(subject.groupNames ?? []), ...(subject.religions ?? [])]
-                  .join(' and ')} only`
+              ? bi(
+                  ` · ${[...(subject.groupNames ?? []), ...(subject.religions ?? [])].join(' and ')} only`,
+                  ` · শুধু ${[...(subject.groupNames ?? []), ...(subject.religions ?? [])].map((x) => tr(x, lang)).join(' ও ')}`,
+                  lang,
+                )
               : ''}
-            {' · '}<strong>{done.done} of {done.takes}</strong> entered
+            {' · '}<strong>{bi(`${done.done} of ${done.takes}`, `${fmtNum(done.takes, lang)}-এর মধ্যে ${fmtNum(done.done, lang)}`, lang)}</strong> {bi('entered', 'এন্ট্রি হয়েছে', lang)}
           </p>
         )}
 
@@ -423,31 +448,34 @@ export default function QuickBySubject() {
             Hidden until there is something to say. */}
         {tally && (tally.appeared > 0 || tally.absent > 0) ? (
           <div className="tally">
-            <span className="tally-fig"><b>{tally.appeared}</b> appeared</span>
-            <span className="tally-fig pass"><b>{tally.passed}</b> passed</span>
-            <span className="tally-fig fail"><b>{tally.failed}</b> failed</span>
+            <span className="tally-fig"><b>{fmtNum(tally.appeared, lang)}</b> {bi('appeared', 'উপস্থিত', lang)}</span>
+            <span className="tally-fig pass"><b>{fmtNum(tally.passed, lang)}</b> {bi('passed', 'উত্তীর্ণ', lang)}</span>
+            <span className="tally-fig fail"><b>{fmtNum(tally.failed, lang)}</b> {bi('failed', 'অকৃতকার্য', lang)}</span>
             {tally.absent > 0 && (
               <span
                 className="tally-fig"
-                title={'Still graded F on the marksheet. Counted apart from failed '
-                  + 'here because nobody wrote those scripts.'}
+                title={bi(
+                  'Still graded F on the marksheet. Counted apart from failed here because nobody wrote those scripts.',
+                  'নম্বরপত্রে তবু F গ্রেড থাকবে। কেউ পরীক্ষা দেয়নি বলে এখানে অকৃতকার্যদের থেকে আলাদা করে গণনা করা হয়েছে।',
+                  lang,
+                )}
               >
-                <b>{tally.absent}</b> absent
+                <b>{fmtNum(tally.absent, lang)}</b> {bi('absent', 'অনুপস্থিত', lang)}
               </span>
             )}
             {tally.waiting > 0 && (
-              <span className="tally-fig waiting"><b>{tally.waiting}</b> still to mark</span>
+              <span className="tally-fig waiting"><b>{fmtNum(tally.waiting, lang)}</b> {bi('still to mark', 'বাকি', lang)}</span>
             )}
             {passRate(tally) !== null && (
               <span className="tally-fig">
-                <b>{(passRate(tally) ?? 0).toFixed(0)}%</b> pass rate
+                <b>{fmtNum((passRate(tally) ?? 0).toFixed(0), lang)}%</b> {tr('Pass rate', lang)}
               </span>
             )}
             {tally.highest !== null && (
-              <span className="tally-fig"><b>{tally.highest}</b> highest</span>
+              <span className="tally-fig"><b>{fmtMark(tally.highest, lang)}</b> {tr('Highest', lang)}</span>
             )}
             {tally.average !== null && (
-              <span className="tally-fig"><b>{tally.average.toFixed(1)}</b> average</span>
+              <span className="tally-fig"><b>{fmtMark(tally.average.toFixed(1), lang)}</b> {tr('Average', lang)}</span>
             )}
           </div>
         ) : null}
@@ -457,7 +485,7 @@ export default function QuickBySubject() {
         <div className="card">
           <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '0 1 130px' }}>
-              <label htmlFor="qs-roll">Roll</label>
+              <label htmlFor="qs-roll">{tr('Roll', lang)}</label>
               <input
                 id="qs-roll" ref={rollBox} className="scan-input" inputMode="numeric"
                 value={roll} disabled={busy}
@@ -466,18 +494,22 @@ export default function QuickBySubject() {
                 onBlur={() => { if (roll.trim() && !open) commitRoll(); }} />
             </div>
             <div style={{ flex: '2 1 260px' }}>
-              <label>Student</label>
+              <label>{tr('Student', lang)}</label>
               <div className={
                 'scan-msg' +
                 (open ? ' scan-ok' : peek.kind === 'notTaken' ? ' scan-late' : '')
               }>
                 {open
-                  ? `${open.rollNo} · ${open.fullName}`
+                  ? `${fmtNum(open.rollNo, lang)} · ${studentDisplayName(open.fullName, lang)}`
                   : peek.kind === 'found' || peek.kind === 'notTaken'
-                    ? `${peek.row.rollNo} · ${peek.row.fullName} — press Enter`
+                    ? bi(
+                        `${peek.row.rollNo} · ${peek.row.fullName} — press Enter`,
+                        `${fmtNum(peek.row.rollNo, lang)} · ${studentDisplayName(peek.row.fullName, lang)} — Enter চাপুন`,
+                        lang,
+                      )
                     : roll.trim()
-                      ? 'press Enter to look the roll up'
-                      : 'type a roll'}
+                      ? bi('press Enter to look the roll up', 'রোল খুঁজতে Enter চাপুন', lang)
+                      : bi('type a roll', 'রোল লিখুন', lang)}
               </div>
             </div>
           </div>
@@ -507,7 +539,7 @@ export default function QuickBySubject() {
                         onFocus={(e) => e.currentTarget.select()}
                         onBlur={(e) => blockInvalidMoveOnBlur(e, err, setProblem)}
                         onKeyDown={(e) => boxKey(e, name)} />
-                      {err && <div style={{ color: 'var(--bad)', fontSize: 12 }}>{err}</div>}
+                      {err && <div style={{ color: 'var(--bad)', fontSize: 12 }}>{tr(err, lang)}</div>}
                     </div>
                   );
                 })}
@@ -522,13 +554,13 @@ export default function QuickBySubject() {
                 </div>
 
                 <div style={{ flex: '0 1 92px' }}>
-                  <label>Grade</label>
+                  <label>{tr('Grade', lang)}</label>
                   <div className={
                     'scan-msg' +
                     (grade?.letter === 'F' ? ' scan-bad' : grade?.letter && grade.letter !== '-'
                       ? ' scan-ok' : '')
                   } style={{ textAlign: 'center' }}>
-                    {grade && grade.letter !== '-' ? `${grade.letter} ${grade.point.toFixed(1)}` : '—'}
+                    {grade && grade.letter !== '-' ? `${grade.letter} ${fmtNum(grade.point.toFixed(1), lang)}` : '—'}
                   </div>
                 </div>
 
@@ -538,25 +570,28 @@ export default function QuickBySubject() {
                 }}>
                   <input type="checkbox" style={{ width: 'auto' }} checked={typed.absent}
                          onChange={(e) => setTyped({ ...typed, absent: e.target.checked })} />
-                  absent
+                  {bi('absent', 'অনুপস্থিত', lang)}
                 </label>
               </div>
 
               {grade && grade.failedParts.length > 0 && (
                 <div className="err">
-                  {grade.failedParts.join(' and ')} below the pass mark — this subject is F
-                  however high the total.
+                  {bi(
+                    `${grade.failedParts.join(' and ')} below the pass mark — this subject is F however high the total.`,
+                    `${grade.failedParts.map((p) => trPart(p, lang)).join(' ও ')} পাস নম্বরের নিচে — মোট নম্বর যতই হোক, বিষয়টি F।`,
+                    lang,
+                  )}
                 </div>
               )}
 
               <div style={{ display: 'flex', gap: 12, marginTop: 10, flexWrap: 'wrap' }}>
                 <button onClick={save} disabled={busy || anyBad || exam?.published}>
-                  {busy ? 'Saving…' : 'Save and next roll'}
+                  {busy ? tr('Saving…', lang) : bi('Save and next roll', 'সংরক্ষণ করে পরের রোল', lang)}
                 </button>
                 <button className="ghost" disabled={busy} onClick={() => {
                   setOpen(null); setTyped(blankTyped()); setRoll(''); backToRoll();
                 }}>
-                  Cancel
+                  {tr('Cancel', lang)}
                 </button>
               </div>
             </>
@@ -566,37 +601,39 @@ export default function QuickBySubject() {
           {note && <div style={{ color: 'var(--accent)', marginTop: 10 }}>{note}</div>}
 
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-            Enter moves to the next box and saves out of the last one, so a bundle of
-            scripts goes in without touching the mouse. A blank box is “not entered
-            yet”, not a zero.
+            {bi(
+              'Enter moves to the next box and saves out of the last one, so a bundle of scripts goes in without touching the mouse. A blank box is “not entered yet”, not a zero.',
+              'Enter চাপলে পরের ঘরে যাবে এবং শেষ ঘর থেকে সংরক্ষণ হবে, তাই মাউস ছাড়াই একগাদা খাতা এন্ট্রি করা যায়। খালি ঘর মানে “এখনো এন্ট্রি হয়নি”, শূন্য নয়।',
+              lang,
+            )}
           </p>
         </div>
       )}
 
       {subject && log.length > 0 && (
         <div className="card">
-          <h2>Entered marks · {subject.subjectName} · {section?.displayName}</h2>
+          <h2>{bi('Entered marks', 'এন্ট্রি করা নম্বর', lang)} · {subjectDisplayName(subject, lang)}{section ? ` · ${trClassDisplay(section.displayName)}` : ''}</h2>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--line)', textAlign: 'left' }}>
-                  <th style={{ padding: '6px 4px' }}>Roll</th>
-                  <th style={{ padding: '6px 4px' }}>Student</th>
+                  <th style={{ padding: '6px 4px' }}>{tr('Roll', lang)}</th>
+                  <th style={{ padding: '6px 4px' }}>{tr('Student', lang)}</th>
                   {(subject.components ?? []).map((c) => (
                     <th key={c.name} style={{ padding: '6px 4px', textAlign: 'right' }}>
-                      {c.name}
+                      {trPart(c.name, lang)}
                     </th>
                   ))}
-                  <th style={{ padding: '6px 4px', textAlign: 'right' }}>Total</th>
-                  <th style={{ padding: '6px 4px', textAlign: 'center' }}>Grade</th>
-                  <th style={{ padding: '6px 4px' }}>Entered</th>
+                  <th style={{ padding: '6px 4px', textAlign: 'right' }}>{tr('Total', lang)}</th>
+                  <th style={{ padding: '6px 4px', textAlign: 'center' }}>{tr('Grade', lang)}</th>
+                  <th style={{ padding: '6px 4px' }}>{bi('Entered', 'এন্ট্রির সময়', lang)}</th>
                 </tr>
               </thead>
               <tbody>
                 {log.map((r) => (
                   <tr key={r.rollNo} style={{ borderBottom: '1px solid var(--line-soft)' }}>
                     <td style={{ padding: '6px 4px', fontVariantNumeric: 'tabular-nums' }}>
-                      {r.rollNo}
+                      {fmtNum(r.rollNo, lang)}
                     </td>
                     <td style={{ padding: '6px 4px' }}>
                       <button className="link" onClick={() => {
@@ -608,7 +645,7 @@ export default function QuickBySubject() {
                           setProblem('');
                           focusBox(boxes[0]);
                         }
-                      }}>{r.fullName}</button>
+                      }}>{studentDisplayName(r.fullName, lang)}</button>
                     </td>
                     {(subject.components ?? []).map((c) => (
                       <td key={c.name} style={{
@@ -617,14 +654,14 @@ export default function QuickBySubject() {
                         color: (r.parts[c.name] ?? 0) < c.pass && r.parts[c.name] !== null
                           && r.parts[c.name] !== undefined ? 'var(--bad)' : undefined,
                       }}>
-                        {r.parts[c.name] ?? '—'}
+                        {r.parts[c.name] === null || r.parts[c.name] === undefined ? '—' : fmtMark(r.parts[c.name], lang)}
                       </td>
                     ))}
                     <td style={{
                       padding: '6px 4px', textAlign: 'right', fontWeight: 600,
                       fontVariantNumeric: 'tabular-nums',
                     }}>
-                      {r.absent ? 'absent' : r.total ?? '—'}
+                      {r.absent ? bi('absent', 'অনুপস্থিত', lang) : r.total === null || r.total === undefined ? '—' : fmtMark(r.total, lang)}
                     </td>
                     <td style={{
                       padding: '6px 4px', textAlign: 'center', fontWeight: 600,
@@ -633,7 +670,7 @@ export default function QuickBySubject() {
                       {r.grade.letter}
                     </td>
                     <td style={{ padding: '6px 4px', color: 'var(--muted)' }}>
-                      {time(r.savedAt)}
+                      {fmtNum(time(r.savedAt), lang)}
                     </td>
                   </tr>
                 ))}
@@ -641,8 +678,11 @@ export default function QuickBySubject() {
             </table>
           </div>
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-            Newest first, so the row just keyed in is at the top. Click a name to open it
-            again and correct it.
+            {bi(
+              'Newest first, so the row just keyed in is at the top. Click a name to open it again and correct it.',
+              'নতুনগুলো আগে, তাই সবশেষে এন্ট্রি করা সারিটি সবার ওপরে থাকবে। সংশোধন করতে নামে ক্লিক করে আবার খুলুন।',
+              lang,
+            )}
           </p>
         </div>
       )}

@@ -26,6 +26,7 @@ import {
 import { getIntegrations, saveIntegrations } from '../data/integrations';
 import { listModels, modelsToTry, rankVisionModels, readSheets } from '../data/gemini';
 import { type SheetShot, fileToSheetShot, sheetSizeLabel } from '../data/sheetphoto';
+import { bi, fmtNum, studentDisplayName, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 import {
   type Chosen,
   type ScanRead,
@@ -47,6 +48,11 @@ import {
  * See scanmarks.ts, which is where all of that lives and is tested.
  */
 export default function ScanMarks() {
+  const lang = useLang();
+  const trClassLabel = (lbl: string) => {
+    const idx = lbl.indexOf(' - ');
+    return idx > -1 ? `${trClassName(lbl.slice(0, idx), lang)} - ${lbl.slice(idx + 3)}` : trClassName(lbl, lang);
+  };
   const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -85,7 +91,7 @@ export default function ScanMarks() {
         setClassId(classesFor(access, c)[0]?.classId ?? '');
         setHasKey(keys.geminiApiKey !== '');
       })
-      .catch(() => setProblem('Could not load the exams and sections.'))
+      .catch(() => setProblem(bi('Could not load the exams and sections.', 'পরীক্ষা ও শাখার তালিকা লোড করা যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, []);
 
@@ -118,7 +124,7 @@ export default function ScanMarks() {
     setBusy(true);
     findStudents(classId, '')
       .then((roll) => { if (live) { setStudents(roll); setProblem(''); } })
-      .catch(() => { if (live) setProblem('Could not read the section.'); })
+      .catch(() => { if (live) setProblem(bi('Could not read the section.', 'শাখার তালিকা পড়া যায়নি।', lang)); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
   }, [classId]);
@@ -186,7 +192,7 @@ export default function ScanMarks() {
       setShots((was) => [...was, ...added]);
       setRead(null);
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'That photograph could not be read.');
+      setProblem(err instanceof Error ? tr(err.message, lang) : bi('That photograph could not be read.', 'ছবিটি পড়া যায়নি।', lang));
     }
   }
 
@@ -206,7 +212,7 @@ export default function ScanMarks() {
     if (remembered.length > 1) return remembered;
     const ranked = rankVisionModels(await listModels(apiKey));
     if (!ranked.length) {
-      throw new Error('This key has no model on it that can read a picture.');
+      throw new Error(bi('This key has no model on it that can read a picture.', 'এই কী-তে ছবি পড়তে পারে এমন কোনো মডেল নেই।', lang));
     }
     // A teacher may not write here; that is fine, it is only a cache.
     saveIntegrations({ geminiModel: stored || ranked[0], geminiModels: ranked }).catch(() => {});
@@ -221,7 +227,7 @@ export default function ScanMarks() {
       const keys = await getIntegrations();
       if (!keys.geminiApiKey) {
         setHasKey(false);
-        throw new Error('No Gemini key is set up yet.');
+        throw new Error(bi('No Gemini key is set up yet.', 'এখনো কোনো Gemini কী সেট করা হয়নি।', lang));
       }
       const models = await modelsFor(keys.geminiApiKey, keys.geminiModel, keys.geminiModels);
       const got = await readSheets(
@@ -230,10 +236,10 @@ export default function ScanMarks() {
       );
       setRead(got);
       if (got.rows.length === 0) {
-        setProblem('Nothing written was found on that photograph.');
+        setProblem(bi('Nothing written was found on that photograph.', 'ছবিটিতে লেখা কিছু পাওয়া যায়নি।', lang));
       }
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'That sheet could not be read.');
+      setProblem(err instanceof Error ? tr(err.message, lang) : bi('That sheet could not be read.', 'নম্বরপত্রটি পড়া যায়নি।', lang));
     }
     setReading(false);
   }
@@ -280,7 +286,7 @@ export default function ScanMarks() {
       return;
     }
     if (!canEnterMarks(access, classId, subject.subjectId)) {
-      setProblem('That paper is not yours to enter. Ask an administrator to add it to your papers.');
+      setProblem(bi('That paper is not yours to enter. Ask an administrator to add it to your papers.', 'এই পত্রের নম্বর দেওয়ার দায়িত্ব আপনার নয়। অ্যাডমিনকে আপনার পত্রের তালিকায় এটি যোগ করতে বলুন।', lang));
       return;
     }
     const ready = checked.rows.filter((r) => r.problem === '' && r.studentId !== null);
@@ -306,11 +312,11 @@ export default function ScanMarks() {
         };
       });
       await saveMarks(rows);
-      setNote(`${rows.length} mark${rows.length === 1 ? '' : 's'} saved from the sheet.`);
+      setNote(bi(`${rows.length} mark${rows.length === 1 ? '' : 's'} saved from the sheet.`, `নম্বরপত্র থেকে ${fmtNum(rows.length, lang)}টি নম্বর সংরক্ষিত হয়েছে।`, lang));
       setRead(null);
       setShots([]);
     } catch {
-      setProblem('That save was refused. Only a teacher or the head may enter marks.');
+      setProblem(bi('That save was refused. Only a teacher or the head may enter marks.', 'সংরক্ষণের অনুমতি দেওয়া হয়নি। শুধু শিক্ষক বা প্রধান শিক্ষক নম্বর এন্ট্রি করতে পারেন।', lang));
     }
     setBusy(false);
   }
@@ -320,63 +326,59 @@ export default function ScanMarks() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Scan a mark sheet</h1>
+        <h1>{tr('Scan a mark sheet', lang)}</h1>
         <p className="muted">
-          Photograph the filled-in sheet and the marks are read off it.
-          Nothing is saved until you have looked at what was read.
+          {bi('Photograph the filled-in sheet and the marks are read off it. Nothing is saved until you have looked at what was read.', 'পূরণকৃত নম্বরপত্রের ছবি তুলুন, তা থেকে নম্বর পড়া হবে। যা পড়া হয়েছে তা আপনি দেখে নেওয়ার আগে কিছুই সংরক্ষিত হবে না।', lang)}
         </p>
 
         {hasKey === false && (
           <p className="warn">
-            No Gemini key has been set up yet, so nothing can be read.
-            An admin can paste one in on <Link to="/setup">Setup</Link>.
+            {bi('No Gemini key has been set up yet, so nothing can be read. An admin can paste one in on ', 'এখনো কোনো Gemini কী সেট করা হয়নি, তাই কিছুই পড়া যাবে না। অ্যাডমিন ', lang)}<Link to="/setup">{tr('Setup', lang)}</Link>{bi('.', ' পেজে একটি কী বসাতে পারেন।', lang)}
           </p>
         )}
 
         {noPapers && (
           <p className="callout bad">
-            <strong>No papers have been given to you yet.</strong>{' '}
-            Marks are entered one paper at a time, and an administrator decides
-            which are yours on “Who can sign in”. Attendance and student lookup
-            work as usual meanwhile.
+            <strong>{bi('No papers have been given to you yet.', 'আপনাকে এখনো কোনো পত্র দেওয়া হয়নি।', lang)}</strong>{' '}
+            {bi('Marks are entered one paper at a time, and an administrator decides which are yours on “Who can sign in”. Attendance and student lookup work as usual meanwhile.', 'নম্বর একবারে একটি পত্র করে এন্ট্রি করা হয়, এবং কোন পত্র আপনার তা অ্যাডমিন “ব্যবহারকারী ও অ্যাক্সেস” থেকে নির্ধারণ করেন। এর মধ্যে হাজিরা ও শিক্ষার্থী খোঁজা যথারীতি চলবে।', lang)}
           </p>
         )}
 
         <div className="row3">
           <label>
-            Exam
+            {tr('Exam', lang)}
             <select value={examId} onChange={(e) => setExamId(e.target.value)}>
               {exams.map((e) => {
                 const lock = examEntryLockReason(e, activeSession);
                 const suffix = lock === 'published'
-                  ? ' (published)'
+                  ? bi(' (published)', ' (প্রকাশিত)', lang)
                   : lock === 'past_session'
-                    ? ' (past session)'
+                    ? bi(' (past session)', ' (পূর্ববর্তী শিক্ষাবর্ষ)', lang)
                     : '';
                 return (
                   <option key={e.examId} value={e.examId}>
-                    {e.examName} {e.examYear}{suffix}
+                    {trExamName(e.examName, lang)} {fmtNum(e.examYear, lang)}{suffix}
                   </option>
                 );
               })}
             </select>
           </label>
           <label>
-            Section
+            {tr('Section', lang)}
             <select value={classId} onChange={(e) => setClassId(e.target.value)}>
               {myClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>
-                  {c.displayName ?? formatClassLabel(c.className, c.section)}
+                  {trClassLabel(c.displayName ?? formatClassLabel(c.className, c.section))}
                 </option>
               ))}
             </select>
           </label>
           <label>
-            Subject
+            {tr('Subject', lang)}
             <select value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
               {classSubjects.map((s) => (
                 <option key={s.subjectId} value={s.subjectId}>
-                  {s.subjectName}{s.isOptional ? ' (4th)' : ''}
+                  {subjectDisplayName(s, lang)}{s.isOptional ? bi(' (4th)', ' (৪র্থ)', lang) : ''}
                 </option>
               ))}
             </select>
@@ -385,20 +387,26 @@ export default function ScanMarks() {
 
         <p className="muted small">
           {subject && (components.length
-            ? `${subject.subjectName} is marked ${components.map((c) => `${c.name} out of ${c.max}`).join(' + ')}.`
-            : `${subject.subjectName} is marked as one mark out of ${subject.fullMarks}.`)}
-          {' '}{sitters.length} student{sitters.length === 1 ? '' : 's'} sit it.
+            ? bi(
+                `${subject.subjectName} is marked ${components.map((c) => `${c.name} out of ${c.max}`).join(' + ')}.`,
+                `${subjectDisplayName(subject, lang)} বিষয়ে ${components.map((c) => `${trPart(c.name, lang)} ${fmtNum(c.max, lang)} নম্বরের`).join(' + ')}।`,
+                lang,
+              )
+            : bi(
+                `${subject.subjectName} is marked as one mark out of ${subject.fullMarks}.`,
+                `${subjectDisplayName(subject, lang)} বিষয়ে একক নম্বর ${fmtNum(subject.fullMarks, lang)}-এর মধ্যে।`,
+                lang,
+              ))}
+          {' '}{bi(`${sitters.length} student${sitters.length === 1 ? '' : 's'} sit it.`, `${fmtNum(sitters.length, lang)} জন শিক্ষার্থী এতে অংশ নেয়।`, lang)}
         </p>
-        {lockMessage && <div className="err">{lockMessage}</div>}
+        {lockMessage && <div className="err">{tr(lockMessage, lang)}</div>}
       </div>
 
       {!lockReason && (
       <div className="card">
-        <h2>The photograph</h2>
+        <h2>{bi('The photograph', 'ছবি', lang)}</h2>
         <p className="muted small">
-          One picture of the whole sheet, taken square on in good light. If the
-          sheet runs to more than one page, add them all before reading — they
-          are read together.
+          {bi('One picture of the whole sheet, taken square on in good light. If the sheet runs to more than one page, add them all before reading — they are read together.', 'ভালো আলোতে সোজাসুজি তোলা পুরো নম্বরপত্রের একটি ছবি। নম্বরপত্র এক পৃষ্ঠার বেশি হলে পড়ার আগে সব পৃষ্ঠা যোগ করুন — সব একসাথে পড়া হবে।', lang)}
         </p>
 
         {/*
@@ -410,7 +418,7 @@ export default function ScanMarks() {
         */}
         <div className="btn-row">
           <label className="btn">
-            Take a photograph
+            {bi('Take a photograph', 'ছবি তুলুন', lang)}
             <input
               type="file"
               accept="image/*"
@@ -420,7 +428,7 @@ export default function ScanMarks() {
             />
           </label>
           <label className="btn ghost">
-            Choose a photograph
+            {bi('Choose a photograph', 'ছবি বেছে নিন', lang)}
             <input
               type="file"
               accept="image/*"
@@ -435,15 +443,15 @@ export default function ScanMarks() {
           <div className="shots">
             {shots.map((s, i) => (
               <figure key={i} className="shot">
-                <img src={s.preview} alt={`Sheet ${i + 1}`} />
+                <img src={s.preview} alt={bi(`Sheet ${i + 1}`, `নম্বরপত্র ${fmtNum(i + 1, lang)}`, lang)} />
                 <figcaption>
-                  {s.width}×{s.height} · {sheetSizeLabel(s.base64)}
+                  {fmtNum(s.width, lang)}×{fmtNum(s.height, lang)} · {tr(sheetSizeLabel(s.base64), lang)}
                   <button
                     type="button"
                     className="link"
                     onClick={() => { setShots((w) => w.filter((_, j) => j !== i)); setRead(null); }}
                   >
-                    remove
+                    {tr('remove', lang)}
                   </button>
                 </figcaption>
               </figure>
@@ -457,50 +465,54 @@ export default function ScanMarks() {
             onClick={readIt}
             disabled={reading || busy || shots.length === 0 || !chosen || hasKey === false}
           >
-            {reading ? 'Reading…' : `Read ${shots.length || ''} sheet${shots.length === 1 ? '' : 's'}`}
+            {reading ? bi('Reading…', 'পড়া হচ্ছে…', lang) : bi(`Read ${shots.length || ''} sheet${shots.length === 1 ? '' : 's'}`, `${shots.length ? fmtNum(shots.length, lang) : ''}টি নম্বরপত্র পড়ুন`, lang)}
           </button>
         </div>
 
-        {problem && <p className="bad">{problem}</p>}
-        {note && <p className="good">{note}</p>}
+        {problem && <p className="bad">{tr(problem, lang)}</p>}
+        {note && <p className="good">{tr(note, lang)}</p>}
       </div>
       )}
 
       {!lockReason && checked && (
         <div className="card">
-          <h2>What was read</h2>
+          <h2>{bi('What was read', 'যা পড়া হয়েছে', lang)}</h2>
 
           {checked.findings.map((f, i) => (
             <p key={i} className={f.level === 'STOP' ? 'bad' : 'warn'}>
-              {f.level === 'STOP' ? 'Stop: ' : 'Check: '}{f.message}
+              {f.level === 'STOP' ? bi('Stop: ', 'থামুন: ', lang) : bi('Check: ', 'যাচাই করুন: ', lang)}{tr(f.message, lang)}
             </p>
           ))}
 
           {read && (
             <p className="muted small">
-              The sheet reads: {read.header.exam || '—'} {read.header.year},
-              class {read.header.className || '—'}, {read.header.subject || '—'}.
+              {bi(
+                `The sheet reads: ${read.header.exam || '—'} ${read.header.year}, class ${read.header.className || '—'}, ${read.header.subject || '—'}.`,
+                `নম্বরপত্রে লেখা আছে: ${read.header.exam ? trExamName(read.header.exam, lang) : '—'} ${fmtNum(read.header.year, lang)}, শ্রেণি ${read.header.className ? trClassName(read.header.className, lang) : '—'}, ${read.header.subject ? subjectDisplayName(read.header.subject, lang) : '—'}।`,
+                lang,
+              )}
             </p>
           )}
 
           <p className="muted small">
-            {checked.rows.length} row{checked.rows.length === 1 ? '' : 's'} had something
-            written on them. {ready} will be saved
-            {checked.held > 0 && `, ${checked.held} held back below`}.
-            {' '}A total is only a check — what gets stored is the parts.
+            {bi(
+              `${checked.rows.length} row${checked.rows.length === 1 ? '' : 's'} had something written on them. ${ready} will be saved${checked.held > 0 ? `, ${checked.held} held back below` : ''}. A total is only a check — what gets stored is the parts.`,
+              `${fmtNum(checked.rows.length, lang)}টি সারিতে কিছু লেখা ছিল। ${fmtNum(ready, lang)}টি সংরক্ষিত হবে${checked.held > 0 ? `, ${fmtNum(checked.held, lang)}টি নিচে আটকে রাখা হয়েছে` : ''}। মোট নম্বর শুধু যাচাইয়ের জন্য — সংরক্ষিত হয় অংশভিত্তিক নম্বর।`,
+              lang,
+            )}
           </p>
 
           <div style={{ overflowX: 'auto' }}>
             <table className="scan">
               <thead>
                 <tr>
-                  <th>Roll</th>
-                  <th>Student</th>
-                  {components.map((c) => <th key={c.name}>{c.name}<span className="of"> /{c.max}</span></th>)}
-                  {components.length === 0 && <th>Mark</th>}
-                  <th>Total written</th>
-                  <th>Adds up to</th>
-                  <th>Problem</th>
+                  <th>{tr('Roll', lang)}</th>
+                  <th>{tr('Student', lang)}</th>
+                  {components.map((c) => <th key={c.name}>{trPart(c.name, lang)}<span className="of"> /{fmtNum(c.max, lang)}</span></th>)}
+                  {components.length === 0 && <th>{tr('Mark', lang)}</th>}
+                  <th>{bi('Total written', 'লিখিত মোট', lang)}</th>
+                  <th>{bi('Adds up to', 'যোগফল', lang)}</th>
+                  <th>{bi('Problem', 'সমস্যা', lang)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -514,7 +526,7 @@ export default function ScanMarks() {
                         onChange={(e) => setRoll(r.index, e.target.value)}
                       />
                     </td>
-                    <td>{r.studentName || <span className="muted">—</span>}</td>
+                    <td>{r.studentName ? studentDisplayName(r.studentName, lang) : <span className="muted">—</span>}</td>
                     {components.map((c) => (
                       <td key={c.name}>
                         <input
@@ -544,11 +556,11 @@ export default function ScanMarks() {
                       />
                     </td>
                     <td className={r.written !== null && r.computed !== r.written ? 'bad' : ''}>
-                      {r.computed ?? '—'}
+                      {fmtNum(r.computed, lang)}
                     </td>
                     <td className="small">
-                      {r.problem ? <span className="bad">{r.problem}</span> : null}
-                      {!r.problem && r.note ? <span className="muted">{r.note}</span> : null}
+                      {r.problem ? <span className="bad">{tr(r.problem, lang)}</span> : null}
+                      {!r.problem && r.note ? <span className="muted">{tr(r.note, lang)}</span> : null}
                     </td>
                   </tr>
                 ))}
@@ -559,14 +571,14 @@ export default function ScanMarks() {
           <div className="actions">
             <button type="button" onClick={save} disabled={busy || stopped || ready === 0}>
               {stopped
-                ? 'Cannot save this sheet'
-                : `Save ${ready} mark${ready === 1 ? '' : 's'}`}
+                ? bi('Cannot save this sheet', 'এই নম্বরপত্র সংরক্ষণ করা যাবে না', lang)
+                : bi(`Save ${ready} mark${ready === 1 ? '' : 's'}`, `${fmtNum(ready, lang)}টি নম্বর সংরক্ষণ করুন`, lang)}
             </button>
-            <Link className="btn ghost" to="/marks">Type them in instead</Link>
+            <Link className="btn ghost" to="/marks">{bi('Type them in instead', 'বরং টাইপ করে দিন', lang)}</Link>
           </div>
           {exam?.published && (
             <p className="warn">
-              That exam is published. Unpublish it before a mark can be changed.
+              {bi('That exam is published. Unpublish it before a mark can be changed.', 'ওই পরীক্ষার ফলাফল প্রকাশিত। নম্বর বদলানোর আগে প্রকাশনা তুলে নিন।', lang)}
             </p>
           )}
         </div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth';
-import { studentDisplayName, useLang } from '../i18n';
+import { bi, fmtNum, schoolNameFor, studentDisplayName, tr, trClassName, useLang } from '../i18n';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { loadArchiveCohort } from '../data/archive';
 import { type StudentDetail } from '../data/people';
@@ -33,6 +33,10 @@ import {
  */
 export default function AttendanceMonthly({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
+  const trClassLabel = (lbl: string) => {
+    const idx = lbl.indexOf(' - ');
+    return idx > -1 ? `${trClassName(lbl.slice(0, idx), lang)} - ${lbl.slice(idx + 3)}` : trClassName(lbl, lang);
+  };
   const { access } = useAuth();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
@@ -63,10 +67,10 @@ export default function AttendanceMonthly({ archiveSession }: { archiveSession?:
         setArchiveCohort(cohort);
         setClassId((prev) => (visible.some((x) => x.classId === prev) ? prev : (visible[0]?.classId ?? '')));
         if (access.kind === 'staff' && access.role === 'CLASS_TEACHER' && visible.length === 0) {
-          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+          setProblem(bi('No class has been assigned to you yet. Ask an administrator to assign you in Classes.', 'আপনাকে এখনো কোনো শ্রেণি দেওয়া হয়নি। অ্যাডমিনকে শ্রেণি থেকে আপনাকে নির্ধারণ করতে বলুন।', lang));
         }
       })
-      .catch(() => setProblem('Could not read the class list.'))
+      .catch(() => setProblem(bi('Could not read the class list.', 'শ্রেণির তালিকা পড়া যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, [access, archiveSession]);
 
@@ -94,7 +98,7 @@ export default function AttendanceMonthly({ archiveSession }: { archiveSession?:
         setMarks(m);
         setProblem('');
       })
-      .catch(() => { if (live) setProblem('Could not read the month.'); })
+      .catch(() => { if (live) setProblem(bi('Could not read the month.', 'মাসের হাজিরা পড়া যায়নি।', lang)); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
   }, [classId, month, archiveSession, archiveCohort]);
@@ -129,44 +133,42 @@ export default function AttendanceMonthly({ archiveSession }: { archiveSession?:
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Monthly attendance</h1>
-        <h2>{archiveSession ? `Session ${archiveSession} · ` : ''}{section ? section.displayName : 'Pick a section'}</h2>
+        <h1>{tr('Monthly attendance', lang)}</h1>
+        <h2>{archiveSession ? bi(`Session ${archiveSession} · `, `শিক্ষাবর্ষ ${fmtNum(archiveSession, lang)} · `, lang) : ''}{section ? trClassLabel(section.displayName) : bi('Pick a section', 'একটি শাখা বেছে নিন', lang)}</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="cl">Section</label>
+            <label htmlFor="cl">{tr('Section', lang)}</label>
             <select id="cl" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {classes.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassLabel(c.displayName)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="mo">Month</label>
+            <label htmlFor="mo">{bi('Month', 'মাস', lang)}</label>
             <input id="mo" type="month" value={month}
                    onChange={(e) => setMonth(e.target.value)} />
           </div>
         </div>
 
         <div className="row">
-          <span>Working days this month</span>
-          <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{working.length}</span>
+          <span>{bi('Working days this month', 'এই মাসে কর্মদিবস', lang)}</span>
+          <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fmtNum(working.length, lang)}</span>
         </div>
         {holidays.length > 0 && (
           <div className="row">
-            <span>Holidays</span>
-            <span>{holidays.map((h) => `${h.date.slice(8)} ${h.name}`).join(', ')}</span>
+            <span>{bi('Holidays', 'ছুটির দিনসমূহ', lang)}</span>
+            <span>{holidays.map((h) => `${fmtNum(h.date.slice(8), lang)} ${tr(h.name, lang)}`).join(', ')}</span>
           </div>
         )}
 
         {problem && <div className="err">{problem}</div>}
-        {busy && <p>Working…</p>}
+        {busy && <p>{tr('Working…', lang)}</p>}
 
-        <button onClick={print} disabled={!rows.length}>Print landscape</button>
+        <button onClick={print} disabled={!rows.length}>{bi('Print landscape', 'ল্যান্ডস্কেপ প্রিন্ট', lang)}</button>
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-          P present, L late (counted present), A absent, E leave. The percentage is
-          of the days actually marked, not of the working days — a fortnight nobody
-          marked would otherwise read as a fortnight of truancy.
+          {bi('P present, L late (counted present), A absent, E leave. The percentage is of the days actually marked, not of the working days — a fortnight nobody marked would otherwise read as a fortnight of truancy.', 'P উপস্থিত, L বিলম্বে (উপস্থিত হিসেবে গণনা), A অনুপস্থিত, E ছুটি। শতকরা হার প্রকৃতপক্ষে হাজিরা দেওয়া দিনের ভিত্তিতে, কর্মদিবসের ভিত্তিতে নয় — নইলে দুই সপ্তাহ হাজিরা না নিলে তা দুই সপ্তাহের অনুপস্থিতি বলে মনে হতো।', lang)}
         </p>
       </div>
 
@@ -174,35 +176,35 @@ export default function AttendanceMonthly({ archiveSession }: { archiveSession?:
         <div className="print-sheet">
           <div style={{ textAlign: 'center', marginBottom: 10 }}>
             <div style={{ fontSize: 16, fontWeight: 700 }}>
-              {school?.instituteName ?? 'School'}
+              {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
             </div>
             <div style={{ fontWeight: 600 }}>
-              MONTHLY ATTENDANCE — {section?.displayName ?? ''}
+              {bi('MONTHLY ATTENDANCE', 'মাসিক উপস্থিতি', lang)} — {section ? trClassLabel(section.displayName) : ''}
             </div>
             <div style={{ fontSize: 12 }}>
-              {new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+              {tr(new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', {
                 month: 'long', year: 'numeric', timeZone: 'UTC',
-              })} · {working.length} working days
+              }), lang)} · {bi(`${working.length} working days`, `${fmtNum(working.length, lang)} কর্মদিবস`, lang)}
             </div>
           </div>
 
           {rows.length === 0 && !busy && (
-            <p style={{ color: 'var(--muted)', margin: 0 }}>No students in this section.</p>
+            <p style={{ color: 'var(--muted)', margin: 0 }}>{bi('No students in this section.', 'এই শাখায় কোনো শিক্ষার্থী নেই।', lang)}</p>
           )}
 
           {rows.length > 0 && (
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 9 }}>
               <thead>
                 <tr>
-                  <th style={{ border: '1px solid var(--line)', padding: '2px 3px' }}>Roll</th>
+                  <th style={{ border: '1px solid var(--line)', padding: '2px 3px' }}>{tr('Roll', lang)}</th>
                   <th style={{ border: '1px solid var(--line)', padding: '2px 4px',
-                               textAlign: 'left' }}>Name</th>
+                               textAlign: 'left' }}>{tr('Name', lang)}</th>
                   {days.map((d) => (
                     <th key={d} style={{
                       border: '1px solid var(--line)', padding: '2px 1px',
                       background: shade(d), width: 14,
-                    }} title={map.get(d) ?? ''}>
-                      {Number(d.slice(8))}
+                    }} title={tr(map.get(d) ?? '', lang)}>
+                      {fmtNum(Number(d.slice(8)), lang)}
                     </th>
                   ))}
                   <th style={{ border: '1px solid var(--line)', padding: '2px 3px' }}>P</th>
@@ -215,7 +217,7 @@ export default function AttendanceMonthly({ archiveSession }: { archiveSession?:
                 {rows.map((r) => (
                   <tr key={r.studentId}>
                     <td style={{ border: '1px solid var(--line)', padding: '2px 3px',
-                                 textAlign: 'center' }}>{r.rollNo}</td>
+                                 textAlign: 'center' }}>{fmtNum(r.rollNo, lang)}</td>
                     <td style={{ border: '1px solid var(--line)', padding: '2px 4px',
                                  whiteSpace: 'nowrap' }}>{studentDisplayName(r, lang)}</td>
                     {days.map((d) => (
@@ -224,19 +226,19 @@ export default function AttendanceMonthly({ archiveSession }: { archiveSession?:
                         textAlign: 'center', background: shade(d),
                         color: r.byDay[d] === 'A' ? '#b00020' : undefined,
                         fontWeight: r.byDay[d] === 'A' ? 700 : undefined,
-                      }} title={r.byDay[d] ? STATUS_LABEL[r.byDay[d]] : ''}>
+                      }} title={r.byDay[d] ? tr(STATUS_LABEL[r.byDay[d]], lang) : ''}>
                         {r.byDay[d] ?? ''}
                       </td>
                     ))}
                     <td style={{ border: '1px solid var(--line)', padding: '2px 3px',
-                                 textAlign: 'center' }}>{r.present}</td>
+                                 textAlign: 'center' }}>{fmtNum(r.present, lang)}</td>
                     <td style={{ border: '1px solid var(--line)', padding: '2px 3px',
-                                 textAlign: 'center' }}>{r.absent}</td>
+                                 textAlign: 'center' }}>{fmtNum(r.absent, lang)}</td>
                     <td style={{ border: '1px solid var(--line)', padding: '2px 3px',
-                                 textAlign: 'center' }}>{r.leave}</td>
+                                 textAlign: 'center' }}>{fmtNum(r.leave, lang)}</td>
                     <td style={{ border: '1px solid var(--line)', padding: '2px 3px',
                                  textAlign: 'center', fontWeight: 700 }}>
-                      {r.percent === null ? '—' : r.percent}
+                      {r.percent === null ? '—' : fmtNum(r.percent, lang)}
                     </td>
                   </tr>
                 ))}
@@ -249,11 +251,11 @@ export default function AttendanceMonthly({ archiveSession }: { archiveSession?:
               display: 'flex', justifyContent: 'space-between', marginTop: 34, fontSize: 11,
             }}>
               <div style={{ borderTop: '1px solid #000', paddingTop: 3, minWidth: 150 }}>
-                Class teacher
+                {bi('Class teacher', 'শ্রেণি শিক্ষক', lang)}
               </div>
               <div style={{ borderTop: '1px solid #000', paddingTop: 3, minWidth: 150,
                             textAlign: 'right' }}>
-                {school?.headTeacher ?? 'Head teacher'}
+                {school?.headTeacher ?? bi('Head teacher', 'প্রধান শিক্ষক', lang)}
               </div>
             </div>
           )}

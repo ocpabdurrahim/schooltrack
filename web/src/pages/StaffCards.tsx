@@ -107,7 +107,7 @@ export default function StaffCards() {
           <b>{schoolTitle}</b>
           <span>
             {school?.eiin
-              ? `${bi('EIIN', 'EIIN', lang)} ${fmtNum(school.eiin, lang)}`
+              ? `${bi('EIIN', 'ইআইআইএন', lang)} ${fmtNum(school.eiin, lang)}`
               : bi('Staff identity card', 'শিক্ষক/কর্মচারী পরিচয়পত্র', lang)}
             {school?.sessionLabel ? ` · ${fmtNum(school.sessionLabel, lang)}` : ''}
           </span>

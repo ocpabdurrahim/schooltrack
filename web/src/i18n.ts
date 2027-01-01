@@ -576,6 +576,40 @@ const PHRASES: Record<string, string> = {
   'Collected Fees by Category': 'খাত অনুযায়ী আদায়কৃত ফি',
   'Annual / One-Time': 'বার্ষিক / এককালীন',
   'Per Absence Day': 'প্রতি অনুপস্থিতির দিন',
+  Cheque: 'চেক',
+  'Head Teacher': 'প্রধান শিক্ষক',
+  'Repair and maintenance': 'মেরামত ও রক্ষণাবেক্ষণ',
+  Basic: 'মূল বেতন',
+  'House rent': 'বাড়ি ভাড়া',
+  Medical: 'চিকিৎসা ভাতা',
+  Transport: 'যাতায়াত ভাতা',
+  'Other allowance': 'অন্যান্য ভাতা',
+  'Provident fund': 'ভবিষ্য তহবিল',
+  Tax: 'আয়কর',
+  'Other deduction': 'অন্যান্য কর্তন',
+  'Every month': 'প্রতি মাসে',
+  'Once a session': 'শিক্ষাবর্ষে একবার',
+  'Per exam / term': 'প্রতি পরীক্ষা / পর্বে',
+  'Per absence day': 'প্রতি অনুপস্থিতির দিন',
+  'Victory Day': 'বিজয় দিবস',
+  'Independence Day': 'স্বাধীনতা দিবস',
+  'International Mother Language Day': 'আন্তর্জাতিক মাতৃভাষা দিবস',
+  'Eid Vacation': 'ঈদের ছুটি',
+  'Eid-ul-Fitr': 'ঈদুল ফিতর',
+  'Eid-ul-Adha': 'ঈদুল আজহা',
+  'Durga Puja': 'দুর্গাপূজা',
+  'Winter Vacation': 'শীতকালীন ছুটি',
+  'Summer Vacation': 'গ্রীষ্মকালীন ছুটি',
+  General: 'সাধারণ',
+  Christian: 'খ্রিস্টান',
+  Buddhist: 'বৌদ্ধ',
+  'New roll': 'নতুন রোল',
+  'Assistant Teacher': 'সহকারী শিক্ষক',
+  'Senior Teacher': 'জ্যেষ্ঠ শিক্ষক',
+  Retired: 'অবসরপ্রাপ্ত',
+  Sci: 'বিজ্ঞান',
+  Hum: 'মানবিক',
+  Bus: 'ব্যবসায় শিক্ষা',
   Settled: 'পরিশোধিত',
   Unpaid: 'অপরিশোধিত',
   Partial: 'আংশিক',
@@ -747,6 +781,9 @@ export function tr(en: string, lang: Lang = currentLang): string {
   }
   if ((m = en.match(/^Monthly\s*\((\d+)x\/year\)$/i))) {
     return `মাসিক (বছরে ${toBanglaDigits(m[1])} বার)`;
+  }
+  if ((m = en.match(/^(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})$/i))) {
+    return `${MONTHS_BN[m[1].toLowerCase()]} ${toBanglaDigits(m[2])}`;
   }
   if ((m = en.match(/^Per Term\s*\((\d+)x\/year\)$/i))) {
     return `প্রতি পর্বে (বছরে ${toBanglaDigits(m[1])} বার)`;

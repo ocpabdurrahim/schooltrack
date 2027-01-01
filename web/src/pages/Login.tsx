@@ -111,25 +111,38 @@ export default function Login() {
 
         <p style={{ fontSize: 14, marginTop: 14 }}>
           <button className="link" type="button" onClick={forgot} disabled={busy}>
-            Forgot your password?
+            {bi('Forgot your password?', 'পাসওয়ার্ড ভুলে গেছেন?', lang)}
           </button>
         </p>
 
         <p style={{ fontSize: 14, marginTop: 18, color: 'var(--muted)' }}>
-          On a phone? <Link to="/app">Get the Android app</Link> — same account,
-          same records.
+          {lang === 'bn' ? (
+            <>ফোনে ব্যবহার করছেন? <Link to="/app">অ্যান্ড্রয়েড অ্যাপ নিন</Link> — একই
+              অ্যাকাউন্ট, একই তথ্য।</>
+          ) : (
+            <>On a phone? <Link to="/app">Get the Android app</Link> — same account,
+              same records.</>
+          )}
         </p>
 
         {/* Most people arriving here want a result or a notice, not an
             account. Saying so on the sign-in page saves them asking. */}
         <p style={{ fontSize: 14, marginTop: 10, color: 'var(--muted)' }}>
-          Looking for a result, a notice or an exam routine?{' '}
-          <Link to="/p">Open the public page</Link> — no account needed.
+          {lang === 'bn' ? (
+            <>ফলাফল, নোটিশ বা পরীক্ষার রুটিন খুঁজছেন?{' '}
+              <Link to="/p">পাবলিক পেজ খুলুন</Link> — অ্যাকাউন্ট লাগবে না।</>
+          ) : (
+            <>Looking for a result, a notice or an exam routine?{' '}
+              <Link to="/p">Open the public page</Link> — no account needed.</>
+          )}
         </p>
 
         <p style={{ fontSize: 14, marginTop: 18, color: 'var(--muted)' }}>
-          No account? Accounts are made by the school. Ask your administrator —
-          they create it and give you the password.
+          {bi(
+            'No account? Accounts are made by the school. Ask your administrator — they create it and give you the password.',
+            'অ্যাকাউন্ট নেই? অ্যাকাউন্ট বিদ্যালয় থেকে তৈরি করা হয়। আপনার অ্যাডমিনকে বলুন — তিনি অ্যাকাউন্ট তৈরি করে পাসওয়ার্ড দেবেন।',
+            lang,
+          )}
         </p>
       </div>
     </div>

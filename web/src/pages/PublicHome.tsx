@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LanguageToggle from '../components/LanguageToggle';
-import { bi, fmtNum, schoolAddressFor, schoolNameFor, subjectDisplayName, tr, trClassName, trExamName, useLang } from '../i18n';
+import { bi, fmtNum, schoolAddressFor, schoolNameFor, subjectDisplayName, tr, trClassName, trExamName, useLang, type Lang } from '../i18n';
 import PublicCarousel from './PublicCarousel';
 import PublicCourses from './PublicCourses';
 import PublicSignupForm from './PublicSignupForm';
@@ -62,11 +62,11 @@ import {
  */
 
 /** "4 December 2026" -- the way a notice is dated here, not an ISO string. */
-function longDate(iso: string): string {
+function longDate(iso: string, lang: Lang = 'en'): string {
   if (!iso) return '';
   const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  if (Number.isNaN(d.getTime())) return fmtNum(iso, lang);
+  return d.toLocaleDateString(lang === 'bn' ? 'bn-BD' : undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
@@ -77,13 +77,14 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
  * Returns null for a date that will not parse, and the caller then leaves the
  * block out rather than printing "NaN" next to a real notice.
  */
-function dayMonth(iso: string): { d: string; m: string } | null {
+function dayMonth(iso: string, lang: Lang = 'en'): { d: string; m: string } | null {
   if (!iso) return null;
   const date = new Date(`${iso}T00:00:00`);
   if (Number.isNaN(date.getTime())) return null;
+  const locale = lang === 'bn' ? 'bn-BD' : undefined;
   return {
-    d: date.toLocaleDateString(undefined, { day: 'numeric' }),
-    m: date.toLocaleDateString(undefined, { month: 'short' }),
+    d: date.toLocaleDateString(locale, { day: 'numeric' }),
+    m: date.toLocaleDateString(locale, { month: 'short' }),
   };
 }
 
@@ -95,7 +96,8 @@ function initials(name: string): string {
 }
 
 function DayBox({ iso, accent }: { iso: string; accent?: boolean }) {
-  const dm = dayMonth(iso);
+  const lang = useLang();
+  const dm = dayMonth(iso, lang);
   if (!dm) return <div />;
   return (
     <div className={accent ? 'pub-daybox accent' : 'pub-daybox'} aria-hidden="true">
@@ -117,6 +119,7 @@ function DayBox({ iso, accent }: { iso: string; accent?: boolean }) {
  * nobody has scrolled this far when the page first paints.
  */
 function StaffCard({ m }: { m: PublicStaffMember }) {
+  const lang = useLang();
   return (
     <div className="pub-staff-card">
       {m.jpeg ? (
@@ -132,7 +135,7 @@ function StaffCard({ m }: { m: PublicStaffMember }) {
           <div className="pub-staff-name-bn" lang="bn">{m.nameBn}</div>
         ) : null}
         {m.designation ? <div className="pub-staff-role">{m.designation}</div> : null}
-        {m.subject ? <div className="pub-staff-subject">{m.subject}</div> : null}
+        {m.subject ? <div className="pub-staff-subject">{subjectDisplayName(m.subject, lang)}</div> : null}
       </div>
     </div>
   );
@@ -140,10 +143,11 @@ function StaffCard({ m }: { m: PublicStaffMember }) {
 
 /** One figure in the strip. Left out entirely when it is zero. */
 function Stat({ n, label }: { n: number; label: string }) {
+  const lang = useLang();
   if (n <= 0) return null;
   return (
     <div className="pub-stat">
-      <span className="pub-stat-n">{n.toLocaleString()}</span>
+      <span className="pub-stat-n">{fmtNum(n.toLocaleString(), lang)}</span>
       <span className="pub-stat-l">{label}</span>
     </div>
   );
@@ -183,7 +187,7 @@ export default function PublicHome() {
       } catch {
         // One message, not a stack trace: the reader can do nothing about it
         // either way, and this page has no sign-in to blame.
-        if (live) setProblem('The noticeboard could not be loaded just now.');
+        if (live) setProblem(bi('The noticeboard could not be loaded just now.', 'নোটিশবোর্ডটি এখন লোড করা যায়নি।', lang));
       } finally {
         if (live) setLoading(false);
       }
@@ -250,7 +254,7 @@ export default function PublicHome() {
     .filter(resultAwaited)
     .sort((a, b) => (a.publishDate ?? '').localeCompare(b.publishDate ?? ''));
 
-  const name = school?.schoolName || 'School noticeboard';
+  const name = school?.schoolName || bi('School noticeboard', 'বিদ্যালয়ের নোটিশবোর্ড', lang);
   const displayName = school?.schoolName
     ? schoolNameFor(school.schoolName, school.schoolNameBn, lang)
     : name;
@@ -280,7 +284,7 @@ export default function PublicHome() {
                   <span className="pub-item-title">{n.title}</span>
                   {n.pinned ? <span className="pub-tag">{bi('pinned', 'গুরুত্বপূর্ণ', lang)}</span> : null}
                 </div>
-                <div className="pub-item-sub">{longDate(n.date)}</div>
+                <div className="pub-item-sub">{longDate(n.date, lang)}</div>
                 <div className="pub-item-body">{n.body}</div>
               </div>
             </article>
@@ -306,7 +310,7 @@ export default function PublicHome() {
                   .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime))
                   .map((r, i) => (
                     <tr key={i}>
-                      <td>{fmtNum(longDate(r.date), lang)}</td>
+                      <td>{fmtNum(longDate(r.date, lang), lang)}</td>
                       <td>{fmtNum(`${r.startTime}–${r.endTime}`, lang)}</td>
                       <td>{trClassName(exam.classNames?.[r.classId] ?? r.classId, lang)}</td>
                       <td>{subjectDisplayName(r.subjectName, lang)}</td>
@@ -324,15 +328,15 @@ export default function PublicHome() {
     <>
       {upcoming.length ? (
         <section className="pub-card" aria-labelledby="pub-upcoming">
-          <h2 className="pub-h2" id="pub-upcoming">What is coming up</h2>
+          <h2 className="pub-h2" id="pub-upcoming">{bi('What is coming up', 'আসন্ন অনুষ্ঠান', lang)}</h2>
           {upcoming.map((e) => (
             <article className="pub-item" key={e.eventId}>
               <DayBox iso={e.date} accent />
               <div>
                 <div className="pub-item-title">{e.title}</div>
                 <div className="pub-item-sub">
-                  {longDate(e.date)}
-                  {e.endDate && e.endDate !== e.date ? ` – ${longDate(e.endDate)}` : ''}
+                  {longDate(e.date, lang)}
+                  {e.endDate && e.endDate !== e.date ? ` – ${longDate(e.endDate, lang)}` : ''}
                   {e.place ? ` · ${e.place}` : ''}
                 </div>
                 {e.detail ? <div className="pub-item-body">{e.detail}</div> : null}
@@ -344,11 +348,11 @@ export default function PublicHome() {
 
       {past.length ? (
         <section className="pub-card" aria-labelledby="pub-earlier">
-          <h2 className="pub-h2" id="pub-earlier">Earlier</h2>
+          <h2 className="pub-h2" id="pub-earlier">{bi('Earlier', 'পূর্বের অনুষ্ঠান', lang)}</h2>
           {past.map((e) => (
             <div className="pub-past" key={e.eventId}>
               <span>{e.title}</span>
-              <span>{longDate(e.date)}</span>
+              <span>{longDate(e.date, lang)}</span>
             </div>
           ))}
         </section>
@@ -415,23 +419,23 @@ export default function PublicHome() {
 
         {showFigures && figures ? (
           <section className="pub-stats-card" aria-labelledby="pub-figures">
-            <h2 className="pub-h2" id="pub-figures">The school in figures</h2>
+            <h2 className="pub-h2" id="pub-figures">{bi('The school in figures', 'সংখ্যায় বিদ্যালয়', lang)}</h2>
             <div className="pub-stats">
-              <Stat n={figures.students} label="Students" />
-              <Stat n={figures.teachers} label="Teachers" />
-              <Stat n={figures.nonTeaching} label="Other staff" />
-              <Stat n={figures.classes} label="Classes" />
+              <Stat n={figures.students} label={tr('Students', lang)} />
+              <Stat n={figures.teachers} label={bi('Teachers', 'শিক্ষক', lang)} />
+              <Stat n={figures.nonTeaching} label={bi('Other staff', 'অন্যান্য কর্মচারী', lang)} />
+              <Stat n={figures.classes} label={tr('Classes', lang)} />
             </div>
             {figures.countedOn ? (
               <p className="pub-quiet pub-counted">
-                Counted on {longDate(figures.countedOn)}.
+                {bi(`Counted on ${longDate(figures.countedOn)}.`, `${longDate(figures.countedOn, lang)} তারিখে গণনা করা হয়েছে।`, lang)}
               </p>
             ) : null}
           </section>
         ) : null}
 
         {loading ? (
-          <div className="pub-card"><p className="pub-quiet">Loading…</p></div>
+          <div className="pub-card"><p className="pub-quiet">{tr('Loading…', lang)}</p></div>
         ) : null}
         {problem ? (
           <div className="pub-card"><p className="pub-quiet pub-bad">{problem}</p></div>
@@ -439,16 +443,19 @@ export default function PublicHome() {
 
         {awaited.length ? (
           <section className="pub-callout" aria-labelledby="pub-due">
-            <h2 className="pub-h2" id="pub-due">When results are due</h2>
+            <h2 className="pub-h2" id="pub-due">{bi('When results are due', 'ফলাফল প্রকাশের তারিখ', lang)}</h2>
             {awaited.map((e) => (
               <div className="pub-due" key={e.examId}>
-                <strong>{e.examName} {e.examYear}</strong>
+                <strong>{trExamName(`${e.examName} ${e.examYear}`, lang)}</strong>
                 <div className="pub-due-when">{publishDueText(e)}</div>
               </div>
             ))}
             <p className="pub-quiet" style={{ marginTop: 12 }}>
-              The results go up here when the school publishes them. Please look
-              again on the day.
+              {bi(
+                'The results go up here when the school publishes them. Please look again on the day.',
+                'বিদ্যালয় ফলাফল প্রকাশ করলে এখানেই দেখা যাবে। অনুগ্রহ করে ওই দিন আবার দেখুন।',
+                lang,
+              )}
             </p>
           </section>
         ) : null}
@@ -462,10 +469,13 @@ export default function PublicHome() {
 
         {nothingYet ? (
           <div className="pub-card">
-            <h2 className="pub-h2">Nothing on the board yet</h2>
+            <h2 className="pub-h2">{bi('Nothing on the board yet', 'বোর্ডে এখনো কিছু নেই', lang)}</h2>
             <p className="pub-quiet">
-              Notices, events and exam routines will appear here as the school
-              puts them up.
+              {bi(
+                'Notices, events and exam routines will appear here as the school puts them up.',
+                'বিদ্যালয় নোটিশ, অনুষ্ঠান ও পরীক্ষার রুটিন প্রকাশ করলে সেগুলো এখানে দেখা যাবে।',
+                lang,
+              )}
             </p>
           </div>
         ) : null}
@@ -481,10 +491,10 @@ export default function PublicHome() {
 
         {people.teaching.length || people.nonTeaching.length ? (
           <section className="pub-card" aria-labelledby="pub-staff">
-            <h2 className="pub-h2" id="pub-staff">Teachers and staff</h2>
+            <h2 className="pub-h2" id="pub-staff">{bi('Teachers and staff', 'শিক্ষক ও কর্মচারী', lang)}</h2>
             {people.teaching.length ? (
               <>
-                <h3 className="pub-h3">Teaching staff</h3>
+                <h3 className="pub-h3">{bi('Teaching staff', 'শিক্ষকমণ্ডলী', lang)}</h3>
                 <div className="pub-staff">
                   {people.teaching.map((m) => <StaffCard key={m.staffId} m={m} />)}
                 </div>
@@ -492,7 +502,7 @@ export default function PublicHome() {
             ) : null}
             {people.nonTeaching.length ? (
               <>
-                <h3 className="pub-h3">Office and support staff</h3>
+                <h3 className="pub-h3">{bi('Office and support staff', 'অফিস ও সহায়ক কর্মচারী', lang)}</h3>
                 <div className="pub-staff">
                   {people.nonTeaching.map((m) => <StaffCard key={m.staffId} m={m} />)}
                 </div>
@@ -503,7 +513,7 @@ export default function PublicHome() {
 
         {committee.length ? (
           <section className="pub-card" aria-labelledby="pub-committee">
-            <h2 className="pub-h2" id="pub-committee">Managing committee</h2>
+            <h2 className="pub-h2" id="pub-committee">{bi('Managing committee', 'ব্যবস্থাপনা কমিটি', lang)}</h2>
             <div className="pub-people">
               {committee.map((m, i) => (
                 <div className="pub-person" key={`${m.name}-${i}`}>
@@ -520,7 +530,7 @@ export default function PublicHome() {
 
         {address || place.landmark ? (
           <section className="pub-card" aria-labelledby="pub-where">
-            <h2 className="pub-h2" id="pub-where">Where the school is</h2>
+            <h2 className="pub-h2" id="pub-where">{bi('Where the school is', 'বিদ্যালয়ের অবস্থান', lang)}</h2>
             <div className="pub-where">
               <div>
                 {address ? <div className="pub-where-line">{address}</div> : null}
@@ -534,7 +544,7 @@ export default function PublicHome() {
                    this opens whatever map app the phone already has. */
                 <a className="pub-btn ghost dark" href={where}
                    target="_blank" rel="noreferrer noopener">
-                  Open in Maps
+                  {bi('Open in Maps', 'ম্যাপে খুলুন', lang)}
                 </a>
               ) : null}
             </div>
@@ -547,25 +557,25 @@ export default function PublicHome() {
           <div className="pub-foot-grid">
             {school?.phone ? (
               <div>
-                <div className="pub-foot-lab">Telephone</div>
-                <div className="pub-foot-val"><a href={`tel:${school.phone}`}>{school.phone}</a></div>
+                <div className="pub-foot-lab">{bi('Telephone', 'টেলিফোন', lang)}</div>
+                <div className="pub-foot-val"><a href={`tel:${school.phone}`}>{fmtNum(school.phone, lang)}</a></div>
               </div>
             ) : null}
             {school?.email ? (
               <div>
-                <div className="pub-foot-lab">Email</div>
+                <div className="pub-foot-lab">{bi('Email', 'ইমেইল', lang)}</div>
                 <div className="pub-foot-val"><a href={`mailto:${school.email}`}>{school.email}</a></div>
               </div>
             ) : null}
             {school?.headTeacher ? (
               <div>
-                <div className="pub-foot-lab">Head teacher</div>
+                <div className="pub-foot-lab">{bi('Head teacher', 'প্রধান শিক্ষক', lang)}</div>
                 <div className="pub-foot-val">{school.headTeacher}</div>
               </div>
             ) : null}
           </div>
           <div className="pub-foot-end">
-            {name}{address ? ` · ${address}` : ''}
+            {displayName}{address ? ` · ${address}` : ''}
           </div>
         </div>
       </footer>

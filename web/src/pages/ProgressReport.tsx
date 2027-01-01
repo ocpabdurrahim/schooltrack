@@ -37,6 +37,7 @@ import { bi, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayName, subjec
  * sheet: who to compare, and how it prints.
  */
 export default function ProgressReport({ archiveSession }: { archiveSession?: string } = {}) {
+  const lang = useLang();
   const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -85,10 +86,10 @@ export default function ProgressReport({ archiveSession }: { archiveSession?: st
         setBeforeId(scopedExams[1]?.examId ?? scopedExams[0]?.examId ?? '');
         setClassId(scopedClasses[0]?.classId ?? '');
         if (isCt && scopedClasses.length === 0) {
-          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+          setProblem(bi('No class has been assigned to you yet. Ask an administrator to assign you in Classes.', 'আপনাকে এখনো কোনো শ্রেণির দায়িত্ব দেওয়া হয়নি। শ্রেণি ও শাখা পেজ থেকে দায়িত্ব দিতে অ্যাডমিনকে বলুন।', lang));
         }
       })
-      .catch(() => setProblem('Could not read the exams.'))
+      .catch(() => setProblem(bi('Could not read the exams.', 'পরীক্ষার তালিকা পড়া যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, [access, archiveSession]);
 
@@ -121,7 +122,7 @@ export default function ProgressReport({ archiveSession }: { archiveSession?: st
         setAttendanceByStudent(attendanceBreakdown(union, attMarks));
         setProblem('');
       } catch {
-        if (live) setProblem('Could not read that section.');
+        if (live) setProblem(bi('Could not read that section.', 'ওই শাখার তথ্য পড়া যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
@@ -167,59 +168,66 @@ export default function ProgressReport({ archiveSession }: { archiveSession?: st
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Progress report</h1>
+        <h1>{tr('Progress report', lang)}</h1>
         <h2>
-          {archiveSession ? `Session ${archiveSession} · ` : ''}
-          Two exams side by side, one sheet per student
-          {section ? ` · ${section.displayName}` : ''}
+          {bi(
+            `${archiveSession ? `Session ${archiveSession} · ` : ''}Two exams side by side, one sheet per student${section ? ` · ${section.displayName}` : ''}`,
+            `${archiveSession ? `শিক্ষাবর্ষ ${fmtNum(archiveSession, lang)} · ` : ''}পাশাপাশি দুই পরীক্ষা, প্রতি শিক্ষার্থীর জন্য একটি শিট${section ? ` · ${trClassName(section.displayName, lang)}` : ''}`,
+            lang,
+          )}
         </h2>
         {!busy && exams.length === 0 && archiveSession && (
           <p style={{ color: 'var(--muted)', fontSize: 13.5, marginTop: 4 }}>
-            No exams found for Session {archiveSession}.
+            {bi(
+              `No exams found for Session ${archiveSession}.`,
+              `শিক্ষাবর্ষ ${fmtNum(archiveSession, lang)}-এর কোনো পরীক্ষা পাওয়া যায়নি।`,
+              lang,
+            )}
           </p>
         )}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="pgb">Earlier exam</label>
+            <label htmlFor="pgb">{bi('Earlier exam', 'আগের পরীক্ষা', lang)}</label>
             <select id="pgb" value={beforeId} onChange={(e) => setBeforeId(e.target.value)}>
               {exams.map((e) => (
                 <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}
+                  {trExamName(examLabel(e), lang)}
                 </option>
               ))}
             </select>
           </div>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="pga">Later exam</label>
+            <label htmlFor="pga">{bi('Later exam', 'পরের পরীক্ষা', lang)}</label>
             <select id="pga" value={afterId} onChange={(e) => setAfterId(e.target.value)}>
               {exams.map((e) => (
                 <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}{e.published ? '' : ' (not published)'}
+                  {trExamName(examLabel(e), lang)}
+                  {e.published ? '' : bi(' (not published)', ' (প্রকাশিত নয়)', lang)}
                 </option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="pgc">Section</label>
+            <label htmlFor="pgc">{tr('Section', lang)}</label>
             <select id="pgc" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {classes.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassName(c.displayName, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '0 1 130px' }}>
-            <label htmlFor="pgr">One roll only</label>
-            <input id="pgr" inputMode="numeric" placeholder="all" value={only}
+            <label htmlFor="pgr">{bi('One roll only', 'শুধু একটি রোল', lang)}</label>
+            <input id="pgr" inputMode="numeric" placeholder={bi('all', 'সবাই', lang)} value={only}
                    onChange={(e) => setOnly(e.target.value.replace(/[^\d]/g, ''))} />
           </div>
           <div style={{ flex: '1 1 190px' }}>
-            <label htmlFor="pgs">Sort by</label>
+            <label htmlFor="pgs">{bi('Sort by', 'সাজানোর ক্রম', lang)}</label>
             <select id="pgs" value={sortBy} onChange={(e) => setSortBy(e.target.value as ProgressSort)}>
-              <option value="roll">Roll number</option>
-              {combined && <option value="merit-combined">Merit list (combined)</option>}
-              <option value="merit-after">Merit list (later exam)</option>
-              <option value="merit-before">Merit list (earlier exam)</option>
+              <option value="roll">{bi('Roll number', 'রোল নম্বর', lang)}</option>
+              {combined && <option value="merit-combined">{bi('Merit list (combined)', 'মেধাতালিকা (সম্মিলিত)', lang)}</option>}
+              <option value="merit-after">{bi('Merit list (later exam)', 'মেধাতালিকা (পরের পরীক্ষা)', lang)}</option>
+              <option value="merit-before">{bi('Merit list (earlier exam)', 'মেধাতালিকা (আগের পরীক্ষা)', lang)}</option>
             </select>
           </div>
         </div>
@@ -229,37 +237,37 @@ export default function ProgressReport({ archiveSession }: { archiveSession?: st
           display: 'flex', flexDirection: 'column', gap: 8,
         }}>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-            <strong style={{ fontSize: 13.5, minWidth: 150 }}>{examLabel(earlier)}:</strong>
+            <strong style={{ fontSize: 13.5, minWidth: 150 }}>{trExamName(examLabel(earlier), lang)}:</strong>
             <label style={{
               display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
             }}>
               <input type="checkbox" checked={hideBeforeAbsent} style={{ width: 'auto', margin: 0 }}
                      onChange={(e) => setHideBeforeAbsent(e.target.checked)} />
-              <span>Hide absent</span>
+              <span>{bi('Hide absent', 'অনুপস্থিত শিক্ষার্থী লুকান', lang)}</span>
             </label>
             <label style={{
               display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
             }}>
               <input type="checkbox" checked={hideBeforeUnentered} style={{ width: 'auto', margin: 0 }}
                      onChange={(e) => setHideBeforeUnentered(e.target.checked)} />
-              <span>Hide marks not entered</span>
+              <span>{tr('Hide marks not entered', lang)}</span>
             </label>
           </div>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-            <strong style={{ fontSize: 13.5, minWidth: 150 }}>{examLabel(later)}:</strong>
+            <strong style={{ fontSize: 13.5, minWidth: 150 }}>{trExamName(examLabel(later), lang)}:</strong>
             <label style={{
               display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
             }}>
               <input type="checkbox" checked={hideAfterAbsent} style={{ width: 'auto', margin: 0 }}
                      onChange={(e) => setHideAfterAbsent(e.target.checked)} />
-              <span>Hide absent</span>
+              <span>{bi('Hide absent', 'অনুপস্থিত শিক্ষার্থী লুকান', lang)}</span>
             </label>
             <label style={{
               display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', margin: 0,
             }}>
               <input type="checkbox" checked={hideAfterUnentered} style={{ width: 'auto', margin: 0 }}
                      onChange={(e) => setHideAfterUnentered(e.target.checked)} />
-              <span>Hide marks not entered</span>
+              <span>{tr('Hide marks not entered', lang)}</span>
             </label>
           </div>
           <div>
@@ -277,13 +285,19 @@ export default function ProgressReport({ archiveSession }: { archiveSession?: st
                          setSortBy('merit-after');
                        }
                      }} />
-              <span>Count a percentage from both exams</span>
+              <span>{bi('Count a percentage from both exams', 'দুই পরীক্ষা মিলিয়ে শতকরা হিসাব করুন', lang)}</span>
             </label>
           </div>
 
           {combined && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 14 }}>{examLabel(earlier)} counts</span>
+              <span style={{ fontSize: 14 }}>
+                {bi(
+                  `${examLabel(earlier)} counts`,
+                  `${trExamName(examLabel(earlier), lang)}-এর ওজন`,
+                  lang,
+                )}
+              </span>
               <input
                 inputMode="numeric"
                 value={String(earlierShare)}
@@ -294,16 +308,23 @@ export default function ProgressReport({ archiveSession }: { archiveSession?: st
                 style={{ width: 64, textAlign: 'right' }}
               />
               <span style={{ fontSize: 14 }}>
-                % &nbsp;·&nbsp; {examLabel(later)} counts {100 - earlierShare}%
+                % &nbsp;·&nbsp;{' '}
+                {bi(
+                  `${examLabel(later)} counts ${100 - earlierShare}%`,
+                  `${trExamName(examLabel(later), lang)}-এর ওজন ${fmtNum(100 - earlierShare, lang)}%`,
+                  lang,
+                )}
               </span>
             </div>
           )}
 
           {combined && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '8px 0 0' }}>
-              Each exam becomes a percentage first and the two are then weighed, so
-              the split means what it says even when the papers are out of different
-              totals. A subject only one exam marked gets a dash, not a nought.
+              {bi(
+                'Each exam becomes a percentage first and the two are then weighed, so the split means what it says even when the papers are out of different totals. A subject only one exam marked gets a dash, not a nought.',
+                'প্রতিটি পরীক্ষাকে আগে শতকরায় রূপান্তর করে তারপর ওজন দেওয়া হয়, তাই পত্রগুলোর পূর্ণমান আলাদা হলেও বিভাজনের অর্থ ঠিক থাকে। যে বিষয়ে শুধু একটি পরীক্ষায় নম্বর আছে, সেখানে শূন্যের বদলে ড্যাশ (—) বসে।',
+                lang,
+              )}
             </p>
           )}
         </div>
@@ -312,30 +333,50 @@ export default function ProgressReport({ archiveSession }: { archiveSession?: st
           <button onClick={() => window.print()}
                   disabled={busy || same || !wanted.length}
                   style={{ marginTop: 0 }}>
-            Print {wanted.length} report{wanted.length === 1 ? '' : 's'}
+            {bi(
+              `Print ${wanted.length} report${wanted.length === 1 ? '' : 's'}`,
+              `${fmtNum(wanted.length, lang)}টি প্রগতিপত্র প্রিন্ট করুন`,
+              lang,
+            )}
           </button>
           {!busy && !same && filtered && base.length > 0 && (
             <span style={{ color: 'var(--muted)', fontSize: 13 }}>
-              Showing {wanted.length} of {base.length}
-              {hiddenCount > 0 ? ` (${hiddenCount} filtered out)` : ''}
+              {bi(
+                `Showing ${wanted.length} of ${base.length}${hiddenCount > 0 ? ` (${hiddenCount} filtered out)` : ''}`,
+                `${fmtNum(base.length, lang)} জনের মধ্যে ${fmtNum(wanted.length, lang)} জন দেখানো হচ্ছে${hiddenCount > 0 ? ` (${fmtNum(hiddenCount, lang)} জন ফিল্টারে বাদ)` : ''}`,
+                lang,
+              )}
             </span>
           )}
         </div>
 
         {same && (
           <p style={{ color: 'var(--warn)', fontSize: 14, marginBottom: 0 }}>
-            Pick two <strong>different</strong> exams. An exam compared with itself
-            has nothing to report.
+            {lang === 'bn' ? (
+              <>
+                দুটি <strong>ভিন্ন</strong> পরীক্ষা বেছে নিন। একটি পরীক্ষাকে নিজের সঙ্গে
+                তুলনা করলে দেখানোর কিছু থাকে না।
+              </>
+            ) : (
+              <>
+                Pick two <strong>different</strong> exams. An exam compared with itself
+                has nothing to report.
+              </>
+            )}
           </p>
         )}
         {problem && <p className="err">{problem}</p>}
         {!busy && !same && wanted.length === 0 && (
           <p style={{ color: 'var(--muted)', marginBottom: 0 }}>
             {only.trim()
-              ? `No roll ${only.trim()} in this section${filtered ? ' matching the active filters' : ''}.`
+              ? bi(
+                  `No roll ${only.trim()} in this section${filtered ? ' matching the active filters' : ''}.`,
+                  `এই শাখায় ${fmtNum(only.trim(), lang)} রোলের কোনো শিক্ষার্থী নেই${filtered ? ' (সক্রিয় ফিল্টার অনুযায়ী)' : ''}।`,
+                  lang,
+                )
               : after.length === 0
-                ? 'No students here yet.'
-                : 'No students match the active filters.'}
+                ? bi('No students here yet.', 'এখানে এখনো কোনো শিক্ষার্থী নেই।', lang)
+                : bi('No students match the active filters.', 'সক্রিয় ফিল্টারের সঙ্গে কোনো শিক্ষার্থী মেলেনি।', lang)}
           </p>
         )}
       </div>
@@ -528,7 +569,7 @@ function Report({
             <tr>
               {[0, 1].map((side) => (
                 <Fragment key={side}>
-                  <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">{tr('Highest', lang)}</th>
+                  <th style={side === 1 ? bdExamL : bdC} title={bi('Highest marks in section', 'শাখায় সর্বোচ্চ নম্বর', lang)}>{tr('Highest', lang)}</th>
                   {labels.map((l) => (
                     <th key={side + '-' + l} style={bdC}>{lang === 'bn' ? trPart(l, lang) : shortPart(l)}</th>
                   ))}
@@ -673,7 +714,7 @@ function Report({
               <tr key={row.name}>
                 <td style={bd}>{row.name}</td>
                 <td style={bdC}>{num(row.s.total)}</td>
-                <td style={bdC}>{gpaText(row.s.gpa)}</td>
+                <td style={bdC}>{fmtNum(gpaText(row.s.gpa), lang, '')}</td>
                 <td style={bdC}>{row.s.letter}</td>
                 <td style={bdC}>{num(row.s.position)}</td>
                 <td style={bdC}>{tr(row.s.result, lang)}</td>
@@ -740,14 +781,15 @@ function Report({
           marginTop: 10, fontSize: 13, fontWeight: 700, flexWrap: 'wrap',
         }}>
           <span>
-            GPA {gpaText(p.gpaBefore)} &rarr; {gpaText(p.gpaAfter)}
+            {tr('GPA', lang)} {fmtNum(gpaText(p.gpaBefore), lang, '')} &rarr;{' '}
+            {fmtNum(gpaText(p.gpaAfter), lang, '')}
             {p.gpaChange !== null && (
               <strong style={{
                 marginLeft: 6,
                 color: p.gpaChange > 0 ? '#0a730a'
                   : p.gpaChange < 0 ? '#c00000' : '#666',
               }}>
-                {signed(p.gpaChange, 2)}
+                {fmtNum(signed(p.gpaChange, 2), lang)}
               </strong>
             )}
             {weights && (

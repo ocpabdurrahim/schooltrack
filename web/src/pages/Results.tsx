@@ -95,7 +95,7 @@ function Mark({ cell, lang }: { cell?: SubjectMark & SubjectGrade; lang: Lang })
   }
   const t = cellText(cell);
   return (
-    <td className="tier" style={{ padding: '3px 4px' }} title={partsTitle(cell)}>
+    <td className="tier" style={{ padding: '3px 4px' }} title={localizedPartsTitle(cell, lang)}>
       <div className="tier-parts">
         {t.parts.length === 0 ? '\u00a0' : t.parts.map((p, i) => (
           <span
@@ -144,6 +144,35 @@ function Head({ text }: { text: string }) {
   );
 }
 
+/** partsTitle() (cellparts.ts) is English-only; gloss its part names in Bangla. */
+function localizedPartsTitle(cell: SubjectMark & SubjectGrade, lang: Lang): string {
+  const title = partsTitle(cell);
+  if (lang === 'en') return title;
+  return fmtNum(
+    title
+      .replace(/\bMCQ\b/g, 'বহুনির্বাচনি')
+      .replace(/\bCQ\b/g, 'সৃজনশীল')
+      .replace(/\bPractical\b/gi, 'ব্যবহারিক')
+      .replace(/\bWritten\b/gi, 'লিখিত')
+      .replace(/not entered/gi, 'এন্ট্রি হয়নি')
+      .replace(/\babsent\b/gi, 'অনুপস্থিত'),
+    lang,
+  );
+}
+
+/** shortGroup() abbreviations (SCI/HUM/…) glossed for the Bangla sheet. */
+function groupShort(groupName: Parameters<typeof shortGroup>[0], lang: Lang): string {
+  const short = shortGroup(groupName);
+  if (lang === 'en') return short;
+  const bn: Record<string, string> = {
+    SCI: 'বিজ্ঞান', SCIENCE: 'বিজ্ঞান',
+    HUM: 'মানবিক', HUMANITIES: 'মানবিক', ARTS: 'মানবিক',
+    BUS: 'ব্যবসায়', BUSINESS: 'ব্যবসায়', 'BUSINESS STUDIES': 'ব্যবসায়',
+    COM: 'ব্যবসায়', COMMERCE: 'ব্যবসায়',
+  };
+  return bn[short.trim().toUpperCase()] ?? tr(short, lang);
+}
+
 export default function Results({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
   const { access } = useAuth();
@@ -184,10 +213,10 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
         setExamId(scopedExams[0]?.examId ?? '');
         setClassId(scopedClasses[0]?.classId ?? '');
         if (isCt && scopedClasses.length === 0) {
-          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+          setProblem(bi('No class has been assigned to you yet. Ask an administrator to assign you in Classes.', 'আপনাকে এখনো কোনো শ্রেণি দেওয়া হয়নি। শ্রেণি ও শাখা পেজে আপনাকে দায়িত্ব দিতে অ্যাডমিনকে বলুন।', lang));
         }
       })
-      .catch(() => setProblem('Could not read the exams.'))
+      .catch(() => setProblem(bi('Could not read the exams.', 'পরীক্ষার তথ্য পড়া যায়নি।', lang)))
       .finally(() => setBusy(false));
     if (!archiveSession) listPublicExams().then(setPublicExams).catch(() => {});
   }, [access, archiveSession]);
@@ -212,7 +241,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
         const students = classInfo ? await cohortForMarks(roster, marks, classInfo) : roster;
         if (live) { setRows(sheetFor(students, subjects, marks, examId)); setProblem(''); }
       } catch {
-        if (live) setProblem('Could not build the sheet.');
+        if (live) setProblem(bi('Could not build the sheet.', 'শিট তৈরি করা যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
@@ -350,13 +379,13 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
       if (nextPublished) {
         const rep = await refreshSharedExamIfShared({ ...exam, published: nextPublished });
         if (rep) {
-          setPublicNotice(`Updated ${rep.shared} public result slips on the public page.`);
+          setPublicNotice(bi(`Updated ${rep.shared} public result slips on the public page.`, `পাবলিক পেজে ${fmtNum(rep.shared, lang)}টি ফলাফল স্লিপ হালনাগাদ করা হয়েছে।`, lang));
         }
       }
       setExams(examsForActiveSession(await listExams(), school?.sessionLabel, String(new Date().getFullYear())));
       setPublicExams(await listPublicExams().catch(() => publicExams));
     } catch {
-      setProblem('That change was refused. Only an administrator may publish a result.');
+      setProblem(bi('That change was refused. Only an administrator may publish a result.', 'পরিবর্তনের অনুমতি দেওয়া হয়নি। শুধু অ্যাডমিন ফলাফল প্রকাশ করতে পারেন।', lang));
     }
     setBusy(false);
   }
@@ -367,12 +396,16 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
 
   async function syncPublicNow() {
     if (!exam) return;
-    if (!sharedPublic && !window.confirm(
+    if (!sharedPublic && !window.confirm(bi(
       `Put the ${exam.examName} ${exam.examYear} results on the public page?\n\n` +
       'Anyone who knows a student’s class, roll number and date of birth ' +
       '(or registration number) will be able to read that student’s marks ' +
       'without signing in.',
-    )) return;
+      `${trExamName(`${exam.examName} ${exam.examYear}`, lang)}-এর ফলাফল পাবলিক পেজে দেবেন?\n\n` +
+      'কোনো শিক্ষার্থীর শ্রেণি, রোল নম্বর ও জন্মতারিখ (বা রেজিস্ট্রেশন নম্বর) জানা থাকলে ' +
+      'যে কেউ সাইন-ইন ছাড়াই ওই শিক্ষার্থীর নম্বর দেখতে পারবে।',
+      lang,
+    ))) return;
     setBusy(true);
     setProblem('');
     setPublicNotice('');
@@ -384,15 +417,17 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
         const skippedNote = rep.skipped.length
           ? ` (${rep.skipped.length} skipped without DOB or registration no.)`
           : '';
-        setPublicNotice(
+        setPublicNotice(bi(
           `${sharedPublic ? 'Updated' : 'Shared'} ${rep.shared} public result slips on the public page.${skippedNote}`,
-        );
+          `পাবলিক পেজে ${fmtNum(rep.shared, lang)}টি ফলাফল স্লিপ ${sharedPublic ? 'হালনাগাদ করা' : 'শেয়ার করা'} হয়েছে।${rep.skipped.length ? ` (জন্মতারিখ বা রেজিস্ট্রেশন নম্বর না থাকায় ${fmtNum(rep.skipped.length, lang)}টি বাদ দেওয়া হয়েছে।)` : ''}`,
+          lang,
+        ));
       } else {
-        setPublicNotice('This exam has not been shared on the public page yet.');
+        setPublicNotice(bi('This exam has not been shared on the public page yet.', 'এই পরীক্ষার ফলাফল এখনো পাবলিক পেজে শেয়ার করা হয়নি।', lang));
       }
       setPublicExams(await listPublicExams().catch(() => publicExams));
     } catch {
-      setProblem('Could not update the public result slips.');
+      setProblem(bi('Could not update the public result slips.', 'পাবলিক ফলাফল স্লিপ হালনাগাদ করা যায়নি।', lang));
     }
     setBusy(false);
   }
@@ -424,26 +459,26 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
             : view === 'merit' ? tr('Merit List', lang) : tr('Result sheets', lang)}
         </h1>
         <h2>
-          {exam ? `${exam.examName} ${exam.examYear}` : 'Pick an exam'}
-          {section ? ` · ${section.displayName}` : ''}
-          {exam?.published && ' · published'}
+          {exam ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : bi('Pick an exam', 'একটি পরীক্ষা বেছে নিন', lang)}
+          {section ? ` · ${trClassName(section.displayName, lang)}` : ''}
+          {exam?.published && bi(' · published', ' · প্রকাশিত', lang)}
           {!archiveSession && (
             <>
               {/* People look for "upload results" here, where the results are.
                   The marks themselves are entered one subject at a time, and a
                   file is read in on that screen. */}
-              {' · '}<Link to="/marks">enter or upload marks</Link>
+              {' · '}<Link to="/marks">{bi('enter or upload marks', 'নম্বর এন্ট্রি বা আপলোড করুন', lang)}</Link>
             </>
           )}
         </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="ex">Exam</label>
+            <label htmlFor="ex">{tr('Exam', lang)}</label>
             <select id="ex" value={examId} onChange={(e) => setExamId(e.target.value)}>
               {exams.map((e) => (
                 <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}{e.published ? ' (published)' : ''}
+                  {trExamName(`${e.examName} ${e.examYear}`, lang)}{e.published ? bi(' (published)', ' (প্রকাশিত)', lang) : ''}
                 </option>
               ))}
             </select>
@@ -451,65 +486,77 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
           {!busy && exams.length === 0 && (
             <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
               {archiveSession ? (
-                <>No exams found for Session {archiveSession}.</>
+                <>{bi(`No exams found for Session ${archiveSession}.`, `${fmtNum(archiveSession, lang)} শিক্ষাবর্ষের কোনো পরীক্ষা পাওয়া যায়নি।`, lang)}</>
               ) : (
                 <>
-                  No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
-                  <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+                  {bi(
+                    `No exams found for the active session (${normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).`,
+                    `চলতি শিক্ষাবর্ষে (${fmtNum(normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear())), lang)}) কোনো পরীক্ষা পাওয়া যায়নি।`,
+                    lang,
+                  )}{' '}
+                  <Link to="/archive/results">{bi("View previous sessions' results in Archive →", 'আর্কাইভে পূর্ববর্তী শিক্ষাবর্ষের ফলাফল দেখুন →', lang)}</Link>
                 </>
               )}
             </div>
           )}
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="cl">Section</label>
+            <label htmlFor="cl">{tr('Section', lang)}</label>
             <select id="cl" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {classes.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassName(c.displayName, lang)}</option>
               ))}
             </select>
           </div>
           {!busy && exams.length === 0 && (
             <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
               {archiveSession ? (
-                <>No exams found for Session {archiveSession}.</>
+                <>{bi(`No exams found for Session ${archiveSession}.`, `${fmtNum(archiveSession, lang)} শিক্ষাবর্ষের কোনো পরীক্ষা পাওয়া যায়নি।`, lang)}</>
               ) : (
                 <>
-                  No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
-                  <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+                  {bi(
+                    `No exams found for the active session (${normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).`,
+                    `চলতি শিক্ষাবর্ষে (${fmtNum(normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear())), lang)}) কোনো পরীক্ষা পাওয়া যায়নি।`,
+                    lang,
+                  )}{' '}
+                  <Link to="/archive/results">{bi("View previous sessions' results in Archive →", 'আর্কাইভে পূর্ববর্তী শিক্ষাবর্ষের ফলাফল দেখুন →', lang)}</Link>
                 </>
               )}
             </div>
           )}
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="vw">Sheet</label>
+            <label htmlFor="vw">{bi('Sheet', 'শিট', lang)}</label>
             <select id="vw" value={view} onChange={(e) => setView(e.target.value as View)}>
-              <option value="tabulation">Tabulation (marks and grades)</option>
-              <option value="sheet">Result sheet (merit order)</option>
-              <option value="merit">Merit list (ranked, with the tie-breaks)</option>
+              <option value="tabulation">{bi('Tabulation (marks and grades)', 'ট্যাবুলেশন (নম্বর ও গ্রেড)', lang)}</option>
+              <option value="sheet">{bi('Result sheet (merit order)', 'ফলাফল শিট (মেধাক্রম অনুযায়ী)', lang)}</option>
+              <option value="merit">{bi('Merit list (ranked, with the tie-breaks)', 'মেধাতালিকা (ক্রম ও টাই-ব্রেকসহ)', lang)}</option>
             </select>
           </div>
           {!busy && exams.length === 0 && (
             <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
               {archiveSession ? (
-                <>No exams found for Session {archiveSession}.</>
+                <>{bi(`No exams found for Session ${archiveSession}.`, `${fmtNum(archiveSession, lang)} শিক্ষাবর্ষের কোনো পরীক্ষা পাওয়া যায়নি।`, lang)}</>
               ) : (
                 <>
-                  No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
-                  <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+                  {bi(
+                    `No exams found for the active session (${normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).`,
+                    `চলতি শিক্ষাবর্ষে (${fmtNum(normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear())), lang)}) কোনো পরীক্ষা পাওয়া যায়নি।`,
+                    lang,
+                  )}{' '}
+                  <Link to="/archive/results">{bi("View previous sessions' results in Archive →", 'আর্কাইভে পূর্ববর্তী শিক্ষাবর্ষের ফলাফল দেখুন →', lang)}</Link>
                 </>
               )}
             </div>
           )}
           {view === 'tabulation' && (
             <div style={{ flex: '1 1 160px' }}>
-              <label htmlFor="tsort">Sort by</label>
+              <label htmlFor="tsort">{bi('Sort by', 'সাজান', lang)}</label>
               <select
                 id="tsort"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as TabulationSort)}
               >
-                <option value="roll">Roll number</option>
-                <option value="merit">Merit list</option>
+                <option value="roll">{bi('Roll number', 'রোল নম্বর', lang)}</option>
+                <option value="merit">{bi('Merit list', 'মেধাতালিকা', lang)}</option>
               </select>
             </div>
           )}
@@ -526,7 +573,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                 style={{ width: 'auto', margin: 0 }}
                 onChange={(e) => setHideUnmarked(e.target.checked)}
               />
-              <span>Hide students with no marks in any subject</span>
+              <span>{bi('Hide students with no marks in any subject', 'কোনো বিষয়ে নম্বর না থাকা শিক্ষার্থীদের লুকান', lang)}</span>
             </label>
           </div>
         )}
@@ -542,19 +589,23 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                 style={{ width: 'auto', margin: 0 }}
                 onChange={(e) => setHideAbsent(e.target.checked)}
               />
-              <span>Hide absent students (no marks in any subject)</span>
+              <span>{bi('Hide absent students (no marks in any subject)', 'অনুপস্থিত শিক্ষার্থীদের লুকান (কোনো বিষয়ে নম্বর নেই)', lang)}</span>
             </label>
           </div>
         )}
 
         <button onClick={() => print(view === 'tabulation')}>
-          Print {view === 'tabulation' ? 'landscape' : 'portrait'}
+          {bi(
+            `Print ${view === 'tabulation' ? 'landscape' : 'portrait'}`,
+            view === 'tabulation' ? 'ল্যান্ডস্কেপ প্রিন্ট করুন' : 'পোর্ট্রেট প্রিন্ট করুন',
+            lang,
+          )}
         </button>
         {admin && exam && !archiveSession && (
           <>
             <button style={{ marginLeft: 12, background: exam.published ? 'var(--muted)' : undefined }}
                     onClick={togglePublish} disabled={busy}>
-              {exam.published ? 'Unpublish' : 'Publish result'}
+              {exam.published ? bi('Unpublish', 'প্রকাশনা তুলে নিন', lang) : bi('Publish result', 'ফলাফল প্রকাশ করুন', lang)}
             </button>
             {(sharedPublic || exam.published) && (
               <button
@@ -564,7 +615,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                 onClick={syncPublicNow}
                 disabled={busy}
               >
-                {sharedPublic ? 'Update public results' : 'Share on public page'}
+                {sharedPublic ? bi('Update public results', 'পাবলিক ফলাফল হালনাগাদ করুন', lang) : bi('Share on public page', 'পাবলিক পেজে শেয়ার করুন', lang)}
               </button>
             )}
           </>
@@ -576,10 +627,21 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
         )}
         {!archiveSession && (
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-            Publishing freezes no figure — everything is computed from the marks, so a
-            correction corrects both sheets and every progress report. What it does is
-            close mark entry and let a guardian see the result{' '}
-            <strong>when they sign in</strong>.
+            {lang === 'bn' ? (
+              <>
+                প্রকাশ করলে কোনো সংখ্যা স্থির হয়ে যায় না — সবকিছু নম্বর থেকে হিসাব করা হয়, তাই
+                সংশোধন করলে দুটি শিট ও প্রতিটি অগ্রগতি প্রতিবেদনও সংশোধিত হয়। প্রকাশ করলে
+                নম্বর এন্ট্রি বন্ধ হয়ে যায় এবং অভিভাবক <strong>সাইন-ইন করলে</strong> ফলাফল
+                দেখতে পারেন।
+              </>
+            ) : (
+              <>
+                Publishing freezes no figure — everything is computed from the marks, so a
+                correction corrects both sheets and every progress report. What it does is
+                close mark entry and let a guardian see the result{' '}
+                <strong>when they sign in</strong>.
+              </>
+            )}
           </p>
         )}
         {/* The two were confused on the first day the public page existed:
@@ -589,10 +651,20 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
             be FINDABLE from the button people press first. */}
         {admin && (
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0, marginTop: 6 }}>
-            It does <strong>not</strong> put the result on the public page.
-            That is a separate step, over on{' '}
-            <Link to="/noticeboard">the public page</Link> — where anyone can
-            read it with no account at all.
+            {lang === 'bn' ? (
+              <>
+                এতে ফলাফল পাবলিক পেজে <strong>যায় না</strong>। সেটি আলাদা ধাপ,{' '}
+                <Link to="/noticeboard">পাবলিক পেজে</Link> — যেখানে অ্যাকাউন্ট ছাড়াই যে কেউ
+                তা পড়তে পারে।
+              </>
+            ) : (
+              <>
+                It does <strong>not</strong> put the result on the public page.
+                That is a separate step, over on{' '}
+                <Link to="/noticeboard">the public page</Link> — where anyone can
+                read it with no account at all.
+              </>
+            )}
           </p>
         )}
         {problem && <div className="err">{problem}</div>}
@@ -604,27 +676,51 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
 
           <div className="no-print" style={{ marginBottom: 10 }}>
             <h2 style={{ margin: 0 }}>
-              {busy ? 'Working…'
+              {busy ? tr('Working…', lang)
                 : view === 'tabulation' && hideUnmarked
-                  ? `${tabulationRows.length} of ${rows.length} student${rows.length === 1 ? '' : 's'} shown · ${complete} complete · ${passed} passed`
+                  ? bi(
+                      `${tabulationRows.length} of ${rows.length} student${rows.length === 1 ? '' : 's'} shown · ${complete} complete · ${passed} passed`,
+                      `${fmtNum(tabulationRows.length, lang)} / ${fmtNum(rows.length, lang)} জন শিক্ষার্থী দেখানো হচ্ছে · ${fmtNum(complete, lang)} জনের সব নম্বর এসেছে · ${fmtNum(passed, lang)} জন উত্তীর্ণ`,
+                      lang,
+                    )
                   : view === 'merit' && hideAbsent
-                    ? `${shownMerit.length} of ${rows.length} student${rows.length === 1 ? '' : 's'} shown · ${complete} complete · ${passed} passed`
-                    : `${rows.length} student${rows.length === 1 ? '' : 's'} · ${complete} complete · ${passed} passed`}
+                    ? bi(
+                        `${shownMerit.length} of ${rows.length} student${rows.length === 1 ? '' : 's'} shown · ${complete} complete · ${passed} passed`,
+                        `${fmtNum(shownMerit.length, lang)} / ${fmtNum(rows.length, lang)} জন শিক্ষার্থী দেখানো হচ্ছে · ${fmtNum(complete, lang)} জনের সব নম্বর এসেছে · ${fmtNum(passed, lang)} জন উত্তীর্ণ`,
+                        lang,
+                      )
+                    : bi(
+                        `${rows.length} student${rows.length === 1 ? '' : 's'} · ${complete} complete · ${passed} passed`,
+                        `${fmtNum(rows.length, lang)} জন শিক্ষার্থী · ${fmtNum(complete, lang)} জনের সব নম্বর এসেছে · ${fmtNum(passed, lang)} জন উত্তীর্ণ`,
+                        lang,
+                      )}
             </h2>
             {!busy && noGroup.length > 0 && (
               <p style={{ color: 'var(--warn)', fontSize: 14, margin: '8px 0 0' }}>
-                {noGroup.length === 1 ? 'One student has' : `${noGroup.length} students have`}
-                {' '}no group recorded —{' '}
+                {lang === 'bn'
+                  ? (noGroup.length === 1 ? 'একজন শিক্ষার্থীর' : `${fmtNum(noGroup.length, lang)} জন শিক্ষার্থীর`)
+                  : (noGroup.length === 1 ? 'One student has' : `${noGroup.length} students have`)}
+                {' '}{bi('no group recorded —', 'বিভাগ লেখা নেই —', lang)}{' '}
                 {noGroup.slice(0, 4).map((r, i) => (
                   <Fragment key={r.student.studentId}>
                     {i > 0 && ', '}
-                    <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
+                    <Link to={`/students/${r.student.studentId}`}>{studentDisplayName(r.student, lang)}</Link>
                   </Fragment>
                 ))}
-                {noGroup.length > 4 && ` and ${noGroup.length - 4} more`}.
-                {' '}With no group they count as sitting <strong>every</strong> group paper,
-                so their group marks have no column on this sheet and their result cannot
-                be completed. Set the group on the student&rsquo;s page.
+                {noGroup.length > 4 && bi(` and ${noGroup.length - 4} more`, ` ও আরও ${fmtNum(noGroup.length - 4, lang)} জন`, lang)}.
+                {' '}{lang === 'bn' ? (
+                  <>
+                    বিভাগ না থাকলে তাঁরা <strong>সব</strong> বিভাগভিত্তিক পত্রে পরীক্ষা দিচ্ছেন
+                    বলে গণনা হয়, তাই এই শিটে তাঁদের বিভাগভিত্তিক নম্বরের কোনো কলাম নেই এবং
+                    তাঁদের ফলাফল সম্পূর্ণ করা যাবে না। শিক্ষার্থীর পেজে বিভাগ নির্ধারণ করুন।
+                  </>
+                ) : (
+                  <>
+                    With no group they count as sitting <strong>every</strong> group paper,
+                    so their group marks have no column on this sheet and their result cannot
+                    be completed. Set the group on the student&rsquo;s page.
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -693,7 +789,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                         }
                         style={{ padding: '14px 8px', textAlign: 'center', color: 'var(--muted)' }}
                       >
-                        No students have any subject marked yet. Uncheck &ldquo;Hide students with no marks in any subject&rdquo; to see all students.
+                        {bi('No students have any subject marked yet. Uncheck “Hide students with no marks in any subject” to see all students.', 'এখনো কোনো শিক্ষার্থীর কোনো বিষয়ে নম্বর এন্ট্রি হয়নি। সব শিক্ষার্থীকে দেখতে “কোনো বিষয়ে নম্বর না থাকা শিক্ষার্থীদের লুকান” অপশনটির টিক তুলে দিন।', lang)}
                       </td>
                     </tr>
                   )}
@@ -707,7 +803,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                         </td>
                         {streamed && (
                           <td style={{ padding: '5px 4px', color: 'var(--ink-soft)' }}>
-                            {shortGroup(r.student.groupName)}
+                            {groupShort(r.student.groupName, lang)}
                           </td>
                         )}
 
@@ -735,7 +831,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                           {fmtMark(totalMarks(r.tabulation), lang)}
                         </td>
                         <td style={{ padding: '5px 4px', textAlign: 'right', fontWeight: 700 }}>
-                          {gpaText(r.tabulation.gpa)}
+                          {fmtNum(gpaText(r.tabulation.gpa), lang)}
                         </td>
                         <td style={{
                           padding: '5px 4px', textAlign: 'center',
@@ -753,32 +849,64 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
               </table>
 
               <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 10 }}>
-                Each cell is in two tiers: the small numbers above are the parts in the
-                order the paper is marked in (CQ, MCQ, Practical — hover a cell to see
-                which is which), and below them the subject total and its letter. A part
-                in <strong>bold</strong> fell below its own pass mark, which is how a
-                subject can total 68 and still be F. A <strong>line</strong> between the
-                small numbers divides one paper from the next, where a subject is two
-                papers graded as one: Bangla reads 50 22 | 48 20, its CQ and MCQ for each
-                paper, and English reads 71 | 59, which is the 1st paper and the 2nd —
-                not a CQ and an MCQ. A space divides the parts of one paper; a line
-                divides the papers.
-                {' '}
-                A column headed PHY/CIV holds Physics for the Science rows and Civics for
-                the Humanities ones — the <strong>Grp</strong> column beside the name says
-                which. * is the 4th subject: it adds to the total, and to the GPA only
-                above 2.00. A short dash among the parts is a part not entered; a long dash
-                below it means the subject has no total yet, and that student has no GPA.
-                They still have a POSITION: each blank counts as a zero for the ranking
-                only, so the merit list is usable before the last mark is keyed in, and
-                their place moves as the rest arrive. A dot is a paper that student does
-                not sit.
-                {' '}
-                <strong>Merit</strong> is the position on the merit list: GPA first, then
-                fewer subjects failed, then total marks, then{' '}
-                {tiePaper ? tiePaper.subjectName : 'the first paper of the order'}, then the
-                roll — so no two students share a position. Pick{' '}
-                <strong>Merit list</strong> above for the figures behind it.
+                {lang === 'bn' ? (
+                  <>
+                    প্রতিটি ঘর দুই স্তরে সাজানো: উপরের ছোট সংখ্যাগুলো হলো অংশগুলো, যে ক্রমে
+                    খাতা দেখা হয় সেই ক্রমে (সৃজনশীল, বহুনির্বাচনি, ব্যবহারিক — কোনটি কোন অংশ
+                    জানতে ঘরের উপর মাউস রাখুন), আর নিচে বিষয়ের মোট নম্বর ও লেটার গ্রেড। <strong>গাঢ়</strong> অংশটি নিজের পাস নম্বরের নিচে পেয়েছে — এভাবেই কোনো
+                    বিষয়ে মোট ৬৮ পেয়েও F হতে পারে। ছোট সংখ্যাগুলোর মাঝের <strong>রেখা</strong>{' '}
+                    এক পত্র থেকে আরেক পত্র আলাদা করে, যেখানে একটি বিষয় দুটি পত্র মিলে একটি
+                    হিসেবে গ্রেড হয়: বাংলায় দেখা যায় ৫০ ২২ | ৪৮ ২০, প্রতিটি পত্রের সৃজনশীল ও
+                    বহুনির্বাচনি, আর ইংরেজিতে ৭১ | ৫৯, যা ১ম ও ২য় পত্র — সৃজনশীল ও
+                    বহুনির্বাচনি নয়। ফাঁকা জায়গা এক পত্রের অংশগুলো আলাদা করে; রেখা পত্রগুলো
+                    আলাদা করে।
+                    {' '}
+                    পদার্থবিজ্ঞান/পৌরনীতি লেখা কলামে বিজ্ঞান বিভাগের সারিতে পদার্থবিজ্ঞান আর
+                    মানবিক বিভাগের সারিতে পৌরনীতি থাকে — নামের পাশের <strong>বিভাগ</strong>{' '}
+                    কলামটি বলে দেয় কোনটি। * হলো ৪র্থ বিষয়: এটি মোট নম্বরে যোগ হয়, আর
+                    জিপিএতে যোগ হয় শুধু ২.০০-এর উপরের অংশ। অংশগুলোর মাঝে ছোট ড্যাশ মানে ওই
+                    অংশের নম্বর এন্ট্রি হয়নি; তার নিচে লম্বা ড্যাশ মানে বিষয়টির এখনো মোট
+                    হয়নি, এবং ওই শিক্ষার্থীর জিপিএ নেই। তবু তাঁর মেধাক্রম থাকে: শুধু ক্রম
+                    নির্ধারণের জন্য প্রতিটি ফাঁকা ঘর শূন্য ধরা হয়, তাই শেষ নম্বরটি এন্ট্রি
+                    হওয়ার আগেই মেধাতালিকা ব্যবহার করা যায়, আর বাকি নম্বর এলে তাঁর অবস্থান
+                    বদলায়। বিন্দু মানে ওই শিক্ষার্থী ওই পত্রে পরীক্ষা দেন না।
+                    {' '}
+                    <strong>মেধাক্রম</strong> হলো মেধাতালিকায় অবস্থান: প্রথমে জিপিএ, তারপর কম
+                    বিষয়ে অকৃতকার্য, তারপর মোট নম্বর, তারপর{' '}
+                    {tiePaper ? subjectDisplayName(tiePaper, lang) : 'ক্রমের প্রথম পত্র'}, তারপর
+                    রোল — তাই কোনো দুজন শিক্ষার্থী একই অবস্থান পান না। এর পেছনের সংখ্যাগুলো
+                    দেখতে উপরে <strong>মেধাতালিকা</strong> বেছে নিন।
+                  </>
+                ) : (
+                  <>
+                    Each cell is in two tiers: the small numbers above are the parts in the
+                    order the paper is marked in (CQ, MCQ, Practical — hover a cell to see
+                    which is which), and below them the subject total and its letter. A part
+                    in <strong>bold</strong> fell below its own pass mark, which is how a
+                    subject can total 68 and still be F. A <strong>line</strong> between the
+                    small numbers divides one paper from the next, where a subject is two
+                    papers graded as one: Bangla reads 50 22 | 48 20, its CQ and MCQ for each
+                    paper, and English reads 71 | 59, which is the 1st paper and the 2nd —
+                    not a CQ and an MCQ. A space divides the parts of one paper; a line
+                    divides the papers.
+                    {' '}
+                    A column headed PHY/CIV holds Physics for the Science rows and Civics for
+                    the Humanities ones — the <strong>Grp</strong> column beside the name says
+                    which. * is the 4th subject: it adds to the total, and to the GPA only
+                    above 2.00. A short dash among the parts is a part not entered; a long dash
+                    below it means the subject has no total yet, and that student has no GPA.
+                    They still have a POSITION: each blank counts as a zero for the ranking
+                    only, so the merit list is usable before the last mark is keyed in, and
+                    their place moves as the rest arrive. A dot is a paper that student does
+                    not sit.
+                    {' '}
+                    <strong>Merit</strong> is the position on the merit list: GPA first, then
+                    fewer subjects failed, then total marks, then{' '}
+                    {tiePaper ? tiePaper.subjectName : 'the first paper of the order'}, then the
+                    roll — so no two students share a position. Pick{' '}
+                    <strong>Merit list</strong> above for the figures behind it.
+                  </>
+                )}
               </p>
             </div>
           )}
@@ -812,7 +940,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                         {fmtMark(totalMarks(r.tabulation), lang)}
                       </td>
                       <td style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 700 }}>
-                        {gpaText(r.tabulation.gpa)}
+                        {fmtNum(gpaText(r.tabulation.gpa), lang)}
                       </td>
                       <td style={{ padding: '6px 4px', textAlign: 'center' }}>
                         {r.tabulation.letter}
@@ -832,24 +960,29 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
               </table>
 
               <div style={{ marginTop: 18 }}>
-                <h2>Summary</h2>
+                <h2>{tr('Summary', lang)}</h2>
                 <div className="row">
-                  <span>Appeared</span><span>{rows.length}</span>
+                  <span>{bi('Appeared', 'অংশগ্রহণকারী', lang)}</span>
+                  <span>{fmtNum(rows.length, lang)}</span>
                 </div>
                 <div className="row">
-                  <span>Passed</span>
+                  <span>{tr('Passed', lang)}</span>
                   <span>
-                    {passed}
+                    {fmtNum(passed, lang)}
                     {complete > 0 && (
                       <span style={{ color: 'var(--muted)' }}>
-                        {' '}({Math.round((passed / complete) * 100)}% of those complete)
+                        {' '}{bi(
+                          `(${Math.round((passed / complete) * 100)}% of those complete)`,
+                          `(সব নম্বর আসা শিক্ষার্থীদের ${fmtNum(Math.round((passed / complete) * 100), lang)}%)`,
+                          lang,
+                        )}
                       </span>
                     )}
                   </span>
                 </div>
                 {distribution.map((d) => (
                   <div className="row" key={d.letter}>
-                    <span>{d.letter}</span><span>{d.count}</span>
+                    <span>{d.letter}</span><span>{fmtNum(d.count, lang)}</span>
                   </div>
                 ))}
               </div>
@@ -864,28 +997,28 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
               >
                 <thead>
                   <tr style={{ borderBottom: '2px solid var(--line)', textAlign: 'left' }}>
-                    <th style={{ padding: '6px 4px' }}>Position</th>
-                    <th style={{ padding: '6px 4px' }}>Roll</th>
-                    <th style={{ padding: '6px 4px' }}>Name</th>
-                    {streamed && <th style={{ padding: '6px 4px' }}>Grp</th>}
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>GPA</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'center' }}>Grade</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Position', lang)}</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Roll', lang)}</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Name', lang)}</th>
+                    {streamed && <th style={{ padding: '6px 4px' }}>{bi('Grp', 'বিভাগ', lang)}</th>}
+                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>{tr('GPA', lang)}</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'center' }}>{tr('Grade', lang)}</th>
                     <th
                       style={{ padding: '6px 4px', textAlign: 'right' }}
-                      title="The marks this position was worked out on. A mark not yet entered counts as zero here."
+                      title={bi('The marks this position was worked out on. A mark not yet entered counts as zero here.', 'যে নম্বরের ভিত্তিতে এই অবস্থান নির্ধারণ করা হয়েছে। এখনো এন্ট্রি না হওয়া নম্বর এখানে শূন্য ধরা হয়।', lang)}
                     >
-                      Total
+                      {tr('Total', lang)}
                     </th>
                     <th
                       style={{ padding: '6px 4px', textAlign: 'right' }}
-                      title="Compulsory subjects failed, counting a mark not yet entered as a zero."
+                      title={bi('Compulsory subjects failed, counting a mark not yet entered as a zero.', 'অকৃতকার্য আবশ্যিক বিষয়ের সংখ্যা, এখনো এন্ট্রি না হওয়া নম্বর শূন্য ধরে।', lang)}
                     >
-                      Failed
+                      {bi('Failed', 'অকৃতকার্য বিষয়', lang)}
                     </th>
                     {tiePaper && (
                       <th
                         style={{ padding: '6px 4px', textAlign: 'right' }}
-                        title={`${tiePaper.subjectName} — the first paper of the school's order`}
+                        title={bi(`${tiePaper.subjectName} — the first paper of the school's order`, `${subjectDisplayName(tiePaper, lang)} — বিদ্যালয়ের ক্রমের প্রথম পত্র`, lang)}
                       >
                         {lang === 'bn' ? subjectDisplayName(tiePaper, lang) : shortName(tiePaper.subjectName)}
                       </th>
@@ -907,7 +1040,7 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                       </td>
                       {streamed && (
                         <td style={{ padding: '6px 4px', color: 'var(--muted)' }}>
-                          {shortGroup(r.student.groupName)}
+                          {groupShort(r.student.groupName, lang)}
                         </td>
                       )}
                       <td style={{
@@ -918,8 +1051,8 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                           : r.tabulation.letter === 'F' ? 'var(--bad)' : undefined,
                       }}>
                         {r.tabulation.incomplete && r.merit.gpa !== null
-                          ? `(${gpaText(r.merit.gpa)})`
-                          : gpaText(r.tabulation.gpa)}
+                          ? `(${fmtNum(gpaText(r.merit.gpa), lang)})`
+                          : fmtNum(gpaText(r.tabulation.gpa), lang)}
                       </td>
                       <td style={{
                         padding: '6px 4px', textAlign: 'center',
@@ -949,30 +1082,56 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
               </table>
 
               <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 10 }}>
-                Position is decided in this order, each step used only when the one
-                before it is level: <strong>GPA</strong> highest first; then{' '}
-                <strong>fewer subjects failed</strong>, which separates one failing
-                student from another and nobody else; then <strong>total marks</strong>;
-                then <strong>{tiePaper ? tiePaper.subjectName : 'the first paper'}</strong>;
-                and last the <strong>roll</strong>, which is unique, so every position is
-                a single name and none is shared. A student whose marks are not all in
-                is still ranked: each blank counts as a zero, and their GPA is shown{' '}
-                <strong>in brackets</strong> because it is the figure this list was
-                ordered on, not their result — the result is not decided, and their
-                grade is left as a dot. A bracketed GPA will move as the remaining marks
-                arrive.
-                {' '}
-                A zero does not always fail a subject: English 1st and 2nd Paper are one
-                subject out of 200, so a student waiting on the second paper is ranked on
-                what the first scored out of the pair, and may still come out above a
-                student who sat everything and failed it. The <strong>failed</strong>{' '}
-                column counts the subjects a zero did fail.
+                {lang === 'bn' ? (
+                  <>
+                    অবস্থান এই ক্রমে নির্ধারণ করা হয়, প্রতিটি ধাপ কেবল আগেরটি সমান হলেই
+                    ব্যবহৃত হয়: <strong>জিপিএ</strong> বেশি যার, তিনি আগে; তারপর{' '}
+                    <strong>কম বিষয়ে অকৃতকার্য</strong>, যা একজন অকৃতকার্য শিক্ষার্থীকে
+                    আরেকজন থেকে আলাদা করে, অন্য কাউকে নয়; তারপর <strong>মোট নম্বর</strong>;
+                    তারপর{' '}
+                    <strong>{tiePaper ? subjectDisplayName(tiePaper, lang) : 'প্রথম পত্র'}</strong>;
+                    আর শেষে <strong>রোল</strong>, যা অনন্য, তাই প্রতিটি অবস্থানে একটি মাত্র
+                    নাম থাকে, কেউ অবস্থান ভাগ করে না। যাঁর সব নম্বর এখনো আসেনি, তাঁকেও ক্রমে
+                    রাখা হয়: প্রতিটি ফাঁকা ঘর শূন্য ধরা হয়, এবং তাঁর জিপিএ{' '}
+                    <strong>বন্ধনীতে</strong> দেখানো হয়, কারণ এই তালিকা ওই সংখ্যার ভিত্তিতেই
+                    সাজানো হয়েছে, সেটি তাঁর ফলাফল নয় — ফলাফল এখনো নির্ধারিত হয়নি, এবং তাঁর
+                    গ্রেডের জায়গায় বিন্দু রাখা হয়। বাকি নম্বর এলে বন্ধনীর জিপিএ বদলাবে।
+                    {' '}
+                    শূন্য পেলেই সবসময় বিষয়ে অকৃতকার্য হয় না: ইংরেজি ১ম ও ২য় পত্র মিলে ২০০
+                    নম্বরের একটি বিষয়, তাই দ্বিতীয় পত্রের অপেক্ষায় থাকা শিক্ষার্থীকে জোড়া
+                    পত্রের মধ্যে প্রথমটিতে পাওয়া নম্বর দিয়েই ক্রমে রাখা হয়, এবং তিনি সব
+                    পত্রে পরীক্ষা দিয়ে অকৃতকার্য হওয়া শিক্ষার্থীর উপরে থাকতে পারেন।{' '}
+                    <strong>অকৃতকার্য</strong> কলামে সেই বিষয়গুলো গণনা করা হয়, যেগুলোতে শূন্য
+                    পাওয়ায় অকৃতকার্য হয়েছে।
+                  </>
+                ) : (
+                  <>
+                    Position is decided in this order, each step used only when the one
+                    before it is level: <strong>GPA</strong> highest first; then{' '}
+                    <strong>fewer subjects failed</strong>, which separates one failing
+                    student from another and nobody else; then <strong>total marks</strong>;
+                    then <strong>{tiePaper ? tiePaper.subjectName : 'the first paper'}</strong>;
+                    and last the <strong>roll</strong>, which is unique, so every position is
+                    a single name and none is shared. A student whose marks are not all in
+                    is still ranked: each blank counts as a zero, and their GPA is shown{' '}
+                    <strong>in brackets</strong> because it is the figure this list was
+                    ordered on, not their result — the result is not decided, and their
+                    grade is left as a dot. A bracketed GPA will move as the remaining marks
+                    arrive.
+                    {' '}
+                    A zero does not always fail a subject: English 1st and 2nd Paper are one
+                    subject out of 200, so a student waiting on the second paper is ranked on
+                    what the first scored out of the pair, and may still come out above a
+                    student who sat everything and failed it. The <strong>failed</strong>{' '}
+                    column counts the subjects a zero did fail.
+                  </>
+                )}
               </p>
             </>
           )}
 
           {!busy && rows.length === 0 && (
-            <p style={{ color: 'var(--muted)', margin: 0 }}>No students in this section.</p>
+            <p style={{ color: 'var(--muted)', margin: 0 }}>{bi('No students in this section.', 'এই শাখায় কোনো শিক্ষার্থী নেই।', lang)}</p>
           )}
 
           {rows.length > 0 && (
@@ -997,47 +1156,47 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                 {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
               </div>
               <div style={{ fontWeight: 700 }}>
-                SUBJECT-WISE SUMMARY{exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
+                {bi('SUBJECT-WISE SUMMARY', 'বিষয়ভিত্তিক সারসংক্ষেপ', lang)}{exam ? ` — ${lang === 'bn' ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : `${exam.examName.toUpperCase()} ${exam.examYear}`}` : ''}
               </div>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>{section?.displayName}</div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{section ? trClassName(section.displayName, lang) : ''}</div>
             </div>
 
-            <h2 style={{ marginTop: 0 }}>By subject</h2>
+            <h2 style={{ marginTop: 0 }}>{bi('By subject', 'বিষয় অনুযায়ী', lang)}</h2>
             <table
               className="ruled"
               style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
             >
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
-                  <th style={{ padding: '5px 4px' }}>Subject</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Sat</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Highest</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Lowest</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Average</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Passed</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Failed</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Pass %</th>
+                  <th style={{ padding: '5px 4px' }}>{tr('Subject', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Sat', 'অংশগ্রহণ', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{tr('Highest', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Lowest', 'সর্বনিম্ন', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{tr('Average', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{tr('Passed', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{tr('Failed', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Pass %', 'পাসের হার', lang)}</th>
                 </tr>
               </thead>
               <tbody>
                 {stats.map((s) => {
                   const sat = s.passed + s.failed;
                   const passPct = sat > 0
-                    ? `${Math.round((s.passed / sat) * 1000) / 10}%`
+                    ? `${fmtNum(Math.round((s.passed / sat) * 1000) / 10, lang)}%`
                     : '—';
                   return (
                     <tr key={s.subjectId} style={{ borderBottom: '1px solid var(--line-soft)' }}>
-                      <td style={{ padding: '4px' }}>{s.subjectName}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{sat}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.highest ?? '—'}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.lowest ?? '—'}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.average ?? '—'}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{s.passed}</td>
+                      <td style={{ padding: '4px' }}>{subjectDisplayName(subjectByName.get(s.subjectName) ?? s.subjectName, lang)}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{fmtNum(sat, lang)}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{fmtNum(s.highest, lang)}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{fmtNum(s.lowest, lang)}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{fmtNum(s.average, lang)}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{fmtNum(s.passed, lang)}</td>
                       <td style={{
                         padding: '4px', textAlign: 'right',
                         color: s.failed ? 'var(--bad)' : undefined,
                       }}>
-                        {s.failed}
+                        {fmtNum(s.failed, lang)}
                       </td>
                       <td style={{ padding: '4px', textAlign: 'right', fontWeight: 700 }}>
                         {passPct}
@@ -1048,8 +1207,11 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
               </tbody>
             </table>
             <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8, marginBottom: 0 }}>
-              Only the students who sit a subject are counted in its row. A mark not
-              entered is ignored; an absence counts as a fail.
+              {bi(
+                'Only the students who sit a subject are counted in its row. A mark not entered is ignored; an absence counts as a fail.',
+                'কোনো বিষয়ের সারিতে শুধু ওই বিষয়ে পরীক্ষা দেওয়া শিক্ষার্থীদেরই গণনা করা হয়। এন্ট্রি না হওয়া নম্বর উপেক্ষা করা হয়; অনুপস্থিতি অকৃতকার্য হিসেবে গণনা হয়।',
+                lang,
+              )}
             </p>
           </div>
         </div>
@@ -1064,9 +1226,9 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
                 {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
               </div>
               <div style={{ fontWeight: 700 }}>
-                SUBJECT-WISE GRADING SUMMARY{exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
+                {bi('SUBJECT-WISE GRADING SUMMARY', 'বিষয়ভিত্তিক গ্রেড সারসংক্ষেপ', lang)}{exam ? ` — ${lang === 'bn' ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : `${exam.examName.toUpperCase()} ${exam.examYear}`}` : ''}
               </div>
-              <div style={{ fontSize: 14, fontWeight: 700 }}>{section?.displayName}</div>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>{section ? trClassName(section.displayName, lang) : ''}</div>
             </div>
 
             <h2 style={{ marginTop: 0 }}>{bi('Subject grading summary', 'বিষয়ভিত্তিক গ্রেড সারসংক্ষেপ', lang)}</h2>
@@ -1123,8 +1285,11 @@ export default function Results({ archiveSession }: { archiveSession?: string } 
               </tbody>
             </table>
             <p style={{ color: 'var(--muted)', fontSize: 12, marginTop: 8, marginBottom: 0 }}>
-              Counts show how many students earned each grade in every subject. Absences are
-              counted under F; unentered marks are excluded.
+              {bi(
+                'Counts show how many students earned each grade in every subject. Absences are counted under F; unentered marks are excluded.',
+                'সংখ্যাগুলো দেখায় প্রতিটি বিষয়ে কতজন শিক্ষার্থী কোন গ্রেড পেয়েছেন। অনুপস্থিতি F-এর মধ্যে গণনা করা হয়; এন্ট্রি না হওয়া নম্বর বাদ দেওয়া হয়।',
+                lang,
+              )}
             </p>
           </div>
         </div>

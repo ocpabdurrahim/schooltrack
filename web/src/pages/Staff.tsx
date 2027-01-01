@@ -121,7 +121,7 @@ export default function Staff() {
       setPhoto(await fileToCardPhoto(file));
       setPhotoChanged(true);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : bi('That photo could not be read.', 'ছবিটি পড়া যায়নি।', lang));
+      setProblem(lang === 'bn' ? 'ছবিটি পড়া যায়নি।' : e instanceof Error ? e.message : 'That photo could not be read.');
     } finally {
       setPhotoBusy(false);
       // so that picking the SAME file again after a failure still fires

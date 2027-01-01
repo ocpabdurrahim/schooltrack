@@ -431,7 +431,7 @@ export default function MarkEntry() {
   // out live as the teacher types and shown in its own box, which is why it
   // needs saying separately. Deliberately "is anything over" and not the
   // count -- correcting one of three bad marks must not sound like a fourth.
-  useErrorSound(over > 0 ? 'a mark is above the full marks' : '');
+  useErrorSound(over > 0 ? bi('a mark is above the full marks', 'একটি নম্বর পূর্ণমানের বেশি', lang) : '');
 
   /**
    * How this paper is going: who is still to be marked, and how the class did.
@@ -791,8 +791,11 @@ export default function MarkEntry() {
             {tally.absent > 0 && (
               <span
                 className="tally-fig"
-                title={'Still graded F on the marksheet. Counted apart from failed '
-                  + 'here because nobody wrote those scripts.'}
+                title={bi(
+                  'Still graded F on the marksheet. Counted apart from failed here because nobody wrote those scripts.',
+                  'নম্বরপত্রে তবু F গ্রেড থাকবে। কেউ পরীক্ষা দেয়নি বলে এখানে অকৃতকার্যদের থেকে আলাদা করে গণনা করা হয়েছে।',
+                  lang,
+                )}
               >
                 <b>{fmtNum(tally.absent, lang)}</b> {bi('absent', 'অনুপস্থিত', lang)}
               </span>
@@ -865,8 +868,8 @@ export default function MarkEntry() {
                       borderColor: fieldErr ? 'var(--bad)' : undefined,
                     }}
                     inputMode="decimal"
-                    aria-label={`marks ${s.fullName}`}
-                    title={fieldErr ?? undefined}
+                    aria-label={bi(`marks ${s.fullName}`, `${studentDisplayName(s, lang)}-এর নম্বর`, lang)}
+                    title={fieldErr ? tr(fieldErr, lang) : undefined}
                     value={e.marks} disabled={e.absent}
                     onKeyDown={(ev) => {
                       if (blockInvalidMoveOnKeyDown(ev, fieldErr, setProblem)) return;
@@ -896,7 +899,7 @@ export default function MarkEntry() {
                       borderColor: tooHigh || belowPass ? 'var(--bad)' : undefined,
                     }}
                     inputMode="decimal"
-                    aria-label={`${c.name} ${s.fullName}`}
+                    aria-label={bi(`${c.name} ${s.fullName}`, `${trPart(c.name, lang)} ${studentDisplayName(s, lang)}`, lang)}
                     title={fieldErr ?? (belowPass
                       ? bi(
                           `Below the ${c.name} pass mark of ${c.pass} — this fails the subject`,
@@ -940,7 +943,7 @@ export default function MarkEntry() {
               }}>
                 {grade?.letter ?? ''}
                 {grade && grade.letter !== '-' && grade.letter !== 'F'
-                  ? ` ${grade.point.toFixed(1)}` : ''}
+                  ? ` ${fmtNum(grade.point.toFixed(1), lang)}` : ''}
               </span>
 
               {grade && grade.failedParts.length > 0 && (

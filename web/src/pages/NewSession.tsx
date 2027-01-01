@@ -41,6 +41,7 @@ import {
   ratesToCopy,
   topDownPromotionOrder,
 } from '../data/session';
+import { bi, fmtNum, tr, trClassName, trExamName, useLang } from '../i18n';
 
 type ClassRolloverPreview = {
   cls: ClassRow;
@@ -63,6 +64,12 @@ type ClassRolloverPreview = {
  * promoted cohort moves into an emptied higher class.
  */
 export default function NewSession() {
+  const lang = useLang();
+  const classLabel = (c: ClassRow) => {
+    if (lang === 'en') return c.displayName;
+    const base = trClassName(c.className, 'bn');
+    return c.section ? `${base} - ${fmtNum(c.section, lang)}` : base;
+  };
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
   const [allClasses, setAllClasses] = useState<ClassRow[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -124,7 +131,7 @@ export default function NewSession() {
       }
       setProblem('');
     } catch {
-      setProblem('Could not load the school data.');
+      setProblem(bi('Could not load the school data.', 'বিদ্যালয়ের তথ্য লোড করা যায়নি।', lang));
     } finally {
       setBusy(false);
     }
@@ -154,7 +161,7 @@ export default function NewSession() {
         setMarksByClass(Object.fromEntries(entries));
       })
       .catch(() => {
-        if (live) setProblem('Could not read exam marks for promotion preview.');
+        if (live) setProblem(bi('Could not read exam marks for promotion preview.', 'উত্তীর্ণের পূর্বরূপের জন্য পরীক্ষার নম্বর পড়া যায়নি।', lang));
       })
       .finally(() => {
         if (live) setLoadingMarks(false);
@@ -310,11 +317,11 @@ export default function NewSession() {
   async function runRollover() {
     if (!anythingSelected) return;
     if (!targetSession.trim() || !targetYear) {
-      setProblem('Enter a valid target session year first (e.g. 2027).');
+      setProblem(bi('Enter a valid target session year first (e.g. 2027).', 'আগে সঠিক নতুন শিক্ষাবর্ষ লিখুন (যেমন ২০২৭)।', lang));
       return;
     }
     if (doPromote && blocked.length) {
-      setProblem('Fix the blocked class promotions shown below before running the rollover.');
+      setProblem(bi('Fix the blocked class promotions shown below before running the rollover.', 'নতুন শিক্ষাবর্ষ শুরু করার আগে নিচে দেখানো আটকে থাকা শ্রেণি-উত্তীর্ণের সমস্যাগুলো ঠিক করুন।', lang));
       return;
     }
 
@@ -324,15 +331,15 @@ export default function NewSession() {
     try {
       if (doUpdateSetup && settings) {
         await saveSettings({ ...settings, sessionLabel: targetSession.trim() });
-        done.push(`Updated School setup session to "${targetSession.trim()}".`);
+        done.push(bi(`Updated School setup session to "${targetSession.trim()}".`, `বিদ্যালয় সেটআপের শিক্ষাবর্ষ "${fmtNum(targetSession.trim(), lang)}" করা হয়েছে।`, lang));
       }
 
       if (doCopyRates) {
         if (plannedRates.length) {
           await Promise.all(plannedRates.map((r) => saveStructure(r)));
-          done.push(`Copied ${plannedRates.length} fee rate row(s) from ${sourceYear} to ${targetYear}.`);
+          done.push(bi(`Copied ${plannedRates.length} fee rate row(s) from ${sourceYear} to ${targetYear}.`, `${fmtNum(sourceYear, lang)} থেকে ${fmtNum(targetYear, lang)} শিক্ষাবর্ষে ${fmtNum(plannedRates.length, lang)}টি ফি হারের সারি অনুলিপি করা হয়েছে।`, lang));
         } else {
-          done.push(`No missing fee rates needed to be copied to ${targetYear}.`);
+          done.push(bi(`No missing fee rates needed to be copied to ${targetYear}.`, `${fmtNum(targetYear, lang)} শিক্ষাবর্ষে অনুলিপি করার মতো কোনো ফি হার বাকি ছিল না।`, lang));
         }
       }
 
@@ -347,9 +354,9 @@ export default function NewSession() {
               published: false,
             });
           }
-          done.push(`Created ${plannedExams.length} exam(s): ${plannedExams.map((e) => e.examName).join(', ')}.`);
+          done.push(bi(`Created ${plannedExams.length} exam(s): ${plannedExams.map((e) => e.examName).join(', ')}.`, `${fmtNum(plannedExams.length, lang)}টি পরীক্ষা তৈরি করা হয়েছে: ${plannedExams.map((e) => trExamName(e.examName, lang)).join(', ')}।`, lang));
         } else {
-          done.push(`Default exams for ${targetYear} already exist.`);
+          done.push(bi(`Default exams for ${targetYear} already exist.`, `${fmtNum(targetYear, lang)} শিক্ষাবর্ষের নির্ধারিত পরীক্ষাগুলো ইতিমধ্যে আছে।`, lang));
         }
       }
 
@@ -362,17 +369,21 @@ export default function NewSession() {
           promoted += res.promoted;
           archived += res.archived;
         }
-        done.push(
+        done.push(bi(
           `Moved up ${promoted} student(s) (marked continuing, not new admission)`
-          + (archived ? ` and archived ${archived} graduating student(s)` : '')
-          + '.',
-        );
+            + (archived ? ` and archived ${archived} graduating student(s)` : '')
+            + '.',
+          `${fmtNum(promoted, lang)} জন শিক্ষার্থীকে পরবর্তী শ্রেণিতে তোলা হয়েছে (নতুন ভর্তি নয়, চলমান হিসেবে চিহ্নিত)`
+            + (archived ? ` এবং বিদায়ী ${fmtNum(archived, lang)} জনকে আর্কাইভ করা হয়েছে` : '')
+            + '।',
+          lang,
+        ));
       }
 
       setLog(done);
       await loadSchool(true);
     } catch {
-      setProblem('Part of the rollover could not be saved. Review the log and try again.');
+      setProblem(bi('Part of the rollover could not be saved. Review the log and try again.', 'নতুন শিক্ষাবর্ষ শুরুর কিছু অংশ সংরক্ষণ করা যায়নি। বিবরণ দেখে আবার চেষ্টা করুন।', lang));
       if (done.length) setLog(done);
     } finally {
       setWorking(false);
@@ -382,21 +393,32 @@ export default function NewSession() {
   return (
     <div className="page">
       <div className="card">
-        <h1>Start a new session</h1>
+        <h1>{bi('Start a new session', 'নতুন শিক্ষাবর্ষ শুরু করুন', lang)}</h1>
         <p className="muted small">
-          Moves the whole school into a new academic year while{' '}
-          <strong>keeping all past session data untouched</strong>. Previous
-          receipts, fee dues, attendance registers, marks, and tabulation sheets
-          remain intact and can always be opened under their session or exam.
+          {lang === 'bn' ? (
+            <>
+              পুরো বিদ্যালয়কে নতুন শিক্ষাবর্ষে নিয়ে যায়,{' '}
+              <strong>আগের সব শিক্ষাবর্ষের তথ্য অপরিবর্তিত রেখে</strong>। আগের
+              রসিদ, ফির বকেয়া, হাজিরা খাতা, নম্বর ও ট্যাবুলেশন শিট অক্ষত থাকে
+              এবং নিজ নিজ শিক্ষাবর্ষ বা পরীক্ষার অধীনে সবসময় খোলা যায়।
+            </>
+          ) : (
+            <>
+              Moves the whole school into a new academic year while{' '}
+              <strong>keeping all past session data untouched</strong>. Previous
+              receipts, fee dues, attendance registers, marks, and tabulation sheets
+              remain intact and can always be opened under their session or exam.
+            </>
+          )}
         </p>
 
         {busy ? (
-          <p className="muted">Loading school setup…</p>
+          <p className="muted">{bi('Loading school setup…', 'বিদ্যালয়ের সেটআপ লোড হচ্ছে…', lang)}</p>
         ) : (
           <>
             <div className="grid">
               <div>
-                <label htmlFor="ns-src">Copy rates from session</label>
+                <label htmlFor="ns-src">{bi('Copy rates from session', 'যে শিক্ষাবর্ষ থেকে হার অনুলিপি হবে', lang)}</label>
                 <input
                   id="ns-src"
                   value={sourceSession}
@@ -404,7 +426,7 @@ export default function NewSession() {
                 />
               </div>
               <div>
-                <label htmlFor="ns-dst">New session</label>
+                <label htmlFor="ns-dst">{tr('New session', lang)}</label>
                 <input
                   id="ns-dst"
                   value={targetSession}
@@ -414,18 +436,18 @@ export default function NewSession() {
             </div>
 
             <div style={{ marginTop: 12 }}>
-              <label htmlFor="ns-exam">Exam deciding new roll numbers (merit order)</label>
+              <label htmlFor="ns-exam">{bi('Exam deciding new roll numbers (merit order)', 'নতুন রোল নির্ধারণকারী পরীক্ষা (মেধাক্রম)', lang)}</label>
               <select
                 id="ns-exam"
                 value={promoExamId}
                 onChange={(e) => setPromoExamId(e.target.value)}
               >
-                <option value="">Keep current roll numbers (no exam merit)</option>
+                <option value="">{bi('Keep current roll numbers (no exam merit)', 'বর্তমান রোলই থাকুক (পরীক্ষার মেধাক্রম নয়)', lang)}</option>
                 {exams.map((e) => (
                   <option key={e.examId} value={e.examId}>
-                    {e.examName} {e.examYear}
-                    {e.isFinal ? ' · Final' : ''}
-                    {e.published ? '' : ' (unpublished)'}
+                    {trExamName(e.examName, lang)} {fmtNum(e.examYear, lang)}
+                    {e.isFinal ? bi(' · Final', ' · চূড়ান্ত', lang) : ''}
+                    {e.published ? '' : bi(' (unpublished)', ' (অপ্রকাশিত)', lang)}
                   </option>
                 ))}
               </select>
@@ -439,7 +461,8 @@ export default function NewSession() {
                   onChange={(e) => setDoUpdateSetup(e.target.checked)}
                 />
                 <span>
-                  Update School setup session to <strong>{targetSession || '—'}</strong>
+                  {bi('Update School setup session to', 'বিদ্যালয় সেটআপের শিক্ষাবর্ষ করুন', lang)}{' '}
+                  <strong>{targetSession ? fmtNum(targetSession, lang) : '—'}</strong>
                 </span>
               </label>
 
@@ -450,8 +473,14 @@ export default function NewSession() {
                   onChange={(e) => setDoCopyRates(e.target.checked)}
                 />
                 <span>
-                  Copy {plannedRates.length} fee rate(s) from {sourceYear} to {targetYear}{' '}
-                  <span className="muted small">(existing {targetYear} rates kept)</span>
+                  {bi(
+                    `Copy ${plannedRates.length} fee rate(s) from ${sourceYear} to ${targetYear}`,
+                    `${fmtNum(sourceYear, lang)} থেকে ${fmtNum(targetYear, lang)} শিক্ষাবর্ষে ${fmtNum(plannedRates.length, lang)}টি ফি হার অনুলিপি করুন`,
+                    lang,
+                  )}{' '}
+                  <span className="muted small">
+                    {bi(`(existing ${targetYear} rates kept)`, `(${fmtNum(targetYear, lang)} শিক্ষাবর্ষের বিদ্যমান হার অপরিবর্তিত থাকবে)`, lang)}
+                  </span>
                 </span>
               </label>
 
@@ -463,8 +492,16 @@ export default function NewSession() {
                 />
                 <span>
                   {plannedExams.length
-                    ? `Create exams: ${plannedExams.map((e) => e.examName).join(' & ')}`
-                    : `Default exams for ${targetYear} already exist`}
+                    ? bi(
+                        `Create exams: ${plannedExams.map((e) => e.examName).join(' & ')}`,
+                        `পরীক্ষা তৈরি করুন: ${plannedExams.map((e) => trExamName(e.examName, lang)).join(' ও ')}`,
+                        lang,
+                      )
+                    : bi(
+                        `Default exams for ${targetYear} already exist`,
+                        `${fmtNum(targetYear, lang)} শিক্ষাবর্ষের নির্ধারিত পরীক্ষাগুলো ইতিমধ্যে আছে`,
+                        lang,
+                      )}
                 </span>
               </label>
 
@@ -475,9 +512,15 @@ export default function NewSession() {
                   onChange={(e) => setDoPromote(e.target.checked)}
                 />
                 <span>
-                  Move active classes up top-down: {totals.up} moving up
-                  {totals.appended > 0 ? `, ${totals.appended} remaining appended` : ''},{' '}
-                  {totals.archived} archiving, {totals.stays} staying down
+                  {bi(
+                    `Move active classes up top-down: ${totals.up} moving up`
+                      + (totals.appended > 0 ? `, ${totals.appended} remaining appended` : '')
+                      + `, ${totals.archived} archiving, ${totals.stays} staying down`,
+                    `চলমান শ্রেণিগুলো উপর থেকে নিচে উত্তীর্ণ করুন: ${fmtNum(totals.up, lang)} জন উঠবে`
+                      + (totals.appended > 0 ? `, অবশিষ্ট ${fmtNum(totals.appended, lang)} জন পরে যোগ হবে` : '')
+                      + `, ${fmtNum(totals.archived, lang)} জন আর্কাইভ হবে, ${fmtNum(totals.stays, lang)} জন একই শ্রেণিতে থাকবে`,
+                    lang,
+                  )}
                 </span>
               </label>
 
@@ -489,7 +532,7 @@ export default function NewSession() {
                     onChange={(e) => setAppendRemaining(e.target.checked)}
                   />
                   <span className="small">
-                    Append remaining (staying) students in a class after the newly promoted students (new merit rolls 1..K first, remaining K+1 onward)
+                    {bi('Append remaining (staying) students in a class after the newly promoted students (new merit rolls 1..K first, remaining K+1 onward)', 'শ্রেণিতে থেকে যাওয়া অবশিষ্ট শিক্ষার্থীদের নতুন উত্তীর্ণদের পরে যোগ করুন (আগে নতুন মেধা রোল ১..K, অবশিষ্টরা K+১ থেকে)', lang)}
                   </span>
                 </label>
               )}
@@ -506,7 +549,7 @@ export default function NewSession() {
                       }}
                     />
                     <span className="small">
-                      Take non-passing / incomplete students up too (otherwise they stay down unless set to Pending)
+                      {bi('Take non-passing / incomplete students up too (otherwise they stay down unless set to Pending)', 'অকৃতকার্য / অসম্পূর্ণ শিক্ষার্থীদেরও উপরে তুলুন (নইলে পেন্ডিং না করলে তারা একই শ্রেণিতে থেকে যাবে)', lang)}
                     </span>
                   </label>
                   {!takeNonPassing && (
@@ -517,7 +560,7 @@ export default function NewSession() {
                         onChange={(e) => setArchivePending(e.target.checked)}
                       />
                       <span className="small">
-                        Set non-moving / undecided students to Pending (archived off active registers and fees, keeping past records — unblocks classes below)
+                        {bi('Set non-moving / undecided students to Pending (archived off active registers and fees, keeping past records — unblocks classes below)', 'না-ওঠা / অনির্ধারিত শিক্ষার্থীদের পেন্ডিং করুন (চলমান হাজিরা ও ফি থেকে আর্কাইভ হবে, আগের তথ্য থাকবে — নিচের শ্রেণিগুলোর বাধা দূর হবে)', lang)}
                       </span>
                     </label>
                   )}
@@ -539,7 +582,7 @@ export default function NewSession() {
               border: '1px solid #b7dec4',
             }}
           >
-            <strong>Completed</strong>
+            <strong>{bi('Completed', 'সম্পন্ন হয়েছে', lang)}</strong>
             <ul style={{ margin: '6px 0 0 18px' }}>
               {log.map((item, i) => (
                 <li key={i}>{item}</li>
@@ -559,61 +602,75 @@ export default function NewSession() {
               || (doPromote && blocked.length > 0)
             }
           >
-            {working ? 'Starting new session…' : 'Start new session & move up'}
+            {working ? bi('Starting new session…', 'নতুন শিক্ষাবর্ষ শুরু হচ্ছে…', lang) : bi('Start new session & move up', 'নতুন শিক্ষাবর্ষ শুরু করে উত্তীর্ণ করুন', lang)}
           </button>
-          <Link to="/promote"><button className="ghost">Move one class manually…</button></Link>
-          <Link to="/fees/setup"><button className="ghost">Fee setup</button></Link>
-          <Link to="/exams"><button className="ghost">Exams</button></Link>
+          <Link to="/promote"><button className="ghost">{bi('Move one class manually…', 'একটি শ্রেণি নিজে উত্তীর্ণ করুন…', lang)}</button></Link>
+          <Link to="/fees/setup"><button className="ghost">{tr('Fee setup', lang)}</button></Link>
+          <Link to="/exams"><button className="ghost">{tr('Exams', lang)}</button></Link>
         </div>
       </div>
 
       {doPromote && !busy && (
         <div className="card">
           <h2>
-            Promotion preview (executed top-down)
-            {loadingMarks && <span className="muted small"> · reading marks…</span>}
+            {bi('Promotion preview (executed top-down)', 'উত্তীর্ণের পূর্বরূপ (উপর থেকে নিচে কার্যকর হবে)', lang)}
+            {loadingMarks && <span className="muted small">{bi(' · reading marks…', ' · নম্বর পড়া হচ্ছে…', lang)}</span>}
           </h2>
           {blocked.length > 0 && (
             <p className="warn">
-              {blocked.length} class(es) cannot move automatically yet because someone is staying down in the destination class or it already has students. Either tick{' '}
-              <strong>Take non-passing / incomplete students up too</strong> above, or promote class-by-class on{' '}
-              <Link to="/promote">Move a class up</Link>.
+              {lang === 'bn' ? (
+                <>
+                  {fmtNum(blocked.length, lang)}টি শ্রেণি এখনো স্বয়ংক্রিয়ভাবে উঠতে পারছে না, কারণ গন্তব্য শ্রেণিতে কেউ থেকে যাচ্ছে বা সেখানে ইতিমধ্যে শিক্ষার্থী আছে। হয় উপরে{' '}
+                  <strong>অকৃতকার্য / অসম্পূর্ণ শিক্ষার্থীদেরও উপরে তুলুন</strong> টিক দিন, নয়তো{' '}
+                  <Link to="/promote">পরবর্তী শ্রেণিতে উত্তীর্ণ</Link> পেজে শ্রেণি ধরে ধরে উত্তীর্ণ করুন।
+                </>
+              ) : (
+                <>
+                  {blocked.length} class(es) cannot move automatically yet because someone is staying down in the destination class or it already has students. Either tick{' '}
+                  <strong>Take non-passing / incomplete students up too</strong> above, or promote class-by-class on{' '}
+                  <Link to="/promote">Move a class up</Link>.
+                </>
+              )}
             </p>
           )}
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Class</th>
-                  <th>Destination</th>
-                  <th>Active</th>
-                  <th>Moving up</th>
-                  <th>Appended</th>
-                  <th>Archived</th>
-                  <th>Staying</th>
-                  <th>Note</th>
+                  <th>{tr('Class', lang)}</th>
+                  <th>{bi('Destination', 'গন্তব্য', lang)}</th>
+                  <th>{bi('Active', 'চলমান', lang)}</th>
+                  <th>{bi('Moving up', 'উঠবে', lang)}</th>
+                  <th>{bi('Appended', 'পরে যোগ হবে', lang)}</th>
+                  <th>{bi('Archived', 'আর্কাইভ হবে', lang)}</th>
+                  <th>{bi('Staying', 'থেকে যাবে', lang)}</th>
+                  <th>{bi('Note', 'মন্তব্য', lang)}</th>
                 </tr>
               </thead>
               <tbody>
                 {classPlans.map((p) => (
                   <tr key={p.cls.classId}>
-                    <td>{p.cls.displayName}</td>
+                    <td>{classLabel(p.cls)}</td>
                     <td>
                       {p.above
-                        ? formatClassLabel(p.above.className, p.above.section)
-                        : 'Archive (leaving)'}
+                        ? bi(
+                            formatClassLabel(p.above.className, p.above.section),
+                            `${trClassName(p.above.className, lang)}${p.above.section ? ` - ${fmtNum(p.above.section, lang)}` : ''}`,
+                            lang,
+                          )
+                        : bi('Archive (leaving)', 'আর্কাইভ (বিদায়ী)', lang)}
                     </td>
-                    <td>{p.total}</td>
-                    <td>{p.upCount}</td>
-                    <td>{p.appendedCount}</td>
-                    <td>{p.archivedCount}</td>
-                    <td>{p.staysCount}</td>
+                    <td>{fmtNum(p.total, lang)}</td>
+                    <td>{fmtNum(p.upCount, lang)}</td>
+                    <td>{fmtNum(p.appendedCount, lang)}</td>
+                    <td>{fmtNum(p.archivedCount, lang)}</td>
+                    <td>{fmtNum(p.staysCount, lang)}</td>
                     <td className="small">
                       {p.problem
-                        ? <span style={{ color: '#b42318' }}>{p.problem}</span>
+                        ? <span style={{ color: '#b42318' }}>{fmtNum(p.problem, lang)}</span>
                         : p.total === 0
-                          ? <span className="muted">Empty — skipped</span>
-                          : <span className="muted">Ready</span>}
+                          ? <span className="muted">{bi('Empty — skipped', 'খালি — বাদ দেওয়া হয়েছে', lang)}</span>
+                          : <span className="muted">{bi('Ready', 'প্রস্তুত', lang)}</span>}
                     </td>
                   </tr>
                 ))}

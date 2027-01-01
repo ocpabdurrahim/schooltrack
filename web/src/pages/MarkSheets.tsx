@@ -36,6 +36,7 @@ import { bi, fmtMark, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayNam
 type Shape = 'detailed' | 'brief';
 
 export default function MarkSheets() {
+  const lang = useLang();
   const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -67,10 +68,10 @@ export default function MarkSheets() {
         setExamId(scopedExams[0]?.examId ?? '');
         setClassId(scopedClasses[0]?.classId ?? '');
         if (isCt && scopedClasses.length === 0) {
-          setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
+          setProblem(bi('No class has been assigned to you yet. Ask an administrator to assign you in Classes.', 'আপনাকে এখনো কোনো শ্রেণি দেওয়া হয়নি। শ্রেণি ও শাখা থেকে অ্যাডমিনকে আপনাকে দায়িত্ব দিতে বলুন।', lang));
         }
       })
-      .catch(() => setProblem('Could not read the exams.'))
+      .catch(() => setProblem(bi('Could not read the exams.', 'পরীক্ষার তালিকা লোড করা যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, [access]);
 
@@ -91,13 +92,17 @@ export default function MarkSheets() {
         setRows(sheetFor(cohort, subjects, got, examId));
         setProblem('');
       } catch {
-        if (live) setProblem('Could not read that section.');
+        if (live) setProblem(bi('Could not read that section.', 'ওই শাখার তথ্য লোড করা যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
     })();
     return () => { live = false; };
   }, [examId, classId, subjects, classes]);
+
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((part, i) => (i === 0 ? trClassName(part, lang) : tr(part, lang))).join(' - ')
+    : trClassName(raw, lang));
 
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);
@@ -109,67 +114,80 @@ export default function MarkSheets() {
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Mark sheets</h1>
+        <h1>{tr('Mark sheets', lang)}</h1>
         <h2>
-          One per student, ready to print
-          {exam ? ` · ${exam.examName} ${exam.examYear}` : ''}
-          {section ? ` · ${section.displayName}` : ''}
+          {bi('One per student, ready to print', 'প্রতি শিক্ষার্থীর জন্য একটি, প্রিন্টের জন্য প্রস্তুত', lang)}
+          {exam ? ` · ${trExamName(`${exam.examName} ${exam.examYear}`, lang)}` : ''}
+          {section ? ` · ${trClassDisplay(section.displayName)}` : ''}
         </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="msx">Exam</label>
+            <label htmlFor="msx">{tr('Exam', lang)}</label>
             <select id="msx" value={examId} onChange={(e) => setExamId(e.target.value)}>
               {exams.map((e) => (
                 <option key={e.examId} value={e.examId}>
-                  {e.examName} {e.examYear}{e.published ? '' : ' (not published)'}
+                  {trExamName(`${e.examName} ${e.examYear}`, lang)}{e.published ? '' : bi(' (not published)', ' (অপ্রকাশিত)', lang)}
                 </option>
               ))}
             </select>
           </div>
           {!busy && exams.length === 0 && (
             <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
-              No exams found for session {normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}. Previous sessions are in Archive.
+              {bi(
+                `No exams found for session ${normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}. Previous sessions are in Archive.`,
+                `${fmtNum(normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear())), lang)} শিক্ষাবর্ষের কোনো পরীক্ষা পাওয়া যায়নি। পূর্ববর্তী শিক্ষাবর্ষ আর্কাইভে আছে।`,
+                lang,
+              )}
             </div>
           )}
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="mscl">Section</label>
+            <label htmlFor="mscl">{tr('Section', lang)}</label>
             <select id="mscl" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {classes.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassDisplay(c.displayName)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '2 1 220px' }}>
-            <label htmlFor="mssh">Sheet</label>
+            <label htmlFor="mssh">{bi('Sheet', 'শিট', lang)}</label>
             <select id="mssh" value={shape}
                     onChange={(e) => setShape(e.target.value as Shape)}>
-              <option value="detailed">Detailed — every part, CQ, MCQ, Practical</option>
-              <option value="brief">Brief — one line per subject</option>
+              <option value="detailed">{bi('Detailed — every part, CQ, MCQ, Practical', 'বিস্তারিত — সব অংশ, সৃজনশীল, বহুনির্বাচনি, ব্যবহারিক', lang)}</option>
+              <option value="brief">{bi('Brief — one line per subject', 'সংক্ষিপ্ত — প্রতি বিষয়ে এক লাইন', lang)}</option>
             </select>
           </div>
           <div style={{ flex: '0 1 130px' }}>
-            <label htmlFor="msr">One roll only</label>
-            <input id="msr" inputMode="numeric" placeholder="all" value={only}
+            <label htmlFor="msr">{bi('One roll only', 'শুধু একটি রোল', lang)}</label>
+            <input id="msr" inputMode="numeric" placeholder={bi('all', 'সব', lang)} value={only}
                    onChange={(e) => setOnly(e.target.value.replace(/[^\d]/g, ''))} />
           </div>
         </div>
 
         <button onClick={() => window.print()} disabled={busy || !wanted.length}
                 style={{ marginTop: 12 }}>
-          Print {wanted.length} sheet{wanted.length === 1 ? '' : 's'}
+          {bi(
+            `Print ${wanted.length} sheet${wanted.length === 1 ? '' : 's'}`,
+            `${fmtNum(wanted.length, lang)}টি শিট প্রিন্ট করুন`,
+            lang,
+          )}
         </button>
 
         {exam && !exam.published && (
           <p style={{ color: 'var(--warn)', fontSize: 13, marginBottom: 0 }}>
-            This exam is not published, so these marks are not final and parents cannot
-            see them yet.
+            {bi(
+              'This exam is not published, so these marks are not final and parents cannot see them yet.',
+              'এই পরীক্ষা এখনো প্রকাশিত হয়নি, তাই এই নম্বর চূড়ান্ত নয় এবং অভিভাবকরা এখনো দেখতে পারবেন না।',
+              lang,
+            )}
           </p>
         )}
         {problem && <div className="err">{problem}</div>}
         {!busy && !wanted.length && (
           <div className="err">
-            {only.trim() ? `No roll ${only.trim()} in this section.` : 'No students here yet.'}
+            {only.trim()
+              ? bi(`No roll ${only.trim()} in this section.`, `এই শাখায় ${fmtNum(only.trim(), lang)} রোল নেই।`, lang)
+              : bi('No students here yet.', 'এখানে এখনো কোনো শিক্ষার্থী নেই।', lang)}
           </div>
         )}
       </div>
@@ -231,7 +249,7 @@ function Sheet({
         }}>
           <span><strong>{studentDisplayName(student, lang)}</strong></span>
           <span>{tr('Roll', lang)} {fmtNum(student.rollNo, lang)}</span>
-          <span>{trClassName(student.className, lang)} - {student.section}</span>
+          <span>{trClassName(student.className, lang)} - {tr(student.section, lang)}</span>
           {student.groupName && <span>{tr(student.groupName, lang)}</span>}
           {student.regNo && <span>{tr('Reg No', lang)} {fmtNum(student.regNo, lang)}</span>}
         </div>
@@ -245,7 +263,7 @@ function Sheet({
                   {lang === 'bn' ? trPart(c, lang) : (c === 'PRACTICAL' ? 'Prac.' : c === 'WRITTEN' ? 'Written' : c)}
                 </th>
               ))}
-              <th style={{ padding: '5px 4px', textAlign: 'right' }}>{tr('Marks', lang)}</th>
+              <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Marks', 'প্রাপ্ত নম্বর', lang)}</th>
               <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Out of', 'পূর্ণমান', lang)}</th>
               <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Point', 'পয়েন্ট', lang)}</th>
               <th style={{ padding: '5px 4px', textAlign: 'center' }}>{tr('Grade', lang)}</th>
@@ -283,7 +301,7 @@ function Sheet({
                       {!split && (
                         <>
                           <td style={{ padding: '5px 4px', textAlign: 'right' }}>
-                            {u.letter === '-' ? '—' : u.point.toFixed(2)}
+                            {u.letter === '-' ? '—' : fmtNum(u.point.toFixed(2), lang)}
                           </td>
                           <td style={{
                             padding: '5px 4px', textAlign: 'center', fontWeight: 700,
@@ -320,7 +338,7 @@ function Sheet({
                         {notSat ? '—' : fmtNum(u.fullMarks, lang)}
                       </td>
                       <td style={{ padding: '5px 4px', textAlign: 'right' }}>
-                        {u.letter === '-' ? '—' : u.point.toFixed(2)}
+                        {u.letter === '-' ? '—' : fmtNum(u.point.toFixed(2), lang)}
                       </td>
                       <td style={{
                         padding: '5px 4px', textAlign: 'center', fontWeight: 700,
@@ -342,14 +360,14 @@ function Sheet({
                 {fmtMark(total.obtained, lang)}
               </td>
               <td style={{ padding: '6px 4px', textAlign: 'right' }}>{fmtNum(total.outOf, lang)}</td>
-              <td style={{ padding: '6px 4px', textAlign: 'right' }}>{gpaText(t.gpa)}</td>
+              <td style={{ padding: '6px 4px', textAlign: 'right' }}>{fmtNum(gpaText(t.gpa), lang, '')}</td>
               <td style={{ padding: '6px 4px', textAlign: 'center' }}>{t.letter}</td>
             </tr>
           </tfoot>
         </table>
 
         <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', marginTop: 10, fontSize: 13.5 }}>
-          <span>GPA <strong>{gpaText(t.gpa)}</strong></span>
+          <span>{tr('GPA', lang)} <strong>{fmtNum(gpaText(t.gpa), lang, '')}</strong></span>
           <span>{tr('Grade', lang)} <strong>{t.letter}</strong></span>
           {result.position !== null && (
             <span>
@@ -364,16 +382,22 @@ function Sheet({
           )}
           {t.incomplete && (
             <span style={{ color: 'var(--muted)' }}>
-              marks not all in — no GPA until they are
+              {bi('marks not all in — no GPA until they are', 'সব নম্বর এখনো আসেনি — সব না এলে জিপিএ হবে না', lang)}
             </span>
           )}
         </div>
 
         {lines.some((u) => u.failedParts.length > 0) && (
           <p style={{ color: 'var(--bad)', fontSize: 12.5, margin: '8px 0 0' }}>
-            {lines.filter((u) => u.failedParts.length)
-              .map((u) => `${u.unitName}: ${u.failedParts.join(' and ')} below the pass mark`)
-              .join(' · ')} — the subject is F however high the total.
+            {bi(
+              `${lines.filter((u) => u.failedParts.length)
+                .map((u) => `${u.unitName}: ${u.failedParts.join(' and ')} below the pass mark`)
+                .join(' · ')} — the subject is F however high the total.`,
+              `${lines.filter((u) => u.failedParts.length)
+                .map((u) => `${subjectDisplayName(u.unitName, lang)}: ${u.failedParts.map((part) => trPart(part, lang)).join(' ও ')} পাস নম্বরের নিচে`)
+                .join(' · ')} — মোট নম্বর যতই হোক, বিষয়টিতে F।`,
+              lang,
+            )}
           </p>
         )}
 

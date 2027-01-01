@@ -7,10 +7,14 @@ import {
 } from '../data/attendance';
 import { type MemberRow, listMembers } from '../data/admin';
 import { canMarkAttendance, classTeacherName, registersFor } from '../data/classteacher';
-import { fmtNum, studentDisplayName, useLang } from '../i18n';
+import { bi, fmtNum, studentDisplayName, tr, trClassName, useLang } from '../i18n';
 
 export default function Attendance() {
   const lang = useLang();
+  const trClassLabel = (lbl: string) => {
+    const idx = lbl.indexOf(' - ');
+    return idx > -1 ? `${trClassName(lbl.slice(0, idx), lang)} - ${lbl.slice(idx + 3)}` : trClassName(lbl, lang);
+  };
   const { access } = useAuth();
   const email = 'email' in access ? access.email : '';
 
@@ -36,7 +40,7 @@ export default function Attendance() {
         const mine = registersFor(access, c);
         if (mine.length && !classId) setClassId(mine[0].classId);
       })
-      .catch(() => setProblem('Could not read the class list.'));
+      .catch(() => setProblem(bi('Could not read the class list.', 'শ্রেণির তালিকা পড়া যায়নি।', lang)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -77,7 +81,7 @@ export default function Attendance() {
       setRows(r);
       setOpened(o);
     } catch {
-      setProblem('Could not load the register.');
+      setProblem(bi('Could not load the register.', 'হাজিরা খাতা লোড করা যায়নি।', lang));
     } finally {
       setBusy(false);
     }
@@ -92,7 +96,7 @@ export default function Attendance() {
       if (!opened) { await openSession(date, email); setOpened(true); }
       await mark(row, date, status, 'MANUAL', email);
     } catch {
-      setProblem('That change was refused. Your account may not mark attendance.');
+      setProblem(bi('That change was refused. Your account may not mark attendance.', 'পরিবর্তনটির অনুমতি দেওয়া হয়নি। আপনার অ্যাকাউন্ট দিয়ে হাজিরা দেওয়া যাবে না।', lang));
       void refresh();
     }
   }
@@ -115,12 +119,12 @@ export default function Attendance() {
       setConfirmReset(false);
       setResetNote(
         deletedMarks > 0 || deletedSessions > 0
-          ? `Reset ${deletedMarks} mark(s) for ${date}.`
-          : `No attendance marks on ${date}.`,
+          ? bi(`Reset ${deletedMarks} mark(s) for ${date}.`, `${fmtNum(date, lang)} তারিখের ${fmtNum(deletedMarks, lang)}টি হাজিরা রিসেট করা হয়েছে।`, lang)
+          : bi(`No attendance marks on ${date}.`, `${fmtNum(date, lang)} তারিখে কোনো হাজিরা ছিল না।`, lang),
       );
       await refresh();
     } catch {
-      setProblem('Could not reset attendance. Only an administrator can reset marks.');
+      setProblem(bi('Could not reset attendance. Only an administrator can reset marks.', 'হাজিরা রিসেট করা যায়নি। শুধু অ্যাডমিন হাজিরা রিসেট করতে পারেন।', lang));
     } finally {
       setResetting(false);
     }
@@ -131,42 +135,40 @@ export default function Attendance() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Attendance</h1>
+        <h1>{tr('Attendance', lang)}</h1>
         <h2>
-          {opened ? `${present} of ${rows.length} present` : 'Not taken yet for this day'}
+          {opened ? bi(`${present} of ${rows.length} present`, `${fmtNum(rows.length, lang)} জনের মধ্যে ${fmtNum(present, lang)} জন উপস্থিত`, lang) : bi('Not taken yet for this day', 'এই দিনের হাজিরা এখনো নেওয়া হয়নি', lang)}
           {' · '}
-          <Link to="/scan">scan cards instead</Link>
+          <Link to="/scan">{bi('scan cards instead', 'কার্ড স্ক্যান করুন', lang)}</Link>
         </h2>
 
         {/* Whose register this is, so a stand-in knows whose work they are doing. */}
         {chosen && (
           <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 12px' }}>
             {classTeacherName(chosen, staff)
-              ? `Class teacher: ${classTeacherName(chosen, staff)}`
-              : 'No class teacher is set for this section — only an administrator can mark it.'}
+              ? bi(`Class teacher: ${classTeacherName(chosen, staff)}`, `শ্রেণি শিক্ষক: ${studentDisplayName(classTeacherName(chosen, staff), lang)}`, lang)
+              : bi('No class teacher is set for this section — only an administrator can mark it.', 'এই শাখার জন্য কোনো শ্রেণি শিক্ষক নির্ধারিত নেই — শুধু অ্যাডমিন হাজিরা দিতে পারবেন।', lang)}
           </p>
         )}
 
         {noRegisters && (
           <div className="callout" style={{ marginBottom: 14 }}>
-            <strong>You are not the class teacher of any section yet.</strong>{' '}
-            The register is taken by whoever takes the section&rsquo;s first period, and an
-            administrator sets that on Classes and sections. Marks and student lookup
-            work as usual meanwhile.
+            <strong>{bi('You are not the class teacher of any section yet.', 'আপনি এখনো কোনো শাখার শ্রেণি শিক্ষক নন।', lang)}</strong>{' '}
+            {bi('The register is taken by whoever takes the section’s first period, and an administrator sets that on Classes and sections. Marks and student lookup work as usual meanwhile.', 'শাখার প্রথম পিরিয়ড যিনি নেন, হাজিরা খাতা তাঁরই দায়িত্বে থাকে এবং অ্যাডমিন শ্রেণি ও শাখা থেকে তা নির্ধারণ করেন। এর মধ্যে নম্বর এন্ট্রি ও শিক্ষার্থী খোঁজা যথারীতি চলবে।', lang)}
           </div>
         )}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="cls">Section</label>
+            <label htmlFor="cls">{tr('Section', lang)}</label>
             <select id="cls" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {myClasses.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassLabel(c.displayName)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="dt">Date</label>
+            <label htmlFor="dt">{tr('Date', lang)}</label>
             <input id="dt" type="date" value={date} max={todayInDhaka()}
                    onChange={(e) => { setDate(e.target.value); setConfirmReset(false); setResetNote(''); }} />
           </div>
@@ -178,11 +180,11 @@ export default function Attendance() {
                 disabled={resetting}
                 onClick={() => void clearDay()}
               >
-                {resetting ? 'Resetting…' : confirmReset ? 'Click again to reset day' : 'Reset this day'}
+                {resetting ? bi('Resetting…', 'রিসেট হচ্ছে…', lang) : confirmReset ? bi('Click again to reset day', 'দিনটি রিসেট করতে আবার চাপুন', lang) : bi('Reset this day', 'এই দিনের হাজিরা রিসেট করুন', lang)}
               </button>
               {confirmReset && !resetting && (
                 <button type="button" className="ghost" onClick={() => setConfirmReset(false)}>
-                  Cancel
+                  {tr('Cancel', lang)}
                 </button>
               )}
             </div>
@@ -194,15 +196,15 @@ export default function Attendance() {
       {problem && <div className="card"><div className="err">{problem}</div></div>}
 
       <div className="card">
-        {busy && <p style={{ color: 'var(--muted)' }}>Loading…</p>}
-        {!busy && rows.length === 0 && <p style={{ color: 'var(--muted)' }}>No active students in this section.</p>}
+        {busy && <p style={{ color: 'var(--muted)' }}>{tr('Loading…', lang)}</p>}
+        {!busy && rows.length === 0 && <p style={{ color: 'var(--muted)' }}>{bi('No active students in this section.', 'এই শাখায় কোনো সক্রিয় শিক্ষার্থী নেই।', lang)}</p>}
 
         {rows.map((r) => (
           <div className="row" key={r.studentId} style={{ alignItems: 'center' }}>
             <span style={{ color: 'var(--ink)' }}>
               <strong style={{ display: 'inline-block', width: 38 }}>{fmtNum(r.rollNo, lang)}</strong>
               {studentDisplayName(r, lang)}
-              {r.via === 'SCAN' && <span className="pill" style={{ marginLeft: 8 }}>scanned</span>}
+              {r.via === 'SCAN' && <span className="pill" style={{ marginLeft: 8 }}>{bi('scanned', 'স্ক্যান করা', lang)}</span>}
             </span>
             <span style={{ display: 'flex', gap: 6 }}>
               {(['P', 'A', 'L', 'E'] as Status[]).map((s) => (
@@ -210,7 +212,7 @@ export default function Attendance() {
                   key={s}
                   onClick={() => void setStatus(r, s)}
                   disabled={!canMark}
-                  title={STATUS_LABEL[s]}
+                  title={tr(STATUS_LABEL[s], lang)}
                   style={{
                     margin: 0, padding: '5px 11px', fontSize: 14,
                     background: r.status === s ? statusColour(s) : '#eef0f4',
@@ -233,10 +235,8 @@ export default function Attendance() {
         <div className="card">
           <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
             {access.kind === 'staff' && access.role === 'TEACHER'
-              ? 'You can see this register but not change it — it is taken by this section’s'
-                + ' class teacher. Yours are the ones offered above.'
-              : 'You can see this register but not change it — marking attendance is for a'
-                + ' section’s class teacher, or an administrator.'}
+              ? bi('You can see this register but not change it — it is taken by this section’s class teacher. Yours are the ones offered above.', 'আপনি এই হাজিরা খাতা দেখতে পারবেন, কিন্তু বদলাতে পারবেন না — এটি এই শাখার শ্রেণি শিক্ষকের দায়িত্বে। আপনার শাখাগুলো উপরে দেওয়া আছে।', lang)
+              : bi('You can see this register but not change it — marking attendance is for a section’s class teacher, or an administrator.', 'আপনি এই হাজিরা খাতা দেখতে পারবেন, কিন্তু বদলাতে পারবেন না — হাজিরা দেওয়ার দায়িত্ব শাখার শ্রেণি শিক্ষক বা অ্যাডমিনের।', lang)}
           </p>
         </div>
       )}

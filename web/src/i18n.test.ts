@@ -73,6 +73,10 @@ describe('bilingual i18n helpers', () => {
     expect(tr('Per Term (2x/year)', 'bn')).toBe('প্রতি পর্বে (বছরে ২ বার)');
     expect(tr('Per Absence Day', 'bn')).toBe('প্রতি অনুপস্থিতির দিন');
     expect(tr('Collected Fees by Category', 'bn')).toBe('খাত অনুযায়ী আদায়কৃত ফি');
+    expect(tr('January 2027', 'bn')).toBe('জানুয়ারি ২০২৭');
+    expect(tr('Basic', 'bn')).toBe('মূল বেতন');
+    expect(tr('House rent', 'bn')).toBe('বাড়ি ভাড়া');
+    expect(tr('Cheque', 'bn')).toBe('চেক');
   });
 
   it('resolves Matkhola school name and address in Bangla', () => {

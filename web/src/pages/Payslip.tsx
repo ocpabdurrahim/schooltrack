@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { type SchoolSettings, getSettings } from '../data/admin';
-import { money } from '../data/fees';
+import { bi, fmtMoney, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayName, tr, useLang } from '../i18n';
 import { type SalaryPayment, getPayment, monthLabel } from '../data/payroll';
 
 /** One month's payslip, laid out to be printed. APEX page 50's output. */
 export default function Payslip() {
+  const lang = useLang();
   const { paymentId = '' } = useParams();
   const [p, setP] = useState<SalaryPayment | null>(null);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
@@ -25,17 +26,17 @@ export default function Payslip() {
     })();
   }, [paymentId]);
 
-  if (state === 'loading') return <div className="wrap"><div className="card">Loading…</div></div>;
+  if (state === 'loading') return <div className="wrap"><div className="card">{tr('Loading…', lang)}</div></div>;
   if (state === 'missing') return (
     <div className="wrap"><div className="card">
       <p style={{ margin: 0 }}>
-        No payslip for that month. <Link to="/payroll/register">The register</Link>
+        {bi('No payslip for that month.', 'ওই মাসের কোনো বেতন স্লিপ নেই।', lang)} <Link to="/payroll/register">{bi('The register', 'রেজিস্টার', lang)}</Link>
       </p>
     </div></div>
   );
   if (state === 'error' || !p) return (
     <div className="wrap"><div className="card"><div className="err">
-      Could not read that payslip. Only an administrator may.
+      {bi('Could not read that payslip. Only an administrator may.', 'বেতন স্লিপটি পড়া যায়নি। শুধু অ্যাডমিন এটি দেখতে পারেন।', lang)}
     </div></div></div>
   );
 
@@ -55,15 +56,14 @@ export default function Payslip() {
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Payslip · {p.staffName}</h1>
+        <h1>{bi('Payslip', 'বেতন স্লিপ', lang)} · {studentDisplayName(p.staffName, lang)}</h1>
         <h2>
-          {monthLabel(p.month)}
-          {' · '}<Link to={`/payroll/register?month=${p.month}`}>the register</Link>
+          {tr(monthLabel(p.month), lang)}
+          {' · '}<Link to={`/payroll/register?month=${p.month}`}>{bi('the register', 'রেজিস্টার', lang)}</Link>
         </h2>
-        <button onClick={() => window.print()}>Print</button>
+        <button onClick={() => window.print()}>{tr('Print', lang)}</button>
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-          Every figure here was copied onto the payment when it was made, so a later
-          rise cannot rewrite this slip.
+          {bi('Every figure here was copied onto the payment when it was made, so a later rise cannot rewrite this slip.', 'এখানকার প্রতিটি অঙ্ক পরিশোধের সময়ই রেকর্ডে লিখে রাখা হয়েছে, তাই পরে বেতন বাড়লেও এই স্লিপ বদলাবে না।', lang)}
         </p>
       </div>
 
@@ -71,57 +71,57 @@ export default function Payslip() {
         <div className="print-sheet">
           <div style={{ textAlign: 'center', marginBottom: 16 }}>
             <div style={{ fontSize: 20, fontWeight: 700 }}>
-              {school?.instituteName ?? 'School'}
+              {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || bi('School', 'বিদ্যালয়', lang)}
             </div>
-            {school?.address && <div style={{ fontSize: 13 }}>{school.address}</div>}
+            {schoolAddressFor(school?.address, school?.addressBn, lang) && <div style={{ fontSize: 13 }}>{schoolAddressFor(school?.address, school?.addressBn, lang)}</div>}
             <div style={{ marginTop: 8, fontWeight: 600 }}>
-              PAYSLIP — {monthLabel(p.month).toUpperCase()}
+              {bi(`PAYSLIP — ${monthLabel(p.month).toUpperCase()}`, `বেতন স্লিপ — ${tr(monthLabel(p.month), lang)}`, lang)}
             </div>
           </div>
 
-          <div className="row"><span>Name</span><span>{p.staffName}</span></div>
-          <div className="row"><span>Designation</span><span>{p.designation ?? '—'}</span></div>
-          <div className="row"><span>Paid on</span><span>{p.paidOn} · {p.method}</span></div>
+          <div className="row"><span>{bi('Name', 'নাম', lang)}</span><span>{studentDisplayName(p.staffName, lang)}</span></div>
+          <div className="row"><span>{bi('Designation', 'পদবি', lang)}</span><span>{p.designation ? tr(p.designation, lang) : '—'}</span></div>
+          <div className="row"><span>{bi('Paid on', 'পরিশোধের তারিখ', lang)}</span><span>{fmtNum(p.paidOn, lang)} · {tr(p.method, lang)}</span></div>
 
           <div style={{ display: 'flex', gap: 24, marginTop: 18, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 240px' }}>
-              <h2>Earnings</h2>
+              <h2>{bi('Earnings', 'আয়', lang)}</h2>
               {rows.filter(([, v]) => v).map(([k, v]) => (
-                <div className="row" key={k}><span>{k}</span><span>{money(v)}</span></div>
+                <div className="row" key={k}><span>{tr(k, lang)}</span><span>{fmtMoney(v, lang)}</span></div>
               ))}
               <div className="row" style={{ fontWeight: 700 }}>
-                <span style={{ color: 'var(--ink)' }}>Gross</span><span>{money(p.gross)}</span>
+                <span style={{ color: 'var(--ink)' }}>{bi('Gross', 'মোট বেতন', lang)}</span><span>{fmtMoney(p.gross, lang)}</span>
               </div>
             </div>
 
             <div style={{ flex: '1 1 240px' }}>
-              <h2>Deductions</h2>
+              <h2>{bi('Deductions', 'কর্তন', lang)}</h2>
               {deductions.filter(([, v]) => v).map(([k, v]) => (
-                <div className="row" key={k}><span>{k}</span><span>{money(v)}</span></div>
+                <div className="row" key={k}><span>{tr(k, lang)}</span><span>{fmtMoney(v, lang)}</span></div>
               ))}
               {deductions.every(([, v]) => !v) && (
-                <div className="row"><span>None</span><span>0</span></div>
+                <div className="row"><span>{bi('None', 'নেই', lang)}</span><span>{fmtNum(0, lang)}</span></div>
               )}
               <div className="row" style={{ fontWeight: 700 }}>
-                <span style={{ color: 'var(--ink)' }}>Total</span>
-                <span>{money(p.totalDeduction)}</span>
+                <span style={{ color: 'var(--ink)' }}>{tr('Total', lang)}</span>
+                <span>{fmtMoney(p.totalDeduction, lang)}</span>
               </div>
             </div>
           </div>
 
           <div className="row" style={{ marginTop: 18, fontSize: 18, fontWeight: 700 }}>
-            <span style={{ color: 'var(--ink)' }}>Net pay</span>
-            <span>{money(p.net)}</span>
+            <span style={{ color: 'var(--ink)' }}>{bi('Net pay', 'নিট বেতন', lang)}</span>
+            <span>{fmtMoney(p.net, lang)}</span>
           </div>
 
           {p.remarks && <p style={{ fontSize: 14 }}>{p.remarks}</p>}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 56 }}>
             <div style={{ borderTop: '1px solid #000', paddingTop: 4, fontSize: 13 }}>
-              Received by
+              {bi('Received by', 'গ্রহণকারী', lang)}
             </div>
             <div style={{ borderTop: '1px solid #000', paddingTop: 4, fontSize: 13 }}>
-              {school?.headTeacher ?? 'Head teacher'}
+              {school?.headTeacher ?? bi('Head teacher', 'প্রধান শিক্ষক', lang)}
             </div>
           </div>
         </div>

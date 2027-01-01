@@ -90,6 +90,12 @@ export default function Students({ archiveSession }: { archiveSession?: string }
   const [bnNote, setBnNote] = useState('');
 
   const canEditRow = (s: StudentDetail) => mayEdit || canEditStudentInClass(access, s.classId, classes);
+  const trPriv = (p: string) => (p === 'General' ? bi('General', 'সাধারণ', lang) : tr(p, lang));
+  const trReligion = (r: string) => (r === 'Christian'
+    ? bi('Christian', 'খ্রিষ্টান', lang)
+    : r === 'Buddhist'
+      ? bi('Buddhist', 'বৌদ্ধ', lang)
+      : tr(r, lang));
 
   function startEditBanglaNames() {
     const next: Record<string, string> = {};
@@ -416,7 +422,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                         onChange={(e) => setFilter('religion', e.target.value)}>
                   <option value="">{bi('Any religion', 'সকল ধর্ম', lang)}</option>
                   {withSelected(options.religions.values, filters.religion).map((r) => (
-                    <option key={r} value={r}>{tr(r, lang)}</option>
+                    <option key={r} value={r}>{trReligion(r)}</option>
                   ))}
                   {(options.religions.hasUnset || filters.religion === UNSET) && (
                     <option value={UNSET}>{tr('Not set', lang)}</option>
@@ -451,7 +457,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                         onChange={(e) => setFilter('privilege', e.target.value)}>
                   <option value="">{bi('Any category', 'সকল ক্যাটাগরি', lang)}</option>
                   {withSelected(options.privileges.values, filters.privilege).map((p) => (
-                    <option key={p} value={p}>{tr(p, lang)}</option>
+                    <option key={p} value={p}>{trPriv(p)}</option>
                   ))}
                 </select>
               </div>
@@ -642,7 +648,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                 const bg = (s.bloodGroup ?? '').trim().toUpperCase();
                 const details = [
                   sex ? tr(sexLabel(sex), lang) : '',
-                  rel ? tr(rel, lang) : '',
+                  rel ? trReligion(rel) : '',
                   opt ? `${bi('4th', '৪র্থ', lang)}: ${opt}` : '',
                   bg,
                 ].filter(Boolean);
@@ -679,7 +685,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                           type="text"
                           value={bnDrafts[s.studentId] ?? ''}
                           disabled={bnSaving}
-                          aria-label={`Bangla name for ${s.fullName}`}
+                          aria-label={bi(`Bangla name for ${s.fullName}`, `${banglaName || s.fullName}-এর বাংলা নাম`, lang)}
                           placeholder={transliterateNameToBn(s.fullName) || 'বাংলা নাম'}
                           style={{ width: '100%', minWidth: 150, margin: 0 }}
                           onChange={(e) => {
@@ -698,7 +704,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                         ? <span className="chip">{tr(grp, lang)}</span>
                         : <span className="muted">—</span>}
                     </td>
-                    <td data-label={tr('Category', lang)}>{tr(priv, lang)}</td>
+                    <td data-label={tr('Category', lang)}>{trPriv(priv)}</td>
                     <td data-label={tr('Status', lang)}>
                       <span className={statusClass}>{tr(enrollStatus, lang)}</span>
                     </td>

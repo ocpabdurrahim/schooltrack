@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { nextIndex } from '../data/publicfigures';
 import type { Slide } from '../data/publicsite';
+import { bi, fmtNum, useLang } from '../i18n';
 
 /**
  * The photographs at the top of the public page.
@@ -19,6 +20,7 @@ import type { Slide } from '../data/publicsite';
 const EVERY = 6000;
 
 export default function PublicCarousel({ slides }: { slides: Slide[] }) {
+  const lang = useLang();
   const [at, setAt] = useState(0);
   const [held, setHeld] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -44,7 +46,7 @@ export default function PublicCarousel({ slides }: { slides: Slide[] }) {
   return (
     <section
       className="pub-car"
-      aria-label="Photographs of the school"
+      aria-label={bi('Photographs of the school', 'বিদ্যালয়ের ছবি', lang)}
       ref={box}
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
@@ -75,9 +77,9 @@ export default function PublicCarousel({ slides }: { slides: Slide[] }) {
         {slides.length > 1 ? (
           <>
             <button type="button" className="pub-car-arrow left"
-              onClick={() => go(-1)} aria-label="Previous photograph">‹</button>
+              onClick={() => go(-1)} aria-label={bi('Previous photograph', 'আগের ছবি', lang)}>‹</button>
             <button type="button" className="pub-car-arrow right"
-              onClick={() => go(1)} aria-label="Next photograph">›</button>
+              onClick={() => go(1)} aria-label={bi('Next photograph', 'পরের ছবি', lang)}>›</button>
           </>
         ) : null}
 
@@ -91,7 +93,7 @@ export default function PublicCarousel({ slides }: { slides: Slide[] }) {
               key={s.slideId}
               type="button"
               className={i === at ? 'pub-car-dot on' : 'pub-car-dot'}
-              aria-label={`Photograph ${i + 1} of ${slides.length}`}
+              aria-label={bi(`Photograph ${i + 1} of ${slides.length}`, `${fmtNum(slides.length, lang)}টি ছবির ${fmtNum(i + 1, lang)} নম্বর ছবি`, lang)}
               aria-current={i === at ? 'true' : undefined}
               onClick={() => setAt(i)}
             />

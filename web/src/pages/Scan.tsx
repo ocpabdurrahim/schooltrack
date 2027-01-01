@@ -5,6 +5,7 @@ import { playError, playSuccess, setSoundOn } from '../data/play';
 import { useSoundOn } from '../components/SoundSwitch';
 import { useAuth } from '../auth';
 import { canMarkAttendance, registersFor } from '../data/classteacher';
+import { bi, fmtNum, tr, trClassName, useLang } from '../i18n';
 import {
   type SchoolClass, type ScanResult,
   listClasses, loadRegister, openSession, scan, todayInDhaka,
@@ -20,6 +21,11 @@ import {
  * recorded against their own class.
  */
 export default function Scan() {
+  const lang = useLang();
+  const trClassLabel = (lbl: string) => {
+    const idx = lbl.indexOf(' - ');
+    return idx > -1 ? `${trClassName(lbl.slice(0, idx), lang)} - ${lbl.slice(idx + 3)}` : trClassName(lbl, lang);
+  };
   const { access } = useAuth();
   const email = 'email' in access ? access.email : '';
 
@@ -105,7 +111,7 @@ export default function Scan() {
       (result.ok ? playSuccess : playError)();
       if (result.ok && !result.already) void tally();
     } catch {
-      setLast({ ok: false, message: 'That was refused. Your account may not mark attendance.' });
+      setLast({ ok: false, message: bi('That was refused. Your account may not mark attendance.', 'অনুমতি দেওয়া হয়নি। আপনার অ্যাকাউন্ট দিয়ে হাজিরা দেওয়া যাবে না।', lang) });
       playError();
     }
   }
@@ -142,7 +148,7 @@ export default function Scan() {
         () => {},
       );
     } catch {
-      setLast({ ok: false, message: 'The camera could not be started.' });
+      setLast({ ok: false, message: bi('The camera could not be started.', 'ক্যামেরা চালু করা যায়নি।', lang) });
       setCamera(false);
     }
   }
@@ -154,30 +160,30 @@ export default function Scan() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Scan attendance</h1>
+        <h1>{bi('Scan attendance', 'উপস্থিতি স্ক্যান', lang)}</h1>
         <h2>
-          {counts.total ? `${counts.present} of ${counts.total} present` : ' '}
+          {counts.total ? bi(`${counts.present} of ${counts.total} present`, `${fmtNum(counts.total, lang)} জনের মধ্যে ${fmtNum(counts.present, lang)} জন উপস্থিত`, lang) : ' '}
           {' · '}
-          <Link to="/attendance">mark by hand instead</Link>
+          <Link to="/attendance">{bi('mark by hand instead', 'হাতে হাজিরা নিন', lang)}</Link>
         </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 200px' }}>
-            <label htmlFor="cls">Section</label>
+            <label htmlFor="cls">{tr('Section', lang)}</label>
             <select id="cls" value={classId} onChange={(e) => setClassId(e.target.value)}>
-              {mayUseGate && <option value="">— Whole school (gate) —</option>}
+              {mayUseGate && <option value="">{bi('— Whole school (gate) —', '— সম্পূর্ণ বিদ্যালয় (গেট) —', lang)}</option>}
               {myClasses.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassLabel(c.displayName)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 140px' }}>
-            <label htmlFor="late">Late after</label>
+            <label htmlFor="late">{bi('Late after', 'বিলম্ব ধরা হবে', lang)}</label>
             <input id="late" type="time" value={lateAfter}
                    onChange={(e) => setLateAfter(e.target.value)} />
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="snd">Sound</label>
+            <label htmlFor="snd">{bi('Sound', 'শব্দ', lang)}</label>
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
               <input id="snd" type="checkbox" style={{ width: 'auto' }} checked={sound}
                      onChange={(e) => {
@@ -185,7 +191,7 @@ export default function Scan() {
                        // so the choice is heard, not just read
                        if (e.target.checked) playSuccess();
                      }} />
-              Sounds on this device
+              {bi('Sounds on this device', 'এই ডিভাইসে শব্দ চালু', lang)}
             </label>
           </div>
         </div>
@@ -193,7 +199,7 @@ export default function Scan() {
 
       <div className="card" style={{ textAlign: 'center' }}>
         <div className={`scan-msg ${tone}`}>
-          {last ? last.message : 'Scan a card, or type the number and press Enter.'}
+          {last ? tr(last.message, lang) : bi('Scan a card, or type the number and press Enter.', 'কার্ড স্ক্যান করুন, অথবা নম্বর লিখে Enter চাপুন।', lang)}
         </div>
 
         <form onSubmit={submit}>
@@ -210,7 +216,7 @@ export default function Scan() {
         </form>
 
         <button onClick={() => void toggleCamera()} disabled={!canMark} style={{ marginTop: 14 }}>
-          {camera ? 'Stop camera' : 'Use camera'}
+          {camera ? bi('Stop camera', 'ক্যামেরা বন্ধ করুন', lang) : bi('Use camera', 'ক্যামেরা ব্যবহার করুন', lang)}
         </button>
 
         <div id="reader" className="scan-cam" style={{ display: camera ? 'block' : 'none' }} />
@@ -219,10 +225,8 @@ export default function Scan() {
       {noRegisters && (
         <div className="card">
           <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
-            <strong>You are not the class teacher of any section yet.</strong> Scanning
-            records attendance, and a register belongs to whoever takes that
-            section&rsquo;s first period. An administrator sets that on Classes and
-            sections.
+            <strong>{bi('You are not the class teacher of any section yet.', 'আপনি এখনো কোনো শাখার শ্রেণি শিক্ষক নন।', lang)}</strong>{' '}
+            {bi('Scanning records attendance, and a register belongs to whoever takes that section’s first period. An administrator sets that on Classes and sections.', 'স্ক্যানের মাধ্যমে হাজিরা নথিভুক্ত হয়, এবং হাজিরা খাতা শাখার প্রথম পিরিয়ডের শিক্ষকের দায়িত্বে থাকে। অ্যাডমিন শ্রেণি ও শাখা থেকে তা নির্ধারণ করেন।', lang)}
           </p>
         </div>
       )}
@@ -230,8 +234,7 @@ export default function Scan() {
       {!canMark && !noRegisters && (
         <div className="card">
           <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
-            Scanning records attendance, so it is limited to a section&rsquo;s class
-            teacher, or an administrator.
+            {bi('Scanning records attendance, so it is limited to a section’s class teacher, or an administrator.', 'স্ক্যানের মাধ্যমে হাজিরা নথিভুক্ত হয়, তাই এটি শাখার শ্রেণি শিক্ষক বা অ্যাডমিনের মধ্যেই সীমাবদ্ধ।', lang)}
           </p>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { batchesOf, daysInWords, type Batch, type Course } from '../data/publiccourses';
+import { bi, fmtNum, tr, trDay, useLang, type Lang } from '../i18n';
 
 /**
  * The prospectus, as the street sees it.
@@ -24,11 +25,39 @@ import { batchesOf, daysInWords, type Batch, type Course } from '../data/publicc
  * way whatever the phone in the reader's hand is set to. The date belongs to
  * the school, so the school's form is the one to pin.
  */
-function longDate(iso: string): string {
+function longDate(iso: string, lang: Lang): string {
   if (!iso) return '';
   const d = new Date(`${iso}T00:00:00`);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (Number.isNaN(d.getTime())) return fmtNum(iso, lang);
+  const month = d.toLocaleDateString('en-GB', { month: 'long' });
+  return bi(
+    d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+    `${fmtNum(d.getDate(), lang)} ${tr(month, lang)} ${fmtNum(d.getFullYear(), lang)}`,
+    lang,
+  );
+}
+
+/** Admin-typed chip text ("4 months", "Grade 8 to 12", "1,200 a month"):
+ *  Bangla digits plus the handful of words such chips are made of. */
+function chipText(text: string, lang: Lang): string {
+  if (lang === 'en') return text;
+  const bn = text
+    .replace(/\bGrade\b/gi, 'শ্রেণি')
+    .replace(/\bClass\b/gi, 'শ্রেণি')
+    .replace(/\bmonths?\b/gi, 'মাস')
+    .replace(/\byears?\b/gi, 'বছর')
+    .replace(/\bweeks?\b/gi, 'সপ্তাহ')
+    .replace(/\bdays?\b/gi, 'দিন')
+    .replace(/\ba month\b/gi, 'প্রতি মাসে')
+    .replace(/\bper month\b/gi, 'প্রতি মাসে')
+    .replace(/\bto\b/gi, 'থেকে');
+  return fmtNum(bn, lang);
+}
+
+/** Batch time as typed ("7:00 am - 8:30 am"), digits and am/pm in Bangla. */
+function timeText(time: string, lang: Lang): string {
+  if (lang === 'en') return time;
+  return fmtNum(time.replace(/\bam\b/gi, 'এএম').replace(/\bpm\b/gi, 'পিএম'), lang);
 }
 
 /**
@@ -37,21 +66,25 @@ function longDate(iso: string): string {
  * Both are optional and either can be missing, so this returns the parts that
  * exist joined by a dot rather than a template with holes in it.
  */
-function batchDetail(b: Batch): string {
+function batchDetail(b: Batch, lang: Lang): string {
   const bits: string[] = [];
-  if (b.startDate) bits.push(`Starts ${longDate(b.startDate)}`);
-  if (b.seats > 0) bits.push(`${b.seats} seats`);
+  if (b.startDate) {
+    bits.push(bi(`Starts ${longDate(b.startDate, lang)}`, `শুরু ${longDate(b.startDate, lang)}`, lang));
+  }
+  if (b.seats > 0) bits.push(bi(`${b.seats} seats`, `${fmtNum(b.seats, lang)}টি আসন`, lang));
   return bits.join(' · ');
 }
 
 function BatchRow({ b }: { b: Batch }) {
-  const when = [daysInWords(b.days), b.time].filter(Boolean).join(' · ');
-  const detail = batchDetail(b);
+  const lang = useLang();
+  const days = bi(daysInWords(b.days), b.days.map((d) => trDay(d, lang)).join(', '), lang);
+  const when = [days, b.time ? timeText(b.time, lang) : ''].filter(Boolean).join(' · ');
+  const detail = batchDetail(b, lang);
   return (
     <div className={b.open ? 'pub-batch' : 'pub-batch closed'}>
       <div className="pub-batch-name">
         {b.name}
-        {!b.open ? <span className="pub-batch-full">full</span> : null}
+        {!b.open ? <span className="pub-batch-full">{bi('full', 'আসন পূর্ণ', lang)}</span> : null}
       </div>
       {when ? <div className="pub-batch-when">{when}</div> : null}
       {detail ? <div className="pub-batch-detail">{detail}</div> : null}
@@ -66,20 +99,25 @@ function CourseCard({
   batches: Batch[];
   onSignUp: (courseId: string) => void;
 }) {
+  const lang = useLang();
   const mine = batchesOf(batches, c.courseId);
   return (
     <article className="pub-card pub-course">
       <div className="pub-course-head">
         <div>
-          <h3 className="pub-course-title">{c.title}</h3>
+          <h3 className="pub-course-title">
+            {lang === 'bn' && c.titleBn ? c.titleBn : c.title}
+          </h3>
           {c.titleBn ? (
-            <p className="pub-course-title-bn" lang="bn">{c.titleBn}</p>
+            <p className="pub-course-title-bn" lang={lang === 'bn' ? 'en' : 'bn'}>
+              {lang === 'bn' ? c.title : c.titleBn}
+            </p>
           ) : null}
         </div>
         <div className="pub-course-meta">
-          {c.duration ? <span className="pub-meta-chip">{c.duration}</span> : null}
-          {c.level ? <span className="pub-meta-chip">{c.level}</span> : null}
-          {c.fee ? <span className="pub-meta-chip fee">{c.fee}</span> : null}
+          {c.duration ? <span className="pub-meta-chip">{chipText(c.duration, lang)}</span> : null}
+          {c.level ? <span className="pub-meta-chip">{chipText(c.level, lang)}</span> : null}
+          {c.fee ? <span className="pub-meta-chip fee">{chipText(c.fee, lang)}</span> : null}
         </div>
       </div>
 
@@ -87,7 +125,7 @@ function CourseCard({
 
       {c.topics.length ? (
         <div className="pub-course-block">
-          <h4 className="pub-course-lab">What is covered</h4>
+          <h4 className="pub-course-lab">{bi('What is covered', 'যা যা শেখানো হবে', lang)}</h4>
           <ul className="pub-topics">
             {c.topics.map((t) => <li className="pub-topic" key={t}>{t}</li>)}
           </ul>
@@ -96,7 +134,7 @@ function CourseCard({
 
       {mine.length ? (
         <div className="pub-course-block">
-          <h4 className="pub-course-lab">Batches</h4>
+          <h4 className="pub-course-lab">{bi('Batches', 'ব্যাচসমূহ', lang)}</h4>
           <div className="pub-batches">
             {mine.map((b) => <BatchRow b={b} key={b.batchId} />)}
           </div>
@@ -106,11 +144,11 @@ function CourseCard({
       <div className="pub-course-foot">
         {c.open ? (
           <button type="button" onClick={() => onSignUp(c.courseId)}>
-            Sign up for this course
+            {bi('Sign up for this course', 'এই কোর্সে ভর্তির আবেদন করুন', lang)}
           </button>
         ) : (
           <p className="pub-quiet">
-            Not taking students for this course just now.
+            {bi('Not taking students for this course just now.', 'এই মুহূর্তে এই কোর্সে শিক্ষার্থী নেওয়া হচ্ছে না।', lang)}
           </p>
         )}
       </div>
@@ -125,6 +163,7 @@ export default function PublicCourses({
   batches: Batch[];
   onSignUp: (courseId: string) => void;
 }) {
+  const lang = useLang();
   if (!courses.length) return null;
   return (
     // A card EACH, not one card with rules between the courses. The rules
@@ -136,7 +175,7 @@ export default function PublicCourses({
     // The heading sits outside the cards, so it names the group rather than
     // becoming a label on the first course.
     <section aria-labelledby="pub-courses">
-      <h2 className="pub-h2 pub-section-lab" id="pub-courses">Courses</h2>
+      <h2 className="pub-h2 pub-section-lab" id="pub-courses">{tr('Courses', lang)}</h2>
       {courses.map((c) => (
         <CourseCard c={c} batches={batches} onSignUp={onSignUp} key={c.courseId} />
       ))}

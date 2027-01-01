@@ -29,8 +29,37 @@ import {
 } from '../data/classroutine';
 import { type Room, listRooms } from '../data/examops';
 import { type Subject, listSubjects, subjectsForClass } from '../data/exams';
+import {
+  bi, fmtNum, subjectDisplayName, tr, trClassName, useLang, type Lang,
+} from '../i18n';
+
+const DAY_BN: Record<string, string> = {
+  SUN: 'রবিবার', MON: 'সোমবার', TUE: 'মঙ্গলবার', WED: 'বুধবার',
+  THU: 'বৃহস্পতিবার', FRI: 'শুক্রবার', SAT: 'শনিবার',
+};
+
+function dayText(day: WeekDayCode, lang: Lang): string {
+  return bi(dayLabel(day), DAY_BN[day] ?? dayLabel(day), lang);
+}
+
+/** Period labels are admin-typed ("Period 1", "Tiffin"); translate the
+ *  handful of words they are made of, leave anything else as typed. */
+function periodText(label: string, lang: Lang): string {
+  if (lang === 'en') return label;
+  const m = label.trim().match(/^Period\s+(\d+)$/i);
+  if (m) return `${fmtNum(m[1], lang)} নং পিরিয়ড`;
+  if (/^tiffin$/i.test(label.trim())) return 'টিফিন';
+  if (/^(break|recess)$/i.test(label.trim())) return 'বিরতি';
+  return fmtNum(label, lang);
+}
+
+function roomText(room: string, lang: Lang): string {
+  if (lang === 'en') return room;
+  return fmtNum(room.replace(/^Room\s+/i, 'কক্ষ '), lang);
+}
 
 export default function ClassRoutine() {
+  const lang = useLang();
   const { access } = useAuth();
   const [params] = useSearchParams();
   const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
@@ -93,7 +122,7 @@ export default function ClassRoutine() {
             : (scopedClasses[0]?.classId ?? '')
         ));
       } catch {
-        if (live) setProblem('Could not load the class routine.');
+        if (live) setProblem(bi('Could not load the class routine.', 'ক্লাস রুটিন লোড করা যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
@@ -179,7 +208,7 @@ export default function ClassRoutine() {
         teacherName: tName,
         room: slotRoom,
       },
-      (cid) => classMap.get(cid)?.displayName ?? cid,
+      (cid) => trClassName(classMap.get(cid)?.displayName ?? cid, lang),
     );
   }, [
     editingSlot, classId, slotSubjectId, slotTeacherEmail, slotRoom,
@@ -199,7 +228,7 @@ export default function ClassRoutine() {
 
   async function saveSlot() {
     if (!editingSlot || !classId || !slotSubjectId) {
-      setProblem('Pick a subject for this period.');
+      setProblem(bi('Pick a subject for this period.', 'এই পিরিয়ডের জন্য একটি বিষয় বেছে নিন।', lang));
       return;
     }
     if (slotConflicts.length > 0) {
@@ -223,10 +252,14 @@ export default function ClassRoutine() {
         room: slotRoom.trim(),
       });
       setRoutine(next);
-      setNote(`Saved ${subj?.subjectName ?? slotSubjectId} on ${dayLabel(editingSlot.day)}, Period ${editingSlot.periodNo}.`);
+      setNote(bi(
+        `Saved ${subj?.subjectName ?? slotSubjectId} on ${dayLabel(editingSlot.day)}, Period ${editingSlot.periodNo}.`,
+        `${dayText(editingSlot.day, lang)} ${fmtNum(editingSlot.periodNo, lang)} নং পিরিয়ডে ${subjectDisplayName(subj?.subjectName ?? slotSubjectId, lang)} সংরক্ষিত হয়েছে।`,
+        lang,
+      ));
       setEditingSlot(null);
     } catch {
-      setProblem('Could not save this period. Only an administrator may edit the class routine.');
+      setProblem(bi('Could not save this period. Only an administrator may edit the class routine.', 'এই পিরিয়ড সংরক্ষণ করা যায়নি। শুধু অ্যাডমিন ক্লাস রুটিন সম্পাদনা করতে পারেন।', lang));
     } finally {
       setSaving(false);
     }
@@ -241,9 +274,13 @@ export default function ClassRoutine() {
       const next = await dropClassRoutineSlot(day, periodNo, classId);
       setRoutine(next);
       setEditingSlot(null);
-      setNote(`Cleared Period ${periodNo} on ${dayLabel(day)}.`);
+      setNote(bi(
+        `Cleared Period ${periodNo} on ${dayLabel(day)}.`,
+        `${dayText(day, lang)} ${fmtNum(periodNo, lang)} নং পিরিয়ড খালি করা হয়েছে।`,
+        lang,
+      ));
     } catch {
-      setProblem('Could not clear that period.');
+      setProblem(bi('Could not clear that period.', 'ওই পিরিয়ড খালি করা যায়নি।', lang));
     } finally {
       setSaving(false);
     }
@@ -258,9 +295,13 @@ export default function ClassRoutine() {
       const next = await clearClassRoutineForSection(selectedClass.classId);
       setRoutine(next);
       setEditingSlot(null);
-      setNote(`Cleared all periods for ${selectedClass.displayName}.`);
+      setNote(bi(
+        `Cleared all periods for ${selectedClass.displayName}.`,
+        `${trClassName(selectedClass.displayName, lang)}-এর সব পিরিয়ড খালি করা হয়েছে।`,
+        lang,
+      ));
     } catch {
-      setProblem('Could not clear this section routine.');
+      setProblem(bi('Could not clear this section routine.', 'এই শাখার রুটিন খালি করা যায়নি।', lang));
     } finally {
       setSaving(false);
     }
@@ -268,7 +309,7 @@ export default function ClassRoutine() {
 
   async function saveBellSchedule() {
     if (draftPeriods.length === 0) {
-      setProblem('Keep at least one period.');
+      setProblem(bi('Keep at least one period.', 'অন্তত একটি পিরিয়ড রাখুন।', lang));
       return;
     }
     setSaving(true);
@@ -279,9 +320,9 @@ export default function ClassRoutine() {
       setRoutine(next);
       setDraftPeriods(next.periods);
       setPeriodsOpen(false);
-      setNote('Updated period schedule.');
+      setNote(bi('Updated period schedule.', 'পিরিয়ডের সময়সূচি হালনাগাদ হয়েছে।', lang));
     } catch {
-      setProblem('Could not save bell schedule.');
+      setProblem(bi('Could not save bell schedule.', 'ঘণ্টার সময়সূচি সংরক্ষণ করা যায়নি।', lang));
     } finally {
       setSaving(false);
     }
@@ -292,10 +333,10 @@ export default function ClassRoutine() {
       <div className="card no-print">
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <h1 style={{ marginBottom: 4 }}>Class routine</h1>
+            <h1 style={{ marginBottom: 4 }}>{tr('Class routine', lang)}</h1>
             <h2 style={{ margin: 0 }}>
-              Weekly period timetable by section and teacher
-              {isStaff && <>{' · '}<Link to="/subjects">Subjects</Link></>}
+              {bi('Weekly period timetable by section and teacher', 'শাখা ও শিক্ষক অনুযায়ী সাপ্তাহিক পিরিয়ডের সময়সূচি', lang)}
+              {isStaff && <>{' · '}<Link to="/subjects">{tr('Subjects', lang)}</Link></>}
             </h2>
           </div>
           <div className="btn-row" style={{ marginTop: 0 }}>
@@ -305,7 +346,7 @@ export default function ClassRoutine() {
               style={{ marginTop: 0 }}
               onClick={() => setViewMode('section')}
             >
-              By section
+              {bi('By section', 'শাখা অনুযায়ী', lang)}
             </button>
             {isStaff && (
               <button
@@ -314,7 +355,7 @@ export default function ClassRoutine() {
                 style={{ marginTop: 0 }}
                 onClick={() => setViewMode('teacher')}
               >
-                By teacher
+                {bi('By teacher', 'শিক্ষক অনুযায়ী', lang)}
               </button>
             )}
             <button
@@ -323,7 +364,7 @@ export default function ClassRoutine() {
               style={{ marginTop: 0 }}
               onClick={() => window.print()}
             >
-              Print
+              {tr('Print', lang)}
             </button>
           </div>
         </div>
@@ -331,29 +372,29 @@ export default function ClassRoutine() {
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12, alignItems: 'flex-end' }}>
           {viewMode === 'section' ? (
             <div style={{ flex: '2 1 220px' }}>
-              <label htmlFor="cr-cls">Section</label>
+              <label htmlFor="cr-cls">{tr('Section', lang)}</label>
               <select
                 id="cr-cls"
                 value={classId}
                 onChange={(e) => { setClassId(e.target.value); setEditingSlot(null); }}
               >
                 {classes.map((c) => (
-                  <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                  <option key={c.classId} value={c.classId}>{trClassName(c.displayName, lang)}</option>
                 ))}
               </select>
             </div>
           ) : (
             <div style={{ flex: '2 1 220px' }}>
-              <label htmlFor="cr-tch">Teacher</label>
+              <label htmlFor="cr-tch">{tr('Teacher', lang)}</label>
               <select
                 id="cr-tch"
                 value={teacherEmail}
                 onChange={(e) => setTeacherEmail(e.target.value)}
               >
-                {selectableTeachers.length === 0 && <option value="">No teachers listed yet</option>}
+                {selectableTeachers.length === 0 && <option value="">{bi('No teachers listed yet', 'এখনো কোনো শিক্ষক তালিকাভুক্ত নেই', lang)}</option>}
                 {selectableTeachers.map((t) => (
                   <option key={t.email} value={t.email}>
-                    {t.name}{t.email === myEmail ? ' (me)' : ''}
+                    {t.name}{t.email === myEmail ? bi(' (me)', ' (আমি)', lang) : ''}
                   </option>
                 ))}
               </select>
@@ -368,7 +409,7 @@ export default function ClassRoutine() {
                 style={{ marginTop: 0 }}
                 onClick={() => { setDraftPeriods(periods); setPeriodsOpen((o) => !o); }}
               >
-                {periodsOpen ? 'Close bell schedule' : 'Bell schedule / periods'}
+                {periodsOpen ? bi('Close bell schedule', 'ঘণ্টার সময়সূচি বন্ধ করুন', lang) : bi('Bell schedule / periods', 'ঘণ্টার সময়সূচি / পিরিয়ড', lang)}
               </button>
               {viewMode === 'section' && selectedClass && routine.slots.some((s) => s.classId === classId) && (
                 <button
@@ -378,7 +419,7 @@ export default function ClassRoutine() {
                   disabled={saving}
                   onClick={() => void clearSection()}
                 >
-                  Clear {selectedClass.displayName}
+                  {bi(`Clear ${selectedClass.displayName}`, `${trClassName(selectedClass.displayName, lang)} খালি করুন`, lang)}
                 </button>
               )}
             </div>
@@ -391,9 +432,11 @@ export default function ClassRoutine() {
 
       {isAdmin && periodsOpen && (
         <div className="card no-print">
-          <h2>Bell schedule &amp; periods</h2>
+          <h2>{bi('Bell schedule & periods', 'ঘণ্টার সময়সূচি ও পিরিয়ড', lang)}</h2>
           <p className="muted small">
-            Set the periods and timings for the whole school. Tick <strong>Break</strong> on Tiffin / Recess periods.
+            {bi('Set the periods and timings for the whole school. Tick', 'পুরো বিদ্যালয়ের পিরিয়ড ও সময় নির্ধারণ করুন। টিফিন / বিরতির পিরিয়ডে', lang)}{' '}
+            <strong>{bi('Break', 'বিরতি', lang)}</strong>{' '}
+            {bi('on Tiffin / Recess periods.', 'ঘরে টিক দিন।', lang)}
           </p>
           {draftPeriods.map((p, idx) => (
             <div key={idx} style={{
@@ -403,14 +446,14 @@ export default function ClassRoutine() {
                 type="number"
                 value={p.periodNo}
                 style={{ width: 65, margin: 0 }}
-                title="Period number"
+                title={bi('Period number', 'পিরিয়ড নম্বর', lang)}
                 onChange={(e) => setDraftPeriods((list) => list.map((x, j) => (
                   j === idx ? { ...x, periodNo: Number(e.target.value) || 1 } : x
                 )))}
               />
               <input
                 value={p.label}
-                placeholder="Period label"
+                placeholder={bi('Period label', 'পিরিয়ডের নাম', lang)}
                 style={{ flex: '2 1 150px', margin: 0 }}
                 onChange={(e) => setDraftPeriods((list) => list.map((x, j) => (
                   j === idx ? { ...x, label: e.target.value } : x
@@ -441,7 +484,7 @@ export default function ClassRoutine() {
                     j === idx ? { ...x, isBreak: e.target.checked } : x
                   )))}
                 />
-                Break
+                {bi('Break', 'বিরতি', lang)}
               </label>
               <button
                 type="button"
@@ -449,7 +492,7 @@ export default function ClassRoutine() {
                 style={{ color: 'var(--bad)' }}
                 onClick={() => setDraftPeriods((list) => list.filter((_, j) => j !== idx))}
               >
-                remove
+                {tr('remove', lang)}
               </button>
             </div>
           ))}
@@ -465,17 +508,17 @@ export default function ClassRoutine() {
                 ]);
               }}
             >
-              + Add period
+              {bi('+ Add period', '+ পিরিয়ড যোগ করুন', lang)}
             </button>
             <button type="button" disabled={saving} onClick={() => void saveBellSchedule()}>
-              {saving ? 'Saving…' : 'Save bell schedule'}
+              {saving ? tr('Saving…', lang) : bi('Save bell schedule', 'ঘণ্টার সময়সূচি সংরক্ষণ করুন', lang)}
             </button>
             <button
               type="button"
               className="link"
               onClick={() => setDraftPeriods(DEFAULT_PERIODS)}
             >
-              reset to defaults
+              {bi('reset to defaults', 'পূর্বনির্ধারিত অবস্থায় ফেরান', lang)}
             </button>
           </div>
         </div>
@@ -484,43 +527,44 @@ export default function ClassRoutine() {
       {isAdmin && editingSlot && viewMode === 'section' && (
         <div className="card no-print">
           <h2>
-            {selectedClass?.displayName} · {dayLabel(editingSlot.day)} · Period {editingSlot.periodNo}
+            {selectedClass ? trClassName(selectedClass.displayName, lang) : ''} · {dayText(editingSlot.day, lang)} ·{' '}
+            {bi(`Period ${editingSlot.periodNo}`, `${fmtNum(editingSlot.periodNo, lang)} নং পিরিয়ড`, lang)}
           </h2>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ flex: '2 1 200px' }}>
-              <label htmlFor="sl-sub">Subject</label>
+              <label htmlFor="sl-sub">{tr('Subject', lang)}</label>
               <select
                 id="sl-sub"
                 value={slotSubjectId}
                 onChange={(e) => setSlotSubjectId(e.target.value)}
               >
-                <option value="">— pick subject —</option>
+                <option value="">{bi('— pick subject —', '— বিষয় বেছে নিন —', lang)}</option>
                 {classSubjects.map((s) => (
                   <option key={s.subjectId} value={s.subjectId}>
-                    {s.subjectName}{s.isOptional ? ' (4th)' : ''}
+                    {subjectDisplayName(s.subjectName, lang)}{s.isOptional ? bi(' (4th)', ' (৪র্থ)', lang) : ''}
                   </option>
                 ))}
               </select>
             </div>
             <div style={{ flex: '2 1 200px' }}>
-              <label htmlFor="sl-tch">Teacher (optional)</label>
+              <label htmlFor="sl-tch">{bi('Teacher (optional)', 'শিক্ষক (ঐচ্ছিক)', lang)}</label>
               <select
                 id="sl-tch"
                 value={slotTeacherEmail}
                 onChange={(e) => setSlotTeacherEmail(e.target.value)}
               >
-                <option value="">— unassigned —</option>
+                <option value="">{bi('— unassigned —', '— নির্ধারিত নয় —', lang)}</option>
                 {selectableTeachers.map((t) => (
                   <option key={t.email} value={t.email}>{t.name}</option>
                 ))}
               </select>
             </div>
             <div style={{ flex: '1 1 140px' }}>
-              <label htmlFor="sl-rm">Room (optional)</label>
+              <label htmlFor="sl-rm">{bi('Room (optional)', 'কক্ষ (ঐচ্ছিক)', lang)}</label>
               <input
                 id="sl-rm"
                 list="cr-rooms"
-                placeholder="e.g. Room 101"
+                placeholder={bi('e.g. Room 101', 'যেমন কক্ষ ১০১', lang)}
                 value={slotRoom}
                 onChange={(e) => setSlotRoom(e.target.value)}
               />
@@ -542,7 +586,7 @@ export default function ClassRoutine() {
               disabled={saving || slotConflicts.length > 0}
               onClick={() => void saveSlot()}
             >
-              {saving ? 'Saving…' : 'Save period'}
+              {saving ? tr('Saving…', lang) : bi('Save period', 'পিরিয়ড সংরক্ষণ করুন', lang)}
             </button>
             {slotMap.has(`${editingSlot.day}|${editingSlot.periodNo}`) && (
               <button
@@ -552,27 +596,29 @@ export default function ClassRoutine() {
                 disabled={saving}
                 onClick={() => void removeSlot(editingSlot.day, editingSlot.periodNo)}
               >
-                Clear period
+                {bi('Clear period', 'পিরিয়ড খালি করুন', lang)}
               </button>
             )}
             <button type="button" className="link" onClick={() => setEditingSlot(null)}>
-              cancel
+              {bi('cancel', 'বাতিল', lang)}
             </button>
           </div>
         </div>
       )}
 
       {busy ? (
-        <div className="card"><p className="muted" style={{ margin: 0 }}>Loading class routine…</p></div>
+        <div className="card"><p className="muted" style={{ margin: 0 }}>{bi('Loading class routine…', 'ক্লাস রুটিন লোড হচ্ছে…', lang)}</p></div>
       ) : viewMode === 'section' ? (
         <div className="card">
           <div style={{ marginBottom: 10 }}>
             <h2 style={{ margin: 0 }}>
-              {selectedClass ? `${selectedClass.displayName} — Weekly Class Routine` : 'Weekly Class Routine'}
+              {selectedClass
+                ? bi(`${selectedClass.displayName} — Weekly Class Routine`, `${trClassName(selectedClass.displayName, lang)} — সাপ্তাহিক ক্লাস রুটিন`, lang)
+                : bi('Weekly Class Routine', 'সাপ্তাহিক ক্লাস রুটিন', lang)}
             </h2>
             {isAdmin && (
               <p className="muted small no-print" style={{ margin: '4px 0 0' }}>
-                Click any period cell below to assign or change its subject, teacher, and room.
+                {bi('Click any period cell below to assign or change its subject, teacher, and room.', 'বিষয়, শিক্ষক ও কক্ষ নির্ধারণ বা পরিবর্তন করতে নিচের যেকোনো পিরিয়ডের ঘরে ক্লিক করুন।', lang)}
               </p>
             )}
           </div>
@@ -581,12 +627,12 @@ export default function ClassRoutine() {
             <table className="grid">
               <thead>
                 <tr>
-                  <th>Day</th>
+                  <th>{bi('Day', 'বার', lang)}</th>
                   {periods.map((p) => (
                     <th key={p.periodNo}>
-                      <div>{p.label}</div>
+                      <div>{periodText(p.label, lang)}</div>
                       <div className="small muted" style={{ fontWeight: 'normal' }}>
-                        {p.startTime}–{p.endTime}
+                        {fmtNum(p.startTime, lang)}–{fmtNum(p.endTime, lang)}
                       </div>
                     </th>
                   ))}
@@ -595,12 +641,12 @@ export default function ClassRoutine() {
               <tbody>
                 {weekDays.map((day) => (
                   <tr key={day}>
-                    <td><strong>{dayLabel(day)}</strong></td>
+                    <td><strong>{dayText(day, lang)}</strong></td>
                     {periods.map((p) => {
                       if (p.isBreak) {
                         return (
                           <td key={p.periodNo} className="muted small" style={{ textAlign: 'center', fontStyle: 'italic' }}>
-                            {p.label}
+                            {periodText(p.label, lang)}
                           </td>
                         );
                       }
@@ -618,7 +664,7 @@ export default function ClassRoutine() {
                         >
                           {entry ? (
                             <div>
-                              <strong style={{ display: 'block' }}>{entry.subjectName}</strong>
+                              <strong style={{ display: 'block' }}>{subjectDisplayName(entry.subjectName, lang)}</strong>
                               {entry.teacherName && (
                                 <span className="small muted" style={{ display: 'block' }}>
                                   {entry.teacherName}
@@ -626,12 +672,12 @@ export default function ClassRoutine() {
                               )}
                               {entry.room && (
                                 <span className="small muted" style={{ display: 'block' }}>
-                                  {entry.room}
+                                  {roomText(entry.room, lang)}
                                 </span>
                               )}
                             </div>
                           ) : (
-                            <span className="muted small">{isAdmin ? '+ set' : '—'}</span>
+                            <span className="muted small">{isAdmin ? bi('+ set', '+ নির্ধারণ করুন', lang) : '—'}</span>
                           )}
                         </td>
                       );
@@ -646,24 +692,32 @@ export default function ClassRoutine() {
         <div className="card">
           <h2>
             {selectedTeacherName
-              ? `${selectedTeacherName} — Weekly Teaching Schedule (${teacherSlots.length} period${teacherSlots.length === 1 ? '' : 's'})`
-              : 'Teacher Routine'}
+              ? bi(
+                  `${selectedTeacherName} — Weekly Teaching Schedule (${teacherSlots.length} period${teacherSlots.length === 1 ? '' : 's'})`,
+                  `${selectedTeacherName} — সাপ্তাহিক পাঠদানের সময়সূচি (${fmtNum(teacherSlots.length, lang)}টি পিরিয়ড)`,
+                  lang,
+                )
+              : bi('Teacher Routine', 'শিক্ষকের রুটিন', lang)}
           </h2>
           {teacherSlots.length === 0 ? (
             <p className="muted" style={{ margin: 0 }}>
-              No class periods assigned to {selectedTeacherName || 'this teacher'} yet.
+              {bi(
+                `No class periods assigned to ${selectedTeacherName || 'this teacher'} yet.`,
+                `${selectedTeacherName || 'এই শিক্ষক'}-এর জন্য এখনো কোনো ক্লাস পিরিয়ড নির্ধারিত হয়নি।`,
+                lang,
+              )}
             </p>
           ) : (
             <div className="scroll-x">
               <table className="grid">
                 <thead>
                   <tr>
-                    <th>Day</th>
-                    <th>Period</th>
-                    <th>Time</th>
-                    <th>Section</th>
-                    <th>Subject</th>
-                    <th>Room</th>
+                    <th>{bi('Day', 'বার', lang)}</th>
+                    <th>{bi('Period', 'পিরিয়ড', lang)}</th>
+                    <th>{bi('Time', 'সময়', lang)}</th>
+                    <th>{tr('Section', lang)}</th>
+                    <th>{tr('Subject', lang)}</th>
+                    <th>{bi('Room', 'কক্ষ', lang)}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -671,14 +725,14 @@ export default function ClassRoutine() {
                     const pInfo = periods.find((p) => p.periodNo === s.periodNo);
                     return (
                       <tr key={`${s.day}-${s.periodNo}-${s.classId}`}>
-                        <td><strong>{dayLabel(s.day)}</strong></td>
-                        <td>{pInfo?.label ?? `Period ${s.periodNo}`}</td>
+                        <td><strong>{dayText(s.day, lang)}</strong></td>
+                        <td>{periodText(pInfo?.label ?? `Period ${s.periodNo}`, lang)}</td>
                         <td className="small muted">
-                          {pInfo ? `${pInfo.startTime}–${pInfo.endTime}` : '—'}
+                          {pInfo ? `${fmtNum(pInfo.startTime, lang)}–${fmtNum(pInfo.endTime, lang)}` : '—'}
                         </td>
-                        <td>{classMap.get(s.classId)?.displayName ?? s.classId}</td>
-                        <td><strong>{s.subjectName}</strong></td>
-                        <td>{s.room || <span className="muted">—</span>}</td>
+                        <td>{trClassName(classMap.get(s.classId)?.displayName ?? s.classId, lang)}</td>
+                        <td><strong>{subjectDisplayName(s.subjectName, lang)}</strong></td>
+                        <td>{s.room ? roomText(s.room, lang) : <span className="muted">—</span>}</td>
                       </tr>
                     );
                   })}

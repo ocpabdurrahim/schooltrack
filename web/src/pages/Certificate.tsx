@@ -170,7 +170,7 @@ export default function Certificate() {
         <div className="print-sheet" style={{ minHeight: 520 }}>
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
             <div style={{ fontSize: 24, fontWeight: 700 }}>
-              {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || 'School'}
+              {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || bi('School', 'বিদ্যালয়', lang)}
             </div>
             {(school?.address || school?.addressBn) && (
               <div style={{ fontSize: 14 }}>{schoolAddressFor(school?.address, school?.addressBn, lang)}</div>

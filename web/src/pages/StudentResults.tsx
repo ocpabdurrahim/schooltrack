@@ -12,7 +12,18 @@ import {
 import { MAX_GPA, gpaText } from '../data/grading';
 import { sittingName } from '../data/sitting';
 import { type StudentDetail, getStudent } from '../data/people';
-import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trExamName, useLang } from '../i18n';
+import {
+  bi,
+  fmtMark,
+  fmtNum,
+  schoolNameFor,
+  studentDisplayName,
+  subjectDisplayName,
+  tr,
+  trClassName,
+  trExamName,
+  useLang,
+} from '../i18n';
 
 /**
  * Every exam a child has sat, in one place — the results report a parent opens.
@@ -66,18 +77,21 @@ export default function StudentResults() {
     return (
       <div className="wrap">
         <div className="card">
-          <h1>Not your student</h1>
+          <h1>{bi('Not your student', 'আপনার শিক্ষার্থী নয়', lang)}</h1>
           <p className="panel-note">
-            This account may only see the children listed against it. If that is
-            wrong, the school has to add them.
+            {bi(
+              'This account may only see the children listed against it. If that is wrong, the school has to add them.',
+              'এই অ্যাকাউন্টে শুধু এর সঙ্গে যুক্ত শিশুদেরই দেখা যাবে। তা ভুল হলে বিদ্যালয়কে তাদের যোগ করতে হবে।',
+              lang,
+            )}
           </p>
         </div>
       </div>
     );
   }
-  if (state === 'loading') return <div className="wrap"><div className="card">Loading…</div></div>;
-  if (state === 'missing') return <div className="wrap"><div className="card">No such student.</div></div>;
-  if (state === 'error') return <div className="wrap"><div className="card err">Could not read those results.</div></div>;
+  if (state === 'loading') return <div className="wrap"><div className="card">{tr('Loading…', lang)}</div></div>;
+  if (state === 'missing') return <div className="wrap"><div className="card">{bi('No such student.', 'এমন কোনো শিক্ষার্থী নেই।', lang)}</div></div>;
+  if (state === 'error') return <div className="wrap"><div className="card err">{bi('Could not read those results.', 'ফলাফল পড়া যায়নি।', lang)}</div></div>;
 
   const lines = resultLines(results);
   const byExam = new Map(results.map((r) => [r.exam.examId, r.tabulation]));
@@ -106,27 +120,36 @@ export default function StudentResults() {
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Results report</h1>
+        <h1>{bi('Results report', 'ফলাফল প্রতিবেদন', lang)}</h1>
         <h2>
           {/* "now in", because the sheet below is headed with the class each
               exam was SAT in, and the two differ once a student is moved up.
               Unlabelled, the difference reads as one of them being wrong. */}
-          {student?.fullName} · now in {student?.className} - {student?.section}
-          {' · '}Roll {student?.rollNo}
+          {studentDisplayName(student, lang)} · {bi('now in', 'বর্তমানে', lang)}{' '}
+          {trClassName(student?.className ?? '', lang)} - {student?.section}
+          {' · '}{tr('Roll', lang)} {fmtNum(student?.rollNo, lang)}
         </h2>
-        <button onClick={() => window.print()}>Print</button>
+        <button onClick={() => window.print()}>{tr('Print', lang)}</button>
         <Link to={`/students/${studentId}`} style={{ marginLeft: 14, fontSize: 14 }}>
-          Back to the student
+          {bi('Back to the student', 'শিক্ষার্থীর পেজে ফিরে যান', lang)}
         </Link>
       </div>
 
       {lines.length === 0 && (
         <div className="card">
-          <h2>Nothing published yet</h2>
+          <h2>{bi('Nothing published yet', 'এখনো কিছু প্রকাশিত হয়নি', lang)}</h2>
           <p className="panel-note" style={{ lineHeight: 1.55 }}>
             {guardian
-              ? 'No exam results have been published for this student yet. They appear here as soon as the school publishes each exam.'
-              : 'This student has no marks entered for any exam yet.'}
+              ? bi(
+                  'No exam results have been published for this student yet. They appear here as soon as the school publishes each exam.',
+                  'এই শিক্ষার্থীর কোনো পরীক্ষার ফলাফল এখনো প্রকাশিত হয়নি। বিদ্যালয় প্রতিটি পরীক্ষার ফলাফল প্রকাশ করলেই তা এখানে দেখা যাবে।',
+                  lang,
+                )
+              : bi(
+                  'This student has no marks entered for any exam yet.',
+                  'এই শিক্ষার্থীর এখনো কোনো পরীক্ষায় নম্বর এন্ট্রি করা হয়নি।',
+                  lang,
+                )}
           </p>
         </div>
       )}
@@ -134,36 +157,38 @@ export default function StudentResults() {
       {lines.length > 0 && (
         <div className="card print-sheet">
           <div style={{ textAlign: 'center', marginBottom: 14 }}>
-            <strong style={{ fontSize: 17 }}>{school?.instituteName ?? 'SchoolTrack'}</strong>
-            <div style={{ fontSize: 14, color: 'var(--muted)' }}>RESULTS</div>
+            <strong style={{ fontSize: 17 }}>
+              {schoolNameFor(school?.instituteName ?? 'SchoolTrack', school?.instituteNameBn, lang)}
+            </strong>
+            <div style={{ fontSize: 14, color: 'var(--muted)' }}>{bi('RESULTS', 'ফলাফল', lang)}</div>
             <div style={{ fontSize: 14, marginTop: 6 }}>
-              {student?.fullName}
+              {studentDisplayName(student, lang)}
               {/* The class is named here ONLY when every exam on the sheet was
                   sat in it. A student who has been moved up has results from
                   two classes, and one heading would have to lie about one of
                   them — the Class column below says it per exam instead. */}
-              {oneClass && satName(oneClass) && <> · {satName(oneClass)}</>}
-              {oneClass && satRoll(oneClass) !== null && <> · Roll {satRoll(oneClass)}</>}
-              {school?.sessionLabel && <> · Session {school.sessionLabel}</>}
+              {oneClass && satName(oneClass) && <> · {trClassName(satName(oneClass), lang)}</>}
+              {oneClass && satRoll(oneClass) !== null && <> · {tr('Roll', lang)} {fmtNum(satRoll(oneClass), lang)}</>}
+              {school?.sessionLabel && <> · {tr('Session', lang)} {fmtNum(school.sessionLabel, lang)}</>}
             </div>
           </div>
 
           <table className="sheet">
             <thead>
               <tr>
-                <th style={{ textAlign: 'left' }}>Exam</th>
-                {!oneClass && <th style={{ textAlign: 'left' }}>Class</th>}
-                <th>Marks</th>
+                <th style={{ textAlign: 'left' }}>{tr('Exam', lang)}</th>
+                {!oneClass && <th style={{ textAlign: 'left' }}>{tr('Class', lang)}</th>}
+                <th>{bi('Marks', 'প্রাপ্ত নম্বর', lang)}</th>
                 <th>%</th>
-                <th>GPA</th>
-                <th>Grade</th>
+                <th>{tr('GPA', lang)}</th>
+                <th>{tr('Grade', lang)}</th>
               </tr>
             </thead>
             <tbody>
               {lines.map((line) => (
                 <tr key={line.examId}>
                   <td style={{ textAlign: 'left' }}>
-                    {line.examName} {line.examYear}
+                    {trExamName(`${line.examName} ${line.examYear}`, lang)}
                     {!line.published && <span className="pill none" style={{ marginLeft: 8 }}>{tr('Not Published', lang)}</span>}
                   </td>
                   {!oneClass && (
@@ -176,7 +201,7 @@ export default function StudentResults() {
                   )}
                   <td>{line.obtained === null ? '—' : `${fmtMark(line.obtained, lang)} / ${fmtNum(line.outOf, lang)}`}</td>
                   <td>{line.percent === null ? '—' : `${fmtNum(line.percent, lang)}%`}</td>
-                  <td><strong>{gpaText(line.gpa)}</strong></td>
+                  <td><strong>{fmtNum(gpaText(line.gpa), lang)}</strong></td>
                   <td className={line.letter === 'F' ? 'poor' : 'good'}><strong>{line.letter}</strong></td>
                 </tr>
               ))}
@@ -190,8 +215,8 @@ export default function StudentResults() {
               </h2>
               <div className="bars" style={{ height: 110 }}>
                 {lines.map((line) => (
-                  <div className="bar-col" key={line.examId} title={`${line.examName} ${line.examYear}`}>
-                    <span className="bar-pct">{gpaText(line.gpa)}</span>
+                  <div className="bar-col" key={line.examId} title={`${trExamName(line.examName, lang)} ${fmtNum(line.examYear, lang)}`}>
+                    <span className="bar-pct">{fmtNum(gpaText(line.gpa), lang)}</span>
                     <div
                       className={`bar${line.letter === 'F' ? ' none' : ''}`}
                       style={{ height: `${Math.max(4, ((line.gpa ?? 0) / MAX_GPA) * 100)}%` }}
@@ -214,14 +239,14 @@ export default function StudentResults() {
                   {trExamName(`${line.examName} ${line.examYear}`, lang)}
                   {' · '}
                   <span className={line.letter === 'F' ? 'poor' : 'good'}>
-                    GPA {gpaText(line.gpa)} ({line.letter})
+                    {tr('GPA', lang)} {fmtNum(gpaText(line.gpa), lang)} ({line.letter})
                   </span>
                 </h2>
                 <table className="sheet">
                   <thead>
                     <tr>
                       <th style={{ textAlign: 'left' }}>{tr('Subject', lang)}</th>
-                      <th>{tr('Marks', lang)}</th>
+                      <th>{bi('Marks', 'প্রাপ্ত নম্বর', lang)}</th>
                       <th>{bi('Out of', 'পূর্ণমান', lang)}</th>
                       <th>{tr('Grade', lang)}</th>
                     </tr>
@@ -253,11 +278,11 @@ export default function StudentResults() {
           })}
 
           <p className="panel-note" style={{ marginTop: 20, lineHeight: 1.55 }}>
-            How the grade is worked out: one F in a compulsory subject fails the
-            exam whatever the other marks are, and the optional subject only ever
-            helps — points above 2.00 are added, and failing it costs nothing. A
-            total is shown only once every subject's mark is in, so a part-entered
-            exam cannot read as a poor one.
+            {bi(
+              "How the grade is worked out: one F in a compulsory subject fails the exam whatever the other marks are, and the optional subject only ever helps — points above 2.00 are added, and failing it costs nothing. A total is shown only once every subject's mark is in, so a part-entered exam cannot read as a poor one.",
+              'গ্রেড যেভাবে হিসাব করা হয়: আবশ্যিক বিষয়ে একটি F পেলেই অন্য বিষয়ে যত নম্বরই থাকুক, পরীক্ষায় অকৃতকার্য ধরা হয়; আর ঐচ্ছিক বিষয় শুধু উপকারই করে — ২.০০-এর বেশি পয়েন্ট যোগ হয়, আর এতে অকৃতকার্য হলে কোনো ক্ষতি হয় না। সব বিষয়ের নম্বর এন্ট্রি হলেই কেবল মোট নম্বর দেখানো হয়, যাতে আংশিক এন্ট্রি করা পরীক্ষাকে খারাপ ফল বলে মনে না হয়।',
+              lang,
+            )}
           </p>
         </div>
       )}

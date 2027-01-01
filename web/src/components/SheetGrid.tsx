@@ -8,6 +8,7 @@ import {
   setCell,
   withSpareRows,
 } from '../data/gridedit';
+import { bi, fmtNum, useLang } from '../i18n';
 
 /**
  * A grid you type into, the way a spreadsheet is.
@@ -86,6 +87,7 @@ export default function SheetGrid({
    */
   rowLabel?: (row: number) => string;
 }) {
+  const lang = useLang();
   /** Grow the form, unless every row is somebody's record. */
   const grown = (next: Cells) => (fixedRows ? next : withSpareRows(next));
   const boxes = useRef<(HTMLInputElement | HTMLSelectElement | null)[][]>([]);
@@ -128,11 +130,11 @@ export default function SheetGrid({
       <table className={`grid sheet${rowLabel ? ' pinned' : ''}`}>
         <thead>
           <tr>
-            <th style={{ width: rowLabel ? 132 : 34 }} aria-label="row" />
+            <th style={{ width: rowLabel ? 132 : 34 }} aria-label={bi('row', 'সারি', lang)} />
             {columns.map((c) => (
               <th key={c.key} title={c.hint}>{c.label}</th>
             ))}
-            {!fixedRows && <th style={{ width: 34 }} aria-label="remove" />}
+            {!fixedRows && <th style={{ width: 34 }} aria-label={bi('remove', 'মুছুন', lang)} />}
           </tr>
         </thead>
         <tbody>
@@ -200,7 +202,7 @@ export default function SheetGrid({
                     type="button"
                     className="link"
                     disabled={disabled}
-                    aria-label={`Remove row ${r + 1}`}
+                    aria-label={bi(`Remove row ${r + 1}`, `${fmtNum(r + 1, lang)} নং সারি মুছুন`, lang)}
                     onClick={() => onChange(withSpareRows(removeRow(cells, r)))}
                   >
                     ×

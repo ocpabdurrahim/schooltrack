@@ -21,6 +21,7 @@ import {
   subjectDisplayName,
   tr,
   trClassName,
+  trPart,
   useLang,
 } from '../i18n';
 
@@ -42,6 +43,14 @@ export default function Subjects() {
   const { access } = useAuth();
   const lang = useLang();
   const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
+    : trClassName(raw, lang));
+  const trReligion = (r: string) => (r === 'Christian'
+    ? bi('Christian', 'খ্রিষ্টান', lang)
+    : r === 'Buddhist'
+      ? bi('Buddhist', 'বৌদ্ধ', lang)
+      : tr(r, lang));
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
 
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -80,7 +89,7 @@ export default function Subjects() {
       }
       setProblem('');
     } catch {
-      setProblem('Could not load subjects.');
+      setProblem(bi('Could not load subjects.', 'বিষয় তালিকা লোড করা যায়নি।', lang));
     } finally {
       setBusy(false);
     }
@@ -105,7 +114,7 @@ export default function Subjects() {
       for (const pair of m.teaches ?? []) {
         const [cid, sid] = pair.split('|');
         if (!sid) continue;
-        const lbl = classLabelById.get(cid) ?? cid;
+        const lbl = trClassDisplay(classLabelById.get(cid) ?? cid);
         bySubj.set(sid, [...(bySubj.get(sid) ?? []), lbl]);
       }
       for (const [sid, clsLabels] of bySubj) {
@@ -114,7 +123,7 @@ export default function Subjects() {
       }
     }
     return out;
-  }, [members, classLabelById]);
+  }, [members, classLabelById, lang]);
 
   const filtered = useMemo(() => {
     const base = filterSubjects(subjects, filter);
@@ -176,8 +185,8 @@ export default function Subjects() {
   }));
 
   async function save() {
-    if (!form.subjectName.trim()) { setProblem('A subject needs a name.'); return; }
-    if (!form.classNames.length) { setProblem('Tick at least one class that sits this subject.'); return; }
+    if (!form.subjectName.trim()) { setProblem(tr('A subject needs a name.', lang)); return; }
+    if (!form.classNames.length) { setProblem(bi('Tick at least one class that sits this subject.', 'এই বিষয়টি পড়ানো হয় এমন অন্তত একটি শ্রেণিতে টিক দিন।', lang)); return; }
     setSaving(true);
     setProblem('');
     setNote('');
@@ -190,15 +199,21 @@ export default function Subjects() {
         groupNames: groups.length === GROUPS.length ? [] : groups,
         religions: religions.length === RELIGIONS.length ? [] : religions,
       });
-      setNote(form.subjectId ? `Saved ${form.subjectName.trim()}.` : `Added ${form.subjectName.trim()}.`);
+      setNote(form.subjectId
+        ? bi(`Saved ${form.subjectName.trim()}.`, `${subjectDisplayName(form, lang)} সংরক্ষিত হয়েছে।`, lang)
+        : bi(`Added ${form.subjectName.trim()}.`, `${subjectDisplayName(form, lang)} যোগ করা হয়েছে।`, lang));
       setEditorOpen(false);
       setForm({ ...blankForm });
       await load();
     } catch (err) {
       const denied = (err as { code?: string })?.code === 'permission-denied';
       setProblem(denied
-        ? 'Only an administrator may add or edit subjects.'
-        : `Could not save subject: ${err instanceof Error ? err.message : 'unknown error'}`);
+        ? bi('Only an administrator may add or edit subjects.', 'শুধু অ্যাডমিন বিষয় যোগ বা সম্পাদনা করতে পারেন।', lang)
+        : bi(
+            `Could not save subject: ${err instanceof Error ? err.message : 'unknown error'}`,
+            `বিষয় সংরক্ষণ করা যায়নি: ${err instanceof Error ? err.message : 'অজানা ত্রুটি'}`,
+            lang,
+          ));
     } finally {
       setSaving(false);
     }
@@ -211,13 +226,17 @@ export default function Subjects() {
     try {
       await deleteSubject(s.subjectId);
       setConfirmDeleteId('');
-      setNote(`Removed ${s.subjectName}.`);
+      setNote(bi(`Removed ${s.subjectName}.`, `${subjectDisplayName(s, lang)} মুছে ফেলা হয়েছে।`, lang));
       await load();
     } catch (err) {
       const denied = (err as { code?: string })?.code === 'permission-denied';
       setProblem(denied
-        ? 'Could not remove subject — deploy updated Firestore rules or check admin access.'
-        : 'Could not remove subject.');
+        ? bi(
+            'Could not remove subject — deploy updated Firestore rules or check admin access.',
+            'বিষয়টি মোছা যায়নি — হালনাগাদ Firestore rules ডিপ্লয় করুন অথবা অ্যাডমিন অ্যাক্সেস যাচাই করুন।',
+            lang,
+          )
+        : bi('Could not remove subject.', 'বিষয়টি মোছা যায়নি।', lang));
     } finally {
       setSaving(false);
     }
@@ -338,7 +357,7 @@ export default function Subjects() {
               <label htmlFor="s-code">{tr('Subject code', lang)}</label>
               <input
                 id="s-code"
-                placeholder="109"
+                placeholder={fmtNum('109', lang)}
                 value={form.subjectCode}
                 onChange={(e) => setForm({ ...form, subjectCode: e.target.value })}
               />
@@ -354,7 +373,7 @@ export default function Subjects() {
             </div>
           </div>
 
-          <label>Classes that sit it</label>
+          <label>{tr('Classes that sit it', lang)}</label>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {classNames.map((n) => (
               <label key={n} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
@@ -364,12 +383,12 @@ export default function Subjects() {
                   checked={form.classNames.includes(n)}
                   onChange={() => toggleClass(n)}
                 />
-                {n}
+                {trClassName(n, lang)}
               </label>
             ))}
           </div>
 
-          <label style={{ marginTop: 12 }}>Groups (tick none for whole class)</label>
+          <label style={{ marginTop: 12 }}>{bi('Groups (tick none for whole class)', 'বিভাগ (পুরো শ্রেণির জন্য কোনোটিতে টিক দেবেন না)', lang)}</label>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {GROUPS.map((g) => (
               <label key={g} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
@@ -379,12 +398,12 @@ export default function Subjects() {
                   checked={form.groupNames.includes(g)}
                   onChange={() => toggleGroup(g)}
                 />
-                {g}
+                {tr(g, lang)}
               </label>
             ))}
           </div>
 
-          <label style={{ marginTop: 12 }}>Religions (only for Religion papers)</label>
+          <label style={{ marginTop: 12 }}>{bi('Religions (only for Religion papers)', 'ধর্ম (শুধু ধর্ম বিষয়ের জন্য)', lang)}</label>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {RELIGIONS.map((r) => (
               <label key={r} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
@@ -394,12 +413,12 @@ export default function Subjects() {
                   checked={form.religions.includes(r)}
                   onChange={() => toggleReligion(r)}
                 />
-                {r}
+                {trReligion(r)}
               </label>
             ))}
           </div>
 
-          <label htmlFor="s-pat" style={{ marginTop: 12 }}>Marked in parts</label>
+          <label htmlFor="s-pat" style={{ marginTop: 12 }}>{bi('Marked in parts', 'অংশ অনুযায়ী নম্বর', lang)}</label>
           <select
             id="s-pat"
             value={JSON.stringify(form.components ?? [])}
@@ -415,13 +434,17 @@ export default function Subjects() {
             }}
           >
             {SUBJECT_PART_PATTERNS.map((pt) => (
-              <option key={pt.label} value={JSON.stringify(pt.components)}>{pt.label}</option>
+              <option key={pt.label} value={JSON.stringify(pt.components)}>{fmtNum(tr(pt.label, lang), lang)}</option>
             ))}
             {!SUBJECT_PART_PATTERNS.some(
               (pt) => JSON.stringify(pt.components) === JSON.stringify(form.components ?? []),
             ) && (
               <option value={JSON.stringify(form.components ?? [])}>
-                {(form.components ?? []).map((c) => `${c.name} ${c.max}`).join(' + ')} (as set)
+                {bi(
+                  `${(form.components ?? []).map((c) => `${c.name} ${c.max}`).join(' + ')} (as set)`,
+                  `${(form.components ?? []).map((c) => `${trPart(c.name, lang)} ${fmtNum(c.max, lang)}`).join(' + ')} (যেভাবে নির্ধারিত আছে)`,
+                  lang,
+                )}
               </option>
             )}
           </select>
@@ -432,8 +455,8 @@ export default function Subjects() {
                 <div key={c.name} style={{
                   display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6,
                 }}>
-                  <strong style={{ flex: '0 1 120px' }}>{c.name}</strong>
-                  <label htmlFor={`sub-cmax-${i}`} style={{ margin: 0 }}>out of</label>
+                  <strong style={{ flex: '0 1 120px' }}>{trPart(c.name, lang)}</strong>
+                  <label htmlFor={`sub-cmax-${i}`} style={{ margin: 0 }}>{bi('out of', 'পূর্ণমান', lang)}</label>
                   <input
                     id={`sub-cmax-${i}`}
                     type="number"
@@ -450,7 +473,7 @@ export default function Subjects() {
                       });
                     }}
                   />
-                  <label htmlFor={`sub-cpass-${i}`} style={{ margin: 0 }}>pass at</label>
+                  <label htmlFor={`sub-cpass-${i}`} style={{ margin: 0 }}>{bi('pass at', 'পাস নম্বর', lang)}</label>
                   <input
                     id={`sub-cpass-${i}`}
                     type="number"
@@ -470,10 +493,10 @@ export default function Subjects() {
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 8 }}>
             <div style={{ flex: '1 1 200px' }}>
-              <label htmlFor="s-cg">Combined grade tag (optional)</label>
+              <label htmlFor="s-cg">{tr('Combined grade tag (optional)', lang)}</label>
               <input
                 id="s-cg"
-                placeholder="e.g. BAN or ENG"
+                placeholder={bi('e.g. BAN or ENG', 'যেমন BAN বা ENG', lang)}
                 value={form.combineGroup}
                 onChange={(e) => setForm({ ...form, combineGroup: e.target.value })}
               />
@@ -486,21 +509,21 @@ export default function Subjects() {
                   checked={form.isOptional}
                   onChange={(e) => setForm({ ...form, isOptional: e.target.checked })}
                 />
-                Optional (4th subject)
+                {tr('Optional (4th subject)', lang)}
               </label>
             </div>
           </div>
 
           <div className="btn-row">
             <button type="button" disabled={saving} onClick={() => void save()}>
-              {saving ? 'Saving…' : (form.subjectId ? 'Save subject' : 'Add subject')}
+              {saving ? tr('Saving…', lang) : (form.subjectId ? tr('Save subject', lang) : tr('Add subject', lang))}
             </button>
             <button
               type="button"
               className="ghost"
               onClick={() => { setEditorOpen(false); setForm({ ...blankForm }); }}
             >
-              Cancel
+              {tr('Cancel', lang)}
             </button>
           </div>
         </div>
@@ -532,14 +555,14 @@ export default function Subjects() {
                   const teachers = teachersBySubject.get(s.subjectId) ?? [];
                   const bnName = s.subjectNameBn?.trim() || autoBanglaSubjectName(s.subjectName);
                   const partsText = s.components?.length
-                    ? s.components.map((c) => `${c.name} ${fmtNum(c.max, lang)} (${bi('pass', 'পাস', lang)} ${fmtNum(c.pass, lang)})`).join(' + ')
+                    ? s.components.map((c) => `${trPart(c.name, lang)} ${fmtNum(c.max, lang)} (${bi('pass', 'পাস', lang)} ${fmtNum(c.pass, lang)})`).join(' + ')
                     : tr('Single mark', lang);
                   const streamBits = [
                     s.groupNames?.length && s.groupNames.length < GROUPS.length
                       ? s.groupNames.map((g) => tr(g, lang)).join(', ')
                       : '',
                     s.religions?.length && s.religions.length < RELIGIONS.length
-                      ? s.religions.map((r) => tr(r, lang)).join(', ')
+                      ? s.religions.map((r) => trReligion(r)).join(', ')
                       : '',
                   ].filter(Boolean).join(' · ');
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LanguageToggle from '../components/LanguageToggle';
 import SingleResultSheet from '../components/SingleResultSheet';
-import { bi, normalizeBanglaDigits, trClassName, trExamName, useLang } from '../i18n';
+import { bi, fmtNum, normalizeBanglaDigits, trClassName, trExamName, useLang } from '../i18n';
 import {
   earlierSharedExamFor,
   findPublicResult,
@@ -74,7 +74,7 @@ export default function PublicResultPage() {
         setSchool(card);
         if (shared.length === 1) setExamId(shared[0].examId);
       } catch {
-        if (live) setProblem('The result list could not be loaded just now.');
+        if (live) setProblem(bi('The result list could not be loaded just now.', 'ফলাফলের তালিকা এখন লোড করা যাচ্ছে না।', lang));
       }
     })();
     return () => { live = false; };
@@ -108,9 +108,13 @@ export default function PublicResultPage() {
         const ordered = orderPublicResultPair(found, earlierFound, exams);
         setSlip(ordered.current);
         setEarlierSlip(ordered.earlier);
-      } else setProblem(NOT_FOUND);
+      } else setProblem(bi(
+          NOT_FOUND,
+          'এই তথ্যে কোনো ফলাফল পাওয়া যায়নি। শ্রেণি, রোল নম্বর এবং জন্ম তারিখ বা রেজিস্ট্রেশন নম্বর বিদ্যালয়ে যেভাবে আছে ঠিক সেভাবে মিলিয়ে দেখুন।',
+          lang,
+        ));
     } catch {
-      setProblem('That could not be looked up just now. Try again in a moment.');
+      setProblem(bi('That could not be looked up just now. Try again in a moment.', 'এখন খোঁজা যাচ্ছে না। কিছুক্ষণ পরে আবার চেষ্টা করুন।', lang));
     } finally {
       setBusy(false);
     }
@@ -134,7 +138,7 @@ export default function PublicResultPage() {
             {awaited.map((e) => (
               <p key={e.examId} style={{ marginBottom: 0 }}>
                 <strong>{trExamName(`${e.examName} ${e.examYear}`, lang)}</strong>{' '}
-                {bi('results are due on', 'ফলাফল প্রকাশের তারিখ:', lang)} {publishDueText(e)}.
+                {bi('results are due on', 'ফলাফল প্রকাশের তারিখ:', lang)} {fmtNum(publishDueText(e), lang)}.
               </p>
             ))}
           </>
@@ -195,13 +199,13 @@ export default function PublicResultPage() {
 
             <label>
               {bi('Date of birth, or registration number', 'জন্ম তারিখ অথবা রেজিস্ট্রেশন নম্বর', lang)}
-              <input style={field} value={typed} placeholder="05/03/2012"
+              <input style={field} value={typed} placeholder={fmtNum('05/03/2012', lang)}
                      onChange={(ev) => setTyped(ev.target.value)} />
             </label>
             <div style={{ ...muted, fontSize: 13, marginTop: -4, marginBottom: 10 }}>
               {bi(
                 'Whichever the school holds for this student. A date can be written 05/03/2012 or 2012-03-05.',
-                'বিদ্যালয়ে সংরক্ষিত জন্ম তারিখ অথবা রেজিস্ট্রেশন নম্বর দিন।',
+                'বিদ্যালয়ে সংরক্ষিত জন্ম তারিখ অথবা রেজিস্ট্রেশন নম্বর দিন। তারিখ ০৫/০৩/২০১২ অথবা ২০১২-০৩-০৫ আকারে লেখা যায়।',
                 lang,
               )}
             </div>

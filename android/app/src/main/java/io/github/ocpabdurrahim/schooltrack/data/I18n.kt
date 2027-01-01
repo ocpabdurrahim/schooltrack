@@ -456,6 +456,40 @@ object AppI18n {
         "Collected Fees by Category" to "খাত অনুযায়ী আদায়কৃত ফি",
         "Annual / One-Time" to "বার্ষিক / এককালীন",
         "Per Absence Day" to "প্রতি অনুপস্থিতির দিন",
+        "Cheque" to "চেক",
+        "Head Teacher" to "প্রধান শিক্ষক",
+        "Repair and maintenance" to "মেরামত ও রক্ষণাবেক্ষণ",
+        "Basic" to "মূল বেতন",
+        "House rent" to "বাড়ি ভাড়া",
+        "Medical" to "চিকিৎসা ভাতা",
+        "Transport" to "যাতায়াত ভাতা",
+        "Other allowance" to "অন্যান্য ভাতা",
+        "Provident fund" to "ভবিষ্য তহবিল",
+        "Tax" to "আয়কর",
+        "Other deduction" to "অন্যান্য কর্তন",
+        "Every month" to "প্রতি মাসে",
+        "Once a session" to "শিক্ষাবর্ষে একবার",
+        "Per exam / term" to "প্রতি পরীক্ষা / পর্বে",
+        "Per absence day" to "প্রতি অনুপস্থিতির দিন",
+        "Victory Day" to "বিজয় দিবস",
+        "Independence Day" to "স্বাধীনতা দিবস",
+        "International Mother Language Day" to "আন্তর্জাতিক মাতৃভাষা দিবস",
+        "Eid Vacation" to "ঈদের ছুটি",
+        "Eid-ul-Fitr" to "ঈদুল ফিতর",
+        "Eid-ul-Adha" to "ঈদুল আজহা",
+        "Durga Puja" to "দুর্গাপূজা",
+        "Winter Vacation" to "শীতকালীন ছুটি",
+        "Summer Vacation" to "গ্রীষ্মকালীন ছুটি",
+        "General" to "সাধারণ",
+        "Christian" to "খ্রিস্টান",
+        "Buddhist" to "বৌদ্ধ",
+        "New roll" to "নতুন রোল",
+        "Assistant Teacher" to "সহকারী শিক্ষক",
+        "Senior Teacher" to "জ্যেষ্ঠ শিক্ষক",
+        "Retired" to "অবসরপ্রাপ্ত",
+        "Sci" to "বিজ্ঞান",
+        "Hum" to "মানবিক",
+        "Bus" to "ব্যবসায় শিক্ষা",
         "What is still owed for the session" to "এই শিক্ষাবর্ষের বকেয়া হিসাব",
         "What each class is charged, and how often" to "প্রতি শ্রেণির নির্ধারিত ফি ও মেয়াদ",
         "Offline mode — changes save locally" to "অফলাইন মোড — তথ্য ফোনে সংরক্ষিত হচ্ছে",
@@ -520,6 +554,15 @@ object AppI18n {
         if (language == AppLang.EN) return en
         PHRASES[en]?.let { return it }
         if (en == "Mark cannot be negative") return "নম্বর ঋণাত্মক হতে পারবে না"
+        Regex("^(January|February|March|April|May|June|July|August|September|October|November|December)\\s+(\\d{4})$", RegexOption.IGNORE_CASE).matchEntire(en)?.let {
+            val monthsBn = mapOf(
+                "january" to "জানুয়ারি", "february" to "ফেব্রুয়ারি", "march" to "মার্চ",
+                "april" to "এপ্রিল", "may" to "মে", "june" to "জুন", "july" to "জুলাই",
+                "august" to "আগস্ট", "september" to "সেপ্টেম্বর", "october" to "অক্টোবর",
+                "november" to "নভেম্বর", "december" to "ডিসেম্বর",
+            )
+            return "${monthsBn[it.groupValues[1].lowercase()]} ${toBanglaDigits(it.groupValues[2])}"
+        }
         if (en.startsWith("SESSION-", ignoreCase = true)) {
             return "সেশন-${toBanglaDigits(en.substringAfter('-'))}"
         }

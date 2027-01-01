@@ -20,6 +20,9 @@ import { bi, fmtNum, studentDisplayName, tr, trClassName, useLang } from '../i18
 
 export default function Certificates() {
   const lang = useLang();
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
+    : trClassName(raw, lang));
   const { access } = useAuth();
   const navigate = useNavigate();
 
@@ -49,7 +52,7 @@ export default function Certificates() {
   const loadRegister = () =>
     listDocuments()
       .then(setRegister)
-      .catch(() => setProblem('Could not read the register. Only the head and the office may.'))
+      .catch(() => setProblem(bi('Could not read the register. Only the head and the office may.', 'রেজিস্টার পড়া যায়নি। শুধু প্রধান শিক্ষক ও অফিস এটি দেখতে পারেন।', lang)))
       .finally(() => setBusy(false));
 
   useEffect(() => {
@@ -170,9 +173,9 @@ export default function Certificates() {
   }
 
   async function issue() {
-    if (!student) { setProblem('Find the student first.'); return; }
+    if (!student) { setProblem(bi('Find the student first.', 'প্রথমে শিক্ষার্থী খুঁজুন।', lang)); return; }
     if (type === 'TRANSFER' && !dateOfLeaving) {
-      setProblem('A transfer certificate needs the date the student left.');
+      setProblem(bi('A transfer certificate needs the date the student left.', 'ছাড়পত্রের জন্য শিক্ষার্থীর বিদ্যালয় ত্যাগের তারিখ লাগবে।', lang));
       return;
     }
     const eff = effectiveClass(student);
@@ -191,7 +194,7 @@ export default function Certificates() {
       });
       navigate(`/certificates/${serialNo}`);
     } catch {
-      setProblem('That was refused. Only the head or the office may issue a certificate.');
+      setProblem(bi('That was refused. Only the head or the office may issue a certificate.', 'অনুমতি দেওয়া হয়নি। শুধু প্রধান শিক্ষক বা অফিস সনদ ইস্যু করতে পারেন।', lang));
       setBusy(false);
     }
   }
@@ -256,7 +259,7 @@ export default function Certificates() {
                 <option value="">{bi('All Sections', 'সব শাখা', lang)}</option>
                 {sectionOptions.map((c) => (
                   <option key={c.classId} value={c.classId}>
-                    {className ? (c.section || bi('No section', 'শাখা নেই', lang)) : c.displayName}
+                    {className ? (c.section || bi('No section', 'শাখা নেই', lang)) : trClassDisplay(c.displayName)}
                   </option>
                 ))}
               </select>

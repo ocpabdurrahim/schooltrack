@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { playSuccess, setSoundOn, soundOn, watchSound } from '../data/play';
+import { bi, useLang } from '../i18n';
 
 /**
  * The device's sound setting, and the one button that changes it.
@@ -25,16 +26,17 @@ export function useSoundOn(): boolean {
 }
 
 export default function SoundSwitch() {
+  const lang = useLang();
   const on = useSoundOn();
   return (
     <button
       type="button"
       className={`nav-sound${on ? ' on' : ''}`}
       aria-pressed={on}
-      aria-label={on ? 'Sound on' : 'Sound off'}
+      aria-label={on ? bi('Sound on', 'শব্দ চালু', lang) : bi('Sound off', 'শব্দ বন্ধ', lang)}
       title={on
-        ? 'Sound is on. Press to silence this device.'
-        : 'Sound is off. Press to turn it on.'}
+        ? bi('Sound is on. Press to silence this device.', 'শব্দ চালু আছে। এই ডিভাইসটি নীরব করতে চাপুন।', lang)
+        : bi('Sound is off. Press to turn it on.', 'শব্দ বন্ধ আছে। চালু করতে চাপুন।', lang)}
       onClick={() => {
         setSoundOn(!on);
         // So the choice is heard and not merely read. Only going ON makes a

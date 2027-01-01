@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.Expense
 import io.github.ocpabdurrahim.schooltrack.data.ExpenseHead
 import io.github.ocpabdurrahim.schooltrack.data.ExpensesRepository
@@ -47,6 +49,7 @@ fun ExpensesScreen(
     repo: ExpensesRepository = remember { ExpensesRepository() },
     fees: FeesRepository = remember { FeesRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     val scope = rememberCoroutineScope()
     val today = remember { fees.todayDate() }
 
@@ -72,7 +75,7 @@ fun ExpensesScreen(
         heads = try {
             repo.listHeads()
         } catch (_: Exception) {
-            problem = "Could not read the expense heads. Only the head and accounts may."
+            problem = AppI18n.bi("Could not read the expense heads. Only the head and accounts may.", "ব্যয়ের খাত পড়া যায়নি। শুধু প্রধান শিক্ষক ও হিসাবরক্ষক এটি দেখতে পারেন।", lang)
             emptyList()
         }
         if (headId.isBlank()) headId = heads.firstOrNull { it.active }?.expenseHeadId.orEmpty()
@@ -88,7 +91,7 @@ fun ExpensesScreen(
     val head = heads.firstOrNull { it.expenseHeadId == headId }
     val (total, byHead) = expenseBreakdown(rows)
 
-    AdminScaffold("Expenses", "What the school spends, and on what", onBack) {
+    AdminScaffold(AppI18n.tr("Expenses", lang), AppI18n.bi("What the school spends, and on what", "বিদ্যালয় কোথায় কত খরচ করে", lang), onBack) {
         if (note.isNotEmpty()) {
             Text(note, color = MaterialTheme.colorScheme.primary,
                  modifier = Modifier.padding(bottom = 8.dp))
@@ -97,28 +100,28 @@ fun ExpensesScreen(
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Record a payment", style = MaterialTheme.typography.titleMedium)
+                Text(AppI18n.bi("Record a payment", "পরিশোধ নথিভুক্ত করুন", lang), style = MaterialTheme.typography.titleMedium)
                 Picker(
-                    "Head",
-                    heads.filter { it.active }.map { it.expenseHeadId to it.headName },
+                    AppI18n.bi("Head", "খাত", lang),
+                    heads.filter { it.active }.map { it.expenseHeadId to AppI18n.tr(it.headName, lang) },
                     headId,
                 ) { headId = it }
-                Field("Amount", amount, numeric = true) { amount = it }
-                Field("Date (YYYY-MM-DD)", expenseDate) { expenseDate = it }
-                Field("Paid to", paidTo) { paidTo = it }
+                Field(AppI18n.bi("Amount", "পরিমাণ", lang), amount, numeric = true) { amount = it }
+                Field(AppI18n.bi("Date (YYYY-MM-DD)", "তারিখ (YYYY-MM-DD)", lang), expenseDate) { expenseDate = it }
+                Field(AppI18n.bi("Paid to", "যাকে দেওয়া হয়েছে", lang), paidTo) { paidTo = it }
                 Picker(
-                    "Method",
-                    listOf("Cash", "bKash", "Bank", "Cheque").map { it to it },
+                    AppI18n.tr("Method", lang),
+                    listOf("Cash", "bKash", "Bank", "Cheque").map { it to AppI18n.tr(it, lang) },
                     method,
                 ) { method = it }
-                Field("Remarks", remarks) { remarks = it }
+                Field(AppI18n.tr("Remarks", lang), remarks) { remarks = it }
 
                 Button(
                     enabled = !busy && heads.isNotEmpty(),
                     onClick = {
-                        val h = head ?: run { problem = "Pick an expense head."; return@Button }
+                        val h = head ?: run { problem = AppI18n.bi("Pick an expense head.", "ব্যয়ের একটি খাত বেছে নিন।", lang); return@Button }
                         val value = amount.trim().toDoubleOrNull() ?: 0.0
-                        if (value <= 0) { problem = "Enter an amount."; return@Button }
+                        if (value <= 0) { problem = AppI18n.bi("Enter an amount.", "পরিমাণ লিখুন।", lang); return@Button }
                         busy = true; problem = ""; note = ""
                         scope.launch {
                             try {
@@ -132,21 +135,18 @@ fun ExpensesScreen(
                                     enteredBy = email,
                                 )
                                 amount = ""; paidTo = ""; remarks = ""
-                                note = "Recorded as $voucher."
+                                note = AppI18n.bi("Recorded as $voucher.", "${AppI18n.fmtNum(voucher, lang)} হিসেবে নথিভুক্ত হয়েছে।", lang)
                             } catch (_: Exception) {
-                                problem = "That was refused. Only the head or the accounts " +
-                                    "user may record an expense."
+problem = AppI18n.bi("That was refused. Only the head or the accounts user may record an expense.", "অনুমতি দেওয়া হয়নি। শুধু প্রধান শিক্ষক বা হিসাবরক্ষক ব্যয় নথিভুক্ত করতে পারেন।", lang)
                             }
                             busy = false
                         }
                     },
                     modifier = Modifier.padding(top = 12.dp),
-                ) { Text("Record expense") }
+                ) { Text(AppI18n.bi("Record expense", "ব্যয় নথিভুক্ত করুন", lang)) }
 
                 Text(
-                    "The voucher number is given as the entry is written, in one " +
-                        "transaction. An expense is never deleted: one entered wrongly is " +
-                        "corrected by another entry.",
+AppI18n.bi("The voucher number is given as the entry is written, in one transaction. An expense is never deleted: one entered wrongly is corrected by another entry.", "এন্ট্রি লেখার সময়ই এক লেনদেনে ভাউচার নম্বর দেওয়া হয়। ব্যয় কখনো মুছে ফেলা হয় না: ভুল এন্ট্রি আরেকটি এন্ট্রি দিয়ে সংশোধন করা হয়।", lang),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -156,25 +156,25 @@ fun ExpensesScreen(
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Field("From (YYYY-MM-DD)", from) { from = it }
-                Field("To (YYYY-MM-DD)", to) { to = it }
+                Field(AppI18n.bi("From (YYYY-MM-DD)", "শুরু (YYYY-MM-DD)", lang), from) { from = it }
+                Field(AppI18n.bi("To (YYYY-MM-DD)", "শেষ (YYYY-MM-DD)", lang), to) { to = it }
 
                 Row(
                     Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column {
-                        Text(money(total), style = MaterialTheme.typography.headlineSmall)
+                        Text(AppI18n.fmtNum(money(total), lang), style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "spent",
+                            AppI18n.bi("spent", "ব্যয় হয়েছে", lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(rows.size.toString(), style = MaterialTheme.typography.headlineSmall)
+                        Text(AppI18n.fmtNum(rows.size, lang), style = MaterialTheme.typography.headlineSmall)
                         Text(
-                            "vouchers",
+                            AppI18n.bi("vouchers", "ভাউচার", lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -188,8 +188,8 @@ fun ExpensesScreen(
                             Modifier.fillMaxWidth().padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(name, style = MaterialTheme.typography.bodyMedium)
-                            Text(money(amt), style = MaterialTheme.typography.bodyMedium)
+                            Text(AppI18n.tr(name, lang), style = MaterialTheme.typography.bodyMedium)
+                            Text(AppI18n.fmtNum(money(amt), lang), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
@@ -198,23 +198,23 @@ fun ExpensesScreen(
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Vouchers", style = MaterialTheme.typography.titleMedium)
-                if (rows.isEmpty()) Text("Nothing was spent in this period.")
+                Text(AppI18n.bi("Vouchers", "ভাউচারসমূহ", lang), style = MaterialTheme.typography.titleMedium)
+                if (rows.isEmpty()) Text(AppI18n.bi("Nothing was spent in this period.", "এই সময়ে কোনো ব্যয় হয়নি।", lang))
                 rows.forEach { e ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(e.voucherNo, style = MaterialTheme.typography.bodyLarge)
+                            Text(AppI18n.fmtNum(e.voucherNo, lang), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                e.headName + (e.paidTo?.let { "  ·  " + it } ?: "") +
-                                    "  ·  " + e.expenseDate,
+                                AppI18n.tr(e.headName, lang) + (e.paidTo?.let { "  ·  " + it } ?: "") +
+                                    "  ·  " + AppI18n.fmtNum(e.expenseDate, lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(money(e.amount), fontWeight = FontWeight.Bold)
+                        Text(AppI18n.fmtNum(money(e.amount), lang), fontWeight = FontWeight.Bold)
                     }
                     HorizontalDivider()
                 }
@@ -224,7 +224,7 @@ fun ExpensesScreen(
         if (isAdmin) {
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Expense heads", style = MaterialTheme.typography.titleMedium)
+                    Text(AppI18n.bi("Expense heads", "ব্যয়ের খাতসমূহ", lang), style = MaterialTheme.typography.titleMedium)
                     heads.forEach { h ->
                         Row(
                             Modifier.fillMaxWidth()
@@ -232,9 +232,9 @@ fun ExpensesScreen(
                                 .padding(vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(h.headName, style = MaterialTheme.typography.bodyMedium)
+                            Text(AppI18n.tr(h.headName, lang), style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                h.headCode + if (!h.active) "  ·  off" else "",
+                                h.headCode + if (!h.active) AppI18n.bi("  ·  off", "  ·  বন্ধ", lang) else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -242,13 +242,13 @@ fun ExpensesScreen(
                         HorizontalDivider()
                     }
 
-                    Field("Code", headCode) { headCode = it }
-                    Field("Name", headName) { headName = it }
+                    Field(AppI18n.tr("Code", lang), headCode) { headCode = it }
+                    Field(AppI18n.bi("Name", "নাম", lang), headName) { headName = it }
                     Button(
                         enabled = !busy,
                         onClick = {
                             if (headCode.isBlank() || headName.isBlank()) {
-                                problem = "An expense head needs a code and a name."
+                                problem = AppI18n.bi("An expense head needs a code and a name.", "ব্যয়ের খাতের জন্য কোড ও নাম দুটোই লাগবে।", lang)
                                 return@Button
                             }
                             busy = true; problem = ""
@@ -266,13 +266,13 @@ fun ExpensesScreen(
                                     headCode = ""; headName = ""
                                     loadHeads()
                                 } catch (_: Exception) {
-                                    problem = "Only an administrator may change the expense heads."
+                                    problem = AppI18n.bi("Only an administrator may change the expense heads.", "শুধু অ্যাডমিন ব্যয়ের খাত বদলাতে পারেন।", lang)
                                     busy = false
                                 }
                             }
                         },
                         modifier = Modifier.padding(top = 12.dp),
-                    ) { Text("Save head") }
+                    ) { Text(AppI18n.bi("Save head", "খাত সংরক্ষণ করুন", lang)) }
                 }
             }
         }
@@ -288,6 +288,7 @@ fun IncomeExpenseScreen(
     repo: ExpensesRepository = remember { ExpensesRepository() },
     fees: FeesRepository = remember { FeesRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     var count by remember { mutableStateOf(6) }
     var rows by remember { mutableStateOf<List<MonthSummary>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
@@ -298,7 +299,7 @@ fun IncomeExpenseScreen(
         rows = try {
             repo.incomeExpense(lastMonths(fees.todayDate(), count))
         } catch (_: Exception) {
-            problem = "Could not build the report. Only the head and accounts may."
+            problem = AppI18n.bi("Could not build the report. Only the head and accounts may.", "প্রতিবেদন তৈরি করা যায়নি। শুধু প্রধান শিক্ষক ও হিসাবরক্ষক এটি দেখতে পারেন।", lang)
             emptyList()
         }
         busy = false
@@ -313,12 +314,12 @@ fun IncomeExpenseScreen(
     val net = income - expense - salary
     val peak = maxOf(1.0, rows.maxOfOrNull { maxOf(it.income, it.spent) } ?: 1.0)
 
-    AdminScaffold("Income and expense", "Fees collected against money spent", onBack) {
+    AdminScaffold(AppI18n.tr("Income and expense", lang), AppI18n.bi("Fees collected against money spent", "আদায়কৃত ফি বনাম ব্যয়", lang), onBack) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Picker(
-                    "Months",
-                    listOf("3" to "3", "6" to "6", "12" to "12"),
+                    AppI18n.bi("Months", "মাসের সংখ্যা", lang),
+                    listOf("3", "6", "12").map { it to AppI18n.fmtNum(it, lang) },
                     count.toString(),
                 ) { count = it.toIntOrNull() ?: 6 }
 
@@ -328,45 +329,45 @@ fun IncomeExpenseScreen(
                 ) {
                     Column {
                         Text(
-                            money(income),
+                            AppI18n.fmtNum(money(income), lang),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            "collected",
+                            AppI18n.bi("collected", "আদায় হয়েছে", lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            money(expense),
+                            AppI18n.fmtNum(money(expense), lang),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.error,
                         )
                         Text(
-                            "on vouchers",
+                            AppI18n.bi("on vouchers", "ভাউচারে ব্যয়", lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            if (salaryShown) money(salary) else "—",
+                            if (salaryShown) AppI18n.fmtNum(money(salary), lang) else "—",
                             style = MaterialTheme.typography.titleLarge,
                             color = if (salaryShown) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            if (salaryShown) "on salaries" else "salaries not shown",
+                            if (salaryShown) AppI18n.bi("on salaries", "বেতনে ব্যয়", lang) else AppI18n.bi("salaries not shown", "বেতন দেখানো হয়নি", lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text(money(net), style = MaterialTheme.typography.titleLarge)
+                        Text(AppI18n.fmtNum(money(net), lang), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            if (net < 0) "short" else "left",
+                            if (net < 0) AppI18n.bi("short", "ঘাটতি", lang) else AppI18n.bi("left", "অবশিষ্ট", lang),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -378,18 +379,18 @@ fun IncomeExpenseScreen(
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                if (busy) Text("Working…")
+                if (busy) Text(AppI18n.bi("Working…", "হিসাব হচ্ছে…", lang))
                 rows.forEach { r ->
                     Text(
-                        monthLabel(r.month),
+                        AppI18n.tr(monthLabel(r.month), lang),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 10.dp),
                     )
                     Text(
-                        money(r.income) + " − " + money(r.spent) +
+                        AppI18n.fmtNum(money(r.income), lang) + " − " + AppI18n.fmtNum(money(r.spent), lang) +
                             (r.salary?.takeIf { it > 0 }
-                                ?.let { "  (incl. " + money(it) + " salary)" } ?: "") +
-                            " = " + money(r.net),
+                                ?.let { AppI18n.bi("  (incl. " + money(it) + " salary)", "  (বেতন " + AppI18n.fmtNum(money(it), lang) + "সহ)", lang) } ?: "") +
+                            " = " + AppI18n.fmtNum(money(r.net), lang),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (r.net < 0) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -400,19 +401,21 @@ fun IncomeExpenseScreen(
                 }
 
                 Text(
-                    "Income is what was actually collected in the month, not what was " +
-                        "billed — unpaid dues are not income. Salaries are counted in the " +
-                        "month they were PAID, not the month they were earned, so both " +
-                        "sides of a month are money that actually moved. They come straight " +
-                        "from the payroll screen: do not enter a salary as an expense " +
-                        "voucher as well, or it will be counted twice." +
-                        if (!salaryShown) {
-                            "  Salaries are NOT included in these figures: what each member " +
-                                "of staff is paid is the head teacher's to see. The totals " +
-                                "above are fees against vouchers only."
-                        } else {
-                            ""
-                        },
+                    AppI18n.bi(
+                        "Income is what was actually collected in the month, not what was billed — unpaid dues are not income. Salaries are counted in the month they were PAID, not the month they were earned, so both sides of a month are money that actually moved. They come straight from the payroll screen: do not enter a salary as an expense voucher as well, or it will be counted twice." +
+                            if (!salaryShown) {
+                                "  Salaries are NOT included in these figures: what each member of staff is paid is the head teacher's to see. The totals above are fees against vouchers only."
+                            } else {
+                                ""
+                            },
+                        "আয় মানে ওই মাসে প্রকৃতপক্ষে আদায় হওয়া অর্থ, ধার্য করা অর্থ নয় — অপরিশোধিত বকেয়া আয় নয়। বেতন যে মাসে পরিশোধ করা হয়েছে সেই মাসেই ধরা হয়, যে মাসের জন্য প্রাপ্য সেই মাসে নয়, যাতে মাসের দুই দিকই প্রকৃত অর্থের চলাচল হয়। বেতন সরাসরি বেতন-পরিশোধের পর্দা থেকে আসে: বেতনকে ব্যয়ের ভাউচার হিসেবেও লিখবেন না, তাহলে তা দুইবার গণনা হবে।" +
+                            if (!salaryShown) {
+                                "  এই হিসাবে বেতন অন্তর্ভুক্ত নয়: প্রত্যেক কর্মীর বেতন প্রধান শিক্ষকেরই দেখার বিষয়। উপরের মোট শুধু ফি বনাম ভাউচার।"
+                            } else {
+                                ""
+                            },
+                        lang,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 14.dp),

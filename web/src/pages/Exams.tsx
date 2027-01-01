@@ -102,7 +102,7 @@ export default function Exams() {
         ? bi('That save was refused. Only an administrator may set up subjects.', 'সংরক্ষণ বাতিল হয়েছে। শুধু অ্যাডমিন বিষয় সেটআপ করতে পারেন।', lang)
         : bi(
             `That subject could not be saved: ${err instanceof Error ? err.message : 'unknown error'}`,
-            `বিষয়টি সংরক্ষণ করা যায়নি: ${err instanceof Error ? err.message : 'অজানা ত্রুটি'}`,
+            'বিষয়টি সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।',
             lang,
           ));
       setBusy(false);
@@ -132,6 +132,10 @@ export default function Exams() {
         ? subject.classNames.filter((n) => n !== name)
         : [...subject.classNames, name],
     });
+
+  const religionLabel = (n: string) => (lang === 'bn'
+    ? ({ Christian: 'খ্রিস্টান', Buddhist: 'বৌদ্ধ' } as Record<string, string>)[n] ?? tr(n, lang)
+    : n);
 
   const patternLabel = (label: string) => {
     if (lang === 'en') return label;
@@ -259,7 +263,7 @@ export default function Exams() {
                   ? ` · ${s.groupNames.map((g) => tr(g, lang)).join(bi(' and ', ' ও ', lang))} ${bi('only', 'শুধু', lang)}`
                   : ''}
                 {s.religions?.length && s.religions.length < RELIGIONS.length
-                  ? ` · ${s.religions.map((r) => tr(r, lang)).join(bi(' and ', ' ও ', lang))} ${bi('only', 'শুধু', lang)}`
+                  ? ` · ${s.religions.map((r) => religionLabel(r)).join(bi(' and ', ' ও ', lang))} ${bi('only', 'শুধু', lang)}`
                   : ''}
               </span>
               <button className="link" onClick={() => { setSubject(s as never); setProblem(''); }}>{tr('edit', lang)}</button>
@@ -329,7 +333,7 @@ export default function Exams() {
               <input type="checkbox" style={{ width: 'auto' }}
                      checked={subject.religions.includes(n)}
                      onChange={() => toggleReligion(n)} />
-              {tr(n, lang)}
+              {religionLabel(n)}
             </label>
           ))}
         </div>
@@ -342,7 +346,7 @@ export default function Exams() {
               )
             : bi(
                 `Only ${subject.religions.join(' and ')} students will be asked for this mark.`,
-                `শুধু ${subject.religions.map((r) => tr(r, lang)).join(' ও ')} ধর্মের শিক্ষার্থীদের জন্য এই নম্বর চাওয়া হবে।`,
+                `শুধু ${subject.religions.map((r) => religionLabel(r)).join(' ও ')} ধর্মের শিক্ষার্থীদের জন্য এই নম্বর চাওয়া হবে।`,
                 lang,
               )}
         </p>

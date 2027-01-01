@@ -892,7 +892,7 @@ export default function Collect() {
                           type="number"
                           step="0.01"
                           min="0"
-                          aria-label={`rate ${g.head.headName}`}
+                          aria-label={bi(`rate ${g.head.headName}`, `${trFeeHead(g.head.headName, lang)}-এর হার`, lang)}
                           style={{ textAlign: 'right' }}
                           disabled={g.isFullyPaid}
                           value={row.unitRate}
@@ -906,7 +906,7 @@ export default function Collect() {
                             step="any"
                             min="0"
                             max={g.remainingQty}
-                            aria-label={`qty ${g.head.headName}`}
+                            aria-label={bi(`qty ${g.head.headName}`, `${trFeeHead(g.head.headName, lang)}-এর পরিমাণ`, lang)}
                             style={{ width: 68, textAlign: 'center' }}
                             disabled={g.isFullyPaid}
                             value={row.qty}
@@ -949,7 +949,7 @@ export default function Collect() {
                           type="number"
                           step="0.01"
                           min="0"
-                          aria-label={`discount ${g.head.headName}`}
+                          aria-label={bi(`discount ${g.head.headName}`, `${trFeeHead(g.head.headName, lang)}-এর ছাড়`, lang)}
                           style={{ textAlign: 'right' }}
                           disabled={g.isFullyPaid || !row.checked}
                           value={row.discount}
@@ -977,7 +977,7 @@ export default function Collect() {
                       <td>
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                           <select
-                            aria-label="Custom fee head"
+                            aria-label={bi('Custom fee head', 'অতিরিক্ত ফি খাত', lang)}
                             style={{ flex: '1 1 130px' }}
                             value={item.feeHeadId}
                             onChange={(e) => updateCustom(item.id, { feeHeadId: e.target.value })}
@@ -988,7 +988,7 @@ export default function Collect() {
                           </select>
                           <input
                             type="text"
-                            aria-label="Custom fee period"
+                            aria-label={bi('Custom fee period', 'অতিরিক্ত ফির পর্ব', lang)}
                             placeholder="HALF_YEARLY-2026"
                             style={{ flex: '1 1 130px' }}
                             value={item.periodLabel}
@@ -1009,6 +1009,7 @@ export default function Collect() {
                           type="number"
                           step="0.01"
                           min="0"
+                          aria-label={bi('custom rate', 'অতিরিক্ত খাতের হার', lang)}
                           style={{ textAlign: 'right' }}
                           value={item.unitRate}
                           onChange={(e) => updateCustom(item.id, { unitRate: e.target.value })}
@@ -1020,6 +1021,7 @@ export default function Collect() {
                             type="number"
                             step="any"
                             min="0.01"
+                            aria-label={bi('custom qty', 'অতিরিক্ত খাতের পরিমাণ', lang)}
                             style={{ width: 68, textAlign: 'center' }}
                             value={item.qty}
                             onChange={(e) => updateCustom(item.id, { qty: e.target.value })}
@@ -1032,6 +1034,7 @@ export default function Collect() {
                           type="number"
                           step="0.01"
                           min="0"
+                          aria-label={bi('custom discount', 'অতিরিক্ত খাতের ছাড়', lang)}
                           style={{ textAlign: 'right' }}
                           disabled={!item.checked}
                           value={item.discount}

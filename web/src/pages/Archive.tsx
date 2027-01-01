@@ -21,6 +21,7 @@ import Receipts from './Receipts';
 import Results from './Results';
 import StudentFeeReport from './StudentFeeReport';
 import Students from './Students';
+import { bi, fmtNum, tr, useLang } from '../i18n';
 
 export type ArchiveTab = 'students' | 'results' | 'attendance' | 'fees';
 type ResultsSubView = 'sheets' | 'progress';
@@ -33,6 +34,7 @@ type FeesSubView = 'student-report' | 'category-report' | 'receipts' | 'dues';
  * Student/Category Fee Reports, Receipts & Dues) for any previous session.
  */
 export default function Archive({ initialTab = 'students' }: { initialTab?: ArchiveTab }) {
+  const lang = useLang();
   const { access } = useAuth();
   const maySeeMoney = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
 
@@ -89,7 +91,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
         setSessionYear((was) => (was && prev.includes(was) ? was : initial));
         setProblem('');
       } catch {
-        if (live) setProblem('Could not load archived sessions.');
+        if (live) setProblem(bi('Could not load archived sessions.', 'আর্কাইভ করা শিক্ষাবর্ষ লোড করা যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
@@ -128,7 +130,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
         <div className="card" style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between' }}>
             <div style={{ flex: '0 1 220px' }}>
-              <label htmlFor="arch-session">Archive · Previous session</label>
+              <label htmlFor="arch-session">{tr('Archive · Previous session', lang)}</label>
               <select
                 id="arch-session"
                 value={sessionYear}
@@ -136,7 +138,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                 onChange={(e) => setSessionYear(e.target.value)}
               >
                 {prevYears.map((y) => (
-                  <option key={y} value={y}>Session {y}</option>
+                  <option key={y} value={y}>{bi(`Session ${y}`, `শিক্ষাবর্ষ ${fmtNum(y, lang)}`, lang)}</option>
                 ))}
               </select>
             </div>
@@ -149,7 +151,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(resultsView === 'sheets')}
                   onClick={() => setResultsView('sheets')}
                 >
-                  Result / Tabulation / Merit
+                  {tr('Result / Tabulation / Merit', lang)}
                 </button>
                 <button
                   type="button"
@@ -157,7 +159,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(resultsView === 'progress')}
                   onClick={() => setResultsView('progress')}
                 >
-                  Progress report
+                  {tr('Progress report', lang)}
                 </button>
               </div>
             )}
@@ -170,7 +172,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(attendanceView === 'monthly')}
                   onClick={() => setAttendanceView('monthly')}
                 >
-                  Monthly sheet
+                  {tr('Monthly sheet', lang)}
                 </button>
                 <button
                   type="button"
@@ -178,7 +180,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(attendanceView === 'low')}
                   onClick={() => setAttendanceView('low')}
                 >
-                  Low attendance
+                  {tr('Low attendance', lang)}
                 </button>
               </div>
             )}
@@ -191,7 +193,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(feesView === 'student-report')}
                   onClick={() => setFeesView('student-report')}
                 >
-                  Student report
+                  {tr('Student report', lang)}
                 </button>
                 <button
                   type="button"
@@ -199,7 +201,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(feesView === 'category-report')}
                   onClick={() => setFeesView('category-report')}
                 >
-                  Category report
+                  {tr('Category report', lang)}
                 </button>
                 <button
                   type="button"
@@ -207,7 +209,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(feesView === 'receipts')}
                   onClick={() => setFeesView('receipts')}
                 >
-                  Receipts
+                  {tr('Receipts', lang)}
                 </button>
                 <button
                   type="button"
@@ -215,7 +217,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   style={pillStyle(feesView === 'dues')}
                   onClick={() => setFeesView('dues')}
                 >
-                  Dues
+                  {tr('Dues', lang)}
                 </button>
               </div>
             )}

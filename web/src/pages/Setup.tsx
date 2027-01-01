@@ -252,7 +252,7 @@ export default function Setup() {
             </label>
             <input
               id="fsch-from"
-              placeholder="2027"
+              placeholder={fmtNum('2027', lang)}
               value={s.femaleScholarshipFrom ?? ''}
               onChange={(e) => setS({ ...s, femaleScholarshipFrom: e.target.value })}
             />

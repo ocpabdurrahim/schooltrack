@@ -314,7 +314,16 @@ export default function Users() {
     try {
       await createStaffAccount({ email: address, password: newAcc.password });
     } catch (e: unknown) {
-      setAccErr((e as Error).message);
+      const msg = (e as Error).message ?? '';
+      setAccErr(lang === 'bn'
+        ? (/already|in use/i.test(msg)
+          ? 'এই ইমেইল দিয়ে ইতোমধ্যে একটি অ্যাকাউন্ট আছে।'
+          : /password/i.test(msg)
+            ? 'পাসওয়ার্ডটি গ্রহণ করা হয়নি — কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন।'
+            : /email/i.test(msg)
+              ? 'ইমেইল ঠিকানাটি সঠিক নয়।'
+              : 'অ্যাকাউন্ট তৈরি করা যায়নি। আবার চেষ্টা করুন।')
+        : msg);
       setBusy(false);
       return;
     }

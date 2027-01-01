@@ -13,7 +13,7 @@ import { type Subject, listSubjects } from '../data/exams';
 import type { Cells } from '../data/gridedit';
 import { type StudentDetail, findStudents } from '../data/people';
 import { normalStudentStatus } from '../data/studentstatus';
-import { bi, fmtNum, studentDisplayName, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
+import { bi, fmtNum, studentDisplayName, subjectDisplayName, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
 import SheetGrid, { type Column } from '../components/SheetGrid';
 
 const BULK_COL_LABEL_BN: Record<string, string> = {
@@ -37,6 +37,15 @@ const BULK_COL_LABEL_BN: Record<string, string> = {
 };
 
 const BULK_COL_HINT_BN: Record<string, string> = {
+  roll: 'শাখার মধ্যে অনন্য রোল নম্বর',
+  name: 'ইংরেজিতে পূর্ণ নাম',
+  "father's name": 'পিতার পূর্ণ নাম',
+  "mother's name": 'মাতার পূর্ণ নাম',
+  mobile: 'অভিভাবকের মোবাইল নম্বর',
+  'reg no': 'বোর্ড রেজিস্ট্রেশন নম্বর',
+  religion: 'ইসলাম, হিন্দু, খ্রিস্টান, বৌদ্ধ বা অন্যান্য',
+  sex: 'ছাত্র বা ছাত্রী',
+  blood: 'রক্তের গ্রুপ, যেমন B+',
   'bangla name': 'বাংলা বানান — খালি রাখলে ইংরেজি থেকে স্বয়ংক্রিয়ভাবে রূপান্তরিত হবে',
   'date of birth': '০৫/০৩/২০১২ মানে ৫ মার্চ হিসেবে পড়া হয়',
   'admission date': 'ভর্তির মাস থেকে মাসিক বেতন হিসাব হয়',
@@ -45,6 +54,13 @@ const BULK_COL_HINT_BN: Record<string, string> = {
   status: 'নিয়মিত, অনিয়মিত, অপেক্ষমাণ, টিসি — শুধু নিয়মিত শিক্ষার্থীদের ফি হিসাব হয়',
   '4th subject': 'বিষয় কোড বা নাম — খালি মানে নির্ধারিত নয়',
   session: 'শিক্ষাবর্ষ, যেমন ২০২৬',
+};
+
+// Option values PHRASES does not cover yet; tr() would leave them in English.
+const VALUE_BN: Record<string, string> = {
+  General: 'সাধারণ',
+  Christian: 'খ্রিস্টান',
+  Buddhist: 'বৌদ্ধ',
 };
 
 /**
@@ -433,7 +449,7 @@ export default function StudentsBulk() {
                 <select id="rel" value={religion} disabled={busy}
                         onChange={(e) => setReligion(e.target.value)}>
                   <option value="">{bi('Any religion', 'সকল ধর্ম', lang)}</option>
-                  {religions.map((r) => <option key={r} value={r}>{tr(r, lang)}</option>)}
+                  {religions.map((r) => <option key={r} value={r}>{bi(r, VALUE_BN[r] ?? tr(r, 'bn'), lang)}</option>)}
                 </select>
               </div>
             )}
@@ -453,7 +469,7 @@ export default function StudentsBulk() {
                 <select id="priv" value={privilege} disabled={busy}
                         onChange={(e) => setPrivilege(e.target.value)}>
                   <option value="">{bi('Any category', 'সকল ক্যাটাগরি', lang)}</option>
-                  {privileges.map((p) => <option key={p} value={p}>{tr(p, lang)}</option>)}
+                  {privileges.map((p) => <option key={p} value={p}>{bi(p, VALUE_BN[p] ?? tr(p, 'bn'), lang)}</option>)}
                 </select>
               </div>
             )}
@@ -496,7 +512,7 @@ export default function StudentsBulk() {
             {COLUMNS.map((c) => (
               <label key={c.key} className="tick" title={lang === 'bn' ? (BULK_COL_HINT_BN[c.key] ?? c.hint) : c.hint}>
                 <input type="checkbox" checked={picked.has(c.key)} disabled={busy}
-                       aria-label={`Edit the ${c.key} column`}
+                       aria-label={bi(`Edit the ${c.key} column`, `${BULK_COL_LABEL_BN[c.key] ?? c.key} কলাম সম্পাদনা করুন`, lang)}
                        onChange={(e) => pick(c.key, e.target.checked)} />
                 {lang === 'bn' ? (BULK_COL_LABEL_BN[c.key] ?? c.key) : c.key}
               </label>
@@ -605,7 +621,7 @@ export default function StudentsBulk() {
                 <>
                   <strong>৪র্থ বিষয়</strong>{' '}
                   {choices.optionals.length > 0
-                    ? `এই শ্রেণির ঐচ্ছিক বিষয়গুলোর তালিকা (${choices.optionals.map((o) => o.subjectName).join(', ')})। খালি থাকলে কোনো নির্দিষ্ট ৪র্থ বিষয় ধরা হয় না।`
+                    ? `এই শ্রেণির ঐচ্ছিক বিষয়গুলোর তালিকা (${choices.optionals.map((o) => subjectDisplayName(o, lang)).join(', ')})। খালি থাকলে কোনো নির্দিষ্ট ৪র্থ বিষয় ধরা হয় না।`
                     : '— এই শ্রেণিতে কোনো ঐচ্ছিক বিষয় নির্ধারিত নেই।'}
                 </>
               ) : (
@@ -654,7 +670,7 @@ export default function StudentsBulk() {
                   {plan.edits.map((e) => (
                     <tr key={e.studentId}>
                       <td>{fmtNum(e.rollNo, lang)}</td>
-                      <td>{e.fullName}</td>
+                      <td>{studentDisplayName(e, lang)}</td>
                       <td>{describe(e)}</td>
                     </tr>
                   ))}

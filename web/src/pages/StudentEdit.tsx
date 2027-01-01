@@ -13,7 +13,14 @@ import { fileToCardPhoto } from '../data/photoFile';
 import { deleteStudentPhoto, getStudentPhoto, saveStudentPhoto } from '../data/photos';
 import { attachPendingStudentPhoto } from '../data/offline';
 import { normalizeSessionYear } from '../data/session';
-import { bi, fmtNum, subjectDisplayName, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
+import { bi, fmtNum, studentDisplayName, subjectDisplayName, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
+
+// Option values PHRASES does not cover yet; tr() would leave them in English.
+const VALUE_BN: Record<string, string> = {
+  General: 'সাধারণ',
+  Christian: 'খ্রিস্টান',
+  Buddhist: 'বৌদ্ধ',
+};
 
 const EXPLAIN_PRIVILEGE_BN: Record<string, string> = {
   General: 'কোনো ছাড় নেই — পূর্ণ নির্ধারিত হার',
@@ -67,7 +74,7 @@ export default function StudentEdit() {
   const [rollTouched, setRollTouched] = useState(false);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
-  const [savedBanner, setSavedBanner] = useState<{ id: string; name: string; rollNo: number } | null>(null);
+  const [savedBanner, setSavedBanner] = useState<{ id: string; name: string; nameBn: string; rollNo: number } | null>(null);
 
   // The photo is held here until the record is saved, so that backing out of
   // a half-finished form leaves nothing behind -- and so that a NEW student
@@ -192,7 +199,7 @@ export default function StudentEdit() {
       setPhoto(await fileToCardPhoto(file));
       setPhotoChanged(true);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : bi('That photo could not be read.', 'ছবিটি পড়া যায়নি।', lang));
+      setProblem(lang === 'bn' ? 'ছবিটি পড়া যায়নি।' : e instanceof Error ? e.message : 'That photo could not be read.');
     } finally {
       setPhotoBusy(false);
       // so that picking the SAME file again after a failure still fires
@@ -247,7 +254,7 @@ export default function StudentEdit() {
             { ...form, studentId: id, className: '', section: '' },
           ]);
         }
-        setSavedBanner({ id, name: trimmedName, rollNo: form.rollNo });
+        setSavedBanner({ id, name: trimmedName, nameBn: form.fullNameBn, rollNo: form.rollNo });
         setForm({
           ...blank,
           classId: form.classId,
@@ -302,7 +309,7 @@ export default function StudentEdit() {
         </h2>
         {savedBanner && (
           <div className="good" style={{ marginBottom: 12 }}>
-            {bi('Saved', 'সংরক্ষিত হয়েছে:', lang)} <strong>{savedBanner.name}</strong>
+            {bi('Saved', 'সংরক্ষিত হয়েছে:', lang)} <strong>{studentDisplayName(savedBanner.name, savedBanner.nameBn, lang)}</strong>
             {savedBanner.rollNo > 0 ? bi(` (Roll ${savedBanner.rollNo})`, ` (রোল ${fmtNum(savedBanner.rollNo, lang)})`, lang) : ''} — {bi(`Student #${savedBanner.id}`, `শিক্ষার্থী #${fmtNum(savedBanner.id, lang)}`, lang)}.{' '}
             <Link to={`/students/${savedBanner.id}`}>{bi('View student', 'শিক্ষার্থীর প্রোফাইল দেখুন', lang)}</Link>
           </div>
@@ -411,7 +418,7 @@ export default function StudentEdit() {
           </div>
           <div style={{ flex: '1 1 120px' }}>
             <label htmlFor="sess">{tr('Session', lang)}</label>
-            <input id="sess" placeholder={activeSession} {...text('session')} />
+            <input id="sess" placeholder={fmtNum(activeSession, lang)} {...text('session')} />
           </div>
           <div style={{ flex: '1 1 160px' }}>
             <label htmlFor="reg">{bi('Registration no.', 'রেজিস্ট্রেশন নং', lang)}</label>
@@ -433,7 +440,7 @@ export default function StudentEdit() {
                     onChange={(e) => setForm({ ...form, religion: e.target.value })}>
               <option value="">{bi('— none —', '— নেই —', lang)}</option>
               {religionOptions(form.religion).map((r) => (
-                <option key={r} value={r}>{tr(r, lang)}</option>
+                <option key={r} value={r}>{bi(r, VALUE_BN[r] ?? tr(r, 'bn'), lang)}</option>
               ))}
             </select>
           </div>
@@ -452,15 +459,15 @@ export default function StudentEdit() {
             <select id="priv" value={form.privilege}
                     onChange={(e) => setForm({ ...form, privilege: e.target.value })}>
               {privilegeOptions(form.privilege).map((p) => (
-                <option key={p} value={p}>{tr(p, lang)}</option>
+                <option key={p} value={p}>{bi(p, VALUE_BN[p] ?? tr(p, 'bn'), lang)}</option>
               ))}
             </select>
           </div>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-          <strong>{tr(form.privilege || 'General', lang)}</strong>:{' '}
+          <strong>{bi(form.privilege || 'General', VALUE_BN[form.privilege || 'General'] ?? tr(form.privilege || 'General', 'bn'), lang)}</strong>:{' '}
           {lang === 'bn'
-            ? (EXPLAIN_PRIVILEGE_BN[form.privilege || 'General'] ?? explainPrivilege(form.privilege))
+            ? (EXPLAIN_PRIVILEGE_BN[form.privilege || 'General'] ?? 'মাসিক বেতনের ক্ষেত্রে প্রযোজ্য')
             : explainPrivilege(form.privilege)}.
           {' '}
           {bi(

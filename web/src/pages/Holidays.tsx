@@ -13,6 +13,7 @@ import {
   weekdayOf,
   workingDays,
 } from '../data/attendanceReports';
+import { bi, fmtNum, tr, trDay, useLang } from '../i18n';
 
 /**
  * The holiday calendar and the weekend, which together decide what a working
@@ -24,6 +25,7 @@ import {
  * happened, and the calendar should not rewrite it.
  */
 export default function Holidays() {
+  const lang = useLang();
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [year, setYear] = useState(todayInDhaka().slice(0, 4));
@@ -43,14 +45,14 @@ export default function Holidays() {
   useEffect(() => {
     Promise.all([getSettings(), listHolidays(`${year}-01-01`, `${year}-12-31`)])
       .then(([s, h]) => { setSchool(s); setHolidays(h); })
-      .catch(() => setProblem('Could not read the calendar.'))
+      .catch(() => setProblem(bi('Could not read the calendar.', 'ছুটির ক্যালেন্ডার পড়া যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, []);
 
   useEffect(() => {
     setBusy(true);
     reload(year)
-      .catch(() => setProblem('Could not read the calendar.'))
+      .catch(() => setProblem(bi('Could not read the calendar.', 'ছুটির ক্যালেন্ডার পড়া যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, [year]);
 
@@ -73,13 +75,13 @@ export default function Holidays() {
 
   async function add() {
     const trimmed = name.trim();
-    if (!fromDate || !trimmed) { setProblem('A holiday needs a date and a name.'); return; }
+    if (!fromDate || !trimmed) { setProblem(bi('A holiday needs a date and a name.', 'ছুটির জন্য তারিখ ও নাম দুটোই লাগবে।', lang)); return; }
     if (toDate && toDate < fromDate) {
-      setProblem('End date must not be before start date.');
+      setProblem(bi('End date must not be before start date.', 'শেষের তারিখ শুরুর তারিখের আগে হতে পারবে না।', lang));
       return;
     }
     if (rangeDates.length === 0) {
-      setProblem(`Enter valid dates within ${MAX_HOLIDAY_RANGE_DAYS} days.`);
+      setProblem(bi(`Enter valid dates within ${MAX_HOLIDAY_RANGE_DAYS} days.`, `${fmtNum(MAX_HOLIDAY_RANGE_DAYS, lang)} দিনের মধ্যে সঠিক তারিখ দিন।`, lang));
       return;
     }
     setBusy(true); setProblem(''); setNote('');
@@ -90,13 +92,17 @@ export default function Holidays() {
       if (targetYear !== year) setYear(targetYear);
       setNote(
         rangeDates.length === 1
-          ? `${trimmed} saved for ${rangeDates[0]}.`
-          : `${trimmed} saved for ${rangeDates[0]} to ${rangeDates[rangeDates.length - 1]} (${rangeDates.length} days).`,
+          ? bi(`${trimmed} saved for ${rangeDates[0]}.`, `${tr(trimmed, lang)} ${fmtNum(rangeDates[0], lang)} তারিখের জন্য সংরক্ষিত হয়েছে।`, lang)
+          : bi(
+              `${trimmed} saved for ${rangeDates[0]} to ${rangeDates[rangeDates.length - 1]} (${rangeDates.length} days).`,
+              `${tr(trimmed, lang)} ${fmtNum(rangeDates[0], lang)} থেকে ${fmtNum(rangeDates[rangeDates.length - 1], lang)} পর্যন্ত (${fmtNum(rangeDates.length, lang)} দিন) সংরক্ষিত হয়েছে।`,
+              lang,
+            ),
       );
       setName('');
       setToDate('');
     } catch {
-      setProblem('That was refused. Only an administrator may change the calendar.');
+      setProblem(bi('That was refused. Only an administrator may change the calendar.', 'অনুমতি দেওয়া হয়নি। শুধু অ্যাডমিন ছুটির ক্যালেন্ডার বদলাতে পারেন।', lang));
     }
     setBusy(false);
   }
@@ -106,7 +112,7 @@ export default function Holidays() {
     try {
       await removeHoliday(h.date);
       await reload(year);
-      setNote(`${h.name} removed from ${h.date}.`);
+      setNote(bi(`${h.name} removed from ${h.date}.`, `${fmtNum(h.date, lang)} তারিখ থেকে ${tr(h.name, lang)} মুছে ফেলা হয়েছে।`, lang));
     } catch {
       setProblem('That was refused. Only an administrator may change the calendar.');
     }
@@ -123,7 +129,7 @@ export default function Holidays() {
       await saveSettings({ ...school, weekendDays: next });
       setSchool({ ...school, weekendDays: next });
     } catch {
-      setProblem('That was refused. Only an administrator may change the weekend.');
+      setProblem(bi('That was refused. Only an administrator may change the weekend.', 'অনুমতি দেওয়া হয়নি। শুধু অ্যাডমিন সাপ্তাহিক ছুটি বদলাতে পারেন।', lang));
     }
     setBusy(false);
   }
@@ -134,21 +140,21 @@ export default function Holidays() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Holidays</h1>
-        <h2>What counts as a working day</h2>
+        <h1>{bi('Holidays', 'ছুটির তালিকা', lang)}</h1>
+        <h2>{bi('What counts as a working day', 'কোন দিন কর্মদিবস হিসেবে গণনা হবে', lang)}</h2>
 
-        <label htmlFor="yr">Year</label>
+        <label htmlFor="yr">{bi('Year', 'বছর', lang)}</label>
         <select id="yr" value={year} onChange={(e) => setYear(e.target.value)}>
-          {years.map((y) => <option key={y} value={y}>{y}</option>)}
+          {years.map((y) => <option key={y} value={y}>{fmtNum(y, lang)}</option>)}
         </select>
 
         {problem && <div className="err">{problem}</div>}
         {note && <div style={{ color: 'var(--accent)', fontSize: 14 }}>{note}</div>}
-        {busy && <p>Working…</p>}
+        {busy && <p>{bi('Working…', 'হিসাব হচ্ছে…', lang)}</p>}
       </div>
 
       <div className="card">
-        <h2>Weekend</h2>
+        <h2>{bi('Weekend', 'সাপ্তাহিক ছুটি', lang)}</h2>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {WEEKDAY_CODES.map((code) => {
             const on = weekend.includes(code);
@@ -164,24 +170,28 @@ export default function Holidays() {
                   border: '1px solid var(--line)',
                 }}
               >
-                {code}
+                {trDay(code, lang)}
               </button>
             );
           })}
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
           {weekend.length === 0
-            ? 'With no weekend set, every day that is not a holiday is a working day.'
-            : `${weekend.join(' and ')} are not working days.`}
-          {!school && ' Save the school settings first.'}
+            ? bi('With no weekend set, every day that is not a holiday is a working day.', 'সাপ্তাহিক ছুটি নির্ধারিত না থাকলে ছুটির দিন ছাড়া প্রতিদিনই কর্মদিবস।', lang)
+            : bi(
+                `${weekend.join(' and ')} are not working days.`,
+                `${weekend.map((d) => trDay(d, lang)).join(' ও ')} কর্মদিবস নয়।`,
+                lang,
+              )}
+          {!school && bi(' Save the school settings first.', ' আগে বিদ্যালয়ের সেটিংস সংরক্ষণ করুন।', lang)}
         </p>
       </div>
 
       <div className="card">
-        <h2>Add a holiday or date range</h2>
+        <h2>{bi('Add a holiday or date range', 'ছুটি বা তারিখের পরিসর যোগ করুন', lang)}</h2>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 150px' }}>
-            <label htmlFor="dt-from">From date</label>
+            <label htmlFor="dt-from">{bi('From date', 'শুরুর তারিখ', lang)}</label>
             <input
               id="dt-from"
               type="date"
@@ -190,7 +200,7 @@ export default function Holidays() {
             />
           </div>
           <div style={{ flex: '1 1 150px' }}>
-            <label htmlFor="dt-to">To date (optional)</label>
+            <label htmlFor="dt-to">{bi('To date (optional)', 'শেষের তারিখ (ঐচ্ছিক)', lang)}</label>
             <input
               id="dt-to"
               type="date"
@@ -200,62 +210,72 @@ export default function Holidays() {
             />
           </div>
           <div style={{ flex: '2 1 220px' }}>
-            <label htmlFor="nm">Name</label>
-            <input id="nm" placeholder="Victory Day or Eid Vacation" value={name}
+            <label htmlFor="nm">{bi('Name', 'নাম', lang)}</label>
+            <input id="nm" placeholder={bi('Victory Day or Eid Vacation', 'বিজয় দিবস বা ঈদের ছুটি', lang)} value={name}
                    onChange={(e) => setName(e.target.value)} />
           </div>
         </div>
         <button onClick={add} disabled={busy}>
-          {rangeDates.length > 1 ? `Save ${rangeDates.length} holidays` : 'Save holiday'}
+          {rangeDates.length > 1 ? bi(`Save ${rangeDates.length} holidays`, `${fmtNum(rangeDates.length, lang)} দিনের ছুটি সংরক্ষণ করুন`, lang) : bi('Save holiday', 'ছুটি সংরক্ষণ করুন', lang)}
         </button>
         {fromDate && (!toDate || toDate === fromDate) && (
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-            {fromDate} is a {weekdayOf(fromDate)}
-            {weekend.includes(weekdayOf(fromDate)) ? ' — already a weekend, so this changes nothing.' : '.'}
+            {bi(
+              `${fromDate} is a ${weekdayOf(fromDate)}${weekend.includes(weekdayOf(fromDate)) ? ' — already a weekend, so this changes nothing.' : '.'}`,
+              `${fmtNum(fromDate, lang)} ${trDay(weekdayOf(fromDate), lang)}বার${weekend.includes(weekdayOf(fromDate)) ? ' — ইতিমধ্যেই সাপ্তাহিক ছুটি, তাই এতে কিছু বদলাবে না।' : '।'}`,
+              lang,
+            )}
           </p>
         )}
         {fromDate && toDate && toDate < fromDate && (
           <p style={{ color: '#b42318', fontSize: 13, marginBottom: 0 }}>
-            End date is before start date.
+            {bi('End date is before start date.', 'শেষের তারিখ শুরুর তারিখের আগে।', lang)}
           </p>
         )}
         {fromDate && toDate && toDate > fromDate && (
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
             {rangeDates.length === 0
-              ? `Range cannot exceed ${MAX_HOLIDAY_RANGE_DAYS} days.`
-              : `${rangeDates.length} days (${fromDate} to ${toDate}) — ${rangeDates.filter((d) => !weekend.includes(weekdayOf(d))).length} non-weekend day(s) affected.`}
+              ? bi(`Range cannot exceed ${MAX_HOLIDAY_RANGE_DAYS} days.`, `পরিসর ${fmtNum(MAX_HOLIDAY_RANGE_DAYS, lang)} দিনের বেশি হতে পারবে না।`, lang)
+              : bi(
+                  `${rangeDates.length} days (${fromDate} to ${toDate}) — ${rangeDates.filter((d) => !weekend.includes(weekdayOf(d))).length} non-weekend day(s) affected.`,
+                  `${fmtNum(rangeDates.length, lang)} দিন (${fmtNum(fromDate, lang)} থেকে ${fmtNum(toDate, lang)}) — সাপ্তাহিক ছুটি ছাড়া ${fmtNum(rangeDates.filter((d) => !weekend.includes(weekdayOf(d))).length, lang)} দিন প্রভাবিত হবে।`,
+                  lang,
+                )}
           </p>
         )}
       </div>
 
       <div className="card">
-        <h2>{holidays.length} holiday{holidays.length === 1 ? '' : 's'} in {year}</h2>
+        <h2>{bi(`${holidays.length} holiday${holidays.length === 1 ? '' : 's'} in ${year}`, `${fmtNum(year, lang)} সালে ${fmtNum(holidays.length, lang)} দিন ছুটি`, lang)}</h2>
         {holidays.length === 0 && (
           <p style={{ color: 'var(--muted)', margin: 0 }}>
-            Nothing in {year} yet.
+            {bi(`Nothing in ${year} yet.`, `${fmtNum(year, lang)} সালে এখনো কিছু নেই।`, lang)}
           </p>
         )}
         {holidays.map((h) => (
           <div className="row" key={h.date}>
             <span style={{ color: 'var(--ink)' }}>
-              {h.name}
-              <span style={{ color: 'var(--muted)' }}> · {h.date} ({weekdayOf(h.date)})</span>
+              {tr(h.name, lang)}
+              <span style={{ color: 'var(--muted)' }}> · {fmtNum(h.date, lang)} ({trDay(weekdayOf(h.date), lang)})</span>
             </span>
-            <button className="link" onClick={() => drop(h)} disabled={busy}>remove</button>
+            <button className="link" onClick={() => drop(h)} disabled={busy}>{tr('remove', lang)}</button>
           </div>
         ))}
       </div>
 
       <div className="card">
-        <h2>Working days in {year}</h2>
+        <h2>{bi(`Working days in ${year}`, `${fmtNum(year, lang)} সালে কর্মদিবস`, lang)}</h2>
         {Object.entries(byMonth).map(([month, count]) => (
           <div className="row" key={month}>
             <span>
-              {new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', {
-                month: 'long', timeZone: 'UTC',
-              })}
+              {tr(
+                new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-GB', {
+                  month: 'long', timeZone: 'UTC',
+                }),
+                lang,
+              )}
             </span>
-            <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{count}</span>
+            <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{fmtNum(count, lang)}</span>
           </div>
         ))}
       </div>

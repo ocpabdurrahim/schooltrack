@@ -50,6 +50,7 @@ import {
   syncExamResultsToPublic,
   withdrawExamResults,
 } from '../data/publicsite';
+import { bi, fmtNum, studentDisplayName, tr, trClassName, trExamName, useLang } from '../i18n';
 
 /**
  * What the school shows the street, and the one place it is decided.
@@ -78,6 +79,7 @@ const BLANK_SCHOOL: PublicSchool = {
 };
 
 export default function Noticeboard() {
+  const lang = useLang();
   const [school, setSchool] = useState<PublicSchool>(BLANK_SCHOOL);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [events, setEvents] = useState<SchoolEvent[]>([]);
@@ -153,7 +155,7 @@ export default function Noticeboard() {
           }));
         }
       } catch {
-        setProblem('Could not read the noticeboard.');
+        setProblem(bi('Could not read the noticeboard.', 'নোটিশবোর্ড পড়া যায়নি।', lang));
       } finally {
         setBusy(false);
       }
@@ -166,13 +168,17 @@ export default function Noticeboard() {
     try {
       const note = await job();
       await reload();
-      setSaid(note || `${what} done.`);
+      setSaid(note || bi(`${what} done.`, `${what} সম্পন্ন হয়েছে।`, lang));
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       setProblem(
         msg
-          ? `${what} failed: ${msg}`
-          : `${what} was refused. Only an administrator may change the public page.`,
+          ? bi(`${what} failed: ${msg}`, `${what} ব্যর্থ হয়েছে: ${msg}`, lang)
+          : bi(
+              `${what} was refused. Only an administrator may change the public page.`,
+              `${what}-এর অনুমতি দেওয়া হয়নি। শুধু অ্যাডমিন পাবলিক পেজ বদলাতে পারেন।`,
+              lang,
+            ),
       );
     } finally {
       setBusy(false);
@@ -206,9 +212,9 @@ export default function Noticeboard() {
         classes: cls.length,
         countedOn: new Date().toISOString().slice(0, 10),
       });
-      setSaid('Counted. Nothing is on the public page until you save it.');
+      setSaid(bi('Counted. Nothing is on the public page until you save it.', 'গণনা করা হয়েছে। সংরক্ষণ না করা পর্যন্ত পাবলিক পেজে কিছু যাবে না।', lang));
     } catch {
-      setProblem('The records could not be counted just now.');
+      setProblem(bi('The records could not be counted just now.', 'এই মুহূর্তে তথ্য গণনা করা যায়নি।', lang));
     } finally {
       setBusy(false);
     }
@@ -227,7 +233,7 @@ export default function Noticeboard() {
    * these records hold a national ID number and a bank account.
    */
   async function publishStaff() {
-    await run('Saving the staff list', async () => {
+    await run(bi('Saving the staff list', 'শিক্ষক-কর্মচারীর তালিকা সংরক্ষণ', lang), async () => {
       const chosen = staffRows.filter((r) => onPage.has(r.staffId));
       const photos = withPhotos
         ? await getStaffPhotos(chosen.map((r) => r.staffId))
@@ -236,13 +242,21 @@ export default function Noticeboard() {
         chosen.map((r) => ({ staffId: r.staffId, row: r, jpeg: photos[r.staffId] })),
       );
       return removed
-        ? `${published} shown on the public page, ${removed} taken off it.`
-        : `${published} shown on the public page.`;
+        ? bi(
+            `${published} shown on the public page, ${removed} taken off it.`,
+            `${fmtNum(published, lang)} জন পাবলিক পেজে দেখানো হচ্ছে, ${fmtNum(removed, lang)} জনকে সরিয়ে দেওয়া হয়েছে।`,
+            lang,
+          )
+        : bi(
+            `${published} shown on the public page.`,
+            `${fmtNum(published, lang)} জন পাবলিক পেজে দেখানো হচ্ছে।`,
+            lang,
+          );
     });
   }
 
   async function addPicture() {
-    if (!picture.jpeg) throw new Error('no picture');
+    if (!picture.jpeg) throw new Error(bi('no picture', 'কোনো ছবি নেই', lang));
     await saveSlide({
       slideId: '', jpeg: picture.jpeg, caption: picture.caption,
       // on the end, so the order is the order they were added
@@ -269,7 +283,7 @@ export default function Noticeboard() {
   async function saveDue(exam: Exam) {
     const now = sharedFor(exam.examId);
     const { date, time } = dueFor(exam.examId);
-    await run(date ? 'Saving the date' : 'Clearing the date', async () => {
+    await run(date ? bi('Saving the date', 'তারিখ সংরক্ষণ', lang) : bi('Clearing the date', 'তারিখ মুছে ফেলা', lang), async () => {
       const next = {
         examId: exam.examId,
         examName: exam.examName,
@@ -288,8 +302,8 @@ export default function Noticeboard() {
         classNames: namesFor(classesOnShow({ ...next, classNames: now?.classNames })),
       });
       return date
-        ? 'The public page now says when the results are due.'
-        : 'The date is off the public page.';
+        ? bi('The public page now says when the results are due.', 'পাবলিক পেজে এখন ফলাফল প্রকাশের তারিখ দেখানো হচ্ছে।', lang)
+        : bi('The date is off the public page.', 'তারিখটি পাবলিক পেজ থেকে সরিয়ে দেওয়া হয়েছে।', lang);
     });
   }
 
@@ -307,10 +321,10 @@ export default function Noticeboard() {
   async function toggleRoutine(exam: Exam) {
     const now = sharedFor(exam.examId);
     const on = !(now?.routineShared ?? false);
-    await run(on ? 'Sharing the routine' : 'Taking the routine down', async () => {
+    await run(on ? bi('Sharing the routine', 'রুটিন প্রকাশ', lang) : bi('Taking the routine down', 'রুটিন সরিয়ে ফেলা', lang), async () => {
       const routine = on ? await getRoutine(exam.examId) : (now?.routine ?? []);
       if (on && routine.length === 0) {
-        return 'That exam has no routine yet, so there is nothing to show.';
+        return bi('That exam has no routine yet, so there is nothing to show.', 'ওই পরীক্ষার এখনো কোনো রুটিন নেই, তাই দেখানোর কিছু নেই।', lang);
       }
       const next = {
         examId: exam.examId,
@@ -328,7 +342,7 @@ export default function Noticeboard() {
         resultClassIds: next.resultClassIds ?? [],
         classNames: namesFor(classesOnShow({ ...next, classNames: now?.classNames })),
       });
-      return on ? 'The routine is on the public page.' : 'The routine is off the public page.';
+      return on ? bi('The routine is on the public page.', 'রুটিনটি পাবলিক পেজে আছে।', lang) : bi('The routine is off the public page.', 'রুটিনটি পাবলিক পেজ থেকে সরিয়ে দেওয়া হয়েছে।', lang);
     });
   }
 
@@ -336,26 +350,41 @@ export default function Noticeboard() {
     if (report.skipped.length) {
       const names = report.skipped
         .slice(0, 5)
-        .map((s) => `${s.fullName} (${s.className}, roll ${s.rollNo})`)
+        .map((s) => bi(
+          `${s.fullName} (${s.className}, roll ${s.rollNo})`,
+          `${studentDisplayName(s.fullName, lang)} (${trClassName(s.className, lang)}, রোল ${fmtNum(s.rollNo, lang)})`,
+          lang,
+        ))
         .join('; ');
-      return `${report.shared} results shared. ${report.skipped.length} could NOT be ` +
-        `shared, having neither a date of birth nor a registration number: ${names}` +
-        `${report.skipped.length > 5 ? ', and others' : ''}. Fill one in and share again.`;
+      return bi(
+        `${report.shared} results shared. ${report.skipped.length} could NOT be `
+          + `shared, having neither a date of birth nor a registration number: ${names}`
+          + `${report.skipped.length > 5 ? ', and others' : ''}. Fill one in and share again.`,
+        `${fmtNum(report.shared, lang)}টি ফলাফল প্রকাশ করা হয়েছে। জন্মতারিখ বা রেজিস্ট্রেশন নম্বর কোনোটাই না থাকায় ${fmtNum(report.skipped.length, lang)}টি প্রকাশ করা যায়নি: ${names}`
+          + `${report.skipped.length > 5 ? ', এবং অন্যরা' : ''}। যেকোনো একটি পূরণ করে আবার প্রকাশ করুন।`,
+        lang,
+      );
     }
-    return `${report.shared} results are on the public page.`;
+    return bi(`${report.shared} results are on the public page.`, `${fmtNum(report.shared, lang)}টি ফলাফল পাবলিক পেজে আছে।`, lang);
   }
 
   async function toggleResults(exam: Exam) {
     const now = sharedFor(exam.examId);
     const on = !(now?.resultsShared ?? false);
     if (on && !window.confirm(
-      `Put the ${exam.examName} results on the public page?\n\n` +
-      'Anyone who knows a student’s class, roll number and date of birth ' +
-      '(or registration number) will be able to read that student’s marks ' +
-      'without signing in.',
+      bi(
+        `Put the ${exam.examName} results on the public page?\n\n`
+          + 'Anyone who knows a student’s class, roll number and date of birth '
+          + '(or registration number) will be able to read that student’s marks '
+          + 'without signing in.',
+        `${trExamName(exam.examName, lang)}-এর ফলাফল পাবলিক পেজে দেবেন?\n\n`
+          + 'যে কেউ কোনো শিক্ষার্থীর শ্রেণি, রোল নম্বর ও জন্মতারিখ '
+          + '(বা রেজিস্ট্রেশন নম্বর) জানলে সাইন ইন ছাড়াই তার নম্বর দেখতে পারবে।',
+        lang,
+      ),
     )) return;
 
-    await run(on ? 'Sharing the results' : 'Taking the results down', async () => {
+    await run(on ? bi('Sharing the results', 'ফলাফল প্রকাশ', lang) : bi('Taking the results down', 'ফলাফল সরিয়ে ফেলা', lang), async () => {
       if (!on) {
         const gone = await withdrawExamResults(exam.examId);
         const next = {
@@ -370,7 +399,7 @@ export default function Noticeboard() {
           ...(exam.sortOrder !== undefined ? { sortOrder: exam.sortOrder } : {}),
         };
         await savePublicExam({ ...next, classNames: namesFor(classesOnShow(next)) });
-        return `Taken down. ${gone} result${gone === 1 ? '' : 's'} removed from the public page.`;
+        return bi(`Taken down. ${gone} result${gone === 1 ? '' : 's'} removed from the public page.`, `সরিয়ে ফেলা হয়েছে। পাবলিক পেজ থেকে ${fmtNum(gone, lang)}টি ফলাফল মুছে ফেলা হয়েছে।`, lang);
       }
 
       const report = await syncExamResultsToPublic(exam, classes, now);
@@ -380,7 +409,7 @@ export default function Noticeboard() {
 
   async function refreshResults(exam: Exam) {
     const now = sharedFor(exam.examId);
-    await run('Updating shared results', async () => {
+    await run(bi('Updating shared results', 'প্রকাশিত ফলাফল হালনাগাদ', lang), async () => {
       const report = await syncExamResultsToPublic(exam, classes, now);
       return formatShareReport(report);
     });
@@ -407,132 +436,148 @@ export default function Noticeboard() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>The public page</h1>
+        <h1>{tr('The public page', lang)}</h1>
         <p style={{ ...muted, marginTop: 0 }}>
-          Everything on this screen can be read by anyone, with no account.
-          Nothing reaches the public page except by a button here.{' '}
-          <Link to="/p" target="_blank" rel="noreferrer">See it as the public sees it</Link>.
+          {lang === 'bn' ? (
+            <>
+              এই পর্দার সবকিছু যে কেউ অ্যাকাউন্ট ছাড়াই পড়তে পারে।
+              এখানকার বোতাম ছাড়া কিছুই পাবলিক পেজে যায় না।{' '}
+              <Link to="/p" target="_blank" rel="noreferrer">সাধারণ মানুষ যেভাবে দেখে সেভাবে দেখুন</Link>।
+            </>
+          ) : (
+            <>
+              Everything on this screen can be read by anyone, with no account.
+              Nothing reaches the public page except by a button here.{' '}
+              <Link to="/p" target="_blank" rel="noreferrer">See it as the public sees it</Link>.
+            </>
+          )}
         </p>
         {problem ? <p style={{ color: 'var(--bad)' }}>{problem}</p> : null}
         {said ? <p style={{ color: 'var(--accent)' }}>{said}</p> : null}
-        {busy ? <p style={muted}>Working…</p> : null}
+        {busy ? <p style={muted}>{tr('Working…', lang)}</p> : null}
       </div>
 
       <div className="card">
-        <h2>The school's own card</h2>
-        <label>Name<input style={field} value={school.schoolName}
+        <h2>{bi("The school's own card", 'বিদ্যালয়ের নিজের কার্ড', lang)}</h2>
+        <label>{tr('Name', lang)}<input style={field} value={school.schoolName}
           onChange={(e) => setSchool({ ...school, schoolName: e.target.value })} /></label>
-        <label>Name in Bangla<input style={field} lang="bn" value={school.schoolNameBn ?? ''}
+        <label>{bi('Name in Bangla', 'বাংলায় নাম', lang)}<input style={field} lang="bn" value={school.schoolNameBn ?? ''}
           placeholder="মঠখোলা বহুমুখী উচ্চ বিদ্যালয়"
           onChange={(e) => setSchool({ ...school, schoolNameBn: e.target.value })} /></label>
-        <label>Address<input style={field} value={school.address}
+        <label>{bi('Address', 'ঠিকানা', lang)}<input style={field} value={school.address}
           onChange={(e) => setSchool({ ...school, address: e.target.value })} /></label>
-        <label>Address in Bangla<input style={field} lang="bn" value={school.addressBn ?? ''}
+        <label>{bi('Address in Bangla', 'বাংলায় ঠিকানা', lang)}<input style={field} lang="bn" value={school.addressBn ?? ''}
           placeholder="মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ"
           onChange={(e) => setSchool({ ...school, addressBn: e.target.value })} /></label>
         <label>EIIN<input style={field} value={school.eiin}
           onChange={(e) => setSchool({ ...school, eiin: e.target.value })} /></label>
-        <label>Head teacher<input style={field} value={school.headTeacher}
+        <label>{bi('Head teacher', 'প্রধান শিক্ষক', lang)}<input style={field} value={school.headTeacher}
           onChange={(e) => setSchool({ ...school, headTeacher: e.target.value })} /></label>
-        <label>Session<input style={field} value={school.sessionLabel}
+        <label>{tr('Session', lang)}<input style={field} value={school.sessionLabel}
           onChange={(e) => setSchool({ ...school, sessionLabel: e.target.value })} /></label>
-        <label>Telephone<input style={field} value={school.phone}
+        <label>{bi('Telephone', 'টেলিফোন', lang)}<input style={field} value={school.phone}
           onChange={(e) => setSchool({ ...school, phone: e.target.value })} /></label>
-        <label>Email<input style={field} value={school.email}
+        <label>{bi('Email', 'ইমেইল', lang)}<input style={field} value={school.email}
           onChange={(e) => setSchool({ ...school, email: e.target.value })} /></label>
         <button disabled={busy}
-                onClick={() => run('Saving the card', () => savePublicSchool(school))}>
-          Save the card
+                onClick={() => run(bi('Saving the card', 'কার্ড সংরক্ষণ', lang), () => savePublicSchool(school))}>
+          {bi('Save the card', 'কার্ড সংরক্ষণ করুন', lang)}
         </button>
       </div>
 
       <div className="card">
-        <h2>The school in figures</h2>
+        <h2>{bi('The school in figures', 'সংখ্যায় বিদ্যালয়', lang)}</h2>
         <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
-          These four numbers are <strong>copied</strong> onto the public page.
-          They are not a live count: the public page has no sign-in and must
-          never be able to count the children itself. "Count them now" fills
-          the boxes from the records; nothing is published until you save.
+          {lang === 'bn' ? (
+            <>
+              এই চারটি সংখ্যা পাবলিক পেজে <strong>অনুলিপি</strong> করা হয়।
+              এগুলো সরাসরি গণনা নয়: পাবলিক পেজে সাইন-ইন নেই এবং সেটি যেন
+              কখনো নিজে শিক্ষার্থী গুনতে না পারে। "এখনই গুনুন" চাপলে তথ্য থেকে
+              ঘরগুলো পূরণ হয়; সংরক্ষণ না করা পর্যন্ত কিছুই প্রকাশ হয় না।
+            </>
+          ) : (
+            <>
+              These four numbers are <strong>copied</strong> onto the public page.
+              They are not a live count: the public page has no sign-in and must
+              never be able to count the children itself. "Count them now" fills
+              the boxes from the records; nothing is published until you save.
+            </>
+          )}
         </p>
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))' }}>
-          <label>Students<input style={field} type="number" min={0} value={figures.students}
+          <label>{tr('Students', lang)}<input style={field} type="number" min={0} value={figures.students}
             onChange={(e) => setFigures({ ...figures, students: Number(e.target.value) })} /></label>
-          <label>Teachers<input style={field} type="number" min={0} value={figures.teachers}
+          <label>{bi('Teachers', 'শিক্ষক', lang)}<input style={field} type="number" min={0} value={figures.teachers}
             onChange={(e) => setFigures({ ...figures, teachers: Number(e.target.value) })} /></label>
-          <label>Other staff<input style={field} type="number" min={0} value={figures.nonTeaching}
+          <label>{bi('Other staff', 'অন্যান্য কর্মচারী', lang)}<input style={field} type="number" min={0} value={figures.nonTeaching}
             onChange={(e) => setFigures({ ...figures, nonTeaching: Number(e.target.value) })} /></label>
-          <label>Classes<input style={field} type="number" min={0} value={figures.classes}
+          <label>{tr('Classes', lang)}<input style={field} type="number" min={0} value={figures.classes}
             onChange={(e) => setFigures({ ...figures, classes: Number(e.target.value) })} /></label>
         </div>
-        <label>Counted on<input style={field} type="date" value={figures.countedOn}
+        <label>{bi('Counted on', 'গণনার তারিখ', lang)}<input style={field} type="date" value={figures.countedOn}
           onChange={(e) => setFigures({ ...figures, countedOn: e.target.value })} /></label>
         <button className="ghost" disabled={busy}
-                onClick={countNow}>Count them now</button>
+                onClick={countNow}>{bi('Count them now', 'এখনই গুনুন', lang)}</button>
         {' '}
         <button disabled={busy}
-                onClick={() => run('Saving the figures', () => saveFigures(figures))}>
-          Save the figures
+                onClick={() => run(bi('Saving the figures', 'সংখ্যাগুলো সংরক্ষণ', lang), () => saveFigures(figures))}>
+          {bi('Save the figures', 'সংখ্যাগুলো সংরক্ষণ করুন', lang)}
         </button>
       </div>
 
       <div className="card">
-        <h2>Managing committee</h2>
+        <h2>{bi('Managing committee', 'পরিচালনা কমিটি', lang)}</h2>
         <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
-          Shown on the public page in this order. A row with no name is dropped
-          when you save, so clearing a name is how you remove somebody.
+          {bi('Shown on the public page in this order. A row with no name is dropped when you save, so clearing a name is how you remove somebody.', 'পাবলিক পেজে এই ক্রমেই দেখানো হয়। নাম ছাড়া সারি সংরক্ষণের সময় বাদ যায়, তাই কারো নাম মুছে ফেললেই তিনি সরে যাবেন।', lang)}
         </p>
         {committee.map((m, i) => (
           <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-            <label style={{ flex: '2 1 160px' }}>Name<input style={field} value={m.name}
+            <label style={{ flex: '2 1 160px' }}>{tr('Name', lang)}<input style={field} value={m.name}
               onChange={(e) => setCommittee(committee.map((r, j) =>
                 j === i ? { ...r, name: e.target.value } : r))} /></label>
-            <label style={{ flex: '2 1 160px' }}>Role<input style={field} value={m.role}
+            <label style={{ flex: '2 1 160px' }}>{bi('Role', 'পদবি', lang)}<input style={field} value={m.role}
               onChange={(e) => setCommittee(committee.map((r, j) =>
                 j === i ? { ...r, role: e.target.value } : r))} /></label>
             <button className="ghost" style={{ marginBottom: 8 }} disabled={busy}
-              onClick={() => setCommittee(committee.filter((_, j) => j !== i))}>Remove</button>
+              onClick={() => setCommittee(committee.filter((_, j) => j !== i))}>{tr('Remove', lang)}</button>
           </div>
         ))}
         <button className="ghost" disabled={busy}
-          onClick={() => setCommittee([...committee, { name: '', role: '' }])}>Add a member</button>
+          onClick={() => setCommittee([...committee, { name: '', role: '' }])}>{bi('Add a member', 'সদস্য যোগ করুন', lang)}</button>
         {' '}
         <button disabled={busy}
-          onClick={() => run('Saving the committee', () => saveCommittee(committee))}>
-          Save the committee
+          onClick={() => run(bi('Saving the committee', 'কমিটি সংরক্ষণ', lang), () => saveCommittee(committee))}>
+          {bi('Save the committee', 'কমিটি সংরক্ষণ করুন', lang)}
         </button>
       </div>
 
       <div className="card">
-        <h2>Teachers and staff</h2>
+        <h2>{bi('Teachers and staff', 'শিক্ষক ও কর্মচারী', lang)}</h2>
         <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
-          Tick who appears on the public page. Only the name, the Bangla name,
-          the designation and the subject are published — never a phone number,
-          an index number, a pay scale or a bank account. Anyone who has left
-          is not offered at all.
+          {bi('Tick who appears on the public page. Only the name, the Bangla name, the designation and the subject are published — never a phone number, an index number, a pay scale or a bank account. Anyone who has left is not offered at all.', 'পাবলিক পেজে কারা দেখা যাবেন তা টিক দিন। শুধু নাম, বাংলা নাম, পদবি ও বিষয় প্রকাশ করা হয় — ফোন নম্বর, ইনডেক্স নম্বর, বেতন স্কেল বা ব্যাংক হিসাব কখনোই নয়। যারা চলে গেছেন তাঁদের দেখানোই হয় না।', lang)}
         </p>
         <p style={{ ...muted, fontSize: 13 }}>
-          A photograph on a public page can be found by anyone, for as long as
-          it is up. Please ask each person before you put their face on it.
+          {bi('A photograph on a public page can be found by anyone, for as long as it is up. Please ask each person before you put their face on it.', 'পাবলিক পেজের ছবি যতদিন থাকবে, যে কেউ তা খুঁজে পেতে পারে। কারো ছবি দেওয়ার আগে অনুগ্রহ করে তাঁর অনুমতি নিন।', lang)}
         </p>
 
         <label style={{ display: 'block', margin: '10px 0' }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={withPhotos}
             onChange={(e) => setWithPhotos(e.target.checked)} />
-          {' '}Include photographs
+          {' '}{bi('Include photographs', 'ছবিসহ প্রকাশ করুন', lang)}
         </label>
 
         {staffRows.length === 0 ? (
-          <p style={muted}>No staff records to show.</p>
+          <p style={muted}>{bi('No staff records to show.', 'দেখানোর মতো কোনো শিক্ষক-কর্মচারীর তথ্য নেই।', lang)}</p>
         ) : (
           <>
             <div style={{ margin: '10px 0' }}>
               <button className="ghost" disabled={busy}
                 onClick={() => setOnPage(new Set(staffRows.map((r) => r.staffId)))}>
-                Tick everyone
+                {bi('Tick everyone', 'সবাইকে টিক দিন', lang)}
               </button>
               {' '}
               <button className="ghost" disabled={busy}
-                onClick={() => setOnPage(new Set())}>Tick nobody</button>
+                onClick={() => setOnPage(new Set())}>{bi('Tick nobody', 'কারো টিক রাখবেন না', lang)}</button>
             </div>
 
             <div style={{ display: 'grid', gap: 2 }}>
@@ -548,93 +593,120 @@ export default function Noticeboard() {
                       return next;
                     })} />
                   <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-                    {r.fullName}
+                    {studentDisplayName(r, lang)}
                     {r.designation ? (
-                      <span style={{ ...muted, fontSize: 13 }}> — {r.designation}</span>
+                      <span style={{ ...muted, fontSize: 13 }}> — {tr(r.designation, lang)}</span>
                     ) : null}
                     {changedIds.has(r.staffId) ? (
                       <span className="pub-drift-tag"
-                        title="This record has been edited since the list was published.">
-                        edited
+                        title={bi('This record has been edited since the list was published.', 'তালিকা প্রকাশের পর এই তথ্য সম্পাদনা করা হয়েছে।', lang)}>
+                        {bi('edited', 'সম্পাদিত', lang)}
                       </span>
                     ) : null}
                   </span>
                   <span style={{ ...muted, fontSize: 12 }}>
-                    {r.staffType === 'NON_TEACHING' ? 'Support' : 'Teaching'}
+                    {r.staffType === 'NON_TEACHING' ? bi('Support', 'সহায়ক কর্মী', lang) : bi('Teaching', 'শিক্ষক', lang)}
                   </span>
                 </label>
               ))}
             </div>
 
             <p style={{ ...muted, fontSize: 13 }}>
-              {willShow} of {staffRows.length} will be shown.
+              {bi(`${willShow} of ${staffRows.length} will be shown.`, `${fmtNum(staffRows.length, lang)} জনের মধ্যে ${fmtNum(willShow, lang)} জনকে দেখানো হবে।`, lang)}
             </p>
 
             {hasDrift(drift) ? (
               <p className="callout" style={{ display: 'block' }}>
-                {drift.changed.length > 0 ? (
+                {lang === 'bn' ? (
                   <>
-                    <strong>
-                      {drift.changed.length === 1
-                        ? 'One record has'
-                        : `${drift.changed.length} records have`}
-                      {' '}been edited since this list was published:
-                    </strong>
-                    {' '}{drift.changed.map((c) => c.name).join(', ')}.{' '}
-                    The public page still shows the old wording.
+                    {drift.changed.length > 0 ? (
+                      <>
+                        <strong>
+                          এই তালিকা প্রকাশের পর {drift.changed.length === 1
+                            ? 'একটি তথ্য'
+                            : `${fmtNum(drift.changed.length, lang)}টি তথ্য`}
+                          {' '}সম্পাদনা করা হয়েছে:
+                        </strong>
+                        {' '}{drift.changed.map((c) => studentDisplayName(c.name, lang)).join(', ')}।{' '}
+                        পাবলিক পেজে এখনো পুরোনো লেখাই আছে।
+                      </>
+                    ) : null}
+                    {drift.departed.length > 0 ? (
+                      <>
+                        {drift.changed.length > 0 ? ' ' : null}
+                        <strong>
+                          {drift.departed.length === 1
+                            ? 'একজন ব্যক্তি'
+                            : `${fmtNum(drift.departed.length, lang)} জন ব্যক্তি`}
+                          {' '}পাবলিক পেজে আছেন, কিন্তু আর কর্মরত নেই:
+                        </strong>
+                        {' '}{drift.departed.map((c) => studentDisplayName(c.name, lang)).join(', ')}।
+                      </>
+                    ) : null}
+                    {' '}ঠিক করতে <strong>শিক্ষক-কর্মচারীর তালিকা সংরক্ষণ করুন</strong> চাপুন।
                   </>
-                ) : null}
-                {drift.departed.length > 0 ? (
+                ) : (
                   <>
-                    {drift.changed.length > 0 ? ' ' : null}
-                    <strong>
-                      {drift.departed.length === 1
-                        ? 'One person is'
-                        : `${drift.departed.length} people are`}
-                      {' '}on the public page but no longer on the staff:
-                    </strong>
-                    {' '}{drift.departed.map((c) => c.name).join(', ')}.
+                    {drift.changed.length > 0 ? (
+                      <>
+                        <strong>
+                          {drift.changed.length === 1
+                            ? 'One record has'
+                            : `${drift.changed.length} records have`}
+                          {' '}been edited since this list was published:
+                        </strong>
+                        {' '}{drift.changed.map((c) => c.name).join(', ')}.{' '}
+                        The public page still shows the old wording.
+                      </>
+                    ) : null}
+                    {drift.departed.length > 0 ? (
+                      <>
+                        {drift.changed.length > 0 ? ' ' : null}
+                        <strong>
+                          {drift.departed.length === 1
+                            ? 'One person is'
+                            : `${drift.departed.length} people are`}
+                          {' '}on the public page but no longer on the staff:
+                        </strong>
+                        {' '}{drift.departed.map((c) => c.name).join(', ')}.
+                      </>
+                    ) : null}
+                    {' '}Press <strong>Save the staff list</strong> to put it right.
                   </>
-                ) : null}
-                {' '}Press <strong>Save the staff list</strong> to put it right.
+                )}
               </p>
             ) : null}
 
             <button disabled={busy} onClick={publishStaff}>
-              Save the staff list
+              {bi('Save the staff list', 'শিক্ষক-কর্মচারীর তালিকা সংরক্ষণ করুন', lang)}
             </button>
           </>
         )}
       </div>
 
       <div className="card">
-        <h2>Where the school is</h2>
+        <h2>{bi('Where the school is', 'বিদ্যালয়ের অবস্থান', lang)}</h2>
         <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
-          The address itself comes from the card above. A map link is optional:
-          paste one from Google Maps and the public page will use it, otherwise
-          it searches for the address. It must start with https.
+          {bi('The address itself comes from the card above. A map link is optional: paste one from Google Maps and the public page will use it, otherwise it searches for the address. It must start with https.', 'ঠিকানাটি উপরের কার্ড থেকেই আসে। মানচিত্রের লিংক ঐচ্ছিক: গুগল ম্যাপস থেকে একটি লিংক বসালে পাবলিক পেজ সেটিই ব্যবহার করবে, নইলে ঠিকানা খুঁজে নেবে। লিংকটি https দিয়ে শুরু হতে হবে।', lang)}
         </p>
-        <label>Landmark<input style={field} value={place.landmark}
-          placeholder="Beside the union parishad office"
+        <label>{bi('Landmark', 'নিকটস্থ পরিচিত স্থান', lang)}<input style={field} value={place.landmark}
+          placeholder={bi('Beside the union parishad office', 'ইউনিয়ন পরিষদ কার্যালয়ের পাশে', lang)}
           onChange={(e) => setPlace({ ...place, landmark: e.target.value })} /></label>
-        <label>Map link<input style={field} value={place.mapUrl}
+        <label>{bi('Map link', 'মানচিত্রের লিংক', lang)}<input style={field} value={place.mapUrl}
           placeholder="https://maps.app.goo.gl/..."
           onChange={(e) => setPlace({ ...place, mapUrl: e.target.value })} /></label>
         <button disabled={busy}
-          onClick={() => run('Saving the location', () => savePlace(place))}>
-          Save the location
+          onClick={() => run(bi('Saving the location', 'অবস্থান সংরক্ষণ', lang), () => savePlace(place))}>
+          {bi('Save the location', 'অবস্থান সংরক্ষণ করুন', lang)}
         </button>
       </div>
 
       <div className="card">
-        <h2>Photographs</h2>
+        <h2>{bi('Photographs', 'ছবিসমূহ', lang)}</h2>
         <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
-          These run as a carousel at the top of the public page. Each one is
-          shrunk to fit and stored with the school, so keep the number small:
-          the page is read on a phone on a village line, and every picture is
-          paid for by whoever opens it.
+          {bi('These run as a carousel at the top of the public page. Each one is shrunk to fit and stored with the school, so keep the number small: the page is read on a phone on a village line, and every picture is paid for by whoever opens it.', 'এগুলো পাবলিক পেজের উপরে একের পর এক ঘুরে দেখানো হয়। প্রতিটি ছবি ছোট করে বিদ্যালয়ের সাথেই সংরক্ষণ করা হয়, তাই সংখ্যা কম রাখুন: পেজটি গ্রামের ধীর সংযোগে ফোনে পড়া হয়, আর প্রতিটি ছবির খরচ যিনি খোলেন তাঁকেই দিতে হয়।', lang)}
         </p>
-        <label>Picture<input type="file" accept="image/*" style={field}
+        <label>{bi('Picture', 'ছবি', lang)}<input type="file" accept="image/*" style={field}
           onChange={async (e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
@@ -643,7 +715,7 @@ export default function Noticeboard() {
             try {
               setPicture({ ...picture, jpeg: await fileToSlide(file) });
             } catch (err) {
-              setProblem(err instanceof Error ? err.message : 'That picture could not be read.');
+              setProblem(err instanceof Error ? err.message : bi('That picture could not be read.', 'ছবিটি পড়া যায়নি।', lang));
             } finally {
               setBusy(false);
             }
@@ -651,93 +723,93 @@ export default function Noticeboard() {
         {picture.jpeg ? (
           <img src={picture.jpeg} alt="" style={{ width: '100%', borderRadius: 9, marginBottom: 8 }} />
         ) : null}
-        <label>Caption<input style={field} value={picture.caption}
-          placeholder="The school building"
+        <label>{bi('Caption', 'ছবির বর্ণনা', lang)}<input style={field} value={picture.caption}
+          placeholder={bi('The school building', 'বিদ্যালয় ভবন', lang)}
           onChange={(e) => setPicture({ ...picture, caption: e.target.value })} /></label>
         <button disabled={busy || !picture.jpeg}
-          onClick={() => run('Adding the picture', addPicture)}>Add this picture</button>
+          onClick={() => run(bi('Adding the picture', 'ছবি যোগ করা', lang), addPicture)}>{bi('Add this picture', 'এই ছবিটি যোগ করুন', lang)}</button>
 
         {slides.map((s) => (
           <div key={s.slideId} style={{ ...row, display: 'flex', gap: 10, alignItems: 'center' }}>
             <img src={s.jpeg} alt="" style={{ width: 96, borderRadius: 7, flex: '0 0 auto' }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div>{s.caption || <span style={muted}>No caption</span>}</div>
-              <div style={{ ...muted, fontSize: 13 }}>Position {s.order}</div>
+              <div>{s.caption || <span style={muted}>{bi('No caption', 'বর্ণনা নেই', lang)}</span>}</div>
+              <div style={{ ...muted, fontSize: 13 }}>{bi(`Position ${s.order}`, `অবস্থান ${fmtNum(s.order, lang)}`, lang)}</div>
             </div>
             <button className="ghost" disabled={busy}
-              onClick={() => run('Removing the picture', () => deleteSlide(s.slideId))}>
-              Remove
+              onClick={() => run(bi('Removing the picture', 'ছবি সরিয়ে ফেলা', lang), () => deleteSlide(s.slideId))}>
+              {tr('Remove', lang)}
             </button>
           </div>
         ))}
       </div>
 
       <div className="card">
-        <h2>Notices</h2>
-        <label>Title<input style={field} value={notice.title}
+        <h2>{bi('Notices', 'নোটিশসমূহ', lang)}</h2>
+        <label>{bi('Title', 'শিরোনাম', lang)}<input style={field} value={notice.title}
           onChange={(e) => setNotice({ ...notice, title: e.target.value })} /></label>
-        <label>Dated<input style={field} type="date" value={notice.date}
+        <label>{bi('Dated', 'তারিখ', lang)}<input style={field} type="date" value={notice.date}
           onChange={(e) => setNotice({ ...notice, date: e.target.value })} /></label>
-        <label>Notice<textarea style={{ ...field, minHeight: 90 }} value={notice.body}
+        <label>{bi('Notice', 'নোটিশ', lang)}<textarea style={{ ...field, minHeight: 90 }} value={notice.body}
           onChange={(e) => setNotice({ ...notice, body: e.target.value })} /></label>
         <label style={{ display: 'block', marginBottom: 8 }}>
           <input type="checkbox" checked={notice.pinned}
                  onChange={(e) => setNotice({ ...notice, pinned: e.target.checked })} />
-          {' '}Keep at the top
+          {' '}{bi('Keep at the top', 'সবার উপরে রাখুন', lang)}
         </label>
         <button disabled={busy || !notice.title.trim()}
-                onClick={() => run('Saving the notice', async () => {
+                onClick={() => run(bi('Saving the notice', 'নোটিশ সংরক্ষণ', lang), async () => {
                   await saveNotice(notice);
                   setNotice(blankNotice());
-                  return 'The notice is up.';
+                  return bi('The notice is up.', 'নোটিশটি প্রকাশ করা হয়েছে।', lang);
                 })}>
-          {notice.noticeId ? 'Save the changes' : 'Put this notice up'}
+          {notice.noticeId ? bi('Save the changes', 'পরিবর্তন সংরক্ষণ করুন', lang) : bi('Put this notice up', 'এই নোটিশটি প্রকাশ করুন', lang)}
         </button>
         {notice.noticeId ? (
           <button style={{ marginLeft: 8 }} onClick={() => setNotice(blankNotice())}>
-            New notice instead
+            {bi('New notice instead', 'বরং নতুন নোটিশ', lang)}
           </button>
         ) : null}
 
         {notices.map((n) => (
           <div key={n.noticeId} style={row}>
-            <strong>{n.title}</strong>{n.pinned ? <span style={muted}> · pinned</span> : null}
-            <div style={{ ...muted, fontSize: 13 }}>{n.date}</div>
-            <button style={{ marginTop: 6 }} onClick={() => setNotice(n)}>Edit</button>
+            <strong>{n.title}</strong>{n.pinned ? <span style={muted}>{bi(' · pinned', ' · উপরে রাখা', lang)}</span> : null}
+            <div style={{ ...muted, fontSize: 13 }}>{fmtNum(n.date, lang)}</div>
+            <button style={{ marginTop: 6 }} onClick={() => setNotice(n)}>{tr('Edit', lang)}</button>
             <button style={{ marginTop: 6, marginLeft: 8 }} disabled={busy}
                     onClick={() => {
-                      if (!window.confirm(`Take down "${n.title}"?`)) return;
-                      run('Taking the notice down', () => deleteNotice(n.noticeId));
+                      if (!window.confirm(bi(`Take down "${n.title}"?`, `"${n.title}" সরিয়ে ফেলবেন?`, lang))) return;
+                      run(bi('Taking the notice down', 'নোটিশ সরিয়ে ফেলা', lang), () => deleteNotice(n.noticeId));
                     }}>
-              Take down
+              {bi('Take down', 'সরিয়ে ফেলুন', lang)}
             </button>
           </div>
         ))}
       </div>
 
       <div className="card">
-        <h2>Events</h2>
-        <label>Title<input style={field} value={event.title}
+        <h2>{bi('Events', 'অনুষ্ঠানসমূহ', lang)}</h2>
+        <label>{bi('Title', 'শিরোনাম', lang)}<input style={field} value={event.title}
           onChange={(e) => setEvent({ ...event, title: e.target.value })} /></label>
-        <label>From<input style={field} type="date" value={event.date}
+        <label>{bi('From', 'শুরু', lang)}<input style={field} type="date" value={event.date}
           onChange={(e) => setEvent({ ...event, date: e.target.value })} /></label>
-        <label>To (leave blank for one day)<input style={field} type="date" value={event.endDate}
+        <label>{bi('To (leave blank for one day)', 'শেষ (এক দিনের হলে খালি রাখুন)', lang)}<input style={field} type="date" value={event.endDate}
           onChange={(e) => setEvent({ ...event, endDate: e.target.value })} /></label>
-        <label>Place<input style={field} value={event.place}
+        <label>{bi('Place', 'স্থান', lang)}<input style={field} value={event.place}
           onChange={(e) => setEvent({ ...event, place: e.target.value })} /></label>
-        <label>Details<textarea style={{ ...field, minHeight: 70 }} value={event.detail}
+        <label>{bi('Details', 'বিস্তারিত', lang)}<textarea style={{ ...field, minHeight: 70 }} value={event.detail}
           onChange={(e) => setEvent({ ...event, detail: e.target.value })} /></label>
         <button disabled={busy || !event.title.trim()}
-                onClick={() => run('Saving the event', async () => {
+                onClick={() => run(bi('Saving the event', 'অনুষ্ঠান সংরক্ষণ', lang), async () => {
                   await saveEvent(event);
                   setEvent(blankEvent());
-                  return 'The event is up.';
+                  return bi('The event is up.', 'অনুষ্ঠানটি প্রকাশ করা হয়েছে।', lang);
                 })}>
-          {event.eventId ? 'Save the changes' : 'Put this event up'}
+          {event.eventId ? bi('Save the changes', 'পরিবর্তন সংরক্ষণ করুন', lang) : bi('Put this event up', 'এই অনুষ্ঠানটি প্রকাশ করুন', lang)}
         </button>
         {event.eventId ? (
           <button style={{ marginLeft: 8 }} onClick={() => setEvent(blankEvent())}>
-            New event instead
+            {bi('New event instead', 'বরং নতুন অনুষ্ঠান', lang)}
           </button>
         ) : null}
 
@@ -745,27 +817,25 @@ export default function Noticeboard() {
           <div key={e.eventId} style={row}>
             <strong>{e.title}</strong>
             <div style={{ ...muted, fontSize: 13 }}>
-              {e.date}{e.endDate && e.endDate !== e.date ? ` – ${e.endDate}` : ''}
+              {fmtNum(e.date, lang)}{e.endDate && e.endDate !== e.date ? ` – ${fmtNum(e.endDate, lang)}` : ''}
               {e.place ? ` · ${e.place}` : ''}
             </div>
-            <button style={{ marginTop: 6 }} onClick={() => setEvent(e)}>Edit</button>
+            <button style={{ marginTop: 6 }} onClick={() => setEvent(e)}>{tr('Edit', lang)}</button>
             <button style={{ marginTop: 6, marginLeft: 8 }} disabled={busy}
                     onClick={() => {
-                      if (!window.confirm(`Take down "${e.title}"?`)) return;
-                      run('Taking the event down', () => deleteEvent(e.eventId));
+                      if (!window.confirm(bi(`Take down "${e.title}"?`, `"${e.title}" সরিয়ে ফেলবেন?`, lang))) return;
+                      run(bi('Taking the event down', 'অনুষ্ঠান সরিয়ে ফেলা', lang), () => deleteEvent(e.eventId));
                     }}>
-              Take down
+              {bi('Take down', 'সরিয়ে ফেলুন', lang)}
             </button>
           </div>
         ))}
       </div>
 
       <div className="card">
-        <h2>Exams</h2>
+        <h2>{tr('Exams', lang)}</h2>
         <p style={{ ...muted, marginTop: 0 }}>
-          The routine is a timetable and goes up as it is. Results are per
-          student: a family needs the class, the roll number and the student's
-          date of birth or registration number to see one.
+          {bi("The routine is a timetable and goes up as it is. Results are per student: a family needs the class, the roll number and the student's date of birth or registration number to see one.", 'রুটিন একটি সময়সূচি, যেমন আছে তেমনই প্রকাশ হয়। ফলাফল শিক্ষার্থী অনুযায়ী: দেখতে পরিবারের শ্রেণি, রোল নম্বর ও শিক্ষার্থীর জন্মতারিখ বা রেজিস্ট্রেশন নম্বর লাগবে।', lang)}
         </p>
         {problem ? <p style={{ color: 'var(--bad)' }}>{problem}</p> : null}
         {said ? <p style={{ color: 'var(--accent)' }}>{said}</p> : null}
@@ -773,37 +843,37 @@ export default function Noticeboard() {
           const s = sharedFor(x.examId);
           return (
             <div key={x.examId} style={row}>
-              <strong>{x.examName} {x.examYear}</strong>
+              <strong>{trExamName(x.examName, lang)} {fmtNum(x.examYear, lang)}</strong>
               <div style={{ ...muted, fontSize: 13, marginBottom: 6 }}>
-                Routine: {s?.routineShared ? 'on the public page' : 'not shared'}
+                {bi('Routine:', 'রুটিন:', lang)} {s?.routineShared ? bi('on the public page', 'পাবলিক পেজে আছে', lang) : bi('not shared', 'প্রকাশ করা হয়নি', lang)}
                 {' · '}
-                Results: {s?.resultsShared ? 'on the public page' : 'not shared'}
+                {bi('Results:', 'ফলাফল:', lang)} {s?.resultsShared ? bi('on the public page', 'পাবলিক পেজে আছে', lang) : bi('not shared', 'প্রকাশ করা হয়নি', lang)}
               </div>
               <div style={{ ...muted, fontSize: 13, marginBottom: 6 }}>
                 {s?.publishDate
-                  ? `Results due: ${publishDueText(s)}`
-                  : 'No publication date announced'}
+                  ? bi(`Results due: ${publishDueText(s)}`, `ফলাফল প্রকাশ: ${fmtNum(publishDueText(s), lang)}`, lang)
+                  : bi('No publication date announced', 'প্রকাশের কোনো তারিখ ঘোষণা করা হয়নি', lang)}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'end', marginBottom: 8, flexWrap: 'wrap' }}>
-                <label style={{ margin: 0 }}>Results due on
+                <label style={{ margin: 0 }}>{bi('Results due on', 'ফলাফল প্রকাশের তারিখ', lang)}
                   <input type="date" style={{ ...field, width: 170 }}
                          value={dueFor(x.examId).date}
                          onChange={(ev) => setDueFor(x.examId, { ...dueFor(x.examId), date: ev.target.value })} />
                 </label>
-                <label style={{ margin: 0 }}>at
+                <label style={{ margin: 0 }}>{bi('at', 'সময়', lang)}
                   <input type="time" style={{ ...field, width: 130 }}
                          value={dueFor(x.examId).time}
                          onChange={(ev) => setDueFor(x.examId, { ...dueFor(x.examId), time: ev.target.value })} />
                 </label>
                 <button disabled={busy} onClick={() => saveDue(x)}>
-                  {dueFor(x.examId).date ? 'Announce it' : 'Clear it'}
+                  {dueFor(x.examId).date ? bi('Announce it', 'ঘোষণা করুন', lang) : bi('Clear it', 'মুছে ফেলুন', lang)}
                 </button>
               </div>
               <button disabled={busy} onClick={() => toggleRoutine(x)}>
-                {s?.routineShared ? 'Take the routine down' : 'Share the routine'}
+                {s?.routineShared ? bi('Take the routine down', 'রুটিন সরিয়ে ফেলুন', lang) : bi('Share the routine', 'রুটিন প্রকাশ করুন', lang)}
               </button>
               <button style={{ marginLeft: 8 }} disabled={busy} onClick={() => toggleResults(x)}>
-                {s?.resultsShared ? 'Take the results down' : 'Share the results'}
+                {s?.resultsShared ? bi('Take the results down', 'ফলাফল সরিয়ে ফেলুন', lang) : bi('Share the results', 'ফলাফল প্রকাশ করুন', lang)}
               </button>
               {s?.resultsShared && (
                 <button
@@ -812,7 +882,7 @@ export default function Noticeboard() {
                   disabled={busy}
                   onClick={() => refreshResults(x)}
                 >
-                  Refresh shared results
+                  {bi('Refresh shared results', 'প্রকাশিত ফলাফল হালনাগাদ করুন', lang)}
                 </button>
               )}
             </div>

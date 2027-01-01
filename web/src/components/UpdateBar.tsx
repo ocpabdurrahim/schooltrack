@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BUILD, isStale, liveBuild } from '../data/freshness';
+import { bi, useLang } from '../i18n';
 
 /**
  * "A new version is ready." — and a button that takes it.
@@ -20,6 +21,7 @@ import { BUILD, isStale, liveBuild } from '../data/freshness';
 const EVERY = 30 * 60 * 1000;   // the screen nobody touches
 
 export default function UpdateBar() {
+  const lang = useLang();
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -50,14 +52,17 @@ export default function UpdateBar() {
   return (
     <div className="update-bar no-print" role="status">
       <span>
-        A newer version of SchoolTrack is ready. This page is still running the
-        older one.
+        {bi(
+          'A newer version of SchoolTrack is ready. This page is still running the older one.',
+          'SchoolTrack-এর নতুন সংস্করণ প্রস্তুত। এই পৃষ্ঠাটি এখনো পুরনো সংস্করণেই চলছে।',
+          lang,
+        )}
       </span>
       <button type="button" onClick={() => window.location.reload()}>
-        Reload now
+        {bi('Reload now', 'এখনই রিলোড করুন', lang)}
       </button>
       <button type="button" className="ghost" onClick={() => setReady(false)}>
-        Not yet
+        {bi('Not yet', 'এখন নয়', lang)}
       </button>
     </div>
   );

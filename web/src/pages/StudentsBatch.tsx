@@ -143,7 +143,7 @@ export default function StudentsBatch() {
   }, [classId]);
 
   const liveRollWarnings = useMemo(() => {
-    const byRollExisting = new Map(sectionStudents.map((s) => [s.rollNo, s.fullName]));
+    const byRollExisting = new Map(sectionStudents.map((s) => [s.rollNo, s]));
     const seen = new Map<number, number>();
     const errs: string[] = [];
     cells.forEach((row, idx) => {
@@ -171,8 +171,8 @@ export default function StudentsBatch() {
         const owner = byRollExisting.get(n);
         if (owner) {
           errs.push(bi(
-            `Line ${idx + 1}: roll ${n} is already taken by ${owner} in this section.`,
-            `সারি ${fmtNum(idx + 1, lang)}: রোল ${fmtNum(n, lang)} এই শাখায় ${owner}-এর জন্য বরাদ্দ আছে।`,
+            `Line ${idx + 1}: roll ${n} is already taken by ${owner.fullName} in this section.`,
+            `সারি ${fmtNum(idx + 1, lang)}: রোল ${fmtNum(n, lang)} এই শাখায় ${studentDisplayName(owner, lang)}-এর জন্য বরাদ্দ আছে।`,
             lang,
           ));
         }
@@ -203,7 +203,7 @@ export default function StudentsBatch() {
       setCells(withSpareRows(intoColumns(loaded)));
       setFromFile(file.name);
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : bi('That file could not be read.', 'ফাইলটি পড়া যায়নি।', lang));
+      setProblem(lang === 'bn' ? 'ফাইলটি পড়া যায়নি।' : err instanceof Error ? err.message : 'That file could not be read.');
     }
   }
 
@@ -452,10 +452,10 @@ export default function StudentsBatch() {
                     <td>{r.fullName ? studentDisplayName(r, lang) : <span style={{ color: 'var(--muted)' }}>—</span>}</td>
                     <td>{r.fatherName}</td>
                     <td>{r.motherName}</td>
-                    <td>{r.mobileNo}</td>
+                    <td>{r.mobileNo ? fmtNum(r.mobileNo, lang) : r.mobileNo}</td>
                     <td style={{ color: 'var(--muted)', fontSize: 13 }}>
-                      {[r.dob, r.gender === 'M' ? tr('Male', lang) : r.gender === 'F' ? tr('Female', lang) : '',
-                        r.bloodGroup, r.groupName ? tr(r.groupName, lang) : '', r.religion ? tr(r.religion, lang) : '', r.regNo].filter(Boolean).join(' · ')}
+                      {[r.dob ? fmtNum(r.dob, lang) : '', r.gender === 'M' ? tr('Male', lang) : r.gender === 'F' ? tr('Female', lang) : '',
+                        r.bloodGroup, r.groupName ? tr(r.groupName, lang) : '', r.religion ? tr(r.religion, lang) : '', r.regNo ? fmtNum(r.regNo, lang) : ''].filter(Boolean).join(' · ')}
                     </td>
                     <td style={{ fontSize: 13 }}>
                       {r.state === 'saved' && (

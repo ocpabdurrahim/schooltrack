@@ -28,7 +28,36 @@ import {
   faultInRequest,
   myRequest,
 } from '../data/joinrequests';
-import { bi, fmtNum, schoolNameFor, tr, trClassName, useLang } from '../i18n';
+import {
+  bi, fmtNum, schoolNameFor, studentDisplayName, tr, trClassName, trDay,
+  trPeriodLabel, useLang, type Lang,
+} from '../i18n';
+
+const MONTH_WORDS = new Set([
+  'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+  'september', 'october', 'november', 'december', 'jan', 'feb', 'mar', 'apr',
+  'jun', 'jul', 'aug', 'sep', 'sept', 'oct', 'nov', 'dec',
+]);
+
+/**
+ * longDate/longMonth come back as English text ("Friday, 1 January 2027",
+ * "January 2027"); swap the weekday/month words and the digits for Bangla,
+ * leaving the English string untouched in English mode.
+ */
+function localizeDateText(text: string, lang: Lang): string {
+  if (lang === 'en') return text;
+  const swapped = text.replace(/(\d)(?:st|nd|rd|th)\b/gi, '$1').replace(/[A-Za-z]+/g, (word) =>
+    MONTH_WORDS.has(word.toLowerCase()) ? trPeriodLabel(word, lang) : trDay(word, lang));
+  return fmtNum(swapped, lang);
+}
+
+/** "Class 8 - A" -> "৮ম শ্রেণি - A"; the section stays as entered. */
+function trClassLabel(label: string, lang: Lang): string {
+  const idx = label.indexOf(' - ');
+  return idx > -1
+    ? `${trClassName(label.slice(0, idx), lang)} - ${fmtNum(label.slice(idx + 3), lang)}`
+    : trClassName(label, lang);
+}
 
 /**
  * The dashboard.
@@ -54,7 +83,7 @@ export default function Home() {
   const [cash, setCash] = useState<MoneySnapshot | null>(null);
   const [children, setChildren] = useState<Child[] | null>(null);
   const [loading, setLoading] = useState(true);
-  const [problem, setProblem] = useState('');
+  const [problem, setProblem] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -70,7 +99,7 @@ export default function Home() {
         setSchoolBn(settings?.instituteNameBn ?? '');
         setSession(settings?.sessionLabel ?? '');
       } catch {
-        setProblem('Could not read the school record — your account may have no access yet.');
+        setProblem(true);
       }
 
       if (staff) {
@@ -102,10 +131,10 @@ export default function Home() {
           <div className="hero-mark" aria-hidden="true">{initialsOf(school || 'School')}</div>
           <div>
             <h1 className={school ? undefined : 'skeleton'}>
-              {school ? schoolNameFor(school, schoolBn, lang) : 'Loading the school'}
+              {school ? schoolNameFor(school, schoolBn, lang) : bi('Loading the school', 'বিদ্যালয়ের তথ্য লোড হচ্ছে', lang)}
             </h1>
             <p className="hero-sub">
-              {session && <>{session} · </>}{longDate(today)}
+              {session && <>{fmtNum(tr(session, lang), lang)} · </>}{localizeDateText(longDate(today), lang)}
             </p>
           </div>
           <div className="hero-me">
@@ -213,8 +242,14 @@ export default function Home() {
 
         {children && children.length === 0 && (
           <section className="panel">
-            <div className="panel-head"><h2>My children</h2></div>
-            <p className="panel-note">No student records are linked to this account yet.</p>
+            <div className="panel-head"><h2>{bi('My children', 'আমার সন্তান', lang)}</h2></div>
+            <p className="panel-note">
+              {bi(
+                'No student records are linked to this account yet.',
+                'এই অ্যাকাউন্টের সাথে এখনো কোনো শিক্ষার্থীর তথ্য যুক্ত হয়নি।',
+                lang,
+              )}
+            </p>
           </section>
         )}
 
@@ -223,7 +258,7 @@ export default function Home() {
             {children.map(({ student, month }) => (
               <section className="panel" key={student.studentId}>
                 <div className="panel-head">
-                  <h2>{student.fullName}</h2>
+                  <h2>{studentDisplayName(student, lang)}</h2>
                   <Link className="panel-link" to={`/students/${student.studentId}/attendance`}>
                     {bi('Attendance report →', 'উপস্থিতির প্রতিবেদন →', lang)}
                   </Link>
@@ -236,7 +271,7 @@ export default function Home() {
                       <i className="dot-a" />{tr('Absent', lang)}<b>{fmtNum(Math.max(0, month.marked - month.present), lang)}</b>
                     </div>
                     <p className="panel-note">
-                      {trClassName(student.className, lang)} - {student.section} · {tr('Roll', lang)} {fmtNum(student.rollNo, lang)}
+                      {trClassName(student.className, lang)} - {fmtNum(student.section, lang)} · {tr('Roll', lang)} {fmtNum(student.rollNo, lang)}
                       <br />
                       {month.marked === 0
                         ? bi('No days marked this month yet.', 'এই মাসে এখনো হাজিরা নেওয়া হয়নি।', lang)
@@ -261,7 +296,15 @@ export default function Home() {
           </div>
         )}
 
-        {problem && <div className="callout bad">{problem}</div>}
+        {problem && (
+          <div className="callout bad">
+            {bi(
+              'Could not read the school record — your account may have no access yet.',
+              'বিদ্যালয়ের তথ্য পড়া যায়নি — এই অ্যাকাউন্টে এখনো অ্যাক্সেস নাও থাকতে পারে।',
+              lang,
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -270,6 +313,20 @@ export default function Home() {
 /* --------------------------------------------------------------------------
    today's attendance
    -------------------------------------------------------------------------- */
+
+/**
+ * faultInRequest (data layer) reports in English; map its faults to Bangla by
+ * what they are about, and pass anything unrecognised through unchanged.
+ */
+function faultBn(fault: string): string {
+  const f = fault.toLowerCase();
+  if (f.includes('long') || f.includes('character')) {
+    return `নোটটি সংক্ষিপ্ত রাখুন (সর্বোচ্চ ${fmtNum(NOTE_MAX, 'bn')} অক্ষর)।`;
+  }
+  if (f.includes('name')) return 'আপনার নাম লিখুন।';
+  if (f.includes('note')) return 'নোটটি আরেকটু সংক্ষেপে লিখুন।';
+  return fault;
+}
 
 /**
  * The panel somebody sees when their sign-in worked and nothing else did.
@@ -281,6 +338,7 @@ export default function Home() {
  * and having confirmed it they have proved it is theirs.
  */
 function AskForAccess({ email }: { email: string }) {
+  const lang = useLang();
   const { user } = useAuth();
   /**
    * An unconfirmed address cannot write the request at all — the rules
@@ -305,14 +363,18 @@ function AskForAccess({ email }: { email: string }) {
 
   async function send() {
     const fault = faultInRequest({ name, note });
-    if (fault) { setProblem(fault); return; }
+    if (fault) { setProblem(lang === 'bn' ? faultBn(fault) : fault); return; }
     setProblem('');
     setSaving(true);
     try {
       await askForAccess(email, name, note);
       setMine({ email, name: name.trim(), note: note.trim(), status: 'PENDING' });
     } catch {
-      setProblem('That could not be sent. Check your connection and try again.');
+      setProblem(bi(
+        'That could not be sent. Check your connection and try again.',
+        'পাঠানো যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।',
+        lang,
+      ));
     } finally {
       setSaving(false);
     }
@@ -324,64 +386,103 @@ function AskForAccess({ email }: { email: string }) {
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>{waiting ? 'Waiting for approval' : 'No access record'}</h2>
+        <h2>{waiting ? bi('Waiting for approval', 'অনুমোদনের অপেক্ষায়', lang) : bi('No access record', 'অ্যাক্সেসের তথ্য নেই', lang)}</h2>
       </div>
 
       {waiting ? (
         <p className="panel-note" style={{ fontSize: 15, lineHeight: 1.55 }}>
-          Your request has been passed to the school office. Until an
-          administrator approves it, <strong>{email}</strong> can see nothing
-          here — approval is what grants access, not signing in. You can close
-          this page; sign in again later to check.
+          {bi(
+            'Your request has been passed to the school office. Until an administrator approves it, ',
+            'আপনার অনুরোধ বিদ্যালয়ের অফিসে পৌঁছে গেছে। অ্যাডমিন অনুমোদন না করা পর্যন্ত ',
+            lang,
+          )}
+          <strong>{email}</strong>
+          {bi(
+            ' can see nothing here — approval is what grants access, not signing in. You can close this page; sign in again later to check.',
+            ' দিয়ে এখানে কিছু দেখা যাবে না — সাইন ইন নয়, অনুমোদনই অ্যাক্সেস দেয়। এই পেজটি বন্ধ করতে পারেন; পরে আবার সাইন ইন করে দেখুন।',
+            lang,
+          )}
         </p>
       ) : (
         <>
           <p className="panel-note" style={{ fontSize: 15, lineHeight: 1.55 }}>
-            Your sign-in worked, but nobody has been given access to this school
-            under <strong>{email}</strong>. Signing in by itself grants nothing.
+            {bi(
+              'Your sign-in worked, but nobody has been given access to this school under ',
+              'আপনার সাইন ইন হয়েছে, কিন্তু ',
+              lang,
+            )}
+            <strong>{email}</strong>
+            {bi(
+              '. Signing in by itself grants nothing.',
+              ' ঠিকানায় এই বিদ্যালয়ে কাউকে অ্যাক্সেস দেওয়া হয়নি। শুধু সাইন ইন করলেই অ্যাক্সেস পাওয়া যায় না।',
+              lang,
+            )}
             {turnedDown
-              ? ' A previous request was turned down. If that was a mistake, say a little more and ask again.'
-              : ' If you teach here, leave your name below and an administrator can let you in.'}
+              ? bi(
+                  ' A previous request was turned down. If that was a mistake, say a little more and ask again.',
+                  ' আগের একটি অনুরোধ প্রত্যাখ্যান করা হয়েছিল। সেটি ভুল হয়ে থাকলে আরেকটু বিস্তারিত লিখে আবার অনুরোধ করুন।',
+                  lang,
+                )
+              : bi(
+                  ' If you teach here, leave your name below and an administrator can let you in.',
+                  ' আপনি এখানে শিক্ষকতা করলে নিচে আপনার নাম লিখুন, অ্যাডমিন আপনাকে অ্যাক্সেস দিতে পারবেন।',
+                  lang,
+                )}
           </p>
 
           {asked && !confirmed && (
             <p className="callout" style={{ marginTop: 0 }}>
-              <strong>Confirm your email address first.</strong> Asking to be let
-              in is the one thing that still needs a confirmed address, so the
-              school can be sure the request is yours. Send a link to{' '}
-              <strong>{email}</strong>, open it, then come back and reload this
-              page.{' '}
+              <strong>{bi('Confirm your email address first.', 'আগে আপনার ইমেইল ঠিকানা নিশ্চিত করুন।', lang)}</strong>{' '}
+              {bi(
+                'Asking to be let in is the one thing that still needs a confirmed address, so the school can be sure the request is yours. Send a link to ',
+                'অ্যাক্সেসের অনুরোধের জন্যই নিশ্চিত ইমেইল ঠিকানা লাগে, যাতে বিদ্যালয় নিশ্চিত হতে পারে অনুরোধটি আপনারই। ',
+                lang,
+              )}
+              <strong>{email}</strong>
+              {bi(
+                ', open it, then come back and reload this page.',
+                ' ঠিকানায় একটি লিংক পাঠান, সেটি খুলুন, তারপর ফিরে এসে এই পেজটি রিলোড করুন।',
+                lang,
+              )}{' '}
               {sent ? (
-                <em>Sent — check the inbox, and the spam folder.</em>
+                <em>{bi('Sent — check the inbox, and the spam folder.', 'পাঠানো হয়েছে — ইনবক্স ও স্প্যাম ফোল্ডার দেখুন।', lang)}</em>
               ) : (
                 <button className="link" onClick={() => {
                   if (user) sendEmailVerification(user).catch(() => {});
                   setSent(true);
-                }}>Send me the link</button>
+                }}>{bi('Send me the link', 'আমাকে লিংকটি পাঠান', lang)}</button>
               )}
             </p>
           )}
 
           {asked && confirmed && (
             <div style={{ maxWidth: 480 }}>
-              <label htmlFor="jn">Your name</label>
+              <label htmlFor="jn">{bi('Your name', 'আপনার নাম', lang)}</label>
               <input id="jn" value={name} autoComplete="name"
                      onChange={(e) => { setName(e.target.value); setProblem(''); }} />
 
               <label htmlFor="jt" style={{ marginTop: 12, display: 'block' }}>
-                What do you teach?
+                {bi('What do you teach?', 'আপনি কোন বিষয় পড়ান?', lang)}
               </label>
               <textarea id="jt" rows={3} value={note} maxLength={NOTE_MAX}
-                        placeholder="English, Class 8 and 9"
+                        placeholder={bi('English, Class 8 and 9', 'ইংরেজি, ৮ম ও ৯ম শ্রেণি', lang)}
                         onChange={(e) => { setNote(e.target.value); setProblem(''); }} />
               <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>
-                So the office knows which papers to give you. Optional.
+                {bi(
+                  'So the office knows which papers to give you. Optional.',
+                  'যাতে অফিস জানে আপনাকে কোন কাগজপত্র দিতে হবে। ঐচ্ছিক।',
+                  lang,
+                )}
               </p>
 
               {problem && <p className="bad" style={{ marginTop: 10 }}>{problem}</p>}
 
               <button style={{ marginTop: 12 }} onClick={send} disabled={saving}>
-                {saving ? 'Sending…' : turnedDown ? 'Ask again' : 'Ask for access'}
+                {saving
+                  ? bi('Sending…', 'পাঠানো হচ্ছে…', lang)
+                  : turnedDown
+                    ? bi('Ask again', 'আবার অনুরোধ করুন', lang)
+                    : bi('Ask for access', 'অ্যাক্সেসের অনুরোধ করুন', lang)}
               </button>
             </div>
           )}
@@ -507,10 +608,11 @@ function StudentDetailsPanel({
 }
 
 function AttendanceToday({ stats, loading }: { stats: SchoolStats | null; loading: boolean }) {
+  const lang = useLang();
   if (loading) {
     return (
       <section className="panel">
-        <div className="panel-head"><h2>Attendance today</h2></div>
+        <div className="panel-head"><h2>{bi('Attendance today', 'আজকের উপস্থিতি', lang)}</h2></div>
         <div className="ring-wrap">
           <div className="ring-box skeleton" />
           <div className="ring-side">
@@ -535,29 +637,40 @@ function AttendanceToday({ stats, loading }: { stats: SchoolStats | null; loadin
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>Attendance today</h2>
-        <Link className="panel-link" to="/attendance">Register →</Link>
+        <h2>{bi('Attendance today', 'আজকের উপস্থিতি', lang)}</h2>
+        <Link className="panel-link" to="/attendance">{bi('Register →', 'হাজিরা খাতা →', lang)}</Link>
       </div>
 
       {!stats.takenToday && marked === 0 ? (
         <div className="callout">
           <span>
-            Not taken yet today. <Link to="/scan">Scan cards</Link> or <Link to="/attendance">mark the register</Link>.
+            {bi('Not taken yet today. ', 'আজ এখনো হাজিরা নেওয়া হয়নি। ', lang)}
+            <Link to="/scan">{bi('Scan cards', 'কার্ড স্ক্যান করুন', lang)}</Link>
+            {bi(' or ', ' অথবা ', lang)}
+            <Link to="/attendance">{bi('mark the register', 'হাজিরা খাতায় উপস্থিতি নিন', lang)}</Link>
+            {bi('.', '।', lang)}
           </span>
         </div>
       ) : (
         <div className="ring-wrap">
           <Ring percent={percent} />
           <div className="ring-side">
-            <div className="legend"><i className="dot-p" />Present<b>{present}</b></div>
-            <div className="legend"><i className="dot-a" />Absent<b>{absent}</b></div>
+            <div className="legend"><i className="dot-p" />{tr('Present', lang)}<b>{fmtNum(present, lang)}</b></div>
+            <div className="legend"><i className="dot-a" />{tr('Absent', lang)}<b>{fmtNum(absent, lang)}</b></div>
             {unmarked !== null && (
-              <div className="legend"><i className="dot-u" />Not marked<b>{unmarked}</b></div>
+              <div className="legend">
+                <i className="dot-u" />{bi('Not marked', 'হাজিরা বাকি', lang)}<b>{fmtNum(unmarked, lang)}</b>
+              </div>
             )}
             {unmarked !== null && unmarked > 0 && (
               <p className="panel-note">
-                {unmarked} student{unmarked === 1 ? '' : 's'} still to mark —{' '}
-                <Link to="/attendance">finish the register</Link>.
+                {bi(
+                  `${unmarked} student${unmarked === 1 ? '' : 's'} still to mark — `,
+                  `আরও ${fmtNum(unmarked, lang)} জন শিক্ষার্থীর হাজিরা বাকি — `,
+                  lang,
+                )}
+                <Link to="/attendance">{bi('finish the register', 'হাজিরা শেষ করুন', lang)}</Link>
+                {bi('.', '।', lang)}
               </p>
             )}
           </div>
@@ -569,6 +682,7 @@ function AttendanceToday({ stats, loading }: { stats: SchoolStats | null; loadin
 
 /** A donut. 0% draws nothing, and "no marks at all" draws no figure either. */
 function Ring({ percent }: { percent: number | null }) {
+  const lang = useLang();
   const R = 52;
   const C = 2 * Math.PI * R;
   const shown = percent ?? 0;
@@ -577,7 +691,9 @@ function Ring({ percent }: { percent: number | null }) {
   return (
     <div className="ring-box">
       <svg className="ring" viewBox="0 0 128 128" role="img"
-           aria-label={percent === null ? 'Nothing marked yet' : `${percent} percent present`}>
+           aria-label={percent === null
+             ? bi('Nothing marked yet', 'এখনো হাজিরা নেওয়া হয়নি', lang)
+             : bi(`${percent} percent present`, `${fmtNum(percent, lang)} শতাংশ উপস্থিত`, lang)}>
         <circle className="ring-track" cx="64" cy="64" r={R} />
         <circle className={`ring-value${poor ? ' poor' : ''}`} cx="64" cy="64" r={R}
                 strokeDasharray={`${(C * shown) / 100} ${C}`} />
@@ -585,9 +701,9 @@ function Ring({ percent }: { percent: number | null }) {
       <div className="ring-mid">
         <div style={{ textAlign: 'center' }}>
           <div className={`ring-pct${poor ? ' poor' : ' good'}`}>
-            {percent === null ? '—' : `${percent}%`}
+            {percent === null ? '—' : `${fmtNum(percent, lang)}%`}
           </div>
-          <div className="ring-cap">present</div>
+          <div className="ring-cap">{bi('present', 'উপস্থিত', lang)}</div>
         </div>
       </div>
     </div>
@@ -599,10 +715,11 @@ function Ring({ percent }: { percent: number | null }) {
    -------------------------------------------------------------------------- */
 
 function Trend({ days, today, loading }: { days: TrendDay[] | null; today: string; loading: boolean }) {
+  const lang = useLang();
   if (loading) {
     return (
       <section className="panel">
-        <div className="panel-head"><h2>Last seven days</h2></div>
+        <div className="panel-head"><h2>{bi('Last seven days', 'গত সাত দিন', lang)}</h2></div>
         <div className="skeleton" style={{ height: 132 }} />
       </section>
     );
@@ -614,8 +731,8 @@ function Trend({ days, today, loading }: { days: TrendDay[] | null; today: strin
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>Last seven days</h2>
-        <Link className="panel-link" to="/attendance/low">Low attendance →</Link>
+        <h2>{bi('Last seven days', 'গত সাত দিন', lang)}</h2>
+        <Link className="panel-link" to="/attendance/low">{bi('Low attendance →', 'কম উপস্থিতি →', lang)}</Link>
       </div>
 
       <div className="bars">
@@ -626,18 +743,29 @@ function Trend({ days, today, loading }: { days: TrendDay[] | null; today: strin
           const kind = d.kind === 'holiday' ? 'holiday'
             : d.kind === 'weekend' ? 'off'
               : d.marked === 0 ? 'none' : '';
-          const taken = d.marked > 0 ? `${d.present} present of ${d.marked} marked` : 'nothing marked';
+          const taken = d.marked > 0
+            ? bi(
+                `${d.present} present of ${d.marked} marked`,
+                `${fmtNum(d.marked, lang)} জনের হাজিরার মধ্যে ${fmtNum(d.present, lang)} জন উপস্থিত`,
+                lang,
+              )
+            : bi('nothing marked', 'হাজিরা নেওয়া হয়নি', lang);
+          const kindLabel = d.kind === 'holiday'
+            ? bi('holiday', 'ছুটির দিন', lang)
+            : d.kind === 'weekend'
+              ? bi('weekend', 'সাপ্তাহিক ছুটি', lang)
+              : d.kind;
           const title = d.kind !== 'working'
-            ? `${d.date} — ${d.kind}${d.marked > 0 ? `, ${taken}` : ''}`
-            : `${d.date} — ${taken}`;
+            ? `${fmtNum(d.date, lang)} — ${kindLabel}${d.marked > 0 ? `, ${taken}` : ''}`
+            : `${fmtNum(d.date, lang)} — ${taken}`;
           return (
             <div className="bar-col" key={d.date} title={title}>
               {/* a weekend or holiday draws no bar, so a figure floating above
                   one would be a percentage of nothing visible */}
-              {d.kind === 'working' && d.percent !== null && <span className="bar-pct">{d.percent}%</span>}
+              {d.kind === 'working' && d.percent !== null && <span className="bar-pct">{fmtNum(d.percent, lang)}%</span>}
               <div className={`bar ${kind}${d.date === today && !kind ? ' today' : ''}`}
                    style={d.percent !== null ? { height: `${Math.max(4, d.percent)}%` } : undefined} />
-              <span className="bar-cap"><b>{weekday}</b>{label}</span>
+              <span className="bar-cap"><b>{trDay(weekday, lang)}</b>{fmtNum(label, lang)}</span>
             </div>
           );
         })}
@@ -645,11 +773,29 @@ function Trend({ days, today, loading }: { days: TrendDay[] | null; today: strin
 
       <p className="panel-note" style={{ marginTop: 12 }}>
         {average === null
-          ? 'Nothing has been marked in the last seven days.'
+          ? bi(
+              'Nothing has been marked in the last seven days.',
+              'গত সাত দিনে কোনো হাজিরা নেওয়া হয়নি।',
+              lang,
+            )
           : <>
-              <strong className={average >= 75 ? 'good' : 'poor'}>{average}% present</strong>
-              {' '}across {taken} of {working} working day{working === 1 ? '' : 's'}
-              {missed.length > 0 && <> · nothing marked on {missed.map((d) => d.slice(8)).join(', ')}</>}
+              <strong className={average >= 75 ? 'good' : 'poor'}>
+                {bi(`${average}% present`, `${fmtNum(average, lang)}% উপস্থিত`, lang)}
+              </strong>
+              {bi(
+                ` across ${taken} of ${working} working day${working === 1 ? '' : 's'}`,
+                ` — ${fmtNum(working, lang)}টি কার্যদিবসের মধ্যে ${fmtNum(taken, lang)} দিনের হিসাব`,
+                lang,
+              )}
+              {missed.length > 0 && (
+                <>
+                  {bi(
+                    ` · nothing marked on ${missed.map((d) => d.slice(8)).join(', ')}`,
+                    ` · ${missed.map((d) => fmtNum(d.slice(8), lang)).join(', ')} তারিখে হাজিরা নেওয়া হয়নি`,
+                    lang,
+                  )}
+                </>
+              )}
             </>}
       </p>
     </section>
@@ -661,6 +807,7 @@ function Trend({ days, today, loading }: { days: TrendDay[] | null; today: strin
    -------------------------------------------------------------------------- */
 
 function Money({ cash }: { cash: MoneySnapshot }) {
+  const lang = useLang();
   const bar = (n: number, of: number) => `${of <= 0 ? 0 : Math.round((n / of) * 100)}%`;
   const scale = Math.max(cash.collectedMonth, cash.spentMonth ?? 0);
 
@@ -668,40 +815,46 @@ function Money({ cash }: { cash: MoneySnapshot }) {
     <div className="dash-grid two">
       <section className="panel">
         <div className="panel-head">
-          <h2>{longMonth(cash.month)}</h2>
-          <Link className="panel-link" to="/reports/income-expense">Full report →</Link>
+          <h2>{localizeDateText(longMonth(cash.month), lang)}</h2>
+          <Link className="panel-link" to="/reports/income-expense">{bi('Full report →', 'পূর্ণ প্রতিবেদন →', lang)}</Link>
         </div>
 
         <div className="list">
           <div className="list-row">
             <div style={{ flex: 1 }}>
-              <div className="list-main">Collected</div>
+              <div className="list-main">{tr('Collected', lang)}</div>
               <div style={{ height: 8, borderRadius: 4, background: 'var(--line-soft)', marginTop: 6 }}>
                 <div style={{ height: 8, borderRadius: 4, background: 'var(--accent)', width: bar(cash.collectedMonth, scale) }} />
               </div>
             </div>
-            <div className="amount good">{money(cash.collectedMonth)}</div>
+            <div className="amount good">{fmtNum(money(cash.collectedMonth), lang)}</div>
           </div>
 
           {cash.spentMonth !== null && (
             <div className="list-row">
               <div style={{ flex: 1 }}>
-                <div className="list-main">Spent</div>
+                <div className="list-main">{bi('Spent', 'ব্যয়', lang)}</div>
                 <div style={{ height: 8, borderRadius: 4, background: 'var(--line-soft)', marginTop: 6 }}>
                   <div style={{ height: 8, borderRadius: 4, background: 'var(--warn)', width: bar(cash.spentMonth, scale) }} />
                 </div>
               </div>
-              <div className="amount" style={{ color: 'var(--warn)' }}>{money(cash.spentMonth)}</div>
+              <div className="amount" style={{ color: 'var(--warn)' }}>{fmtNum(money(cash.spentMonth), lang)}</div>
             </div>
           )}
 
           {cash.net !== null && (
             <div className="list-row">
               <div className="list-main">
-                Net
-                <div className="list-sub">collected, not charged — dues are not income</div>
+                {bi('Net', 'নিট', lang)}
+                <div className="list-sub">
+                  {bi(
+                    'collected, not charged — dues are not income',
+                    'আদায়কৃত টাকার হিসাব, ধার্য টাকার নয় — বকেয়া আয় নয়',
+                    lang,
+                  )}
+                </div>
               </div>
-              <div className={`amount ${cash.net >= 0 ? 'good' : 'poor'}`}>{money(cash.net)}</div>
+              <div className={`amount ${cash.net >= 0 ? 'good' : 'poor'}`}>{fmtNum(money(cash.net), lang)}</div>
             </div>
           )}
         </div>
@@ -709,20 +862,24 @@ function Money({ cash }: { cash: MoneySnapshot }) {
 
       <section className="panel">
         <div className="panel-head">
-          <h2>Latest receipts</h2>
-          <Link className="panel-link" to="/fees/receipts">All →</Link>
+          <h2>{bi('Latest receipts', 'সাম্প্রতিক রসিদ', lang)}</h2>
+          <Link className="panel-link" to="/fees/receipts">{bi('All →', 'সব →', lang)}</Link>
         </div>
-        {cash.latest.length === 0 && <p className="panel-note">No fees collected this month yet.</p>}
+        {cash.latest.length === 0 && (
+          <p className="panel-note">
+            {bi('No fees collected this month yet.', 'এই মাসে এখনো কোনো ফি আদায় হয়নি।', lang)}
+          </p>
+        )}
         <div className="list">
           {cash.latest.map((p) => (
             <div className="list-row" key={p.receiptNo}>
               <div>
                 <div className="list-main">
-                  <Link to={`/fees/receipts/${p.receiptNo}`}>{p.studentName}</Link>
+                  <Link to={`/fees/receipts/${p.receiptNo}`}>{studentDisplayName(p.studentName, lang)}</Link>
                 </div>
-                <div className="list-sub">{p.classLabel} · Roll {p.rollNo} · {p.paymentDate}</div>
+                <div className="list-sub">{trClassLabel(p.classLabel, lang)} · {tr('Roll', lang)} {fmtNum(p.rollNo, lang)} · {fmtNum(p.paymentDate, lang)}</div>
               </div>
-              <div className="amount">{money(p.totalAmount)}</div>
+              <div className="amount">{fmtNum(money(p.totalAmount), lang)}</div>
             </div>
           ))}
         </div>
@@ -745,6 +902,7 @@ function Stat({ label, value, display, icon, foot, to, tone, loading }: {
   tone?: 'blue' | 'amber';
   loading?: boolean;
 }) {
+  const lang = useLang();
   if (!loading && value === null) return null;   // denied or absent: no tile at all
 
   const body = (
@@ -754,7 +912,7 @@ function Stat({ label, value, display, icon, foot, to, tone, loading }: {
         <span className={`stat-ico${tone ? ` ${tone}` : ''}`} aria-hidden="true">{icon}</span>
       </div>
       <div className={`stat-value${loading ? ' skeleton' : ''}`}>
-        {loading ? '000' : display ?? value}
+        {loading ? fmtNum('000', lang) : display ?? (value === null ? value : fmtNum(value, lang))}
       </div>
       {foot && <div className="stat-foot">{foot}</div>}
     </>

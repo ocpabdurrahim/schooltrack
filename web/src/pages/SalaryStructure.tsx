@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type StaffRow, listStaff } from '../data/admin';
 import { todayInDhaka } from '../data/attendance';
-import { money } from '../data/fees';
+import { bi, fmtMoney, fmtNum, studentDisplayName, tr, useLang } from '../i18n';
 import {
   type SalaryStructure as Structure,
   applyIncrement,
@@ -24,6 +24,7 @@ const FIELDS: { key: keyof Structure; label: string; deduction?: boolean }[] = [
 ];
 
 export default function SalaryStructure() {
+  const lang = useLang();
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [structures, setStructures] = useState<Structure[]>([]);
   const [editing, setEditing] = useState<Structure | null>(null);
@@ -42,7 +43,7 @@ export default function SalaryStructure() {
 
   useEffect(() => {
     load().catch(() => {
-      setProblem('Could not read the payroll. Only an administrator may.');
+      setProblem(bi('Could not read the payroll. Only an administrator may.', 'বেতনের হিসাব পড়া যায়নি। শুধু অ্যাডমিন এটি দেখতে পারেন।', lang));
       setBusy(false);
     });
   }, []);
@@ -57,9 +58,9 @@ export default function SalaryStructure() {
       await saveStructure(s);
       setEditing(null);
       await load();
-      setNote(`${s.staffName}'s salary saved.`);
+      setNote(bi(`${s.staffName}'s salary saved.`, `${studentDisplayName(s.staffName, lang)}-এর বেতন সংরক্ষিত হয়েছে।`, lang));
     } catch {
-      setProblem('That save was refused. Only an administrator may set salaries.');
+      setProblem(bi('That save was refused. Only an administrator may set salaries.', 'সংরক্ষণের অনুমতি দেওয়া হয়নি। শুধু অ্যাডমিন বেতন নির্ধারণ করতে পারেন।', lang));
       setBusy(false);
     }
   }
@@ -73,79 +74,77 @@ export default function SalaryStructure() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Salary structure</h1>
-        <h2>What each member of staff is paid each month</h2>
+        <h1>{tr('Salary structure', lang)}</h1>
+        <h2>{bi('What each member of staff is paid each month', 'প্রতি মাসে প্রত্যেক কর্মী কত পান', lang)}</h2>
         {problem && <div className="err">{problem}</div>}
         {note && <div style={{ color: 'var(--accent)', fontSize: 14 }}>{note}</div>}
       </div>
 
       {due.length > 0 && (
         <div className="card">
-          <h2>Annual increment due</h2>
+          <h2>{bi('Annual increment due', 'বার্ষিক ইনক্রিমেন্ট প্রাপ্য', lang)}</h2>
           {due.map((s) => {
             const st = structureFor(s);
             return (
               <div className="row" key={s.staffId}>
                 <span style={{ color: 'var(--ink)' }}>
-                  {s.fullName}
+                  {studentDisplayName(s.fullName, lang)}
                   <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                    {st.lastIncrementDate ? `last ${st.lastIncrementDate}` : 'never given'}
+                    {st.lastIncrementDate ? bi(`last ${st.lastIncrementDate}`, `শেষ ${fmtNum(st.lastIncrementDate, lang)}`, lang) : bi('never given', 'কখনো দেওয়া হয়নি', lang)}
                   </span>
                 </span>
                 <span>
                   <span style={{ color: 'var(--muted)', marginRight: 12 }}>
-                    +{money(st.incrementAmount)}
+                    +{fmtMoney(st.incrementAmount, lang)}
                   </span>
-                  <button className="link" onClick={() => giveIncrement(st)}>give it</button>
+                  <button className="link" onClick={() => giveIncrement(st)}>{bi('give it', 'দিন', lang)}</button>
                 </span>
               </div>
             );
           })}
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-            Due twelve months after the last one, not every January — staff join in
-            different months, and a January-for-everyone rule gives someone who joined
-            in November a thirteen-month first year.
+            {bi('Due twelve months after the last one, not every January — staff join in different months, and a January-for-everyone rule gives someone who joined in November a thirteen-month first year.', 'শেষ ইনক্রিমেন্টের বারো মাস পরে প্রাপ্য, প্রতি জানুয়ারিতে নয় — কর্মীরা বিভিন্ন মাসে যোগ দেন, আর সবার জন্য জানুয়ারির নিয়মে নভেম্বরে যোগ দেওয়া কারো প্রথম বছর তেরো মাসের হয়ে যায়।', lang)}
           </p>
         </div>
       )}
 
       <div className="card">
-        <h2>{busy ? 'Working…' : `${staff.length} on the payroll`}</h2>
+        <h2>{busy ? bi('Working…', 'হিসাব হচ্ছে…', lang) : bi(`${staff.length} on the payroll`, `বেতন তালিকায় ${fmtNum(staff.length, lang)} জন`, lang)}</h2>
         {staff.map((s) => {
           const st = structureFor(s);
           const { gross, net } = computeSalary(st);
           return (
             <div className="row" key={s.staffId}>
               <span style={{ color: 'var(--ink)' }}>
-                {s.fullName}
-                <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{s.designation}</span>
+                {studentDisplayName(s.fullName, lang)}
+                <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{s.designation ? tr(s.designation, lang) : ''}</span>
               </span>
               <span>
                 <span style={{ color: 'var(--muted)', marginRight: 12 }}>
-                  {gross ? `gross ${money(gross)}` : 'no salary set'}
+                  {gross ? bi(`gross ${fmtMoney(gross, 'en')}`, `মোট ${fmtMoney(gross, lang)}`, lang) : bi('no salary set', 'বেতন নির্ধারিত নয়', lang)}
                 </span>
-                <strong>{net ? money(net) : '—'}</strong>
+                <strong>{net ? fmtMoney(net, lang) : '—'}</strong>
                 <button className="link" style={{ marginLeft: 12 }}
-                        onClick={() => { setEditing(st); setProblem(''); }}>edit</button>
+                        onClick={() => { setEditing(st); setProblem(''); }}>{tr('edit', lang)}</button>
               </span>
             </div>
           );
         })}
         {!busy && staff.length === 0 && (
           <p style={{ color: 'var(--muted)', margin: 0 }}>
-            No staff yet — add them under Staff first.
+            {bi('No staff yet — add them under Staff first.', 'এখনো কোনো কর্মী নেই — আগে কর্মী তালিকায় যোগ করুন।', lang)}
           </p>
         )}
       </div>
 
       {editing && (
         <div className="card">
-          <h2>{editing.staffName}</h2>
+          <h2>{studentDisplayName(editing.staffName, lang)}</h2>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             {FIELDS.map((f) => (
               <div key={f.key} style={{ flex: '1 1 150px' }}>
                 <label htmlFor={f.key}>
-                  {f.label}{f.deduction ? ' (−)' : ''}
+                  {tr(f.label, lang)}{f.deduction ? ' (−)' : ''}
                 </label>
                 <input id={f.key} type="number" inputMode="decimal"
                        value={String(editing[f.key] ?? 0)}
@@ -153,12 +152,12 @@ export default function SalaryStructure() {
               </div>
             ))}
             <div style={{ flex: '1 1 150px' }}>
-              <label htmlFor="inc">Annual increment</label>
+              <label htmlFor="inc">{bi('Annual increment', 'বার্ষিক ইনক্রিমেন্ট', lang)}</label>
               <input id="inc" type="number" inputMode="decimal" value={editing.incrementAmount}
                      onChange={(e) => setEditing({ ...editing, incrementAmount: Number(e.target.value) })} />
             </div>
             <div style={{ flex: '1 1 160px' }}>
-              <label htmlFor="lastinc">Last increment</label>
+              <label htmlFor="lastinc">{bi('Last increment', 'শেষ ইনক্রিমেন্ট', lang)}</label>
               <input id="lastinc" type="date" value={editing.lastIncrementDate ?? ''}
                      onChange={(e) => setEditing({ ...editing, lastIncrementDate: e.target.value })} />
             </div>
@@ -167,25 +166,23 @@ export default function SalaryStructure() {
           <div className="tiles" style={{ marginTop: 16 }}>
             <div className="tile">
               <div className="tile-value">{money(computeSalary(editing).gross)}</div>
-              <div className="tile-label">gross</div>
+              <div className="tile-label">{bi('gross', 'মোট বেতন', lang)}</div>
             </div>
             <div className="tile">
               <div className="tile-value">{money(computeSalary(editing).totalDeduction)}</div>
-              <div className="tile-label">deductions</div>
+              <div className="tile-label">{bi('deductions', 'কর্তন', lang)}</div>
             </div>
             <div className="tile">
               <div className="tile-value">{money(computeSalary(editing).net)}</div>
-              <div className="tile-label">net</div>
+              <div className="tile-label">{bi('net', 'নিট বেতন', lang)}</div>
             </div>
           </div>
 
-          <button onClick={() => save(editing)} disabled={busy}>Save salary</button>
+          <button onClick={() => save(editing)} disabled={busy}>{bi('Save salary', 'বেতন সংরক্ষণ করুন', lang)}</button>
           <button className="link" style={{ marginLeft: 14 }}
-                  onClick={() => setEditing(null)}>cancel</button>
+                  onClick={() => setEditing(null)}>{tr('Cancel', lang)}</button>
           <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-            Allowances are amounts, not percentages of the basic. A percentage would
-            quietly rewrite what someone was paid last year the moment their basic
-            changed.
+            {bi('Allowances are amounts, not percentages of the basic. A percentage would quietly rewrite what someone was paid last year the moment their basic changed.', 'ভাতাগুলো নির্দিষ্ট পরিমাণ, মূল বেতনের শতকরা হার নয়। শতকরা হলে মূল বেতন বদলালেই গত বছর কেউ কত পেয়েছিলেন তা নীরবে বদলে যেত।', lang)}
           </p>
         </div>
       )}

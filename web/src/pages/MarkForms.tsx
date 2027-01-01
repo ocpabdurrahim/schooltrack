@@ -87,7 +87,7 @@ export default function MarkForms() {
       setExamId((was) => was || e[0]?.examId || '');
       // Their OWN first section, not the school's.
       setClassId((was) => was || classesFor(access, c)[0]?.classId || '');
-    })().catch((err) => setProblem(String(err?.message ?? err)));
+    })().catch((err) => setProblem(bi(String(err?.message ?? err), 'তথ্য লোড করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।', lang)));
   }, []);
 
   useEffect(() => {
@@ -102,7 +102,7 @@ export default function MarkForms() {
       setStudents(who);
       setMarks(got);
     })()
-      .catch((err) => setProblem(String(err?.message ?? err)))
+      .catch((err) => setProblem(bi(String(err?.message ?? err), 'শিক্ষার্থী ও নম্বর লোড করা যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।', lang)))
       .finally(() => setBusy(false));
   }, [classId, examId]);
 
