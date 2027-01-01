@@ -51,7 +51,17 @@ export default function Exams() {
     const [e, s, c] = await Promise.all([listExams(), listSubjects(), listAllClasses()]);
     // Heal stale public copies: if an exam was renamed before renames synced
     // to the public page, opening this page now pushes the current name out.
-    e.forEach((x) => { syncPublicExamMeta(x).catch(() => {}); });
+    e.forEach((x) => {
+      const fixed = x.examName.replace(/\bHalf Year\b(?!ly)/i, 'Half Yearly');
+      if (fixed !== x.examName) {
+        // Correct the stored name itself, then push it to the public copy.
+        saveExam({ ...x, examName: fixed })
+          .then(() => syncPublicExamMeta({ ...x, examName: fixed }))
+          .catch(() => {});
+      } else {
+        syncPublicExamMeta(x).catch(() => {});
+      }
+    });
     setExams(e);
     setSubjects(s);
     setClasses(c.filter((x) => x.active !== false));
