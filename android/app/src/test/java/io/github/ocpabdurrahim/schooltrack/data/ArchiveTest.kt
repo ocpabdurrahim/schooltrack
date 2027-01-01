@@ -102,4 +102,16 @@ class ArchiveTest {
         assertEquals(500.0, rows[0].sessionPaid, 0.001)
         assertEquals("Dec 2026", rows[0].lineSummary)
     }
+
+    @Test
+    fun previousSessionYears_excludesCurrentAndFutureSessionsSortedDescending() {
+        assertEquals(
+            listOf("2026", "2025"),
+            previousSessionYears(listOf("2025", "2026", "2027", "2028"), "2027"),
+        )
+        assertEquals(
+            listOf("2025"),
+            previousSessionYears(listOf("2025", "2026"), "Session 2026"),
+        )
+    }
 }

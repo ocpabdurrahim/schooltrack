@@ -2,18 +2,20 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { getSettings } from '../data/admin';
+import { loadArchiveCohort } from '../data/archive';
 import { type SchoolClass, listClasses } from '../data/attendance';
 import { feeClassesFor } from '../data/classteacher';
 import { type Dues as Row, currentYear, duesFor, money } from '../data/fees';
-import { findStudents } from '../data/people';
+import { type StudentDetail, findStudents } from '../data/people';
 import { normalizeSessionYear } from '../data/session';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
 
-export default function Dues() {
+export default function Dues({ archiveSession }: { archiveSession?: string } = {}) {
   const { access } = useAuth();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classId, setClassId] = useState('');
-  const [year, setYear] = useState(currentYear());
+  const [year, setYear] = useState(archiveSession ?? currentYear());
+  const [archiveCohort, setArchiveCohort] = useState<StudentDetail[] | null>(null);
   const [ready, setReady] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [onlyOwing, setOnlyOwing] = useState(true);
@@ -21,28 +23,42 @@ export default function Dues() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    Promise.all([listClasses(), getSettings().catch(() => null)])
-      .then(([c, settings]) => {
-        const activeYear = normalizeSessionYear(settings?.sessionLabel, currentYear());
+    if (archiveSession) setYear(archiveSession);
+  }, [archiveSession]);
+
+  useEffect(() => {
+    setReady(false);
+    Promise.all([
+      listClasses(),
+      getSettings().catch(() => null),
+      archiveSession ? loadArchiveCohort(archiveSession, true) : Promise.resolve(null),
+    ])
+      .then(([c, settings, cohort]) => {
+        const activeYear = archiveSession ?? normalizeSessionYear(settings?.sessionLabel, currentYear());
         setYear(activeYear);
+        setArchiveCohort(cohort);
         const visible = feeClassesFor(access, c);
         setClasses(visible);
-        if (visible.length) setClassId(visible[0].classId);
-        else if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
+        if (visible.length) {
+          setClassId((prev) => (visible.some((x) => x.classId === prev) ? prev : visible[0].classId));
+        } else if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
           setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
         }
       })
       .catch(() => setProblem('Could not read the class list.'))
       .finally(() => setReady(true));
-  }, [access]);
+  }, [access, archiveSession]);
 
   useEffect(() => {
     if (!ready || !classId) return;
+    if (archiveSession && archiveCohort === null) return;
     let live = true;
     setBusy(true);
     (async () => {
       try {
-        const all = await findStudents(classId, '', true);
+        const all = archiveSession && archiveCohort
+          ? archiveCohort.filter((s) => s.classId === classId)
+          : await findStudents(classId, '', true);
         const d = await duesFor(all, year);
         const relevant = d.filter(
           (r) => isFeeEligibleStudent(r.student) || r.paid > 0 || r.discount > 0,
@@ -55,7 +71,7 @@ export default function Dues() {
       }
     })();
     return () => { live = false; };
-  }, [classId, year]);
+  }, [classId, year, ready, archiveSession, archiveCohort]);
 
   const shown = onlyOwing ? rows.filter((r) => r.due > 0) : rows;
   const owed = rows.reduce((t, r) => t + r.due, 0);
@@ -66,7 +82,7 @@ export default function Dues() {
     <div className="wrap">
       <div className="card">
         <h1>Dues</h1>
-        <h2>What is still owed for the session</h2>
+        <h2>{archiveSession ? `Session ${archiveSession} · ` : ''}What is still owed for the session</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
@@ -79,7 +95,12 @@ export default function Dues() {
           </div>
           <div style={{ flex: '1 1 120px' }}>
             <label htmlFor="y">Session</label>
-            <input id="y" value={year} onChange={(e) => setYear(e.target.value)} />
+            <input
+              id="y"
+              value={year}
+              disabled={Boolean(archiveSession)}
+              onChange={(e) => setYear(e.target.value)}
+            />
           </div>
         </div>
 

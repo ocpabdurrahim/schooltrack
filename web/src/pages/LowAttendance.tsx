@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { studentDisplayName, useLang } from '../i18n';
 import { type SchoolSettings, getSettings } from '../data/admin';
+import { loadArchiveCohort } from '../data/archive';
 import { type SchoolClass, formatClassLabel, listClasses, todayInDhaka } from '../data/attendance';
 import { visibleClassesFor } from '../data/classteacher';
 import {
@@ -20,15 +21,16 @@ import { type StudentDetail, findStudents } from '../data/people';
  * this list is the telephone call that follows it. A student with nothing marked
  * is left out rather than shown at 0% — unmarked is not absent.
  */
-export default function LowAttendance() {
+export default function LowAttendance({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
   const { access } = useAuth();
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
+  const [archiveCohort, setArchiveCohort] = useState<StudentDetail[] | null>(null);
 
   const [classId, setClassId] = useState('');          // '' = every section
-  const [month, setMonth] = useState(todayInDhaka().slice(0, 7));
+  const [month, setMonth] = useState(() => (archiveSession ? `${archiveSession}-12` : todayInDhaka().slice(0, 7)));
   const [threshold, setThreshold] = useState(75);
 
   const [rows, setRows] = useState<MonthlyRow[]>([]);
@@ -37,12 +39,21 @@ export default function LowAttendance() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    Promise.all([listClasses(), getSettings()])
-      .then(([c, s]) => {
+    if (archiveSession) setMonth(`${archiveSession}-12`);
+  }, [archiveSession]);
+
+  useEffect(() => {
+    Promise.all([
+      listClasses(),
+      getSettings(),
+      archiveSession ? loadArchiveCohort(archiveSession, false) : Promise.resolve(null),
+    ])
+      .then(([c, s, cohort]) => {
         const visible = visibleClassesFor(access, c);
         setClasses(visible); setSchool(s);
+        setArchiveCohort(cohort);
         if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
-          setClassId(visible[0]?.classId ?? '');
+          setClassId((prev) => (visible.some((x) => x.classId === prev) ? prev : (visible[0]?.classId ?? '')));
           if (visible.length === 0) {
             setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
           }
@@ -50,10 +61,11 @@ export default function LowAttendance() {
       })
       .catch(() => setProblem('Could not read the class list.'))
       .finally(() => setBusy(false));
-  }, [access]);
+  }, [access, archiveSession]);
 
   useEffect(() => {
     if (!classes.length) return;
+    if (archiveSession && archiveCohort === null) return;
     const wanted = classId ? classes.filter((c) => c.classId === classId) : classes;
     let live = true;
     setBusy(true);
@@ -63,7 +75,9 @@ export default function LowAttendance() {
         const seen: Record<string, StudentDetail> = {};
         for (const c of wanted) {
           const [roll, marks] = await Promise.all([
-            findStudents(c.classId, ''),
+            archiveSession && archiveCohort
+              ? Promise.resolve(archiveCohort.filter((s) => s.classId === c.classId))
+              : findStudents(c.classId, ''),
             marksForMonth(c.classId, month),
           ]);
           for (const s of roll) seen[s.studentId] = s;
@@ -85,7 +99,7 @@ export default function LowAttendance() {
       }
     })();
     return () => { live = false; };
-  }, [classes, classId, month]);
+  }, [classes, classId, month, archiveSession, archiveCohort]);
 
   const listed = useMemo(() => belowThreshold(rows, threshold), [rows, threshold]);
   const unmarked = rows.filter((r) => r.marked === 0).length;

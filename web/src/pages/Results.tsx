@@ -144,7 +144,7 @@ function Head({ text }: { text: string }) {
   );
 }
 
-export default function Results() {
+export default function Results({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
   const { access } = useAuth();
   const admin = access.kind === 'staff' && access.role === 'ADMIN';
@@ -166,6 +166,7 @@ export default function Results() {
   const [publicExams, setPublicExams] = useState<PublicExam[]>([]);
 
   useEffect(() => {
+    setBusy(true);
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, set]) => {
         const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
@@ -173,7 +174,9 @@ export default function Results() {
         const scopedClasses = isCt
           ? visibleClassesFor(access, c.filter((x) => x.active !== false))
           : c;
-        const scopedExams = examsForActiveSession(e, set?.sessionLabel, fallbackYear);
+        const scopedExams = archiveSession
+          ? e.filter((ex) => ex.examYear.trim() === archiveSession)
+          : examsForActiveSession(e, set?.sessionLabel, fallbackYear);
         setExams(scopedExams);
         setSubjects(s);
         setClasses(scopedClasses);
@@ -186,14 +189,17 @@ export default function Results() {
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
-    listPublicExams().then(setPublicExams).catch(() => {});
-  }, [access]);
+    if (!archiveSession) listPublicExams().then(setPublicExams).catch(() => {});
+  }, [access, archiveSession]);
 
   const exam = exams.find((e) => e.examId === examId);
   const section = classes.find((c) => c.classId === classId);
 
   useEffect(() => {
-    if (!examId || !classId) return;
+    if (!examId || !classId) {
+      setRows([]);
+      return;
+    }
     let live = true;
     setBusy(true);
     (async () => {
@@ -421,10 +427,14 @@ export default function Results() {
           {exam ? `${exam.examName} ${exam.examYear}` : 'Pick an exam'}
           {section ? ` · ${section.displayName}` : ''}
           {exam?.published && ' · published'}
-          {/* People look for "upload results" here, where the results are.
-              The marks themselves are entered one subject at a time, and a
-              file is read in on that screen. */}
-          {' · '}<Link to="/marks">enter or upload marks</Link>
+          {!archiveSession && (
+            <>
+              {/* People look for "upload results" here, where the results are.
+                  The marks themselves are entered one subject at a time, and a
+                  file is read in on that screen. */}
+              {' · '}<Link to="/marks">enter or upload marks</Link>
+            </>
+          )}
         </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
@@ -440,8 +450,14 @@ export default function Results() {
           </div>
           {!busy && exams.length === 0 && (
             <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
-              No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
-              <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+              {archiveSession ? (
+                <>No exams found for Session {archiveSession}.</>
+              ) : (
+                <>
+                  No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
+                  <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+                </>
+              )}
             </div>
           )}
           <div style={{ flex: '1 1 180px' }}>
@@ -454,8 +470,14 @@ export default function Results() {
           </div>
           {!busy && exams.length === 0 && (
             <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
-              No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
-              <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+              {archiveSession ? (
+                <>No exams found for Session {archiveSession}.</>
+              ) : (
+                <>
+                  No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
+                  <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+                </>
+              )}
             </div>
           )}
           <div style={{ flex: '1 1 180px' }}>
@@ -468,8 +490,14 @@ export default function Results() {
           </div>
           {!busy && exams.length === 0 && (
             <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
-              No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
-              <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+              {archiveSession ? (
+                <>No exams found for Session {archiveSession}.</>
+              ) : (
+                <>
+                  No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
+                  <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+                </>
+              )}
             </div>
           )}
           {view === 'tabulation' && (
@@ -522,7 +550,7 @@ export default function Results() {
         <button onClick={() => print(view === 'tabulation')}>
           Print {view === 'tabulation' ? 'landscape' : 'portrait'}
         </button>
-        {admin && exam && (
+        {admin && exam && !archiveSession && (
           <>
             <button style={{ marginLeft: 12, background: exam.published ? 'var(--muted)' : undefined }}
                     onClick={togglePublish} disabled={busy}>
@@ -546,12 +574,14 @@ export default function Results() {
             {publicNotice}
           </p>
         )}
-        <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-          Publishing freezes no figure — everything is computed from the marks, so a
-          correction corrects both sheets and every progress report. What it does is
-          close mark entry and let a guardian see the result{' '}
-          <strong>when they sign in</strong>.
-        </p>
+        {!archiveSession && (
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
+            Publishing freezes no figure — everything is computed from the marks, so a
+            correction corrects both sheets and every progress report. What it does is
+            close mark entry and let a guardian see the result{' '}
+            <strong>when they sign in</strong>.
+          </p>
+        )}
         {/* The two were confused on the first day the public page existed:
             "Publish result" sounds like it publishes to everyone, and there
             was nothing on this screen to say otherwise. Putting a result on

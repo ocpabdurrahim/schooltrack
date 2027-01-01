@@ -1202,6 +1202,8 @@ fun ResultsScreen(
     onEnterMarks: () -> Unit,
     onBack: () -> Unit,
     access: Access? = null,
+    archiveSession: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
@@ -1222,7 +1224,7 @@ fun ResultsScreen(
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(access) {
+    LaunchedEffect(access, archiveSession) {
         val loadedSettings = admin.getSettings()
         settings = loadedSettings
         try {
@@ -1238,17 +1240,28 @@ fun ResultsScreen(
             } else {
                 baseClasses
             }
-            exams = examsForActiveSession(
-                allExams,
-                loadedSettings?.sessionLabel,
-                java.time.Year.now().value.toString(),
-            )
+            exams = if (archiveSession != null) {
+                allExams.filter { it.examYear.trim() == archiveSession }
+            } else {
+                examsForActiveSession(
+                    allExams,
+                    loadedSettings?.sessionLabel,
+                    java.time.Year.now().value.toString(),
+                )
+            }
             examId = exams.firstOrNull()?.examId.orEmpty()
             classId = classes.firstOrNull()?.classId.orEmpty()
             if (isCt && classes.isEmpty()) {
                 problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
             } else if (exams.isEmpty()) {
-                problem = "No exams found for the current session yet. Previous sessions' results are in Archive."
+                rows = emptyList()
+                problem = if (archiveSession != null) {
+                    "No exams found for Session $archiveSession."
+                } else {
+                    "No exams found for the current session yet. Previous sessions' results are in Archive."
+                }
+            } else {
+                problem = ""
             }
         } catch (_: Exception) {
             problem = "Could not read the exams."
@@ -1257,7 +1270,10 @@ fun ResultsScreen(
     }
 
     LaunchedEffect(examId, classId, subjects, classes) {
-        if (examId.isBlank() || classId.isBlank()) return@LaunchedEffect
+        if (examId.isBlank() || classId.isBlank()) {
+            rows = emptyList()
+            return@LaunchedEffect
+        }
         busy = true
         try {
             val roster = people.findStudents(classId, "")
@@ -1317,18 +1333,22 @@ fun ResultsScreen(
             else -> "Tabulation sheet"
         },
         listOfNotNull(
+            archiveSession?.let { "Session $it" },
             exam?.let { it.examName + " " + it.examYear },
             classes.firstOrNull { it.classId == classId }?.displayName,
         ).joinToString(" · ").ifBlank { "Pick an exam" },
         onBack,
     ) {
+        headerContent?.invoke()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                // People look for "upload results" here, where the results are.
-                // The marks themselves are entered one subject at a time, and a
-                // file is read in on that screen.
-                TextButton(onClick = onEnterMarks, modifier = Modifier.align(Alignment.End)) {
-                    Text("Enter or upload marks")
+                if (archiveSession == null) {
+                    // People look for "upload results" here, where the results are.
+                    // The marks themselves are entered one subject at a time, and a
+                    // file is read in on that screen.
+                    TextButton(onClick = onEnterMarks, modifier = Modifier.align(Alignment.End)) {
+                        Text("Enter or upload marks")
+                    }
                 }
                 Picker("Exam", exams.map { it.examId to (it.examName + " " + it.examYear) }, examId) {
                     examId = it
@@ -1362,7 +1382,7 @@ fun ResultsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (isAdmin && exam != null) {
+                    if (isAdmin && exam != null && archiveSession == null) {
                         Button(
                             enabled = !busy,
                             onClick = {

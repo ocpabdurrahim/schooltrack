@@ -1,7 +1,8 @@
-import type { ClassRow } from './admin';
-import type { Exam, ResultRow } from './exams';
-import type { Payment, StructureRow } from './fees';
-import type { StudentDetail } from './people';
+import { type ClassRow, listAllClasses } from './admin';
+import { marksBetween } from './attendanceReports';
+import { type Exam, type ResultRow, listExams, marksForExam } from './exams';
+import { type Payment, type StructureRow, listAllPayments } from './fees';
+import { type StudentDetail, findStudents } from './people';
 import { normalizeSessionYear } from './session';
 import { satAs } from './sitting';
 
@@ -65,6 +66,24 @@ export function defaultArchiveSession(
     if (previous) return previous;
   }
   return currentSessionYear || sorted[0] || '';
+}
+
+/** Previous academic sessions strictly before `currentSessionYear`, newest first. */
+export function previousSessionYears(
+  years: readonly string[],
+  currentSessionYear: string,
+): string[] {
+  const curNorm = normalizeSessionYear(currentSessionYear, '').trim()
+    || /\b(\d{4})\b/.exec(currentSessionYear)?.[1]
+    || currentSessionYear.trim();
+  const curNum = Number(curNorm);
+  const prev = years.filter((y) => {
+    const n = Number(y);
+    return Number.isFinite(n) && curNorm !== '' && Number.isFinite(curNum)
+      ? n < curNum
+      : y !== curNorm;
+  });
+  return (prev.length > 0 ? prev : [...years]).sort((a, b) => Number(b) - Number(a));
 }
 
 function matchClassLabel(
@@ -269,4 +288,48 @@ export function sessionReceiptsForYear(
     });
   }
   return out.sort((a, b) => b.paymentDate.localeCompare(a.paymentDate) || b.receiptNo.localeCompare(a.receiptNo));
+}
+
+/**
+ * Loads and reconstructs the student cohort for `sessionYear` across exams,
+ * attendance, and optional fee receipts so current-session screens can render
+ * historical sessions with accurate class, section, and roll snapshots.
+ */
+export async function loadArchiveCohort(
+  sessionYear: string,
+  includePayments: boolean,
+  classesInput?: readonly ClassRow[],
+): Promise<StudentDetail[]> {
+  if (!sessionYear) return [];
+  const [classes, allExams, allStudents, pays] = await Promise.all([
+    classesInput ? Promise.resolve([...classesInput]) : listAllClasses(),
+    listExams().catch(() => [] as Exam[]),
+    findStudents(null, '', true),
+    includePayments ? listAllPayments().catch(() => [] as Payment[]) : Promise.resolve([] as Payment[]),
+  ]);
+  const sessionExams = allExams.filter((e) => e.examYear.trim() === sessionYear);
+  const [marksList, attEntries] = await Promise.all([
+    Promise.all(sessionExams.map((e) => marksForExam(e.examId).catch(() => [] as ResultRow[]))),
+    Promise.all(
+      classes.map(async (c) => [
+        c.classId,
+        await marksBetween(c.classId, `${sessionYear}-01-01`, `${sessionYear}-12-31`).catch(() => []),
+      ] as const),
+    ),
+  ]);
+  const attendanceClassByStudent = new Map<string, string>();
+  for (const [cid, list] of attEntries) {
+    for (const m of list) {
+      if (!attendanceClassByStudent.has(m.studentId)) attendanceClassByStudent.set(m.studentId, cid);
+    }
+  }
+  return archiveStudentsForSession({
+    sessionYear,
+    isCurrentSession: false,
+    allStudents,
+    classes,
+    sessionMarks: marksList.flat(),
+    sessionPayments: pays.filter((p) => (p.lines ?? []).some((l) => l.sessionYear === sessionYear)),
+    attendanceClassByStudent,
+  });
 }

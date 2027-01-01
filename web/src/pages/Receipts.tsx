@@ -9,19 +9,26 @@ import { type Payment, breakdown, deletePayment, isPaymentUnpaid, money, payment
  * Receipts and the day's collection on one page: the same question asked two
  * ways — what came in, and which receipts make it up. Defaults to today.
  */
-export default function Receipts() {
+export default function Receipts({ archiveSession }: { archiveSession?: string } = {}) {
   const { access } = useAuth();
   const isClassTeacher = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const canDeleteUnpaid = access.kind === 'staff'
     && (access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER');
   const myEmail = access.kind === 'staff' ? access.email.trim().toLowerCase() : '';
-  const [from, setFrom] = useState(todayInDhaka());
-  const [to, setTo] = useState(todayInDhaka());
+  const [from, setFrom] = useState(() => (archiveSession ? `${archiveSession}-01-01` : todayInDhaka()));
+  const [to, setTo] = useState(() => (archiveSession ? `${archiveSession}-12-31` : todayInDhaka()));
   const [rows, setRows] = useState<Payment[]>([]);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
   const [confirmReceiptNo, setConfirmReceiptNo] = useState<string | null>(null);
   const [deletingNo, setDeletingNo] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (archiveSession) {
+      setFrom(`${archiveSession}-01-01`);
+      setTo(`${archiveSession}-12-31`);
+    }
+  }, [archiveSession]);
 
   async function handleDeleteUnpaid(receiptNo: string) {
     setDeletingNo(receiptNo);
@@ -46,12 +53,17 @@ export default function Receipts() {
     ])
       .then(([r, cls]) => {
         if (!live) return;
+        const sessionFiltered = archiveSession
+          ? r.filter((p) => ((p.lines ?? []).length > 0
+            ? p.lines.some((l) => l.sessionYear === archiveSession)
+            : p.paymentDate.startsWith(archiveSession)))
+          : r;
         if (isClassTeacher) {
           const mine = feeClassesFor(access, cls);
           const labels = new Set(mine.map((c) => formatClassLabel(c.className, c.section)));
-          setRows(r.filter((p) => labels.has(p.classLabel) || p.createdBy.trim().toLowerCase() === myEmail));
+          setRows(sessionFiltered.filter((p) => labels.has(p.classLabel) || p.createdBy.trim().toLowerCase() === myEmail));
         } else {
-          setRows(r);
+          setRows(sessionFiltered);
         }
         setProblem('');
       })
@@ -60,7 +72,7 @@ export default function Receipts() {
       })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [from, to, isClassTeacher, access, myEmail]);
+  }, [from, to, isClassTeacher, access, myEmail, archiveSession]);
 
   const sum = breakdown(rows);
   const sameDay = from === to;
@@ -69,7 +81,7 @@ export default function Receipts() {
     <div className="wrap">
       <div className="card no-print">
         <h1>Receipts</h1>
-        <h2>{sameDay ? `Collection on ${from}` : `Collection from ${from} to ${to}`}</h2>
+        <h2>{archiveSession ? `Session ${archiveSession} · ` : ''}{sameDay ? `Collection on ${from}` : `Collection from ${from} to ${to}`}</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 160px' }}>

@@ -7,6 +7,7 @@ import {
   archiveStudentsForSession,
   availableSessionYears,
   defaultArchiveSession,
+  previousSessionYears,
   sessionReceiptsForYear,
 } from './archive';
 
@@ -171,5 +172,10 @@ describe('session archive helpers', () => {
     expect(r2026).toHaveLength(1);
     expect(r2026[0].sessionPaid).toBe(500);
     expect(r2026[0].lineSummary).toBe('Dec 2026');
+  });
+
+  it('previousSessionYears returns only sessions before currentSessionYear when present', () => {
+    expect(previousSessionYears(['2027', '2026', '2025'], '2027')).toEqual(['2026', '2025']);
+    expect(previousSessionYears(['2026'], '2026')).toEqual(['2026']);
   });
 });

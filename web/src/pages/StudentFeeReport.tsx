@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import FeeHighlightsRow from '../components/FeeHighlightsRow';
 import { type SchoolSettings, getSettings } from '../data/admin';
+import { loadArchiveCohort } from '../data/archive';
 import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
 import { sessionsForExpected } from '../data/categoryreport';
 import { type Exam, listExams } from '../data/exams';
@@ -27,7 +28,7 @@ import {
 } from '../data/studentfeereport';
 import { schoolAddressFor, schoolNameFor, useLang } from '../i18n';
 
-export default function StudentFeeReport() {
+export default function StudentFeeReport({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -38,7 +39,7 @@ export default function StudentFeeReport() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [absencesBySession, setAbsencesBySession] = useState<Map<string, Map<string, number>>>(new Map());
 
-  const [sessionYear, setSessionYear] = useState('');
+  const [sessionYear, setSessionYear] = useState(archiveSession ?? '');
   const [className, setClassName] = useState('');
   const [classId, setClassId] = useState('');
   const [method, setMethod] = useState('');
@@ -60,7 +61,12 @@ export default function StudentFeeReport() {
   }, []);
 
   useEffect(() => {
+    if (archiveSession) setSessionYear(archiveSession);
+  }, [archiveSession]);
+
+  useEffect(() => {
     let live = true;
+    setBusy(true);
     Promise.all([
       getSettings(),
       listClasses(),
@@ -72,18 +78,21 @@ export default function StudentFeeReport() {
     ])
       .then(async ([s, c, h, st, ex, stu, pay]) => {
         if (!live) return;
+        const cohort = archiveSession
+          ? await loadArchiveCohort(archiveSession, true)
+          : stu;
         const abs = h.some((x) => x.active !== false && x.frequency === 'PER_ABSENCE')
           ? await absentCountsForSessions(sessionsForExpected(st, '')).catch(() => new Map())
           : new Map();
         if (!live) return;
         setSchool(s);
-        const activeSession = normalizeSessionYear(s?.sessionLabel, '');
-        if (activeSession) setSessionYear((prev) => prev || activeSession);
+        const activeSession = archiveSession || normalizeSessionYear(s?.sessionLabel, '');
+        if (activeSession) setSessionYear(archiveSession ?? activeSession);
         setClasses(c);
         setHeads(h);
         setStructure(st);
         setExams(ex);
-        setStudents(stu);
+        setStudents(cohort);
         setPayments(pay);
         setAbsencesBySession(abs);
         setProblem('');
@@ -95,7 +104,7 @@ export default function StudentFeeReport() {
         if (live) setBusy(false);
       });
     return () => { live = false; };
-  }, []);
+  }, [archiveSession]);
 
   const defaultSessionYear = useMemo(
     () => normalizeSessionYear(school?.sessionLabel, ''),
@@ -175,7 +184,7 @@ export default function StudentFeeReport() {
           : 'All Dates';
 
   function resetFilters() {
-    setSessionYear(defaultSessionYear);
+    setSessionYear(archiveSession ?? defaultSessionYear);
     setClassName('');
     setClassId('');
     setMethod('');
@@ -217,10 +226,10 @@ export default function StudentFeeReport() {
     <div className="wrap a4-report-sheet a4-report-wide">
       <div className="collect-head no-print">
         <div>
-          <Link to="/fees/receipts" className="collect-back">← Back to Receipts</Link>
+          {!archiveSession && <Link to="/fees/receipts" className="collect-back">← Back to Receipts</Link>}
           <h1>Student-Wise Fee Collection Report</h1>
           <p className="collect-head-sub">
-            Fee collection, discounts, receipts, and remaining due per student (A4 Print Ready)
+            {archiveSession ? `Session ${archiveSession} · ` : ''}Fee collection, discounts, receipts, and remaining due per student (A4 Print Ready)
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -259,8 +268,12 @@ export default function StudentFeeReport() {
           >
             Print A4 Report
           </button>
-          <Link to="/fees/category-report" className="collect-btn-outline">Category Report</Link>
-          <Link to="/fees/collect" className="collect-btn-outline">Collect Fee</Link>
+          {!archiveSession && (
+            <>
+              <Link to="/fees/category-report" className="collect-btn-outline">Category Report</Link>
+              <Link to="/fees/collect" className="collect-btn-outline">Collect Fee</Link>
+            </>
+          )}
         </div>
       </div>
 
@@ -289,8 +302,13 @@ export default function StudentFeeReport() {
         <div className="catrep-filters">
           <div className="collect-field">
             <label htmlFor="sfs">Session</label>
-            <select id="sfs" value={sessionYear} onChange={(e) => setSessionYear(e.target.value)}>
-              <option value="">All Sessions</option>
+            <select
+              id="sfs"
+              value={sessionYear}
+              disabled={Boolean(archiveSession)}
+              onChange={(e) => setSessionYear(e.target.value)}
+            >
+              {!archiveSession && <option value="">All Sessions</option>}
               {sessions.map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
           </div>

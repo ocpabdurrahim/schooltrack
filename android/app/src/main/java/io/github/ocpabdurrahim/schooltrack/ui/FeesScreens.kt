@@ -32,9 +32,11 @@ import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.Dues
+import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.FeeHead
 import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
 import io.github.ocpabdurrahim.schooltrack.data.Frequency
@@ -48,6 +50,7 @@ import io.github.ocpabdurrahim.schooltrack.data.breakdown
 import io.github.ocpabdurrahim.schooltrack.data.challan3PartPrintHtml
 import io.github.ocpabdurrahim.schooltrack.data.feeClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.loadArchiveCohort
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
@@ -635,23 +638,33 @@ fun ReceiptsScreen(
     onOpen: (String) -> Unit,
     onBack: () -> Unit,
     access: Access? = null,
+    archiveSession: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     fees: FeesRepository = remember { FeesRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     val scope = rememberCoroutineScope()
     val lang by AppI18n.lang.collectAsState()
-    var from by remember { mutableStateOf(fees.todayDate()) }
-    var to by remember { mutableStateOf(fees.todayDate()) }
+    var from by remember(archiveSession) { mutableStateOf(archiveSession?.let { "$it-01-01" } ?: fees.todayDate()) }
+    var to by remember(archiveSession) { mutableStateOf(archiveSession?.let { "$it-12-31" } ?: fees.todayDate()) }
     var rows by remember { mutableStateOf<List<Payment>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
     var confirmReceiptNo by remember { mutableStateOf<String?>(null) }
     var deletingNo by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(from, to, access) {
+    LaunchedEffect(from, to, access, archiveSession) {
         busy = true
         try {
-            val all = fees.paymentsBetween(from, to)
+            val loaded = fees.paymentsBetween(from, to)
+            val all = if (archiveSession != null) {
+                loaded.filter { p ->
+                    if (p.lines.isNotEmpty()) p.lines.any { it.sessionYear == archiveSession }
+                    else p.paymentDate.startsWith(archiveSession)
+                }
+            } else {
+                loaded
+            }
             rows = if (access?.isClassTeacherRole == true) {
                 val allowedLabels = access.feeClassesFor(attendance.listClasses()) { it.classTeacher }
                     .map { it.displayName }
@@ -675,9 +688,13 @@ fun ReceiptsScreen(
 
     AdminScaffold(
         "Receipts",
-        if (from == to) "Collection on $from" else "Collection from $from to $to",
+        listOfNotNull(
+            archiveSession?.let { "Session $it" },
+            if (from == to) "Collection on $from" else "Collection from $from to $to",
+        ).joinToString(" · "),
         onBack,
     ) {
+        headerContent?.invoke()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Field("From (YYYY-MM-DD)", from) { from = it }
@@ -813,39 +830,68 @@ fun ReceiptsScreen(
 fun DuesScreen(
     onBack: () -> Unit,
     access: Access? = null,
+    archiveSession: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     fees: FeesRepository = remember { FeesRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     admin: AdminRepository = remember { AdminRepository() },
+    exams: ExamsRepository = remember { ExamsRepository() },
+    reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
 ) {
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var classId by remember { mutableStateOf("") }
-    var year by remember { mutableStateOf(fees.currentYear()) }
+    var year by remember(archiveSession) { mutableStateOf(archiveSession ?: fees.currentYear()) }
+    var archiveCohort by remember { mutableStateOf<List<StudentDetail>?>(null) }
     var ready by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<List<Dues>>(emptyList()) }
     var onlyOwing by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(access) {
-        val activeYear = runCatching {
+    LaunchedEffect(access, archiveSession) {
+        ready = false
+        val activeYear = archiveSession ?: runCatching {
             normalizeSessionYear(admin.getSettings()?.sessionLabel, fees.currentYear())
         }.getOrDefault(fees.currentYear())
         year = activeYear
         val all = try { attendance.listClasses() } catch (_: Exception) { emptyList() }
         classes = if (access != null) access.feeClassesFor(all) { it.classTeacher } else all
-        classId = classes.firstOrNull()?.classId.orEmpty()
+        if (classId.isEmpty() || classes.none { it.classId == classId }) {
+            classId = classes.firstOrNull()?.classId.orEmpty()
+        }
+        archiveCohort = if (archiveSession != null) {
+            runCatching {
+                loadArchiveCohort(
+                    sessionYear = archiveSession,
+                    includePayments = true,
+                    peopleRepo = people,
+                    examsRepo = exams,
+                    attReportsRepo = reports,
+                    feesRepo = fees,
+                    admin = admin,
+                )
+            }.getOrNull()
+        } else {
+            null
+        }
         if (access?.isClassTeacherRole == true && classes.isEmpty()) {
             problem = "No class has been assigned to you yet. Ask the head to assign you in Classes."
         }
         ready = true
     }
 
-    LaunchedEffect(ready, classId, year) {
+    LaunchedEffect(ready, classId, year, archiveSession, archiveCohort) {
         if (!ready || classId.isEmpty()) return@LaunchedEffect
+        if (archiveSession != null && archiveCohort == null) return@LaunchedEffect
         busy = true
         try {
-            rows = fees.duesFor(people.findStudents(classId, ""), year)
+            val students = if (archiveSession != null && archiveCohort != null) {
+                archiveCohort!!.filter { it.classId == classId }
+            } else {
+                people.findStudents(classId, "")
+            }
+            rows = fees.duesFor(students, year)
             problem = ""
         } catch (_: Exception) {
             problem = "Could not work out the dues."
@@ -858,7 +904,12 @@ fun DuesScreen(
     val owed = rows.sumOf { it.due }
     val collected = rows.sumOf { it.paid }
 
-    AdminScaffold("Dues", "What is still owed for the session", onBack) {
+    AdminScaffold(
+        "Dues",
+        listOfNotNull(archiveSession?.let { "Session $it" }, "What is still owed for the session").joinToString(" · "),
+        onBack,
+    ) {
+        headerContent?.invoke()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Picker(
@@ -866,7 +917,16 @@ fun DuesScreen(
                     classes.map { it.classId to it.displayName },
                     classId,
                 ) { classId = it }
-                Field("Session", year) { year = it }
+                if (archiveSession == null) {
+                    Field("Session", year) { year = it }
+                } else {
+                    Text(
+                        "Session $archiveSession",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
                 Row(
                     Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

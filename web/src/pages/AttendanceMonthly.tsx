@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth';
 import { studentDisplayName, useLang } from '../i18n';
 import { type SchoolSettings, getSettings } from '../data/admin';
+import { loadArchiveCohort } from '../data/archive';
+import { type StudentDetail } from '../data/people';
 import { visibleClassesFor } from '../data/classteacher';
 import {
   STATUS_LABEL,
@@ -29,15 +31,16 @@ import {
  * columns will not fit portrait. Weekends and holidays are shaded rather than
  * left blank, so a reader can tell a day off from a day nobody marked.
  */
-export default function AttendanceMonthly() {
+export default function AttendanceMonthly({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
   const { access } = useAuth();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [archiveCohort, setArchiveCohort] = useState<StudentDetail[] | null>(null);
 
   const [classId, setClassId] = useState('');
-  const [month, setMonth] = useState(todayInDhaka().slice(0, 7));
+  const [month, setMonth] = useState(() => (archiveSession ? `${archiveSession}-12` : todayInDhaka().slice(0, 7)));
   const [students, setStudents] = useState<{ studentId: string; fullName: string; fullNameBn?: string; rollNo: number }[]>([]);
   const [marks, setMarks] = useState<{ studentId: string; date: string; status: Status }[]>([]);
 
@@ -45,18 +48,27 @@ export default function AttendanceMonthly() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
-    Promise.all([listClasses(), getSettings()])
-      .then(([c, s]) => {
+    if (archiveSession) setMonth(`${archiveSession}-12`);
+  }, [archiveSession]);
+
+  useEffect(() => {
+    Promise.all([
+      listClasses(),
+      getSettings(),
+      archiveSession ? loadArchiveCohort(archiveSession, false) : Promise.resolve(null),
+    ])
+      .then(([c, s, cohort]) => {
         const visible = visibleClassesFor(access, c);
         setClasses(visible); setSchool(s);
-        setClassId(visible[0]?.classId ?? '');
+        setArchiveCohort(cohort);
+        setClassId((prev) => (visible.some((x) => x.classId === prev) ? prev : (visible[0]?.classId ?? '')));
         if (access.kind === 'staff' && access.role === 'CLASS_TEACHER' && visible.length === 0) {
           setProblem('No class has been assigned to you yet. Ask an administrator to assign you in Classes.');
         }
       })
       .catch(() => setProblem('Could not read the class list.'))
       .finally(() => setBusy(false));
-  }, [access]);
+  }, [access, archiveSession]);
 
   useEffect(() => {
     const days = daysInMonth(month);
@@ -67,9 +79,13 @@ export default function AttendanceMonthly() {
 
   useEffect(() => {
     if (!classId) return;
+    if (archiveSession && archiveCohort === null) return;
     let live = true;
     setBusy(true);
-    Promise.all([listStudents(classId), marksForMonth(classId, month)])
+    const loadRoster = archiveSession && archiveCohort
+      ? Promise.resolve(archiveCohort.filter((s) => s.classId === classId))
+      : listStudents(classId);
+    Promise.all([loadRoster, marksForMonth(classId, month)])
       .then(([roll, m]) => {
         if (!live) return;
         setStudents(roll.map((s) => ({
@@ -81,7 +97,7 @@ export default function AttendanceMonthly() {
       .catch(() => { if (live) setProblem('Could not read the month.'); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [classId, month]);
+  }, [classId, month, archiveSession, archiveCohort]);
 
   const days = useMemo(() => daysInMonth(month), [month]);
   const weekend = school?.weekendDays ?? ['FRI', 'SAT'];
@@ -114,7 +130,7 @@ export default function AttendanceMonthly() {
     <div className="wrap">
       <div className="card no-print">
         <h1>Monthly attendance</h1>
-        <h2>{section ? section.displayName : 'Pick a section'}</h2>
+        <h2>{archiveSession ? `Session ${archiveSession} · ` : ''}{section ? section.displayName : 'Pick a section'}</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>

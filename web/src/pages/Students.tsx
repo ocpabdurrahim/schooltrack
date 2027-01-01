@@ -10,6 +10,7 @@ import {
   todayInDhaka,
 } from '../data/attendance';
 import { type SchoolSettings, getSettings, saveStudentEdits } from '../data/admin';
+import { loadArchiveCohort } from '../data/archive';
 import {
   canEditStudentInClass,
   managedClassesFor,
@@ -54,7 +55,7 @@ import { bi, fmtNum, transliterateNameToBn, tr, trClassName, useLang } from '../
  * blood group happens in memory over the loaded list so typing or switching
  * filters never triggers extra Firestore reads.
  */
-export default function Students() {
+export default function Students({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
   const { access } = useAuth();
   const mayEdit = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE');
@@ -161,7 +162,7 @@ export default function Students() {
       .then(([cs, settings]) => {
         setClasses(cs);
         setSchoolSettings(settings);
-        setActiveSession(normalizeSessionYear(settings?.sessionLabel, ''));
+        setActiveSession(archiveSession ?? normalizeSessionYear(settings?.sessionLabel, ''));
         if (access.kind === 'staff' && access.role === 'CLASS_TEACHER') {
           const mine = managedClassesFor(access, cs);
           setClassId((prev) => (mine.some((c) => c.classId === prev) ? prev : (mine[0]?.classId ?? '')));
@@ -170,23 +171,36 @@ export default function Students() {
       .catch(() => {})
       .finally(() => setClassesLoaded(true));
     listSubjects().then(setSubjects).catch(() => {});
-  }, [access]);
+  }, [access, archiveSession]);
 
   useEffect(() => {
-    if (isClassTeacherOnly && !classesLoaded) return;
+    if ((isClassTeacherOnly || Boolean(archiveSession)) && !classesLoaded) return;
     let live = true;
     setBusy(true);
-    const loadStudents = isClassTeacherOnly
-      ? (classId
-        ? findStudents(classId, '', includeLeft)
-        : myManagedClasses.length > 0
-          ? Promise.all(myManagedClasses.map((c) => findStudents(c.classId, '', includeLeft))).then((lots) => lots.flat())
-          : Promise.resolve([] as StudentDetail[]))
-      : findStudents(classId || null, '', includeLeft);
+    const loadStudents = archiveSession
+      ? loadArchiveCohort(archiveSession, maySeeMoney).then((cohort) => {
+          const myIds = new Set(myManagedClasses.map((c) => c.classId));
+          return cohort.filter((s) => {
+            if (isClassTeacherOnly && !myIds.has(s.classId)) return false;
+            if (classId && s.classId !== classId) return false;
+            if (!includeLeft) {
+              const st = normalStudentStatus(s);
+              if (st === 'Pending' || st === 'Left on TC') return false;
+            }
+            return true;
+          });
+        })
+      : isClassTeacherOnly
+        ? (classId
+          ? findStudents(classId, '', includeLeft)
+          : myManagedClasses.length > 0
+            ? Promise.all(myManagedClasses.map((c) => findStudents(c.classId, '', includeLeft))).then((lots) => lots.flat())
+            : Promise.resolve([] as StudentDetail[]))
+        : findStudents(classId || null, '', includeLeft);
     loadStudents
       .then((r) => {
         if (!live) return;
-        const scoped = isClassTeacherOnly
+        const scoped = !archiveSession && isClassTeacherOnly
           ? r.filter((s) => studentMatchesSession(s.session, activeSession))
           : r;
         setAllRows(scoped);
@@ -195,7 +209,7 @@ export default function Students() {
       .catch(() => { if (live) setProblem('Could not read the student list.'); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [classId, includeLeft, isClassTeacherOnly, classesLoaded, classes, activeSession]);
+  }, [classId, includeLeft, isClassTeacherOnly, classesLoaded, classes, activeSession, archiveSession, maySeeMoney]);
 
   const options = useMemo(() => filterOptionsFor(allRows), [allRows]);
   const rows = useMemo(() => filterStudents(allRows, filters), [allRows, filters]);
@@ -217,15 +231,18 @@ export default function Students() {
     let live = true;
     setExtras(true);
     const today = todayInDhaka();
-    const from = since === 'year'
-      ? effectiveAttendanceStartDate(today, schoolSettings)
-      : effectiveAttendanceMonthStart(today, schoolSettings);
-    marksBetween(classId, from, today)
+    const to = archiveSession ? `${archiveSession}-12-31` : today;
+    const from = archiveSession
+      ? (since === 'year' ? `${archiveSession}-01-01` : `${archiveSession}-12-01`)
+      : (since === 'year'
+        ? effectiveAttendanceStartDate(today, schoolSettings)
+        : effectiveAttendanceMonthStart(today, schoolSettings));
+    marksBetween(classId, from, to)
       .then((m) => { if (live) setAttendance(attendanceTotals(allRows, m)); })
       .catch(() => { if (live) setProblem('The list is here, but attendance could not be read.'); })
       .finally(() => { if (live) setExtras(false); });
     return () => { live = false; };
-  }, [classId, allRows, since, schoolSettings]);
+  }, [classId, allRows, since, schoolSettings, archiveSession]);
 
   // The money, for anybody allowed to see it. Three queries however many
   // students are listed, so this one does not need a section first.
@@ -287,7 +304,7 @@ export default function Students() {
     <div className="wrap">
       <div className="card">
         <h1>Students</h1>
-        <h2>{busy ? 'Searching…' : headingCount}</h2>
+        <h2>{archiveSession ? `Session ${archiveSession} · ` : ''}{busy ? 'Searching…' : headingCount}</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
@@ -310,8 +327,8 @@ export default function Students() {
             <label htmlFor="since">Attendance</label>
             <select id="since" value={since}
                     onChange={(e) => setSince(e.target.value as 'month' | 'year')}>
-              <option value="month">This month</option>
-              <option value="year">This year</option>
+              <option value="month">{archiveSession ? `Dec ${archiveSession}` : 'This month'}</option>
+              <option value="year">{archiveSession ? `Full ${archiveSession}` : 'This year'}</option>
             </select>
           </div>
         </div>
@@ -477,7 +494,7 @@ export default function Students() {
           </p>
         )}
 
-        {(mayEdit || mayAddScoped) && (
+        {!archiveSession && (mayEdit || mayAddScoped) && (
           <p style={{ marginTop: 14, marginBottom: 0 }}>
             <Link to="/students/new">Add a student</Link>
             {' · '}

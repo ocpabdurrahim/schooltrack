@@ -30,6 +30,8 @@ import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
+import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
+import io.github.ocpabdurrahim.schooltrack.data.FeesRepository
 import io.github.ocpabdurrahim.schooltrack.data.Holiday
 import io.github.ocpabdurrahim.schooltrack.data.MAX_HOLIDAY_RANGE_DAYS
 import io.github.ocpabdurrahim.schooltrack.data.MonthlyRow
@@ -43,6 +45,7 @@ import io.github.ocpabdurrahim.schooltrack.data.datesInRange
 import io.github.ocpabdurrahim.schooltrack.data.forReport
 import io.github.ocpabdurrahim.schooltrack.data.holidayMap
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.loadArchiveCohort
 import io.github.ocpabdurrahim.schooltrack.data.monthlySheet
 import io.github.ocpabdurrahim.schooltrack.data.percentText
 import io.github.ocpabdurrahim.schooltrack.data.visibleClassesFor
@@ -68,27 +71,47 @@ private fun monthNow(): String = java.time.YearMonth.now().toString()
 fun MonthlySheetScreen(
     onBack: () -> Unit,
     access: Access? = null,
+    archiveSession: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
     admin: AdminRepository = remember { AdminRepository() },
+    exams: ExamsRepository = remember { ExamsRepository() },
+    fees: FeesRepository = remember { FeesRepository() },
 ) {
     val lang by AppI18n.lang.collectAsState()
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var settings by remember { mutableStateOf<SchoolSettings?>(null) }
+    var archiveCohort by remember { mutableStateOf<List<StudentDetail>?>(null) }
     var classId by remember { mutableStateOf("") }
-    var month by remember { mutableStateOf(monthNow()) }
+    var month by remember(archiveSession) { mutableStateOf(archiveSession?.let { "$it-12" } ?: monthNow()) }
     var rows by remember { mutableStateOf<List<MonthlyRow>>(emptyList()) }
     var holidays by remember { mutableStateOf<List<Holiday>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(access) {
+    LaunchedEffect(access, archiveSession) {
         try {
             val loaded = attendance.listClasses()
             classes = if (access != null) access.visibleClassesFor(loaded) { it.classTeacher } else loaded
             settings = admin.getSettings()
-            classId = classes.firstOrNull()?.classId.orEmpty()
+            archiveCohort = if (archiveSession != null) {
+                loadArchiveCohort(
+                    sessionYear = archiveSession,
+                    includePayments = false,
+                    peopleRepo = people,
+                    examsRepo = exams,
+                    attReportsRepo = reports,
+                    feesRepo = fees,
+                    admin = admin,
+                )
+            } else {
+                null
+            }
+            if (classId.isEmpty() || classes.none { it.classId == classId }) {
+                classId = classes.firstOrNull()?.classId.orEmpty()
+            }
             if (access?.isClassTeacherRole == true && classes.isEmpty()) {
                 problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
             }
@@ -98,12 +121,17 @@ fun MonthlySheetScreen(
         busy = false
     }
 
-    LaunchedEffect(classId, month) {
+    LaunchedEffect(classId, month, archiveSession, archiveCohort) {
         if (classId.isEmpty()) return@LaunchedEffect
+        if (archiveSession != null && archiveCohort == null) return@LaunchedEffect
         busy = true
         try {
             holidays = reports.listHolidays("$month-01", "$month-31")
-            val roll = people.findStudents(classId, "")
+            val roll = if (archiveSession != null && archiveCohort != null) {
+                archiveCohort!!.filter { it.classId == classId }
+            } else {
+                people.findStudents(classId, "")
+            }
             rows = monthlySheet(roll.map { it.forReport() }, reports.marksForMonth(classId, month))
             problem = ""
         } catch (_: Exception) {
@@ -118,9 +146,13 @@ fun MonthlySheetScreen(
 
     AdminScaffold(
         "Monthly attendance",
-        classes.firstOrNull { it.classId == classId }?.displayName,
+        listOfNotNull(
+            archiveSession?.let { "Session $it" },
+            classes.firstOrNull { it.classId == classId }?.displayName,
+        ).joinToString(" · ").ifBlank { null },
         onBack,
     ) {
+        headerContent?.invoke()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Picker("Section", classes.map { it.classId to it.displayName }, classId) {
@@ -240,27 +272,48 @@ fun LowAttendanceScreen(
     onOpenStudent: (String) -> Unit,
     onBack: () -> Unit,
     access: Access? = null,
+    archiveSession: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
+    admin: AdminRepository = remember { AdminRepository() },
+    exams: ExamsRepository = remember { ExamsRepository() },
+    fees: FeesRepository = remember { FeesRepository() },
 ) {
     val lang by AppI18n.lang.collectAsState()
     val isClassTeacherOnly = access?.isClassTeacherRole == true
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
+    var archiveCohort by remember { mutableStateOf<List<StudentDetail>?>(null) }
     var classId by remember { mutableStateOf("") }          // "" = every section
-    var month by remember { mutableStateOf(monthNow()) }
+    var month by remember(archiveSession) { mutableStateOf(archiveSession?.let { "$it-12" } ?: monthNow()) }
     var threshold by remember { mutableStateOf("75") }
     var rows by remember { mutableStateOf<List<MonthlyRow>>(emptyList()) }
     var detail by remember { mutableStateOf<Map<String, StudentDetail>>(emptyMap()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(access) {
+    LaunchedEffect(access, archiveSession) {
         try {
             val loaded = attendance.listClasses()
             classes = if (access != null) access.visibleClassesFor(loaded) { it.classTeacher } else loaded
+            archiveCohort = if (archiveSession != null) {
+                loadArchiveCohort(
+                    sessionYear = archiveSession,
+                    includePayments = false,
+                    peopleRepo = people,
+                    examsRepo = exams,
+                    attReportsRepo = reports,
+                    feesRepo = fees,
+                    admin = admin,
+                )
+            } else {
+                null
+            }
             if (isClassTeacherOnly) {
-                classId = classes.firstOrNull()?.classId.orEmpty()
+                if (classId.isEmpty() || classes.none { it.classId == classId }) {
+                    classId = classes.firstOrNull()?.classId.orEmpty()
+                }
                 if (classes.isEmpty()) {
                     problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
                 }
@@ -271,8 +324,9 @@ fun LowAttendanceScreen(
         busy = false
     }
 
-    LaunchedEffect(classes, classId, month) {
+    LaunchedEffect(classes, classId, month, archiveSession, archiveCohort) {
         if (classes.isEmpty()) return@LaunchedEffect
+        if (archiveSession != null && archiveCohort == null) return@LaunchedEffect
         busy = true
         try {
             val wanted = if (classId.isEmpty()) classes else classes.filter {
@@ -281,7 +335,11 @@ fun LowAttendanceScreen(
             val all = mutableListOf<MonthlyRow>()
             val seen = mutableMapOf<String, StudentDetail>()
             for (c in wanted) {
-                val roll = people.findStudents(c.classId, "")
+                val roll = if (archiveSession != null && archiveCohort != null) {
+                    archiveCohort!!.filter { it.classId == c.classId }
+                } else {
+                    people.findStudents(c.classId, "")
+                }
                 roll.forEach { seen[it.studentId] = it }
                 all += monthlySheet(
                     roll.map { it.forReport() },
@@ -301,7 +359,12 @@ fun LowAttendanceScreen(
     val listed = belowThreshold(rows, limit)
     val unmarked = rows.count { it.marked == 0 }
 
-    AdminScaffold("Low attendance", "Below $threshold% in $month", onBack) {
+    AdminScaffold(
+        "Low attendance",
+        listOfNotNull(archiveSession?.let { "Session $it" }, "Below $threshold% in $month").joinToString(" · "),
+        onBack,
+    ) {
+        headerContent?.invoke()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 val sectionOptions = buildList {

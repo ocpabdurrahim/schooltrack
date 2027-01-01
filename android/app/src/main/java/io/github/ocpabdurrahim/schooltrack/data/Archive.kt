@@ -62,6 +62,19 @@ fun defaultArchiveSession(years: List<String>, currentSessionYear: String): Stri
     return currentSessionYear.ifBlank { sorted.firstOrNull().orEmpty() }
 }
 
+/** Previous academic sessions strictly before [currentSessionYear], newest first. */
+fun previousSessionYears(years: List<String>, currentSessionYear: String): List<String> {
+    val curNorm = normalizeSessionYear(currentSessionYear, "")
+        .ifBlank { Regex("\\b(\\d{4})\\b").find(currentSessionYear)?.groupValues?.get(1) ?: currentSessionYear }
+        .trim()
+    val curNum = curNorm.toIntOrNull()
+    val prev = years.filter { y ->
+        val n = y.toIntOrNull()
+        if (n != null && curNum != null) n < curNum else y != curNorm
+    }
+    return prev.ifEmpty { years }.sortedByDescending { it.toIntOrNull() ?: 0 }
+}
+
 private fun matchClassLabel(label: String, classes: List<ClassRow>): ClassRow? {
     val clean = label.trim().lowercase()
     if (clean.isEmpty()) return null
@@ -268,5 +281,49 @@ fun archiveFeeSummary(
         unpaidBilled = (unpaid * 100.0).roundToLong() / 100.0,
         byHead = byHead.entries.sortedByDescending { it.value }.map { it.key to it.value },
         byStudentPaid = byStudent,
+    )
+}
+
+/** Loads and reconstructs the student cohort for [sessionYear]. */
+suspend fun loadArchiveCohort(
+    sessionYear: String,
+    includePayments: Boolean,
+    admin: AdminRepository = AdminRepository(),
+    examsRepo: ExamsRepository = ExamsRepository(),
+    feesRepo: FeesRepository = FeesRepository(),
+    peopleRepo: PeopleRepository = PeopleRepository(),
+    attReportsRepo: AttendanceReportsRepository = AttendanceReportsRepository(),
+    classesInput: List<ClassRow>? = null,
+): List<StudentDetail> {
+    if (sessionYear.isBlank()) return emptyList()
+    val classes = classesInput ?: admin.listAllClasses()
+    val allExams = runCatching { examsRepo.listExams() }.getOrDefault(emptyList())
+    val allStudents = peopleRepo.findStudents(null, "", includeLeft = true)
+    val payments = if (includePayments) {
+        runCatching { feesRepo.listAllPayments() }.getOrDefault(emptyList())
+    } else {
+        emptyList()
+    }
+    val sessionExams = allExams.filter { it.examYear.trim() == sessionYear }
+    val marks = sessionExams.flatMap { e ->
+        runCatching { examsRepo.marksForExam(e.examId) }.getOrDefault(emptyList())
+    }
+    val attByStudent = linkedMapOf<String, String>()
+    for (c in classes) {
+        val list = runCatching {
+            attReportsRepo.marksBetween(c.classId, "$sessionYear-01-01", "$sessionYear-12-31")
+        }.getOrDefault(emptyList())
+        for (m in list) {
+            attByStudent.putIfAbsent(m.studentId, c.classId)
+        }
+    }
+    return archiveStudentsForSession(
+        sessionYear = sessionYear,
+        isCurrentSession = false,
+        allStudents = allStudents,
+        classes = classes,
+        sessionMarks = marks,
+        sessionPayments = payments.filter { p -> p.lines.any { it.sessionYear == sessionYear } },
+        attendanceClassByStudent = attByStudent,
     )
 }

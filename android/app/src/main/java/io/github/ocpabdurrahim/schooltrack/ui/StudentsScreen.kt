@@ -72,12 +72,14 @@ import io.github.ocpabdurrahim.schooltrack.data.filterOptionsFor
 import io.github.ocpabdurrahim.schooltrack.data.filterStudents
 import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.loadArchiveCohort
 import io.github.ocpabdurrahim.schooltrack.data.managedClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.normalGroup
 import io.github.ocpabdurrahim.schooltrack.data.normalPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.normalReligion
 import io.github.ocpabdurrahim.schooltrack.data.normalSex
+import io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.sexLabel
 import io.github.ocpabdurrahim.schooltrack.data.studentMatchesSession
@@ -91,6 +93,8 @@ fun StudentsScreen(
     onBack: () -> Unit,
     canSeeMoney: Boolean = false,
     access: Access? = null,
+    archiveSession: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
     reports: AttendanceReportsRepository = remember { AttendanceReportsRepository() },
@@ -133,7 +137,7 @@ fun StudentsScreen(
         classes
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(archiveSession) {
         try {
             val loaded = attendance.listClasses()
             classes = loaded
@@ -144,19 +148,40 @@ fun StudentsScreen(
             problem = "Could not read the class list."
         }
         schoolSettings = runCatching { admin.getSettings() }.getOrNull()
-        activeSession = normalizeSessionYear(schoolSettings?.sessionLabel, "")
+        activeSession = archiveSession ?: normalizeSessionYear(schoolSettings?.sessionLabel, "")
         classesLoaded = true
         subjects = try { exams.listSubjects() } catch (_: Exception) { emptyList() }
     }
 
     // Fetch once per section / active-toggle; typing and attribute filters run
     // in memory over the loaded list so narrowing costs zero extra reads.
-    LaunchedEffect(selected, includeLeft, classesLoaded, isClassTeacherOnly, activeSession) {
-        if (isClassTeacherOnly && !classesLoaded) return@LaunchedEffect
+    LaunchedEffect(selected, includeLeft, classesLoaded, isClassTeacherOnly, activeSession, archiveSession) {
+        if ((isClassTeacherOnly || archiveSession != null) && !classesLoaded) return@LaunchedEffect
         busy = true
         problem = ""
         try {
-            val loadedRows = if (isClassTeacherOnly) {
+            val loadedRows = if (archiveSession != null) {
+                val cohort = loadArchiveCohort(
+                    sessionYear = archiveSession,
+                    includePayments = canSeeMoney,
+                    peopleRepo = people,
+                    examsRepo = exams,
+                    attReportsRepo = reports,
+                    feesRepo = fees,
+                    admin = admin,
+                )
+                val myIds = managedClasses.map { it.classId }.toSet()
+                cohort.filter { s ->
+                    if (isClassTeacherOnly && s.classId !in myIds) return@filter false
+                    val pick = selected
+                    if (pick != null && s.classId != pick.classId) return@filter false
+                    if (!includeLeft) {
+                        val st = normalStudentStatus(s.status, s.studentStatus)
+                        if (st == "Pending" || st == "Left on TC") return@filter false
+                    }
+                    true
+                }
+            } else if (isClassTeacherOnly) {
                 val pick = selected
                 when {
                     pick != null -> people.findStudents(pick.classId, "", includeLeft)
@@ -168,7 +193,7 @@ fun StudentsScreen(
             } else {
                 people.findStudents(selected?.classId, "", includeLeft)
             }
-            allRows = if (isClassTeacherOnly) {
+            allRows = if (archiveSession == null && isClassTeacherOnly) {
                 loadedRows.filter { studentMatchesSession(it.session, activeSession) }
             } else {
                 loadedRows
@@ -190,20 +215,22 @@ fun StudentsScreen(
     // Attendance, once there is a section to fetch it for: one query for the
     // whole section, so a figure per student costs nothing extra. A year of
     // marks for the whole school is not worth pulling to decorate a list.
-    LaunchedEffect(selected, allRows, thisYear, schoolSettings) {
+    LaunchedEffect(selected, allRows, thisYear, schoolSettings, archiveSession) {
         val section = selected
         if (section == null || allRows.isEmpty()) {
             totals = emptyMap()
             return@LaunchedEffect
         }
         totals = try {
-            val today = attendance.todayInDhaka()
-            val from = if (thisYear) {
-                effectiveAttendanceStartDate(today, schoolSettings)
+            val to = archiveSession?.let { "$it-12-31" } ?: attendance.todayInDhaka()
+            val from = if (archiveSession != null) {
+                if (thisYear) "$archiveSession-01-01" else "$archiveSession-12-01"
+            } else if (thisYear) {
+                effectiveAttendanceStartDate(to, schoolSettings)
             } else {
-                effectiveAttendanceMonthStart(today, schoolSettings)
+                effectiveAttendanceMonthStart(to, schoolSettings)
             }
-            val marks = reports.marksBetween(section.classId, from, today)
+            val marks = reports.marksBetween(section.classId, from, to)
             attendanceTotals(
                 allRows.map { it.studentId },
                 marks.map { Triple(it.studentId, it.date, it.status) },
@@ -255,15 +282,19 @@ fun StudentsScreen(
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Students", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                if (archiveSession != null) "Students · Session $archiveSession" else "Students",
+                style = MaterialTheme.typography.headlineSmall,
+            )
             Spacer(Modifier.weight(1f))
-            val showAdd = onAdd != null && (
+            val showAdd = archiveSession == null && onAdd != null && (
                 access == null || !access.isClassTeacherRole ||
                     access.managedClassesFor(classes) { it.classTeacher }.isNotEmpty()
                 )
             if (showAdd) TextButton(onClick = onAdd!!) { Text("Add") }
             TextButton(onClick = onBack) { Text("Back") }
         }
+        headerContent?.invoke()
 
         OutlinedTextField(
             value = filters.text,
@@ -313,12 +344,12 @@ fun StudentsScreen(
             FilterChip(
                 selected = !thisYear,
                 onClick = { thisYear = false },
-                label = { Text("This month") },
+                label = { Text(archiveSession?.let { "Dec $it" } ?: "This month") },
             )
             FilterChip(
                 selected = thisYear,
                 onClick = { thisYear = true },
-                label = { Text("This year") },
+                label = { Text(archiveSession?.let { "Full $it" } ?: "This year") },
             )
             FilterChip(
                 selected = showFilters || filterCount > 0,

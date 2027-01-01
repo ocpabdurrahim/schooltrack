@@ -36,7 +36,7 @@ import { bi, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayName, subjec
  * The arithmetic is progress.ts, twinned with the phone. What is here is the
  * sheet: who to compare, and how it prints.
  */
-export default function ProgressReport() {
+export default function ProgressReport({ archiveSession }: { archiveSession?: string } = {}) {
   const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -68,13 +68,16 @@ export default function ProgressReport() {
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
+    setBusy(true);
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, settings]) => {
         const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
         const scopedClasses = isCt
           ? visibleClassesFor(access, c.filter((x) => x.active !== false))
           : c;
-        const scopedExams = examsForActiveSession(e, settings?.sessionLabel, String(new Date().getFullYear()));
+        const scopedExams = archiveSession
+          ? e.filter((ex) => ex.examYear.trim() === archiveSession)
+          : examsForActiveSession(e, settings?.sessionLabel, String(new Date().getFullYear()));
         setExams(scopedExams); setSubjects(s); setClasses(scopedClasses); setSchool(settings);
         // listExams is newest first, so the later exam is the first of them
         // and the earlier one the next: the pair a school usually wants.
@@ -87,7 +90,7 @@ export default function ProgressReport() {
       })
       .catch(() => setProblem('Could not read the exams.'))
       .finally(() => setBusy(false));
-  }, [access]);
+  }, [access, archiveSession]);
 
   useEffect(() => {
     if (!beforeId || !afterId || !classId) {
@@ -166,9 +169,15 @@ export default function ProgressReport() {
       <div className="card no-print">
         <h1>Progress report</h1>
         <h2>
+          {archiveSession ? `Session ${archiveSession} · ` : ''}
           Two exams side by side, one sheet per student
           {section ? ` · ${section.displayName}` : ''}
         </h2>
+        {!busy && exams.length === 0 && archiveSession && (
+          <p style={{ color: 'var(--muted)', fontSize: 13.5, marginTop: 4 }}>
+            No exams found for Session {archiveSession}.
+          </p>
+        )}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>

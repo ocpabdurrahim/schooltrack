@@ -65,6 +65,8 @@ import io.github.ocpabdurrahim.schooltrack.data.visibleClassesFor
 @Composable
 fun ProgressScreen(
     access: Access? = null,
+    archiveSession: String? = null,
+    headerContent: (@Composable () -> Unit)? = null,
     repo: ExamsRepository = remember { ExamsRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
     classesRepo: AttendanceRepository = remember { AttendanceRepository() },
@@ -87,7 +89,7 @@ fun ProgressScreen(
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
 
-    LaunchedEffect(access) {
+    LaunchedEffect(access, archiveSession) {
         val loadedSettings = admin.getSettings()
         settings = loadedSettings
         try {
@@ -103,11 +105,15 @@ fun ProgressScreen(
             } else {
                 baseClasses
             }
-            exams = examsForActiveSession(
-                allExams,
-                loadedSettings?.sessionLabel,
-                java.time.Year.now().value.toString(),
-            )
+            exams = if (archiveSession != null) {
+                allExams.filter { it.examYear.trim() == archiveSession }
+            } else {
+                examsForActiveSession(
+                    allExams,
+                    loadedSettings?.sessionLabel,
+                    java.time.Year.now().value.toString(),
+                )
+            }
             // listExams is newest first, so the later exam is the first of
             // them and the earlier one the next: the pair usually wanted.
             afterId = exams.firstOrNull()?.examId.orEmpty()
@@ -115,6 +121,13 @@ fun ProgressScreen(
             classId = classes.firstOrNull()?.classId.orEmpty()
             if (isCt && classes.isEmpty()) {
                 problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
+            } else if (exams.isEmpty() && archiveSession != null) {
+                before = emptyList()
+                after = emptyList()
+                attendanceByStudent = emptyMap()
+                problem = "No exams found for Session $archiveSession."
+            } else {
+                problem = ""
             }
         } catch (_: Exception) {
             problem = "Could not read the exams."
@@ -123,7 +136,12 @@ fun ProgressScreen(
     }
 
     LaunchedEffect(beforeId, afterId, classId, subjects, exams, classes) {
-        if (beforeId.isBlank() || afterId.isBlank() || classId.isBlank()) return@LaunchedEffect
+        if (beforeId.isBlank() || afterId.isBlank() || classId.isBlank()) {
+            before = emptyList()
+            after = emptyList()
+            attendanceByStudent = emptyMap()
+            return@LaunchedEffect
+        }
         busy = true
         try {
             val roll = people.findStudents(classId, "")
@@ -203,11 +221,15 @@ fun ProgressScreen(
     AdminScaffold(
         "Progress report",
         listOfNotNull(
-            earlier?.let { it.examName + " " + it.examYear },
-            later?.let { it.examName + " " + it.examYear },
-        ).joinToString(" → ").ifBlank { "Pick two exams" },
+            archiveSession?.let { "Session $it" },
+            listOfNotNull(
+                earlier?.let { it.examName + " " + it.examYear },
+                later?.let { it.examName + " " + it.examYear },
+            ).joinToString(" → ").ifBlank { null },
+        ).joinToString(" · ").ifBlank { "Pick two exams" },
         onBack,
     ) {
+        headerContent?.invoke()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Picker(
