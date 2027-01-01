@@ -3,7 +3,7 @@ import type { Component, Parts, SubjectMark } from './grading';
 import type { StudentResult } from './exams';
 import { combineUnits, tabulate } from './grading';
 import {
-  EVEN, examSummary, filterProgressResults, highestByPaper, highestBySubject, overallPercent,
+  EVEN, combinedRankings, examSummary, filterProgressResults, highestByPaper, highestBySubject, overallPercent,
   pctText, progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from './progress';
 
@@ -603,5 +603,31 @@ describe('progress report filtering and merit sorting', () => {
         highestAfter: 80,
       },
     ]);
+  });
+
+  it('ranks a student who sat both exams above one who skipped the earlier exam when combined', () => {
+    // Roll 3 skipped Half Yearly, scored 80% in Annual (ranks 1st on Annual alone).
+    // Roll 4 sat both: 70% in Half Yearly + 75% in Annual (ranks 2nd on Annual alone).
+    // At 30% Half Yearly + 70% Annual: Roll 4 = 73.5%, Roll 3 = 56.0%.
+    const roll3After = exam(80, 80, 80); // 240/300 = 80%, GPA 5
+    const roll4Before = exam(70, 70, 70); // 210/300 = 70%, GPA 4
+    const roll4After = exam(75, 75, 75); // 225/300 = 75%, GPA 4
+    const emptyBefore = tabulate([sub('BANGLA', null), sub('ENGLISH', null), sub('MATHEMATICS', null)]);
+
+    const r3 = mkRow(3, 'Roll Three', roll3After, 1, 5, 240);
+    const r4 = mkRow(4, 'Roll Four', roll4After, 2, 4, 225);
+    const b3 = mkRow(3, 'Roll Three', emptyBefore, 2, 0, 0);
+    const b4 = mkRow(4, 'Roll Four', roll4Before, 1, 4, 210);
+
+    const w = { before: 30, after: 70 };
+    const ranked = combinedRankings([r3, r4], [b3, b4], w);
+    expect(ranked.get('S4')?.position).toBe(1);
+    expect(ranked.get('S4')?.combinedPercent).toBeCloseTo(73.5, 4);
+    expect(ranked.get('S3')?.position).toBe(2);
+    expect(ranked.get('S3')?.combinedPercent).toBeCloseTo(56.0, 4);
+    expect(ranked.get('S3')?.satBefore).toBe(false);
+
+    const sorted = sortProgressResults([r3, r4], [b3, b4], 'merit-combined', w);
+    expect(sorted.map((x) => x.student.rollNo)).toEqual([4, 3]);
   });
 });

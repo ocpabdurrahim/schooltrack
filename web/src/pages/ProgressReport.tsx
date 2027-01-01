@@ -18,8 +18,8 @@ import {
 } from '../data/exams';
 import { gpaText } from '../data/grading';
 import {
-  type Progress, type ProgressSort, type Weights,
-  examSummary, filterProgressResults, highestByPaper, highestBySubject, overallPercent,
+  type CombinedRanking, type Progress, type ProgressSort, type Weights,
+  combinedRankings, examSummary, filterProgressResults, highestByPaper, highestBySubject, overallPercent,
   pctText, progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from '../data/progress';
 import { findStudents } from '../data/people';
@@ -155,7 +155,8 @@ export default function ProgressReport() {
     hideAfterAbsent,
     hideAfterUnentered,
   });
-  const wanted = sortProgressResults(visible, before, sortBy);
+  const combinedById = combined ? combinedRankings(after, before, weights) : null;
+  const wanted = sortProgressResults(visible, before, sortBy, combined ? weights : null);
   const hiddenCount = base.length - wanted.length;
   const beforeById = new Map(before.map((b) => [b.student.studentId, b]));
   const highestBefore = highestBySubject(before);
@@ -210,6 +211,7 @@ export default function ProgressReport() {
             <label htmlFor="pgs">Sort by</label>
             <select id="pgs" value={sortBy} onChange={(e) => setSortBy(e.target.value as ProgressSort)}>
               <option value="roll">Roll number</option>
+              {combined && <option value="merit-combined">Merit list (combined)</option>}
               <option value="merit-after">Merit list (later exam)</option>
               <option value="merit-before">Merit list (earlier exam)</option>
             </select>
@@ -260,7 +262,15 @@ export default function ProgressReport() {
               marginBottom: combined ? 6 : 0,
             }}>
               <input type="checkbox" checked={combined} style={{ width: 'auto', margin: 0 }}
-                     onChange={(e) => setCombined(e.target.checked)} />
+                     onChange={(e) => {
+                       const next = e.target.checked;
+                       setCombined(next);
+                       if (next) {
+                         setSortBy((cur) => (cur === 'merit-after' || cur === 'roll' ? 'merit-combined' : cur));
+                       } else if (sortBy === 'merit-combined') {
+                         setSortBy('merit-after');
+                       }
+                     }} />
               <span>Count a percentage from both exams</span>
             </label>
           </div>
@@ -347,6 +357,7 @@ export default function ProgressReport() {
             later={later}
             school={school}
             weights={combined ? weights : null}
+            combinedRank={combinedById?.get(r.student.studentId) ?? null}
             attendance={attendanceByStudent.get(r.student.studentId) ?? null}
           />
         );
@@ -380,7 +391,7 @@ const examLabel = (e?: Exam) => (e ? `${e.examName} ${e.examYear}` : '—');
  * own result sheet printed, so the two documents cannot disagree.
  */
 function Report({
-  result, was, progress, earlier, later, school, weights, attendance,
+  result, was, progress, earlier, later, school, weights, combinedRank, attendance,
 }: {
   result: StudentResult;
   /** The same student in the earlier exam, or null if they did not sit it. */
@@ -391,6 +402,7 @@ function Report({
   school: SchoolSettings | null;
   /** Null when the combined percentage is switched off. */
   weights: Weights | null;
+  combinedRank: CombinedRanking | null;
   attendance: AttendanceStats | null;
 }) {
   const { student } = result;
@@ -661,6 +673,24 @@ function Report({
                 <td style={bdC}>{tr(row.s.result, lang)}</td>
               </tr>
             ))}
+            {weights && combinedRank && (
+              <tr>
+                <td style={bd}>
+                  {bi(
+                    `Combined (${weights.before}% + ${weights.after}%)`,
+                    `সম্মিলিত (${fmtNum(weights.before, lang)}% + ${fmtNum(weights.after, lang)}%)`,
+                    lang,
+                  )}
+                </td>
+                <td style={bdC}>
+                  {fmtNum(combinedRank.combinedMarks.toFixed(1).replace(/\.0$/, ''), lang)} ({fmtNum(pctText(combinedRank.combinedPercent), lang)})
+                </td>
+                <td style={bdC}>—</td>
+                <td style={bdC}>—</td>
+                <td style={bdC}>{fmtNum(combinedRank.position, lang)}</td>
+                <td style={bdC}>{tr(combinedRank.failedAfter === 0 ? 'Passed' : 'Failed', lang)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
 
@@ -716,7 +746,18 @@ function Report({
             )}
             {weights && (
               <strong style={{ marginLeft: 14 }}>
-                {bi('Combined:', 'সম্মিলিত:', lang)} {fmtNum(pctText(overallPercent(p, weights)), lang)}
+                {bi('Combined:', 'সম্মিলিত:', lang)}{' '}
+                {fmtNum(
+                  pctText(combinedRank ? combinedRank.combinedPercent : overallPercent(p, weights)),
+                  lang,
+                )}
+                {combinedRank && (
+                  <>
+                    {' · '}
+                    {bi('Combined Position:', 'সম্মিলিত মেধাক্রম:', lang)}{' '}
+                    {fmtNum(combinedRank.position, lang)}
+                  </>
+                )}
               </strong>
             )}
           </span>

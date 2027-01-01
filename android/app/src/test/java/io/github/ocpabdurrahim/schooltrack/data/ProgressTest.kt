@@ -674,4 +674,30 @@ class ProgressTest {
         assertEquals(72.0, eng.papers[1].highestBefore!!, 1e-9)
         assertEquals(80.0, eng.papers[1].highestAfter!!, 1e-9)
     }
+
+    @Test
+    fun combinedRankingsOrdersStudentWhoSatBothAboveOneWhoSkippedEarlierExam() {
+        val roll3After = exam(80.0, 80.0, 80.0)
+        val roll4Before = exam(70.0, 70.0, 70.0)
+        val roll4After = exam(75.0, 75.0, 75.0)
+        val emptyBefore = tabulate(
+            listOf(sub("BANGLA", null), sub("ENGLISH", null), sub("MATHEMATICS", null)),
+        )
+
+        val r3 = studentRow(3L, "Roll Three", roll3After, 1, 5.0, 240.0)
+        val r4 = studentRow(4L, "Roll Four", roll4After, 2, 4.0, 225.0)
+        val b3 = studentRow(3L, "Roll Three", emptyBefore, 2, 0.0, 0.0)
+        val b4 = studentRow(4L, "Roll Four", roll4Before, 1, 4.0, 210.0)
+
+        val w = Weights(30.0, 70.0)
+        val ranked = combinedRankings(listOf(r3, r4), listOf(b3, b4), w)
+        assertEquals(1, ranked["S4"]?.position)
+        assertEquals(73.5, ranked["S4"]?.combinedPercent ?: 0.0, 1e-4)
+        assertEquals(2, ranked["S3"]?.position)
+        assertEquals(56.0, ranked["S3"]?.combinedPercent ?: 0.0, 1e-4)
+        assertEquals(false, ranked["S3"]?.satBefore)
+
+        val sorted = sortProgressResults(listOf(r3, r4), listOf(b3, b4), ProgressSort.MERIT_COMBINED, w)
+        assertEquals(listOf(4L, 3L), sorted.map { it.student.rollNo })
+    }
 }

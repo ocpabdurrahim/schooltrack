@@ -538,7 +538,7 @@ export type ProgressFilter = {
   hideUnentered?: boolean;
 };
 
-export type ProgressSort = 'roll' | 'merit-after' | 'merit-before';
+export type ProgressSort = 'roll' | 'merit-after' | 'merit-before' | 'merit-combined';
 
 /** True if any subject in this exam was marked absent. */
 export function hasAbsentSubject(t: Tabulation | null | undefined): boolean {
@@ -626,14 +626,123 @@ export function highestByPaper(results: readonly StudentResult[]): Record<string
   return out;
 }
 
-/** Orders progress results by roll number or by either exam's merit list. */
+export type CombinedRanking = {
+  studentId: string;
+  beforePercent: number;
+  afterPercent: number;
+  combinedPercent: number;
+  beforeMarks: number;
+  afterMarks: number;
+  combinedMarks: number;
+  failedAfter: number;
+  position: number;
+  satBefore: boolean;
+  satAfter: boolean;
+};
+
+function examTotalsForRanking(t: Tabulation | null | undefined): {
+  obtained: number;
+  full: number;
+  pct: number;
+  sat: boolean;
+} {
+  if (!t || !t.subjects.length) {
+    return { obtained: 0, full: 0, pct: 0, sat: false };
+  }
+  let obtained = 0;
+  let full = 0;
+  let sat = false;
+  for (const s of t.subjects) {
+    const hasMark = !s.absent && real(s.total);
+    if (hasMark || s.absent) sat = true;
+    if (!s.isOptional) {
+      full += s.fullMarks;
+      if (hasMark) obtained += s.total as number;
+    } else if (hasMark || s.absent) {
+      full += s.fullMarks;
+      if (hasMark) obtained += s.total as number;
+    }
+  }
+  const pct = sat && full > 0 ? (obtained / full) * 100 : 0;
+  return { obtained: sat ? obtained : 0, full, pct, sat };
+}
+
+/**
+ * Ranks a section across two weighted exams (e.g. 30% Half Yearly + 70% Annual).
+ *
+ * Unlike `overallPercent`, missing the earlier or later exam does not skip the
+ * student — unentered or unsat exam marks count as 0% for that exam's share,
+ * so a student who skipped Half Yearly cannot outrank someone whose combined
+ * two-exam score is higher. Passing the later exam (fewer fails) takes
+ * priority, then higher combined percentage, higher weighted marks, later
+ * exam merit tie-breakers, and finally roll number.
+ */
+export function combinedRankings(
+  after: readonly StudentResult[],
+  before: readonly StudentResult[],
+  weights: Weights,
+): Map<string, CombinedRanking> {
+  const sh = share(weights) ?? { b: 0, a: 1 };
+  const beforeById = new Map(before.map((b) => [b.student.studentId, b]));
+
+  type Entry = CombinedRanking & { row: StudentResult };
+  const entries: Entry[] = after.map((row) => {
+    const was = beforeById.get(row.student.studentId);
+    const bStats = examTotalsForRanking(was?.tabulation);
+    const aStats = examTotalsForRanking(row.tabulation);
+    const combinedPercent = bStats.pct * sh.b + aStats.pct * sh.a;
+    const combinedMarks = bStats.obtained * sh.b + aStats.obtained * sh.a;
+    return {
+      studentId: row.student.studentId,
+      beforePercent: bStats.pct,
+      afterPercent: aStats.pct,
+      combinedPercent,
+      beforeMarks: bStats.obtained,
+      afterMarks: aStats.obtained,
+      combinedMarks,
+      failedAfter: row.merit.failed,
+      position: 0,
+      satBefore: bStats.sat,
+      satAfter: aStats.sat,
+      row,
+    };
+  });
+
+  entries.sort((x, y) => {
+    if (x.failedAfter !== y.failedAfter) return x.failedAfter - y.failedAfter;
+    const xPct = Math.round(x.combinedPercent * 1e6);
+    const yPct = Math.round(y.combinedPercent * 1e6);
+    if (xPct !== yPct) return yPct - xPct;
+    const xMarks = Math.round(x.combinedMarks * 1e6);
+    const yMarks = Math.round(y.combinedMarks * 1e6);
+    if (xMarks !== yMarks) return yMarks - xMarks;
+    return compareMerit(x.row.merit, y.row.merit);
+  });
+
+  const out = new Map<string, CombinedRanking>();
+  entries.forEach((e, idx) => {
+    const { row: _drop, ...ranking } = e;
+    out.set(e.studentId, { ...ranking, position: idx + 1 });
+  });
+  return out;
+}
+
+/** Orders progress results by roll number or by either exam's (or combined) merit list. */
 export function sortProgressResults(
   after: readonly StudentResult[],
   before: readonly StudentResult[],
   sortBy: ProgressSort,
+  weights?: Weights | null,
 ): StudentResult[] {
   if (sortBy === 'roll') {
     return [...after].sort((a, b) => a.student.rollNo - b.student.rollNo);
+  }
+  if (sortBy === 'merit-combined' && weights) {
+    const ranks = combinedRankings(after, before, weights);
+    return [...after].sort(
+      (a, b) => (ranks.get(a.student.studentId)?.position ?? 999999)
+        - (ranks.get(b.student.studentId)?.position ?? 999999),
+    );
   }
   if (sortBy === 'merit-after') {
     return [...after].sort((a, b) => compareMerit(a.merit, b.merit));

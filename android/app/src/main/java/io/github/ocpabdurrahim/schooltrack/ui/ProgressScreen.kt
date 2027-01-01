@@ -30,6 +30,7 @@ import io.github.ocpabdurrahim.schooltrack.data.AttendanceStats
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamsRepository
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
+import io.github.ocpabdurrahim.schooltrack.data.CombinedRanking
 import io.github.ocpabdurrahim.schooltrack.data.Progress
 import io.github.ocpabdurrahim.schooltrack.data.ProgressFilter
 import io.github.ocpabdurrahim.schooltrack.data.ProgressSort
@@ -39,6 +40,7 @@ import io.github.ocpabdurrahim.schooltrack.data.StudentResult
 import io.github.ocpabdurrahim.schooltrack.data.Subject
 import io.github.ocpabdurrahim.schooltrack.data.Weights
 import io.github.ocpabdurrahim.schooltrack.data.attendanceBreakdown
+import io.github.ocpabdurrahim.schooltrack.data.combinedRankings
 import io.github.ocpabdurrahim.schooltrack.data.filterProgressResults
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
@@ -181,6 +183,11 @@ fun ProgressScreen(
     } else {
         null
     }
+    val combinedById = if (weights != null) {
+        combinedRankings(after, before, weights)
+    } else {
+        emptyMap()
+    }
     val visible = filterProgressResults(
         after,
         before,
@@ -191,7 +198,7 @@ fun ProgressScreen(
             hideAfterUnentered = hideAfterUnentered,
         ),
     )
-    val wanted = sortProgressResults(visible, before, sortBy)
+    val wanted = sortProgressResults(visible, before, sortBy, weights)
     val beforeById = before.associateBy { it.student.studentId }
 
     AdminScaffold(
@@ -221,11 +228,12 @@ fun ProgressScreen(
                 ) { classId = it }
                 Picker(
                     "Sort by",
-                    listOf(
-                        ProgressSort.ROLL.name to "Roll number",
-                        ProgressSort.MERIT_AFTER.name to "Merit list (later exam)",
-                        ProgressSort.MERIT_BEFORE.name to "Merit list (earlier exam)",
-                    ),
+                    buildList {
+                        add(ProgressSort.ROLL.name to "Roll number")
+                        if (combined) add(ProgressSort.MERIT_COMBINED.name to "Merit list (combined)")
+                        add(ProgressSort.MERIT_AFTER.name to "Merit list (later exam)")
+                        add(ProgressSort.MERIT_BEFORE.name to "Merit list (earlier exam)")
+                    },
                     sortBy.name,
                 ) { sortBy = ProgressSort.valueOf(it) }
 
@@ -280,7 +288,19 @@ fun ProgressScreen(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = combined, onCheckedChange = { combined = it })
+                    Checkbox(
+                        checked = combined,
+                        onCheckedChange = { next ->
+                            combined = next
+                            if (next) {
+                                if (sortBy == ProgressSort.MERIT_AFTER || sortBy == ProgressSort.ROLL) {
+                                    sortBy = ProgressSort.MERIT_COMBINED
+                                }
+                            } else if (sortBy == ProgressSort.MERIT_COMBINED) {
+                                sortBy = ProgressSort.MERIT_AFTER
+                            }
+                        },
+                    )
                     Text("Count a percentage from both exams")
                 }
                 if (combined) {
@@ -349,6 +369,7 @@ fun ProgressScreen(
                                         posBefore = was?.position,
                                         posAfter = r.position,
                                         attendance = attendanceByStudent[r.student.studentId],
+                                        combinedRank = combinedById[r.student.studentId],
                                     )
                                 }
                                 val clsName = wanted.firstOrNull()?.student?.className.orEmpty()
@@ -382,15 +403,18 @@ fun ProgressScreen(
                             positionBefore = was?.position,
                             positionAfter = r.position,
                         )
+                        val comb = combinedById[r.student.studentId]
                         val rank = when (sortBy) {
+                            ProgressSort.MERIT_COMBINED -> comb?.position
                             ProgressSort.MERIT_AFTER -> r.position
                             ProgressSort.MERIT_BEFORE -> was?.position
-                            ProgressSort.ROLL -> null
+                            ProgressSort.ROLL -> if (weights != null) comb?.position else null
                         }
                         ProgressRow(
                             r,
                             p,
                             weights,
+                            comb,
                             rank,
                             attendanceByStudent[r.student.studentId],
                         ) { onOpenStudent(r.student.studentId) }
@@ -413,6 +437,7 @@ private fun ProgressRow(
     r: StudentResult,
     p: Progress,
     weights: Weights?,
+    combinedRank: CombinedRanking?,
     rank: Int?,
     att: AttendanceStats?,
     onOpen: () -> Unit,
@@ -438,7 +463,10 @@ private fun ProgressRow(
             modifier = Modifier.width(32.dp),
         )
         Column(Modifier.weight(1f)) {
-            Text(r.student.fullName, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                AppI18n.studentDisplayName(r.student.fullName, r.student.fullNameBn, lang),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Text(
                 (rank?.let { "#${AppI18n.fmtNum(it, lang)}  ·  " } ?: "") +
                     "GPA " + gpaText(p.gpaBefore) + " → " + gpaText(p.gpaAfter) +
@@ -463,7 +491,10 @@ private fun ProgressRow(
         Column(horizontalAlignment = Alignment.End) {
             if (weights != null) {
                 Text(
-                    AppI18n.fmtNum(pctText(overallPercent(p, weights)), lang),
+                    AppI18n.fmtNum(
+                        pctText(combinedRank?.combinedPercent ?: overallPercent(p, weights)),
+                        lang,
+                    ),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.bodyMedium,
                 )

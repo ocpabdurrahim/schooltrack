@@ -588,6 +588,7 @@ data class ProgressPrintStudent(
     val posBefore: Int?,
     val posAfter: Int?,
     val attendance: AttendanceStats? = null,
+    val combinedRank: CombinedRanking? = null,
 )
 
 private fun attendanceSummaryTableHtml(stats: AttendanceStats?): String {
@@ -789,8 +790,9 @@ fun progressReportsPrintHtml(
             append("</tbody></table>")
 
             // Summary strip
-            val overallPct = if (!beforeHidden && !afterHidden && weights != null) {
-                pctText(overallPercent(p, weights))
+            val overallPct = if (weights != null) {
+                row.combinedRank?.let { pctText(it.combinedPercent) }
+                    ?: if (!beforeHidden && !afterHidden) pctText(overallPercent(p, weights)) else null
             } else null
 
             append("<table class=\"prg-sum\"><thead><tr>")
@@ -817,6 +819,13 @@ fun progressReportsPrintHtml(
             val posText = if (beforeHidden || afterHidden || p.positionChange == null) "—"
             else "${if (p.positionChange > 0) "+" else ""}${p.positionChange} places"
             append("<td class=\"ctr\">").append(esc(posText)).append(overallPct?.let { " · Combined $it" } ?: "").append("</td></tr>")
+            if (weights != null && row.combinedRank != null) {
+                val cr = row.combinedRank
+                val wRes = if (cr.failedAfter == 0) "Passed" else "Failed"
+                append("<tr><td class=\"lft\">Combined (${trimNum(weights.before)}% + ${trimNum(weights.after)}%)</td>")
+                append("<td class=\"ctr\" colspan=\"2\">${trimNum(cr.combinedMarks)} (${esc(pctText(cr.combinedPercent))})</td>")
+                append("<td class=\"ctr\">Position ${cr.position} · ${esc(wRes)}</td></tr>")
+            }
             append("</tbody></table>")
             append(attendanceSummaryTableHtml(row.attendance))
 

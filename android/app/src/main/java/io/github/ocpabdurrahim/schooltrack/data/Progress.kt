@@ -513,7 +513,7 @@ data class ProgressFilter(
     val hideUnentered: Boolean = false,
 )
 
-enum class ProgressSort { ROLL, MERIT_AFTER, MERIT_BEFORE }
+enum class ProgressSort { ROLL, MERIT_AFTER, MERIT_BEFORE, MERIT_COMBINED }
 
 /** True if any subject in this exam was marked absent. */
 fun hasAbsentSubject(t: Tabulation?): Boolean =
@@ -601,13 +601,122 @@ fun highestByPaper(results: List<StudentResult>): Map<String, Double> {
     return out
 }
 
-/** Orders progress results by roll number or by either exam's merit list. */
+data class CombinedRanking(
+    val studentId: String,
+    val beforePercent: Double,
+    val afterPercent: Double,
+    val combinedPercent: Double,
+    val beforeMarks: Double,
+    val afterMarks: Double,
+    val combinedMarks: Double,
+    val failedAfter: Int,
+    val position: Int,
+    val satBefore: Boolean,
+    val satAfter: Boolean,
+)
+
+private data class ExamStandingStats(
+    val obtained: Double,
+    val full: Double,
+    val pct: Double,
+    val sat: Boolean,
+)
+
+private fun examTotalsForRanking(t: Tabulation?): ExamStandingStats {
+    if (t == null || t.subjects.isEmpty()) {
+        return ExamStandingStats(0.0, 0.0, 0.0, false)
+    }
+    var obtained = 0.0
+    var full = 0.0
+    var sat = false
+    for (s in t.subjects) {
+        val total = s.grade.total
+        val hasMark = !s.mark.absent && real(total)
+        if (hasMark || s.mark.absent) sat = true
+        if (!s.mark.isOptional) {
+            full += s.mark.fullMarks
+            if (hasMark) obtained += total!!
+        } else if (hasMark || s.mark.absent) {
+            full += s.mark.fullMarks
+            if (hasMark) obtained += total!!
+        }
+    }
+    val pct = if (sat && full > 0.0) (obtained / full) * 100.0 else 0.0
+    return ExamStandingStats(if (sat) obtained else 0.0, full, pct, sat)
+}
+
+/**
+ * Ranks a section across two weighted exams (e.g. 30% Half Yearly + 70% Annual).
+ * Missing/unentered exam marks count as 0% for that exam's share.
+ */
+fun combinedRankings(
+    after: List<StudentResult>,
+    before: List<StudentResult>,
+    weights: Weights,
+): Map<String, CombinedRanking> {
+    val sh = share(weights) ?: Pair(0.0, 1.0)
+    val beforeById = before.associateBy { it.student.studentId }
+
+    data class Entry(
+        val ranking: CombinedRanking,
+        val row: StudentResult,
+    )
+
+    val entries = after.map { row ->
+        val was = beforeById[row.student.studentId]
+        val bStats = examTotalsForRanking(was?.tabulation)
+        val aStats = examTotalsForRanking(row.tabulation)
+        val combPct = bStats.pct * sh.first + aStats.pct * sh.second
+        val combMarks = bStats.obtained * sh.first + aStats.obtained * sh.second
+        Entry(
+            ranking = CombinedRanking(
+                studentId = row.student.studentId,
+                beforePercent = bStats.pct,
+                afterPercent = aStats.pct,
+                combinedPercent = combPct,
+                beforeMarks = bStats.obtained,
+                afterMarks = aStats.obtained,
+                combinedMarks = combMarks,
+                failedAfter = row.merit.failed,
+                position = 0,
+                satBefore = bStats.sat,
+                satAfter = aStats.sat,
+            ),
+            row = row,
+        )
+    }.sortedWith { x, y ->
+        val f = x.ranking.failedAfter.compareTo(y.ranking.failedAfter)
+        if (f != 0) return@sortedWith f
+        val xPct = kotlin.math.round(x.ranking.combinedPercent * 1_000_000.0).toLong()
+        val yPct = kotlin.math.round(y.ranking.combinedPercent * 1_000_000.0).toLong()
+        if (xPct != yPct) return@sortedWith yPct.compareTo(xPct)
+        val xMarks = kotlin.math.round(x.ranking.combinedMarks * 1_000_000.0).toLong()
+        val yMarks = kotlin.math.round(y.ranking.combinedMarks * 1_000_000.0).toLong()
+        if (xMarks != yMarks) return@sortedWith yMarks.compareTo(xMarks)
+        compareMerit(x.row.merit, y.row.merit)
+    }
+
+    val out = LinkedHashMap<String, CombinedRanking>(entries.size)
+    entries.forEachIndexed { idx, e ->
+        out[e.ranking.studentId] = e.ranking.copy(position = idx + 1)
+    }
+    return out
+}
+
+/** Orders progress results by roll number or by either exam's (or combined) merit list. */
 fun sortProgressResults(
     after: List<StudentResult>,
     before: List<StudentResult>,
     sortBy: ProgressSort,
+    weights: Weights? = null,
 ): List<StudentResult> = when (sortBy) {
     ProgressSort.ROLL -> after.sortedBy { it.student.rollNo }
+    ProgressSort.MERIT_COMBINED -> if (weights != null) {
+        val ranks = combinedRankings(after, before, weights)
+        after.sortedBy { ranks[it.student.studentId]?.position ?: Int.MAX_VALUE }
+    } else {
+        after.sortedWith { a, b -> compareMerit(a.merit, b.merit) }
+    }
     ProgressSort.MERIT_AFTER -> after.sortedWith { a, b -> compareMerit(a.merit, b.merit) }
     ProgressSort.MERIT_BEFORE -> {
         val byId = before.associateBy { it.student.studentId }
