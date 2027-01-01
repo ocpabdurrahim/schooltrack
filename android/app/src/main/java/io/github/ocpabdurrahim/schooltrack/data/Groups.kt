@@ -76,3 +76,41 @@ fun shortGroup(stored: String?): String {
         else -> v.take(3)
     }
 }
+
+private const val BN_DIGITS = "০১২৩৪৫৬৭৮৯"
+private val JUNIOR_BN_RE = Regex("ষষ্ঠ|সপ্তম|অষ্টম|পঞ্চম|চতুর্থ|তৃতীয়|দ্বিতীয়|প্রথম")
+private val SENIOR_BN_RE = Regex("নবম|দশম")
+private val JUNIOR_ROMAN_RE = Regex("\\b(VIII|VII|VI|IV|V|III|II|I)\\b", RegexOption.IGNORE_CASE)
+private val SENIOR_ROMAN_RE = Regex("\\b(IX|X|XI|XII)\\b", RegexOption.IGNORE_CASE)
+private val CLASS_NUM_RE = Regex("\\b(\\d{1,2})\\b")
+
+/**
+ * Whether a class streams into groups (Science, Humanities, Business Studies).
+ *
+ * Classes 9 and 10 (and 11-12 if present) stream; Classes 6 to 8 sit Science
+ * and Bangladesh & Global Studies separately as common compulsory subjects.
+ * When [className] is blank or unrecognized, returns true so callers that do
+ * not pass a class keep the existing streamed behavior.
+ *
+ * The twin of classUsesStreams() in web/src/data/groups.ts.
+ */
+fun classUsesStreams(className: String?): Boolean {
+    val raw = className.orEmpty().trim()
+    if (raw.isEmpty()) return true
+    val ascii = buildString(raw.length) {
+        for (ch in raw) {
+            val idx = BN_DIGITS.indexOf(ch)
+            append(if (idx >= 0) ('0' + idx) else ch)
+        }
+    }
+    CLASS_NUM_RE.find(ascii)?.let { match ->
+        val level = match.groupValues[1].toIntOrNull()
+        if (level != null) {
+            if (level in 1..8) return false
+            if (level >= 9) return true
+        }
+    }
+    if (JUNIOR_BN_RE.containsMatchIn(raw) || JUNIOR_ROMAN_RE.containsMatchIn(raw)) return false
+    if (SENIOR_BN_RE.containsMatchIn(raw) || SENIOR_ROMAN_RE.containsMatchIn(raw)) return true
+    return true
+}

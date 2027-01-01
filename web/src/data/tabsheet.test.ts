@@ -329,3 +329,66 @@ describe('isAbsentFromExam', () => {
     expect(isAbsentFromExam(scored)).toBe(false);
   });
 });
+
+describe('Class 6-8 vs Class 9-10 Science and Bangladesh and Global Studies columns', () => {
+  const sharedCurriculum = [
+    subject({ subjectId: 'BANGLA', subjectName: 'BANGLA', classNames: ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'], sortOrder: 1 }),
+    subject({
+      subjectId: 'SCIENCE',
+      subjectName: 'SCIENCE',
+      classNames: ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'],
+      groupNames: ['Humanities', 'Business Studies'],
+      sortOrder: 7,
+    }),
+    subject({
+      subjectId: 'BGS',
+      subjectName: 'BANGLADESH AND GLOBAL STUDIES',
+      classNames: ['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10'],
+      groupNames: ['Science'],
+      sortOrder: 8,
+    }),
+  ];
+
+  const tabFor = (filterGroup?: string) => tabulate(
+    sharedCurriculum
+      .filter((s) => !filterGroup || !(s.groupNames ?? []).length || (s.groupNames ?? []).includes(filterGroup))
+      .map((s) => subjectMarkFor(s, {
+        examId: 'e',
+        studentId: filterGroup ?? 'junior',
+        subjectId: s.subjectId,
+        subjectName: s.subjectName,
+        marks: s.subjectId === 'SCIENCE' ? 78 : 82,
+        absent: false,
+        classId: 'c',
+        rollNo: 1,
+        fullMarks: 100,
+        isOptional: false,
+      })),
+  );
+
+  it('keeps Science and Bangladesh & Global Studies as two separate columns for Classes 6-8', () => {
+    const junior = tabFor();
+    for (const cls of ['Class 6', 'Class 7', 'Class 8']) {
+      const got = layout([junior], cls);
+      expect(got.common.map((c) => c.subjectId)).toEqual(['BANGLA', 'SCIENCE', 'BGS']);
+      expect(got.groupSlots).toEqual([]);
+      const sl = slot(junior, cls);
+      expect(sl.common.map((c) => c.subjectId)).toEqual(['BANGLA', 'SCIENCE', 'BGS']);
+      expect(sl.group).toEqual([]);
+    }
+  });
+
+  it('combines Science and Bangladesh & Global Studies into one column for Classes 9-10', () => {
+    const sci = tabFor('Science');
+    const hum = tabFor('Humanities');
+    for (const cls of ['Class 9', 'Class 10']) {
+      const streamedGot = layout([sci, hum], cls);
+      expect(streamedGot.common.map((c) => c.subjectId)).toEqual(['BANGLA']);
+      expect(streamedGot.groupSlots).toEqual([['BANGLADESH AND GLOBAL STUDIES', 'SCIENCE']]);
+
+      const unstreamedGot = layout([tabFor()], cls);
+      expect(unstreamedGot.common.map((c) => c.subjectId)).toEqual(['BANGLA']);
+      expect(unstreamedGot.groupSlots).toEqual([['SCIENCE', 'BANGLADESH AND GLOBAL STUDIES']]);
+    }
+  });
+});

@@ -262,9 +262,11 @@ enum class Excluded { CLASS, GROUP, RELIGION, OPTIONAL }
 fun excludedBy(s: Subject, who: Sitter): Excluded? {
     if (who.className !in s.classNames) return Excluded.CLASS
 
-    val myGroup = normalGroup(who.groupName)
-    if (s.groupNames.isNotEmpty() && myGroup.isNotEmpty() && myGroup !in s.groupNames) {
-        return Excluded.GROUP
+    if (classUsesStreams(who.className)) {
+        val myGroup = normalGroup(who.groupName)
+        if (s.groupNames.isNotEmpty() && myGroup.isNotEmpty() && myGroup !in s.groupNames) {
+            return Excluded.GROUP
+        }
     }
 
     val myReligion = normalReligion(who.religion)

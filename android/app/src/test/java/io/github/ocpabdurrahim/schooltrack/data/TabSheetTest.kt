@@ -358,4 +358,67 @@ class TabSheetTest {
         assertTrue(isAbsentFromExam(markedAbsent))
         assertFalse(isAbsentFromExam(scored))
     }
+
+    @Test
+    fun keepsScienceAndBgsSeparateForClass6To8AndCombinedForClass9To10() {
+        val shared = listOf(
+            Subject(
+                subjectId = "BANGLA",
+                subjectName = "BANGLA",
+                classNames = listOf("Class 6", "Class 7", "Class 8", "Class 9", "Class 10"),
+                sortOrder = 1,
+            ),
+            Subject(
+                subjectId = "SCIENCE",
+                subjectName = "SCIENCE",
+                classNames = listOf("Class 6", "Class 7", "Class 8", "Class 9", "Class 10"),
+                groupNames = listOf("Humanities", "Business Studies"),
+                sortOrder = 7,
+            ),
+            Subject(
+                subjectId = "BGS",
+                subjectName = "BANGLADESH AND GLOBAL STUDIES",
+                classNames = listOf("Class 6", "Class 7", "Class 8", "Class 9", "Class 10"),
+                groupNames = listOf("Science"),
+                sortOrder = 8,
+            ),
+        )
+
+        fun tabFor(filterGroup: String? = null) = tabulate(
+            shared.filter { s ->
+                filterGroup == null || s.groupNames.isEmpty() || filterGroup in s.groupNames
+            }.map { s ->
+                subjectMarkFor(
+                    s,
+                    ResultRow(
+                        "e", filterGroup ?: "junior", s.subjectId, s.subjectName,
+                        if (s.subjectId == "SCIENCE") 78.0 else 82.0,
+                        false, "c", 1, 100.0, false,
+                    ),
+                )
+            },
+        )
+
+        val junior = tabFor()
+        for (cls in listOf("Class 6", "Class 7", "Class 8")) {
+            val got = layout(listOf(junior), cls)
+            assertEquals(listOf("BANGLA", "SCIENCE", "BGS"), got.common.map { it.first })
+            assertTrue(got.groupSlots.isEmpty())
+            val sl = slot(junior, cls)
+            assertEquals(listOf("BANGLA", "SCIENCE", "BGS"), sl.common.map { it.mark.subjectId })
+            assertTrue(sl.group.isEmpty())
+        }
+
+        val sci = tabFor("Science")
+        val hum = tabFor("Humanities")
+        for (cls in listOf("Class 9", "Class 10")) {
+            val streamedGot = layout(listOf(sci, hum), cls)
+            assertEquals(listOf("BANGLA"), streamedGot.common.map { it.first })
+            assertEquals(listOf(listOf("BANGLADESH AND GLOBAL STUDIES", "SCIENCE")), streamedGot.groupSlots)
+
+            val unstreamedGot = layout(listOf(tabFor()), cls)
+            assertEquals(listOf("BANGLA"), unstreamedGot.common.map { it.first })
+            assertEquals(listOf(listOf("SCIENCE", "BANGLADESH AND GLOBAL STUDIES")), unstreamedGot.groupSlots)
+        }
+    }
 }

@@ -72,3 +72,32 @@ export function shortGroup(stored: string | null | undefined): string {
   if (v === 'Business Studies') return 'Bus';
   return v.slice(0, 3);
 }
+
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+/**
+ * Whether a class streams into groups (Science, Humanities, Business Studies).
+ *
+ * Classes 9 and 10 (and 11-12 if present) stream; Classes 6 to 8 sit Science
+ * and Bangladesh & Global Studies separately as common compulsory subjects.
+ * When [className] is omitted or unrecognized, returns true so callers that do
+ * not pass a class keep the existing streamed behavior.
+ */
+export function classUsesStreams(className?: string | null): boolean {
+  const raw = (className ?? '').trim();
+  if (!raw) return true;
+  const ascii = raw.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
+  const numMatch = ascii.match(/\b(\d{1,2})\b/);
+  if (numMatch) {
+    const level = Number(numMatch[1]);
+    if (level >= 1 && level <= 8) return false;
+    if (level >= 9) return true;
+  }
+  if (/ষষ্ঠ|সপ্তম|অষ্টম|পঞ্চম|চতুর্থ|তৃতীয়|দ্বিতীয়|প্রথম/.test(raw) || /\b(VIII|VII|VI|IV|V|III|II|I)\b/i.test(raw)) {
+    return false;
+  }
+  if (/নবম|দশম/.test(raw) || /\b(IX|X|XI|XII)\b/i.test(raw)) {
+    return true;
+  }
+  return true;
+}

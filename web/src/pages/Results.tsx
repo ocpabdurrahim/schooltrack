@@ -214,7 +214,7 @@ export default function Results() {
     return () => { live = false; };
   }, [examId, classId, subjects, classes]);
 
-  const className = rows[0]?.student.className ?? '';
+  const className = rows[0]?.student.className ?? section?.className ?? '';
   const columns = className ? sheetColumns(subjects, className) : [];
   /**
    * The paper a tie is broken on: the first of the school's order, which is
@@ -233,7 +233,7 @@ export default function Results() {
   // The sheet's shape comes from the students actually on it: as many group
   // columns as the widest of them needs, and none at all for a class that has
   // not been streamed.
-  const shape = layout(rows.map((r) => r.tabulation));
+  const shape = layout(rows.map((r) => r.tabulation), className);
   // Every heading on the sheet is shortened together, so no two columns can
   // come out with the same name however alike the subjects are.
   const heads = shortNames([
@@ -663,7 +663,7 @@ export default function Results() {
                     </tr>
                   )}
                   {tabulationRows.map((r) => {
-                    const mine = slot(r.tabulation);
+                    const mine = slot(r.tabulation, className);
                     return (
                       <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>
                         <td style={{ padding: '5px 4px' }}>{fmtNum(r.student.rollNo, lang)}</td>

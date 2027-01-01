@@ -32,7 +32,7 @@ import {
   missingAsZero,
   tabulate,
 } from './grading';
-import { normalGroup } from './groups';
+import { classUsesStreams, normalGroup } from './groups';
 import { type MeritKey, compareMerit, meritPositions } from './merit';
 import { normalReligion } from './religions';
 import { type Sitting, satAs } from './sitting';
@@ -354,9 +354,11 @@ export function excludedBy(
 ): 'class' | 'group' | 'religion' | 'optional' | null {
   if (!(s.classNames ?? []).includes(who.className)) return 'class';
 
-  const groups = s.groupNames ?? [];
-  const myGroup = normalGroup(who.groupName);
-  if (groups.length > 0 && myGroup !== '' && !groups.includes(myGroup)) return 'group';
+  if (classUsesStreams(who.className)) {
+    const groups = s.groupNames ?? [];
+    const myGroup = normalGroup(who.groupName);
+    if (groups.length > 0 && myGroup !== '' && !groups.includes(myGroup)) return 'group';
+  }
 
   const religions = s.religions ?? [];
   const myReligion = normalReligion(who.religion);

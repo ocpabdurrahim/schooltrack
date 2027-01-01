@@ -214,8 +214,8 @@ export default function Promote() {
   const streamed = useMemo(
     () => (noExam
       ? candidates.some((c) => Boolean(c.groupName))
-      : layout(sheet.map((r) => r.tabulation)).groupSlots.some((names) => names.length > 1)),
-    [noExam, candidates, sheet],
+      : layout(sheet.map((r) => r.tabulation), className).groupSlots.some((names) => names.length > 1)),
+    [noExam, candidates, sheet, className],
   );
 
   const basePlan = useMemo(() => promotionPlan({

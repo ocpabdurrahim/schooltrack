@@ -32,12 +32,16 @@ private fun isReligion(g: GradedSubject) = g.mark.religions.isNotEmpty()
 private fun isGroup(g: GradedSubject) = !g.mark.isOptional && g.mark.groupNames.isNotEmpty()
 
 /** One student's units, sorted into the sheet's slots. */
-fun slot(t: Tabulation) = Slotted(
-    common = t.subjects.filter { !it.mark.isOptional && !isReligion(it) && !isGroup(it) },
-    religion = t.subjects.firstOrNull(::isReligion),
-    group = t.subjects.filter(::isGroup),
-    optional = t.subjects.firstOrNull { it.mark.isOptional },
-)
+fun slot(t: Tabulation, className: String? = null): Slotted {
+    val allowGroupSlots = classUsesStreams(className)
+    fun groupPaper(g: GradedSubject) = allowGroupSlots && isGroup(g)
+    return Slotted(
+        common = t.subjects.filter { !it.mark.isOptional && !isReligion(it) && !groupPaper(it) },
+        religion = t.subjects.firstOrNull(::isReligion),
+        group = t.subjects.filter(::groupPaper),
+        optional = t.subjects.firstOrNull { it.mark.isOptional },
+    )
+}
 
 data class Layout(
     /** Column headings for the shared subjects, in order. */
@@ -95,7 +99,7 @@ fun streamOf(group: List<GradedSubject>): String? {
     return shared?.firstOrNull()
 }
 
-fun layout(results: List<Tabulation>): Layout {
+fun layout(results: List<Tabulation>, className: String? = null): Layout {
     val common = mutableListOf<Pair<String, String>>()
     val seen = mutableSetOf<String>()
     val groupSlots = mutableListOf<MutableList<String>>()
@@ -130,11 +134,11 @@ fun layout(results: List<Tabulation>): Layout {
      * still sits its group papers and still needs somewhere to show them, so
      * then every student counts, as before.
      */
-    val streamed = results.filter { streamOf(slot(it).group) != null }
+    val streamed = results.filter { streamOf(slot(it, className).group) != null }
     val setsTheWidth = if (streamed.isNotEmpty()) streamed else results
 
     for (t in results) {
-        val s = slot(t)
+        val s = slot(t, className)
         if (relCell == null) relCell = s.religion
         for (c in s.common) {
             if (seen.add(c.mark.subjectId)) common.add(c.mark.subjectId to c.mark.subjectName)
@@ -145,7 +149,7 @@ fun layout(results: List<Tabulation>): Layout {
 
     if (streamed.isNotEmpty()) {
         for (t in setsTheWidth) {
-            slot(t).group.forEachIndexed { i, c ->
+            slot(t, className).group.forEachIndexed { i, c ->
                 while (groupSlots.size <= i) groupSlots.add(mutableListOf())
                 note(groupSlots[i], c.mark.subjectName)
             }
@@ -153,7 +157,7 @@ fun layout(results: List<Tabulation>): Layout {
     } else {
         val byStream = LinkedHashMap<String, MutableList<String>>()
         for (t in results) {
-            for (c in slot(t).group) {
+            for (c in slot(t, className).group) {
                 for (g in c.mark.groupNames) {
                     val list = byStream.getOrPut(g) { mutableListOf() }
                     if (c.mark.subjectName !in list) list.add(c.mark.subjectName)

@@ -278,7 +278,7 @@ fun tabulationPrintHtml(
     cols: List<SubjectMark>,
 ): String {
     val ordered = results.sortedBy { it.student.rollNo }
-    val layout = layout(ordered.map { it.tabulation })
+    val layout = layout(ordered.map { it.tabulation }, className)
     val commonNames = shortNames(layout.common.map { it.second })
     val relAt = layout.religionAt.coerceIn(0, commonNames.size)
     val relHeader = if (layout.religion.isNotEmpty()) {
@@ -325,7 +325,7 @@ fun tabulationPrintHtml(
         append("</tr></thead><tbody>")
 
         for (r in ordered) {
-            val sl = slot(r.tabulation)
+            val sl = slot(r.tabulation, className)
             val byId = sl.common.associateBy { it.mark.subjectId }
             val t = r.tabulation
             val tot = totalMarks(t)

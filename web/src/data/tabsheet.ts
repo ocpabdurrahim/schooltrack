@@ -17,6 +17,7 @@
  */
 
 import type { SubjectGrade, SubjectMark, Tabulation } from './grading';
+import { classUsesStreams } from './groups';
 import { type MeritKey, compareMerit } from './merit';
 import { UNRANKED, subjectRank } from './subjectorder';
 
@@ -38,12 +39,14 @@ const isReligion = (c: Cell) => (c.religions ?? []).length > 0;
 const isGroup = (c: Cell) => !c.isOptional && (c.groupNames ?? []).length > 0;
 
 /** One student's units, sorted into the sheet's slots. */
-export function slot(t: Tabulation): Slotted {
+export function slot(t: Tabulation, className?: string | null): Slotted {
   const cells = t.subjects as Cell[];
+  const allowGroupSlots = classUsesStreams(className);
+  const groupPaper = (c: Cell) => allowGroupSlots && isGroup(c);
   return {
-    common: cells.filter((c) => !c.isOptional && !isReligion(c) && !isGroup(c)),
+    common: cells.filter((c) => !c.isOptional && !isReligion(c) && !groupPaper(c)),
     religion: cells.find(isReligion) ?? null,
-    group: cells.filter(isGroup),
+    group: cells.filter(groupPaper),
     optional: cells.find((c) => c.isOptional) ?? null,
   };
 }
@@ -108,7 +111,7 @@ export function streamOf(group: readonly Cell[]): string | null {
  * as wide as the widest student needs and no wider, so a section that has not
  * been streamed yet simply has no group columns at all.
  */
-export function layout(results: Tabulation[]): Layout {
+export function layout(results: Tabulation[], className?: string | null): Layout {
   const common: { subjectId: string; subjectName: string }[] = [];
   const seen = new Set<string>();
   const groupSlots: string[][] = [];
@@ -137,11 +140,11 @@ export function layout(results: Tabulation[]): Layout {
    * still sits its group papers and still needs somewhere to show them, so
    * then every student counts, as before.
    */
-  const streamed = results.filter((t) => streamOf(slot(t).group) !== null);
+  const streamed = results.filter((t) => streamOf(slot(t, className).group) !== null);
   const setsTheWidth = streamed.length ? streamed : results;
 
   for (const t of results) {
-    const s = slot(t);
+    const s = slot(t, className);
     relCell = relCell ?? s.religion;
     for (const c of s.common) {
       if (seen.has(c.subjectId)) continue;
@@ -154,7 +157,7 @@ export function layout(results: Tabulation[]): Layout {
 
   for (const t of setsTheWidth) {
     if (streamed.length) {
-      slot(t).group.forEach((c, i) => {
+      slot(t, className).group.forEach((c, i) => {
         while (groupSlots.length <= i) groupSlots.push([]);
         note(groupSlots[i], c.subjectName);
       });
@@ -164,7 +167,7 @@ export function layout(results: Tabulation[]): Layout {
   if (streamed.length === 0) {
     const byStream = new Map<string, string[]>();
     for (const t of results) {
-      for (const c of slot(t).group) {
+      for (const c of slot(t, className).group) {
         const groups = c.groupNames ?? [];
         for (const g of groups) {
           const list = byStream.get(g) ?? [];

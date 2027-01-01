@@ -229,9 +229,9 @@ fun PromoteScreen(
         if (className.isBlank() || noExam) null
         else subjectsForClass(subjects, className).minByOrNull { subjectRank(it) }
     }
-    val streamed = remember(noExam, candidates, sheet) {
+    val streamed = remember(noExam, candidates, sheet, className) {
         if (noExam) candidates.any { !it.groupName.isNullOrBlank() }
-        else layout(sheet.map { it.tabulation }).groupSlots.any { it.size > 1 }
+        else layout(sheet.map { it.tabulation }, className).groupSlots.any { it.size > 1 }
     }
 
     val basePlan = remember(classId, above?.classId, candidates, into, appendRemaining, takeAnyway, holdBack, pendingIds) {
