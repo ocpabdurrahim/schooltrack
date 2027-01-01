@@ -94,3 +94,54 @@ Mark entry templates/
 # Copied from the root schools.json at build time (see app/build.gradle.kts).
 # Generated, never edited: the root file is the registry.
 android/app/src/main/assets/schools.json
+
+# ---------------------------------------------------------------------------
+# Added 2027-01-01 after an audit found these shapes were NOT covered.
+# THIS REPO IS PUBLIC: every folder below holds real students' names, marks
+# or money, and a broad `git add -A` would have published them.
+# ---------------------------------------------------------------------------
+
+# Printed/exported reports, wherever they were saved. Reports/ held result
+# sheets, student ID sheets and per-subject marks workbooks plus a .zip of
+# them; Tabulation Sheet/ and Staff/ (staff photographs) are the same kind
+# of thing. The *.pdf rule above covered only the PDFs inside them.
+Reports/
+Tabulation Sheet/
+Staff/
+
+# Archives and office documents are exports until proven otherwise. Nothing
+# in the source tree is a .zip/.xls/.ods/.docx, so these cost nothing.
+*.zip
+*.xls
+*.ods
+*.docx
+
+# Spreadsheets ANYWHERE, not only the repo root: the old /*.xlsx rule left
+# Reports/.../*.xlsx committable. The two negations are the invented test
+# fixtures that belong in git; everything else with real names stays out.
+**/*.xlsx
+!web/src/data/fixtures/*.xlsx
+!web/src/data/marks-parts.xlsx
+
+# Pages saved from the browser ("Save page as") land in the repo root with a
+# matching _files/ folder: fee invoices, challans, collection reports, all
+# carrying real names and amounts. Scoped to the root so web/index.html and
+# web/parked/index.html, which DO belong in git, are untouched.
+/*.html
+/*_files/
+
+# Photographs dropped in the root or the OCR folder, in formats the *.jpg
+# rule above does not catch. Scoped so the app icons under web/public/ and
+# android res/ still commit.
+/*.png
+/*.webp
+/*.gif
+/*.bmp
+/*.tif
+/*.tiff
+ocr/*.png
+
+# Python bytecode and downloaded OCR models: local artefacts, never source.
+__pycache__/
+*.pyc
+ocr/models/

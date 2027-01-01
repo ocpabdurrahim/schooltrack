@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,12 +37,14 @@ import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.OfflineSync
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.PhotosRepository
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudentInClass
+import io.github.ocpabdurrahim.schooltrack.data.classLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.decodePhoto
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.managedClassesFor
@@ -91,6 +94,7 @@ fun StudentEditScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val lang by AppI18n.lang.collectAsState()
     var form by remember { mutableStateOf(blank()) }
     var classes by remember { mutableStateOf<List<ClassRow>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
@@ -124,7 +128,7 @@ fun StudentEditScreen(
                 photo = withContext(Dispatchers.Default) { uriToCardPhoto(context, uri) }
                 photoChanged = true
             } catch (e: Exception) {
-                problem = e.message ?: "That photo could not be read."
+                problem = e.message ?: AppI18n.bi("That photo could not be read.", "ছবিটি পড়া যায়নি।", lang)
             }
             photoBusy = false
         }
@@ -146,12 +150,16 @@ fun StudentEditScreen(
                 photo = runCatching { photos.get(studentId) }.getOrNull()
                 val s = people.getStudent(studentId)
                 if (s == null) {
-                    problem = "No student with that number."
+                    problem = AppI18n.bi("No student with that number.", "এই নম্বরের কোনো শিক্ষার্থী নেই।", lang)
                 } else {
                     if (isClassTeacherOnly) {
                         val ct = classes.firstOrNull { it.classId == s.classId }?.classTeacher
                         if (access?.canEditStudentInClass(s.classId, ct) != true) {
-                            problem = "As a Class Teacher you may add or edit students only in your assigned class."
+                            problem = AppI18n.bi(
+                                "As a Class Teacher you may add or edit students only in your assigned class.",
+                                "শ্রেণি শিক্ষক হিসেবে আপনি শুধু আপনার নির্ধারিত শ্রেণির শিক্ষার্থী যোগ বা সম্পাদনা করতে পারবেন।",
+                                lang,
+                            )
                         }
                     }
                     form = s.copy(
@@ -175,12 +183,16 @@ fun StudentEditScreen(
                 } else {
                     form = form.copy(session = resolvedSession)
                     if (isClassTeacherOnly) {
-                        problem = "No class is assigned to you yet. Ask an administrator to assign your class."
+                        problem = AppI18n.bi(
+                            "No class is assigned to you yet. Ask an administrator to assign your class.",
+                            "আপনাকে এখনও কোনো শ্রেণি নির্ধারণ করা হয়নি। অ্যাডমিনকে বলুন শ্রেণি নির্ধারণ করতে।",
+                            lang,
+                        )
                     }
                 }
             }
         } catch (_: Exception) {
-            problem = "Could not load this screen."
+            problem = AppI18n.bi("Could not load this screen.", "এই স্ক্রিনটি লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -202,11 +214,15 @@ fun StudentEditScreen(
     }
 
     AdminScaffold(
-        title = if (studentId.isEmpty()) "New student" else "Edit student",
+        title = if (studentId.isEmpty()) AppI18n.bi("New student", "নতুন শিক্ষার্থী", lang) else AppI18n.bi("Edit student", "শিক্ষার্থী সম্পাদনা", lang),
         subtitle = if (studentId.isEmpty()) {
-            "The student number is given automatically and becomes the QR code"
+            AppI18n.bi(
+                "The student number is given automatically and becomes the QR code",
+                "শিক্ষার্থী নম্বর স্বয়ংক্রিয়ভাবে দেওয়া হয় এবং এটিই কিউআর কোড হয়",
+                lang,
+            )
         } else {
-            "Card code SMS-STU-$studentId"
+            AppI18n.bi("Card code SMS-STU-$studentId", "কার্ড কোড SMS-STU-$studentId", lang)
         },
         onBack = onBack,
     ) {
@@ -228,13 +244,13 @@ fun StudentEditScreen(
                         when {
                             shown != null -> Image(
                                 bitmap = shown.asImageBitmap(),
-                                contentDescription = "Student photo",
+                                contentDescription = AppI18n.bi("Student photo", "শিক্ষার্থীর ছবি", lang),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             photoBusy -> Text("…", style = MaterialTheme.typography.bodySmall)
                             else -> Text(
-                                "no photo",
+                                AppI18n.bi("no photo", "ছবি নেই", lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -251,32 +267,47 @@ fun StudentEditScreen(
                                     ),
                                 )
                             },
-                        ) { Text(if (photo == null) "Choose photo" else "Change photo") }
+                        ) {
+                            Text(
+                                if (photo == null) AppI18n.bi("Choose photo", "ছবি বাছাই করুন", lang)
+                                else AppI18n.bi("Change photo", "ছবি পরিবর্তন", lang),
+                            )
+                        }
 
                         if (photo != null) {
                             TextButton(onClick = { photo = null; photoChanged = true }) {
-                                Text("Remove")
+                                Text(AppI18n.tr("Remove", lang))
                             }
                         }
                     }
                 }
                 Text(
-                    "The photo goes on the ID card, and is shrunk to card size as it is " +
-                        "picked. It is kept apart from the record itself, so the student " +
-                        "list does not drag it along.",
+                    AppI18n.bi(
+                        "The photo goes on the ID card, and is shrunk to card size as it is " +
+                            "picked. It is kept apart from the record itself, so the student " +
+                            "list does not drag it along.",
+                        "এই ছবিটি আইডি কার্ডে ব্যবহৃত হয় এবং বাছাই করার সাথে সাথে কার্ডের মাপে ছোট করা হয়। এটি মূল তথ্যের থেকে আলাদা রাখা হয় যাতে তালিকা ধীর না হয়।",
+                        lang,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
 
-                Field("Full name", form.fullName) { form = form.copy(fullName = it) }
-                Field("Full name (Bangla / বাংলা)", form.fullNameBn.orEmpty()) {
+                Field(AppI18n.bi("Full name", "পূর্ণ নাম (ইংরেজি)", lang), form.fullName) {
+                    form = form.copy(fullName = it)
+                }
+                Field(AppI18n.bi("Full name (Bangla / বাংলা)", "পূর্ণ নাম (বাংলা)", lang), form.fullNameBn.orEmpty()) {
                     form = form.copy(fullNameBn = it)
                 }
                 if (form.fullNameBn.isNullOrBlank() && form.fullName.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Auto Bangla: ${AppI18n.transliterateNameToBn(form.fullName)}",
+                            AppI18n.bi(
+                                "Auto Bangla: ${AppI18n.transliterateNameToBn(form.fullName)}",
+                                "স্বয়ংক্রিয় বাংলা: ${AppI18n.transliterateNameToBn(form.fullName)}",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -286,7 +317,7 @@ fun StudentEditScreen(
                                 form = form.copy(fullNameBn = AppI18n.transliterateNameToBn(form.fullName))
                             },
                         ) {
-                            Text("Fill")
+                            Text(AppI18n.bi("Fill", "পূরণ করুন", lang))
                         }
                     }
                 }
@@ -318,40 +349,58 @@ fun StudentEditScreen(
                 if (!isClassTeacherOnly || studentId.isEmpty()) {
                     Picker(
                         "Section",
-                        shownSections.map { it.classId to it.displayName + if (!it.active) " (retired)" else "" },
+                        shownSections.map {
+                            it.classId to classLabelFor(it.displayName, lang) +
+                                if (!it.active) AppI18n.bi(" (retired)", " (নিষ্ক্রিয়)", lang) else ""
+                        },
                         form.classId,
                     ) { form = form.copy(classId = it) }
                 } else {
                     OutlinedTextField(
-                        value = classes.firstOrNull { it.classId == form.classId }?.displayName ?: form.classId,
+                        value = classes.firstOrNull { it.classId == form.classId }?.displayName?.let {
+                            classLabelFor(it, lang)
+                        } ?: form.classId,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Section") },
+                        label = { Text(AppI18n.tr("Section", lang)) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )
                 }
 
-                Field("Session (e.g. $activeSession)", form.session.orEmpty()) {
+                Field(
+                    AppI18n.bi(
+                        "Session (e.g. $activeSession)",
+                        "শিক্ষাবর্ষ (যেমন ${AppI18n.fmtNum(activeSession, lang)})",
+                        lang,
+                    ),
+                    form.session.orEmpty(),
+                ) {
                     form = form.copy(session = it)
                 }
-                Field("Registration no.", form.regNo.orEmpty()) { form = form.copy(regNo = it) }
+                Field(AppI18n.bi("Registration no.", "রেজিস্ট্রেশন নম্বর", lang), form.regNo.orEmpty()) {
+                    form = form.copy(regNo = it)
+                }
                 Picker(
                     "Group",
-                    listOf("" to "— none —") +
-                        groupOptions(form.groupName).map { it to it },
+                    listOf("" to AppI18n.bi("— none —", "— নেই —", lang)) +
+                        groupOptions(form.groupName).map { it to AppI18n.tr(it, lang) },
                     form.groupName.orEmpty(),
                 ) { form = form.copy(groupName = it) }
 
                 Picker(
                     "Religion",
-                    listOf("" to "— none —") +
-                        religionOptions(form.religion).map { it to it },
+                    listOf("" to AppI18n.bi("— none —", "— নেই —", lang)) +
+                        religionOptions(form.religion).map { it to AppI18n.tr(it, lang) },
                     form.religion.orEmpty(),
                 ) { form = form.copy(religion = it) }
                 Text(
-                    "The religion decides which religion paper this student sits. " +
-                        "“Other” means neither. Left blank, the student is expected to " +
-                        "sit both and their result stays unfinished.",
+                    AppI18n.bi(
+                        "The religion decides which religion paper this student sits. " +
+                            "“Other” means neither. Left blank, the student is expected to " +
+                            "sit both and their result stays unfinished.",
+                        "ধর্ম অনুযায়ী শিক্ষার্থী কোন ধর্ম বিষয়ে পরীক্ষা দেবে তা নির্ধারিত হয়। 'অন্যান্য' মানে কোনোটিই নয়। খালি রাখলে ফলাফল অসম্পূর্ণ থাকতে পারে।",
+                        lang,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -365,43 +414,69 @@ fun StudentEditScreen(
                     it.isOptional && (myClass == null || myClass.className in it.classNames)
                 }
                 Picker(
-                    "Optional (4th) subject",
-                    listOf("" to "— not recorded —") +
-                        optionals.map { it.subjectId to it.subjectName },
+                    AppI18n.bi("Optional (4th) subject", "ঐচ্ছিক (৪র্থ) বিষয়", lang),
+                    listOf("" to AppI18n.bi("— not recorded —", "— নির্ধারিত নয় —", lang)) +
+                        optionals.map { it.subjectId to AppI18n.subjectDisplayName(it.subjectName, it.subjectNameBn, lang) },
                     form.optionalSubjectId.orEmpty(),
                 ) { form = form.copy(optionalSubjectId = it.ifBlank { null }) }
 
                 Picker(
-                    "Privilege",
-                    privilegeOptions(form.privilege).map { it to it },
+                    AppI18n.bi("Privilege", "বেতন সুবিধা", lang),
+                    privilegeOptions(form.privilege).map { it to AppI18n.tr(it, lang) },
                     normalPrivilege(form.privilege),
                 ) { form = form.copy(privilege = it) }
+                val normPriv = normalPrivilege(form.privilege)
+                val privExplainBn = when (normPriv) {
+                    "Regular" -> "কোনো ছাড় নেই — পূর্ণ হার"
+                    "Scholarship" -> "বৃত্তিপ্রাপ্ত — সম্পূর্ণ বেতন মওকুফ"
+                    "Donor family" -> "দাতা পরিবার — সম্পূর্ণ বেতন মওকুফ"
+                    "Half fee" -> "অর্ধবেতন — ৫০% বেতন মওকুফ"
+                    else -> explainPrivilege(form.privilege)
+                }
                 Text(
-                    normalPrivilege(form.privilege) + ": " +
-                        explainPrivilege(form.privilege) + ". A privilege changes the " +
-                        "tuition this student is charged from now on, every month -- it " +
-                        "is not a discount on one receipt, and it never touches the " +
-                        "session, exam or other fees. Receipts already written are left " +
-                        "exactly as they were.",
+                    AppI18n.bi(
+                        normPriv + ": " +
+                            explainPrivilege(form.privilege) + ". A privilege changes the " +
+                            "tuition this student is charged from now on, every month -- it " +
+                            "is not a discount on one receipt, and it never touches the " +
+                            "session, exam or other fees. Receipts already written are left " +
+                            "exactly as they were.",
+                        "${AppI18n.tr(normPriv, lang)}: $privExplainBn। এই সুবিধা এখন থেকে প্রতি মাসের টিউশন ফিতে প্রযোজ্য হবে — এটি এককালীন ছাড় নয়, এবং সেশন বা পরীক্ষার ফি পরিবর্তন করে না। আগের রসিদগুলো অপরিবর্তিত থাকবে।",
+                        lang,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 Picker(
                     "Gender",
-                    listOf("" to "—", "M" to "Male", "F" to "Female"),
+                    listOf(
+                        "" to "—",
+                        "M" to AppI18n.bi("Male", "ছাত্র (পুরুষ)", lang),
+                        "F" to AppI18n.bi("Female", "ছাত্রী (নারী)", lang),
+                    ),
                     form.gender.orEmpty(),
                 ) { form = form.copy(gender = it) }
 
-                Field("Date of birth (YYYY-MM-DD)", form.dob.orEmpty()) { form = form.copy(dob = it) }
-                Field("Blood group", form.bloodGroup.orEmpty()) { form = form.copy(bloodGroup = it) }
-                Field("Father's name", form.fatherName.orEmpty()) { form = form.copy(fatherName = it) }
-                Field("Mother's name", form.motherName.orEmpty()) { form = form.copy(motherName = it) }
-                Field("Guardian's mobile", form.mobileNo.orEmpty()) { form = form.copy(mobileNo = it) }
+                Field(AppI18n.bi("Date of birth (YYYY-MM-DD)", "জন্ম তারিখ (YYYY-MM-DD)", lang), form.dob.orEmpty()) {
+                    form = form.copy(dob = it)
+                }
+                Field(AppI18n.bi("Blood group", "রক্তের গ্রুপ", lang), form.bloodGroup.orEmpty()) {
+                    form = form.copy(bloodGroup = it)
+                }
+                Field(AppI18n.bi("Father's name", "পিতার নাম", lang), form.fatherName.orEmpty()) {
+                    form = form.copy(fatherName = it)
+                }
+                Field(AppI18n.bi("Mother's name", "মাতার নাম", lang), form.motherName.orEmpty()) {
+                    form = form.copy(motherName = it)
+                }
+                Field(AppI18n.bi("Guardian's mobile", "অভিভাবকের মোবাইল", lang), form.mobileNo.orEmpty()) {
+                    form = form.copy(mobileNo = it)
+                }
 
                 Picker(
                     "Status",
-                    STUDENT_STATUSES.map { it to it },
+                    STUDENT_STATUSES.map { it to AppI18n.tr(it, lang) },
                     normalStudentStatus(form.status, form.studentStatus),
                 ) {
                     form = form.copy(
@@ -411,9 +486,13 @@ fun StudentEditScreen(
                 }
 
                 Text(
-                    "Running students count in fees; Irregular stay on the roll without fees; " +
-                        "Pending archives undecided students off active registers and fees while keeping past records; " +
-                        "Left on TC marks the student as left.",
+                    AppI18n.bi(
+                        "Running students count in fees; Irregular stay on the roll without fees; " +
+                            "Pending archives undecided students off active registers and fees while keeping past records; " +
+                            "Left on TC marks the student as left.",
+                        "নিয়মিত শিক্ষার্থীদের ফি হিসাব করা হয়; অনিয়মিত শিক্ষার্থীরা ফি ছাড়াই তালিকায় থাকেন; অপেক্ষমাণ শিক্ষার্থীরা সক্রিয় তালিকা ও ফি থেকে আর্কাইভ থাকেন; টিসি নিয়ে চলে গেছে মানে শিক্ষার্থী বিদ্যালয় ত্যাগ করেছেন।",
+                        lang,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),
@@ -427,15 +506,23 @@ fun StudentEditScreen(
                 fun submit(addAnother: Boolean) {
                     val trimmedName = form.fullName.trim()
                     if (trimmedName.isEmpty()) {
-                        problem = "A student needs a name."
+                        problem = AppI18n.bi("A student needs a name.", "শিক্ষার্থীর নাম প্রয়োজন।", lang)
                         return
                     }
                     if (form.classId.isBlank()) {
-                        problem = "Pick a section. If there are none, add one first."
+                        problem = AppI18n.bi(
+                            "Pick a section. If there are none, add one first.",
+                            "একটি শাখা নির্বাচন করুন। না থাকলে আগে একটি শাখা যোগ করুন।",
+                            lang,
+                        )
                         return
                     }
                     if (!allowedToSave) {
-                        problem = "You may add or edit students only in your assigned class."
+                        problem = AppI18n.bi(
+                            "You may add or edit students only in your assigned class.",
+                            "আপনি শুধু আপনার নির্ধারিত শ্রেণির শিক্ষার্থী যোগ বা সম্পাদনা করতে পারবেন।",
+                            lang,
+                        )
                         return
                     }
                     busy = true; problem = ""; savedNote = ""
@@ -476,13 +563,21 @@ fun StudentEditScreen(
                                     sectionStudents = liveSection.filterNot { it.studentId == id } +
                                         form.copy(studentId = id)
                                 }
-                                val rollText = if (form.rollNo > 0) " (Roll ${form.rollNo})" else ""
-                                val idNote = if (id.startsWith("OFFLINE-")) {
-                                    "Saved offline (syncs when online)."
+                                val rollText = if (form.rollNo > 0) {
+                                    AppI18n.bi(" (Roll ${form.rollNo})", " (রোল ${AppI18n.fmtNum(form.rollNo, lang)})", lang)
                                 } else {
-                                    "Student #$id."
+                                    ""
                                 }
-                                savedNote = "Saved $trimmedName$rollText — $idNote Ready for next student."
+                                val idNote = if (id.startsWith("OFFLINE-")) {
+                                    AppI18n.bi("Saved offline (syncs when online).", "অফলাইনে সংরক্ষিত (অনলাইন হলে সিঙ্ক হবে)।", lang)
+                                } else {
+                                    AppI18n.bi("Student #$id.", "শিক্ষার্থী #${AppI18n.fmtNum(id, lang)}।", lang)
+                                }
+                                savedNote = AppI18n.bi(
+                                    "Saved $trimmedName$rollText — $idNote Ready for next student.",
+                                    "$trimmedName$rollText সংরক্ষিত হয়েছে — $idNote পরবর্তী শিক্ষার্থীর জন্য প্রস্তুত।",
+                                    lang,
+                                )
                                 form = blank().copy(
                                     classId = form.classId,
                                     session = form.session?.ifBlank { activeSession } ?: activeSession,
@@ -495,7 +590,11 @@ fun StudentEditScreen(
                                 onSaved(id)
                             }
                         } catch (_: Exception) {
-                            problem = REFUSED
+                            problem = AppI18n.bi(
+                                REFUSED,
+                                "সংরক্ষণ প্রত্যাখ্যাত হয়েছে। আপনার অ্যাকাউন্টে এটি পরিবর্তনের অনুমতি নেই।",
+                                lang,
+                            )
                             busy = false
                         }
                     }
@@ -514,17 +613,27 @@ fun StudentEditScreen(
                     enabled = !busy && allowedToSave && liveRollError.isEmpty(),
                     onClick = { submit(addAnother = false) },
                     modifier = Modifier.padding(top = 12.dp),
-                ) { Text(if (busy) "Saving…" else "Save student") }
+                ) {
+                    Text(
+                        if (busy) AppI18n.tr("Saving…", lang)
+                        else AppI18n.bi("Save student", "শিক্ষার্থী সংরক্ষণ করুন", lang),
+                    )
+                }
 
                 if (studentId.isEmpty()) {
                     androidx.compose.material3.OutlinedButton(
                         enabled = !busy && allowedToSave && liveRollError.isEmpty(),
                         onClick = { submit(addAnother = true) },
                         modifier = Modifier.padding(top = 8.dp),
-                    ) { Text(if (busy) "Saving…" else "Save & add another") }
+                    ) {
+                        Text(
+                            if (busy) AppI18n.tr("Saving…", lang)
+                            else AppI18n.bi("Save & add another", "সংরক্ষণ ও নতুন যোগ", lang),
+                        )
+                    }
                 }
 
-                TextButton(onClick = onBack) { Text("cancel") }
+                TextButton(onClick = onBack) { Text(AppI18n.tr("Cancel", lang)) }
                 Problem(problem)
             }
         }

@@ -26,6 +26,7 @@ import {
   getStudent,
   startOfYear,
 } from '../data/people';
+import { bi, studentDisplayName, tr, trExamName, useLang } from '../i18n';
 
 /**
  * One student's progress report, laid out to be printed — the equivalent of
@@ -36,6 +37,7 @@ import {
  * section's marks are read even though only one student is shown.
  */
 export default function ReportCard() {
+  const lang = useLang();
   const { examId = '', studentId = '' } = useParams();
   const { access } = useAuth();
 
@@ -115,18 +117,19 @@ export default function ReportCard() {
     })();
   }, [examId, studentId, mine]);
 
-  if (state === 'loading') return <div className="wrap"><div className="card">Loading…</div></div>;
+  if (state === 'loading') return <div className="wrap"><div className="card">{tr('Loading…', lang)}</div></div>;
   if (state === 'forbidden') return (
     <div className="wrap"><div className="card">
-      <h1>Not available</h1>
+      <h1>{bi('Not available', 'পাওয়া যাচ্ছে না', lang)}</h1>
       <p style={{ margin: 0 }}>
-        This report is either not yours or not published yet. <Link to="/">Back</Link>
+        {bi('This report is either not yours or not published yet.', 'এই প্রগতিপত্রটি আপনার নয় অথবা এখনো প্রকাশিত হয়নি।', lang)}{' '}
+        <Link to="/">{tr('Back', lang)}</Link>
       </p>
     </div></div>
   );
   if (state === 'error' || !student || !exam || !resultRow) return (
     <div className="wrap"><div className="card"><div className="err">
-      Could not build this report.
+      {bi('Could not build this report.', 'প্রগতিপত্র তৈরি করা যায়নি।', lang)}
     </div></div></div>
   );
 
@@ -136,15 +139,19 @@ export default function ReportCard() {
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Progress report</h1>
+        <h1>{tr('Progress Report', lang)}</h1>
         <h2>
-          {student.fullName} · {exam.examName} {exam.examYear}
-          {' · '}<Link to={`/students/${student.studentId}`}>student page</Link>
+          {studentDisplayName(student, lang)} · {trExamName(`${exam.examName} ${exam.examYear}`, lang)}
+          {' · '}<Link to={`/students/${student.studentId}`}>{bi('student page', 'শিক্ষার্থীর পাতা', lang)}</Link>
         </h2>
-        <button onClick={() => window.print()}>Print</button>
+        <button onClick={() => window.print()}>{tr('Print', lang)}</button>
         {!exam.published && (
           <p style={{ color: 'var(--bad)', fontSize: 14, marginBottom: 0 }}>
-            This exam is not published yet — parents cannot see this report.
+            {bi(
+              'This exam is not published yet — parents cannot see this report.',
+              'এই পরীক্ষা এখনো প্রকাশিত হয়নি — অভিভাবকরা এটি দেখতে পারবেন না।',
+              lang,
+            )}
           </p>
         )}
       </div>

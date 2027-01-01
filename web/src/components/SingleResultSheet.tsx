@@ -274,7 +274,7 @@ export default function SingleResultSheet({
               {[0, 1].map((side) => (
                 <Fragment key={side}>
                   {showHigh && (
-                    <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">{tr('Highest', lang)}</th>
+                    <th style={side === 1 ? bdExamL : bdC} title={bi('Highest marks in section', 'শাখার সর্বোচ্চ নম্বর', lang)}>{tr('Highest', lang)}</th>
                   )}
                   {labels.map((l, i) => (
                     <th
@@ -429,7 +429,7 @@ export default function SingleResultSheet({
             <tr>
               <th style={bd}>{tr('Subject', lang)}</th>
               {showFull && <th style={bdC}>{bi('Full', 'পূর্ণমান', lang)}</th>}
-              {showHigh && <th style={bdC} title="Highest marks in section">{tr('Highest', lang)}</th>}
+              {showHigh && <th style={bdC} title={bi('Highest marks in section', 'শাখার সর্বোচ্চ নম্বর', lang)}>{tr('Highest', lang)}</th>}
               {labels.map((l) => (
                 <th key={l} style={bdC}>{lang === 'bn' ? trPart(l, lang) : shortPart(l)}</th>
               ))}

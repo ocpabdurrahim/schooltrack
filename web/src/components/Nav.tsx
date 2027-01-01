@@ -5,7 +5,7 @@ import { getSettings } from '../data/admin';
 import { activeItem, menuFor, shouldCollapse } from '../nav';
 import SoundSwitch from './SoundSwitch';
 import LanguageToggle from './LanguageToggle';
-import { schoolNameFor, tr, useLang } from '../i18n';
+import { schoolNameFor, toBanglaDigits, tr, useLang } from '../i18n';
 
 /**
  * The bar across the top.
@@ -194,14 +194,14 @@ export default function Nav() {
           <Link
             className="nav-session"
             to="/setup/new-session"
-            title={`Current academic session: ${sessionLabel}`}
+            title={lang === 'bn' ? `চলতি শিক্ষাবর্ষ: ${toBanglaDigits(sessionLabel)}` : `Current academic session: ${sessionLabel}`}
           >
             {tr(`Session ${sessionLabel}`, lang)}
           </Link>
         ) : (
           <span
             className="nav-session"
-            title={`Current academic session: ${sessionLabel}`}
+            title={lang === 'bn' ? `চলতি শিক্ষাবর্ষ: ${toBanglaDigits(sessionLabel)}` : `Current academic session: ${sessionLabel}`}
           >
             {tr(`Session ${sessionLabel}`, lang)}
           </span>
@@ -218,7 +218,9 @@ export default function Nav() {
           className={`nav-burger${collapsed ? ' open' : ''}`}
           aria-expanded={collapsed}
           aria-controls="nav-menu"
-          aria-label={collapsed ? 'Close the menu' : 'Open the menu'}
+          aria-label={collapsed
+            ? (lang === 'bn' ? 'মেনু বন্ধ করুন' : 'Close the menu')
+            : (lang === 'bn' ? 'মেনু খুলুন' : 'Open the menu')}
           onClick={() => { setCollapsed(!collapsed); setOpenGroup(null); }}
         >
           <span aria-hidden="true"><b /><b /><b /></span>{tr('Menu', lang)}
@@ -274,7 +276,7 @@ export default function Nav() {
           <Link
             className="nav-who"
             to="/profile"
-            title="View or update your profile"
+            title={lang === 'bn' ? 'আপনার প্রোফাইল দেখুন বা আপডেট করুন' : 'View or update your profile'}
           >
             {who.name}
           </Link>

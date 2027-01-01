@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.Candidate
 import io.github.ocpabdurrahim.schooltrack.data.ClassAbove
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
@@ -64,6 +67,20 @@ private data class ClassRolloverPreview(
     val problem: String,
 )
 
+private fun trPromotionProblem(raw: String, lang: AppLang): String {
+    if (lang == AppLang.EN || raw.isBlank()) return raw
+    val m = Regex("already has (\\d+) student").find(raw)
+    if (m != null) {
+        val n = AppI18n.fmtNum(m.groupValues[1], lang)
+        return "পরবর্তী শ্রেণিতে আগে থেকেই $n জন শিক্ষার্থী রয়েছে, তাই নতুন রোল নম্বরের সাথে সংঘর্ষ হবে। আগে তাদের উত্তীর্ণ বা আর্কাইভ করুন।"
+    }
+    return when {
+        "No class was chosen" in raw -> "উত্তীর্ণ করার জন্য কোনো শ্রেণি নির্বাচন করা হয়নি।"
+        "no students on the roll" in raw -> "এই শ্রেণিতে কোনো শিক্ষার্থী নেই।"
+        else -> raw
+    }
+}
+
 /**
  * Year-end session rollover in one place, without wiping or overwriting
  * historical data.
@@ -77,6 +94,7 @@ fun NewSessionScreen(
     feesRepo: FeesRepository = remember { FeesRepository() },
     peopleRepo: PeopleRepository = remember { PeopleRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     val scope = rememberCoroutineScope()
 
     var settings by remember { mutableStateOf<SchoolSettings?>(null) }
@@ -136,7 +154,7 @@ fun NewSessionScreen(
             }
             problem = ""
         } catch (_: Exception) {
-            problem = "Could not load the school data."
+            problem = AppI18n.bi("Could not load the school data.", "বিদ্যালয়ের তথ্য লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -160,7 +178,11 @@ fun NewSessionScreen(
             }
             marksByClass = map
         } catch (_: Exception) {
-            problem = "Could not read exam marks for promotion preview."
+            problem = AppI18n.bi(
+                "Could not read exam marks for promotion preview.",
+                "উত্তীর্ণ প্রাক্‌দর্শনের জন্য পরীক্ষার নম্বর পড়া যায়নি।",
+                lang,
+            )
         }
         loadingMarks = false
     }
@@ -288,71 +310,128 @@ fun NewSessionScreen(
     val totalStays = classPlans.sumOf { it.staysCount }
     val anythingSelected = doUpdateSetup || doCopyRates || doCreateExams || doPromote
 
+    val srcYrFmt = AppI18n.fmtNum(sourceYear, lang)
+    val tgtYrFmt = AppI18n.fmtNum(targetYear, lang)
+    val tgtLabelFmt = AppI18n.fmtNum(targetSession.trim().ifBlank { "—" }, lang)
+
     AdminScaffold(
-        title = "Start a new session",
-        subtitle = "Keep past session data and roll classes forward cleanly",
+        title = AppI18n.bi("Start a new session", "নতুন শিক্ষাবর্ষ শুরু করুন", lang),
+        subtitle = AppI18n.bi(
+            "Keep past session data and roll classes forward cleanly",
+            "আগের শিক্ষাবর্ষের তথ্য অক্ষুণ্ণ রেখে শ্রেণিসমূহ নতুন বর্ষে নিয়ে যান",
+            lang,
+        ),
         onBack = onBack,
     ) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    "Moves the whole school into a new academic year while keeping all past " +
-                        "session data untouched. Previous receipts, dues, attendance, marks, " +
-                        "and tabulation sheets stay intact under their own year and exam.",
+                    AppI18n.bi(
+                        "Moves the whole school into a new academic year while keeping all past " +
+                            "session data untouched. Previous receipts, dues, attendance, marks, " +
+                            "and tabulation sheets stay intact under their own year and exam.",
+                        "পূর্ববর্তী শিক্ষাবর্ষের সকল তথ্য অক্ষুণ্ণ রেখে পুরো বিদ্যালয়কে নতুন শিক্ষাবর্ষে " +
+                            "স্থানান্তর করে। আগের রসিদ, বকেয়া, উপস্থিতি, নম্বর ও ট্যাবুলেশন শিট নিজ নিজ বর্ষ ও পরীক্ষায় সংরক্ষিত থাকবে।",
+                        lang,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                 )
 
                 if (busy) {
-                    Text("Loading school setup…", modifier = Modifier.padding(top = 12.dp))
+                    Text(
+                        AppI18n.bi("Loading school setup…", "বিদ্যালয়ের সেটআপ লোড হচ্ছে…", lang),
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
                 } else {
-                    Field("Copy rates from session", sourceSession) { sourceSession = it }
-                    Field("New session", targetSession) { targetSession = it }
+                    Field(AppI18n.bi("Copy rates from session", "কোন শিক্ষাবর্ষ থেকে ফি হার কপি হবে", lang), sourceSession) {
+                        sourceSession = it
+                    }
+                    Field(AppI18n.bi("New session", "নতুন শিক্ষাবর্ষ", lang), targetSession) {
+                        targetSession = it
+                    }
 
-                    val examChoices = listOf("" to "Keep current roll numbers (no exam merit)") +
-                        exams.map {
-                            it.examId to buildString {
-                                append(it.examName).append(" ").append(it.examYear)
-                                if (it.isFinal) append(" · Final")
-                                if (!it.published) append(" (unpublished)")
-                            }
+                    val examChoices = listOf(
+                        "" to AppI18n.bi(
+                            "Keep current roll numbers (no exam merit)",
+                            "বর্তমান রোল নম্বর বহাল রাখুন (পরীক্ষার মেধাক্রম ছাড়া)",
+                            lang,
+                        ),
+                    ) + exams.map {
+                        it.examId to buildString {
+                            append(AppI18n.trExamName(it.examName, lang))
+                            append(" ")
+                            append(AppI18n.fmtNum(it.examYear, lang))
+                            if (it.isFinal) append(" · " + AppI18n.bi("Final", "বার্ষিক", lang))
+                            if (!it.published) append(" (" + AppI18n.bi("unpublished", "অপ্রকাশিত", lang) + ")")
                         }
-                    Picker("Exam deciding new roll numbers", examChoices, promoExamId) {
+                    }
+                    Picker(
+                        AppI18n.bi("Exam deciding new roll numbers", "নতুন রোল নির্ধারণকারী পরীক্ষা", lang),
+                        examChoices,
+                        promoExamId,
+                    ) {
                         promoExamId = it
                     }
 
                     CheckLine(
                         checked = doUpdateSetup,
                         onCheckedChange = { doUpdateSetup = it },
-                        label = "Update School setup session to \"${targetSession.trim().ifBlank { "—" }}\"",
+                        label = AppI18n.bi(
+                            "Update School setup session to \"${targetSession.trim().ifBlank { "—" }}\"",
+                            "বিদ্যালয় সেটআপে শিক্ষাবর্ষ \"$tgtLabelFmt\"-এ হালনাগাদ করুন",
+                            lang,
+                        ),
                     )
                     CheckLine(
                         checked = doCopyRates,
                         onCheckedChange = { doCopyRates = it },
-                        label = "Copy ${plannedRates.size} fee rate(s) from $sourceYear to $targetYear (existing $targetYear rates kept)",
+                        label = AppI18n.bi(
+                            "Copy ${plannedRates.size} fee rate(s) from $sourceYear to $targetYear (existing $targetYear rates kept)",
+                            "$srcYrFmt থেকে $tgtYrFmt বর্ষে ${AppI18n.fmtNum(plannedRates.size, lang)}টি ফি হার কপি করুন (বিদ্যমান $tgtYrFmt হার অপরিবর্তিত থাকবে)",
+                            lang,
+                        ),
                     )
                     CheckLine(
                         checked = doCreateExams,
                         onCheckedChange = { doCreateExams = it },
                         label = if (plannedExams.isNotEmpty()) {
-                            "Create exams: " + plannedExams.joinToString(" & ") { it.examName }
+                            AppI18n.bi(
+                                "Create exams: " + plannedExams.joinToString(" & ") { it.examName },
+                                "পরীক্ষা তৈরি করুন: " + plannedExams.joinToString(" ও ") { AppI18n.trExamName(it.examName, lang) },
+                                lang,
+                            )
                         } else {
-                            "Default exams for $targetYear already exist"
+                            AppI18n.bi(
+                                "Default exams for $targetYear already exist",
+                                "$tgtYrFmt বর্ষের নির্ধারিত পরীক্ষাসমূহ আগে থেকেই আছে",
+                                lang,
+                            )
                         },
                     )
                     CheckLine(
                         checked = doPromote,
                         onCheckedChange = { doPromote = it },
-                        label = "Move active classes up top-down: $totalUp up" +
-                            (if (totalAppended > 0) ", $totalAppended appended" else "") +
-                            ", $totalArchived archived, $totalStays staying",
+                        label = AppI18n.bi(
+                            "Move active classes up top-down: $totalUp up" +
+                                (if (totalAppended > 0) ", $totalAppended appended" else "") +
+                                ", $totalArchived archived, $totalStays staying",
+                            "উপর থেকে নিচে সক্রিয় শ্রেণি উত্তীর্ণ করুন: ${AppI18n.fmtNum(totalUp, lang)} জন উত্তীর্ণ" +
+                                (if (totalAppended > 0) ", ${AppI18n.fmtNum(totalAppended, lang)} জন সংযুক্ত" else "") +
+                                ", ${AppI18n.fmtNum(totalArchived, lang)} জন আর্কাইভ, ${AppI18n.fmtNum(totalStays, lang)} জন একই শ্রেণিতে",
+                            lang,
+                        ),
                     )
 
                     if (doPromote) {
                         CheckLine(
                             checked = appendRemaining,
                             onCheckedChange = { appendRemaining = it },
-                            label = "Append remaining students in each class after newly promoted students (merit 1..K, remaining K+1+)",
+                            label = AppI18n.bi(
+                                "Append remaining students in each class after newly promoted students (merit 1..K, remaining K+1+)",
+                                "প্রতি শ্রেণিতে নতুন উত্তীর্ণদের পরে পূর্বের থাকা শিক্ষার্থীদের রোল ক্রমে যুক্ত করুন (মেধাক্রম ১..K, অবশিষ্ট K+১+)",
+                                lang,
+                            ),
                         )
                     }
 
@@ -363,13 +442,21 @@ fun NewSessionScreen(
                                 takeNonPassing = it
                                 if (it) archivePending = false
                             },
-                            label = "Take non-passing / incomplete students up too",
+                            label = AppI18n.bi(
+                                "Take non-passing / incomplete students up too",
+                                "অকৃতকার্য / অসম্পূর্ণ ফলাফলের শিক্ষার্থীদেরও পরবর্তী শ্রেণিতে উত্তীর্ণ করুন",
+                                lang,
+                            ),
                         )
                         if (!takeNonPassing) {
                             CheckLine(
                                 checked = archivePending,
                                 onCheckedChange = { archivePending = it },
-                                label = "Set non-moving / undecided students to Pending (archived off active registers & fees; unblocks classes below)",
+                                label = AppI18n.bi(
+                                    "Set non-moving / undecided students to Pending (archived off active registers & fees; unblocks classes below)",
+                                    "অ-উত্তীর্ণ / অনিশ্চিত শিক্ষার্থীদের Pending হিসেবে আর্কাইভ করুন (সক্রিয় হাজিরা ও ফি তালিকা থেকে বাদ যাবে; নিচের শ্রেণি চালু হবে)",
+                                    lang,
+                                ),
                             )
                         }
                     }
@@ -380,7 +467,10 @@ fun NewSessionScreen(
                 if (log.isNotEmpty()) {
                     Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                         Column(Modifier.padding(12.dp)) {
-                            Text("Completed", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                AppI18n.bi("Completed", "সম্পন্ন হয়েছে", lang),
+                                fontWeight = FontWeight.SemiBold,
+                            )
                             log.forEach { entry ->
                                 Text("• $entry", style = MaterialTheme.typography.bodySmall)
                             }
@@ -397,7 +487,11 @@ fun NewSessionScreen(
                             (!doPromote || blocked.isEmpty()),
                         onClick = {
                             if (targetSession.isBlank() || targetYear.isBlank()) {
-                                problem = "Enter a valid target session year first (e.g. 2027)."
+                                problem = AppI18n.bi(
+                                    "Enter a valid target session year first (e.g. 2027).",
+                                    "প্রথমে একটি সঠিক নতুন শিক্ষাবর্ষ লিখুন (যেমন ২০২৭)।",
+                                    lang,
+                                )
                                 return@Button
                             }
                             working = true
@@ -408,7 +502,11 @@ fun NewSessionScreen(
                                     val s = settings
                                     if (doUpdateSetup && s != null) {
                                         admin.saveSettings(s.copy(sessionLabel = targetSession.trim()))
-                                        done += "Updated School setup session to \"${targetSession.trim()}\"."
+                                        done += AppI18n.bi(
+                                            "Updated School setup session to \"${targetSession.trim()}\".",
+                                            "বিদ্যালয় সেটআপে শিক্ষাবর্ষ \"$tgtLabelFmt\"-এ হালনাগাদ করা হয়েছে।",
+                                            lang,
+                                        )
                                     }
                                     if (doCopyRates) {
                                         for (r in plannedRates) {
@@ -416,7 +514,11 @@ fun NewSessionScreen(
                                                 r.feeHeadId, r.className, r.sessionYear, r.amount,
                                             )
                                         }
-                                        done += "Copied ${plannedRates.size} fee rate row(s) to $targetYear."
+                                        done += AppI18n.bi(
+                                            "Copied ${plannedRates.size} fee rate row(s) to $targetYear.",
+                                            "$tgtYrFmt বর্ষে ${AppI18n.fmtNum(plannedRates.size, lang)}টি ফি হার কপি করা হয়েছে।",
+                                            lang,
+                                        )
                                     }
                                     if (doCreateExams) {
                                         for (ex in plannedExams) {
@@ -433,9 +535,17 @@ fun NewSessionScreen(
                                             )
                                         }
                                         done += if (plannedExams.isNotEmpty()) {
-                                            "Created exams: " + plannedExams.joinToString(", ") { it.examName }
+                                            AppI18n.bi(
+                                                "Created exams: " + plannedExams.joinToString(", ") { it.examName },
+                                                "তৈরিকৃত পরীক্ষা: " + plannedExams.joinToString(", ") { AppI18n.trExamName(it.examName, lang) },
+                                                lang,
+                                            )
                                         } else {
-                                            "Default exams for $targetYear already existed."
+                                            AppI18n.bi(
+                                                "Default exams for $targetYear already existed.",
+                                                "$tgtYrFmt বর্ষের নির্ধারিত পরীক্ষাসমূহ আগে থেকেই ছিল।",
+                                                lang,
+                                            )
                                         }
                                     }
                                     if (doPromote) {
@@ -447,21 +557,34 @@ fun NewSessionScreen(
                                             promoted += up
                                             archived += arch
                                         }
-                                        done += "Moved up $promoted student(s) and archived $archived graduating student(s)."
+                                        done += AppI18n.bi(
+                                            "Moved up $promoted student(s) and archived $archived graduating student(s).",
+                                            "${AppI18n.fmtNum(promoted, lang)} জন শিক্ষার্থী পরবর্তী শ্রেণিতে উত্তীর্ণ এবং ${AppI18n.fmtNum(archived, lang)} জন বিদায়ী শিক্ষার্থী আর্কাইভ হয়েছে।",
+                                            lang,
+                                        )
                                     }
                                     log = done
                                     loadSchool(true)
                                 } catch (_: Exception) {
-                                    problem = "Part of the rollover could not be saved."
+                                    problem = AppI18n.bi(
+                                        "Part of the rollover could not be saved.",
+                                        "নতুন শিক্ষাবর্ষ শুরুর কিছু অংশ সংরক্ষণ করা যায়নি।",
+                                        lang,
+                                    )
                                     if (done.isNotEmpty()) log = done
                                 }
                                 working = false
                             }
                         },
-                    ) { Text(if (working) "Starting…" else "Start new session & move up") }
+                    ) {
+                        Text(
+                            if (working) AppI18n.bi("Starting…", "শুরু হচ্ছে…", lang)
+                            else AppI18n.bi("Start new session & move up", "নতুন বর্ষ শুরু ও উত্তীর্ণ করুন", lang),
+                        )
+                    }
 
                     OutlinedButton(onClick = onOpenPromote) {
-                        Text("Move one class")
+                        Text(AppI18n.bi("Move one class", "একটি শ্রেণি উত্তীর্ণ করুন", lang))
                     }
                 }
             }
@@ -471,13 +594,22 @@ fun NewSessionScreen(
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        if (loadingMarks) "Promotion preview · reading marks…" else "Promotion preview (top-down)",
+                        if (loadingMarks) {
+                            AppI18n.bi("Promotion preview · reading marks…", "উত্তীর্ণ প্রাক্‌দর্শন · নম্বর পড়া হচ্ছে…", lang)
+                        } else {
+                            AppI18n.bi("Promotion preview (top-down)", "উত্তীর্ণ প্রাক্‌দর্শন (উপর থেকে নিচে)", lang)
+                        },
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (blocked.isNotEmpty()) {
                         Problem(
-                            "${blocked.size} class(es) are blocked because someone stays down in the destination " +
-                                "class. Tick \"Take non-passing / incomplete students up too\" or move classes manually.",
+                            AppI18n.bi(
+                                "${blocked.size} class(es) are blocked because someone stays down in the destination " +
+                                    "class. Tick \"Take non-passing / incomplete students up too\" or move classes manually.",
+                                "গন্তব্য শ্রেণিতে শিক্ষার্থী থেকে যাওয়ায় ${AppI18n.fmtNum(blocked.size, lang)}টি শ্রেণি আটকে আছে। " +
+                                    "\"অকৃতকার্য / অসম্পূর্ণ ফলাফলের শিক্ষার্থীদেরও পরবর্তী শ্রেণিতে উত্তীর্ণ করুন\" টিক দিন অথবা আলাদাভাবে শ্রেণি উত্তীর্ণ করুন।",
+                                lang,
+                            ),
                         )
                     }
                     classPlans.forEachIndexed { index, p ->
@@ -488,21 +620,30 @@ fun NewSessionScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(p.cls.displayName, fontWeight = FontWeight.Medium)
                                 Text(
-                                    p.above?.let { "→ ${it.className} - ${it.section}" } ?: "→ Archive (leaving)",
+                                    trClassDisplay(p.cls.className, p.cls.section, p.cls.displayName, lang),
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    p.above?.let {
+                                        "→ " + trClassDisplay(it.className, it.section, "${it.className} - ${it.section}", lang)
+                                    } ?: AppI18n.bi("→ Archive (leaving)", "→ আর্কাইভ (বিদায়ী)", lang),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Muted,
                                 )
                             }
                             Text(
-                                "${p.upCount} up · ${p.appendedCount} app · ${p.archivedCount} arch · ${p.staysCount} stay",
+                                AppI18n.bi(
+                                    "${p.upCount} up · ${p.appendedCount} app · ${p.archivedCount} arch · ${p.staysCount} stay",
+                                    "${AppI18n.fmtNum(p.upCount, lang)} উত্তীর্ণ · ${AppI18n.fmtNum(p.appendedCount, lang)} যুক্ত · ${AppI18n.fmtNum(p.archivedCount, lang)} আর্কাইভ · ${AppI18n.fmtNum(p.staysCount, lang)} থাকছে",
+                                    lang,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         if (p.problem.isNotBlank()) {
                             Text(
-                                p.problem,
+                                trPromotionProblem(p.problem, lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.padding(top = 4.dp),

@@ -45,7 +45,7 @@ import {
   typedFrom,
 } from '../data/markentry';
 import { cleanMark } from '../data/quickentry';
-import { bi, fmtMark, fmtNum, studentDisplayName, subjectDisplayName, tr, trPart, useLang } from '../i18n';
+import { bi, fmtMark, fmtNum, studentDisplayName, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import { type StudentDetail, findStudents } from '../data/people';
 
@@ -107,13 +107,28 @@ export default function MarkEntry() {
         // page cannot start on one whose save would be refused.
         setClassId(classesFor(access, c)[0]?.classId ?? '');
       })
-      .catch(() => setProblem('Could not read the exams.'))
+      .catch(() => setProblem(bi('Could not read the exams.', 'পরীক্ষার তালিকা লোড করা যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, [access]);
 
   const exam = exams.find((e) => e.examId === examId);
   const lockReason = examEntryLockReason(exam, activeSession);
-  const lockMessage = examLockMessage(exam, activeSession);
+  const lockMessage = !exam || !lockReason
+    ? null
+    : lockReason === 'published'
+      ? bi(
+          'This exam is published. Mark entry fields are hidden until an administrator unpublishes it.',
+          'এই পরীক্ষাটি প্রকাশিত। অ্যাডমিন প্রকাশনা প্রত্যাহার না করা পর্যন্ত নম্বর এন্ট্রি বন্ধ থাকবে।',
+          lang,
+        )
+      : bi(
+          examLockMessage(exam, activeSession) ?? '',
+          `${trExamName(`${exam.examName} ${exam.examYear}`, lang)} পূর্ববর্তী শিক্ষাবর্ষের (বর্তমান শিক্ষাবর্ষ ${fmtNum(normalizeSessionYear(activeSession, ''), lang)})। পূর্ববর্তী শিক্ষাবর্ষের নম্বর এন্ট্রি বন্ধ।`,
+          lang,
+        );
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
+    : trClassName(raw, lang));
   const section = classes.find((c) => c.classId === classId);
   const className = students[0]?.className ?? '';
   // Two filters, in this order: what this CLASS sits, then what this PERSON
@@ -250,7 +265,7 @@ export default function MarkEntry() {
         setProblem('');
         setPartsRead(null);
       } catch {
-        if (live) setProblem('Could not load the marks.');
+        if (live) setProblem(bi('Could not load the marks.', 'নম্বর লোড করা যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
@@ -315,7 +330,7 @@ export default function MarkEntry() {
     try {
       got = parseMarkParts(await readSheetGrid(file), wanted);
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : 'That file could not be read.');
+      setProblem(err instanceof Error ? err.message : bi('That file could not be read.', 'ফাইলটি পড়া যায়নি।', lang));
       return;
     }
     setPartsRead(got);
@@ -364,12 +379,16 @@ export default function MarkEntry() {
       return;
     }
     if (over > 0) {
-      setProblem('Fix the invalid mark fields before saving.');
+      setProblem(bi('Fix the invalid mark fields before saving.', 'সংরক্ষণের আগে ভুল নম্বরগুলো ঠিক করুন।', lang));
       return;
     }
     // Says in words what the rule would otherwise say as a bare refusal.
     if (!canEnterMarks(access, classId, subject.subjectId)) {
-      setProblem('That paper is not yours to enter. Ask an administrator to add it to your papers.');
+      setProblem(bi(
+        'That paper is not yours to enter. Ask an administrator to add it to your papers.',
+        'এই বিষয়ের নম্বর এন্ট্রির অনুমতি আপনার নেই। অ্যাডমিনকে আপনার বিষয় তালিকায় যোগ করতে বলুন।',
+        lang,
+      ));
       return;
     }
     setBusy(true); setProblem(''); setNote('');
@@ -389,9 +408,17 @@ export default function MarkEntry() {
         };
       });
       await saveMarks(rows);
-      setNote(`${rows.length} mark${rows.length === 1 ? '' : 's'} saved.`);
+      setNote(bi(
+        `${rows.length} mark${rows.length === 1 ? '' : 's'} saved.`,
+        `${fmtNum(rows.length, lang)}টি নম্বর সংরক্ষিত হয়েছে।`,
+        lang,
+      ));
     } catch {
-      setProblem('That save was refused. Only a teacher or the head may enter marks.');
+      setProblem(bi(
+        'That save was refused. Only a teacher or the head may enter marks.',
+        'সংরক্ষণ বাতিল হয়েছে। শুধু শিক্ষক বা প্রধান শিক্ষক নম্বর এন্ট্রি করতে পারেন।',
+        lang,
+      ));
     }
     setBusy(false);
   }
@@ -449,46 +476,48 @@ export default function MarkEntry() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Mark entry</h1>
+        <h1>{tr('Mark entry', lang)}</h1>
         <h2>
-          {exam ? `${exam.examName} ${exam.examYear}` : 'Pick an exam'}
-          {section ? ` · ${section.displayName}` : ''}
-          {subject ? ` · ${subject.subjectName}` : ''}
+          {exam ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : bi('Pick an exam', 'পরীক্ষা নির্বাচন করুন', lang)}
+          {section ? ` · ${trClassDisplay(section.displayName)}` : ''}
+          {subject ? ` · ${subjectDisplayName(subject, lang)}` : ''}
         </h2>
 
         {noPapers && (
           <p className="callout bad" style={{ marginTop: 0 }}>
-            <strong>No papers have been given to you yet.</strong>{' '}
-            Marks are entered one paper at a time, and an administrator decides
-            which are yours on “Who can sign in”. Attendance and student lookup
-            work as usual meanwhile.
+            <strong>{bi('No papers have been given to you yet.', 'আপনাকে এখনো কোনো বিষয়ের দায়িত্ব দেওয়া হয়নি।', lang)}</strong>{' '}
+            {bi(
+              'Marks are entered one paper at a time, and an administrator decides which are yours on “Who can sign in”. Attendance and student lookup work as usual meanwhile.',
+              'নম্বর এন্ট্রি বিষয়ভিত্তিক হয় এবং “ব্যবহারকারী ও অ্যাক্সেস” পাতায় অ্যাডমিন আপনার বিষয় নির্ধারণ করে দেবেন। তবে উপস্থিতি ও শিক্ষার্থী তালিকা স্বাভাবিকভাবে কাজ করবে।',
+              lang,
+            )}
           </p>
         )}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="ex">Exam</label>
+            <label htmlFor="ex">{tr('Exam', lang)}</label>
             <select id="ex" value={examId} onChange={(e) => setExamId(e.target.value)}>
               {exams.map((e) => {
                 const lock = examEntryLockReason(e, activeSession);
                 const suffix = lock === 'published'
-                  ? ' (published)'
+                  ? ` (${tr('Published', lang)})`
                   : lock === 'past_session'
-                    ? ' (past session)'
+                    ? bi(' (past session)', ' (পূর্ববর্তী সেশন)', lang)
                     : '';
                 return (
                   <option key={e.examId} value={e.examId}>
-                    {e.examName} {e.examYear}{suffix}
+                    {trExamName(`${e.examName} ${e.examYear}`, lang)}{suffix}
                   </option>
                 );
               })}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="cl">Section</label>
+            <label htmlFor="cl">{tr('Section', lang)}</label>
             <select id="cl" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {myClasses.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassDisplay(c.displayName)}</option>
               ))}
             </select>
           </div>
@@ -511,7 +540,11 @@ export default function MarkEntry() {
         )}
         {classSubjects.length === 0 && (
           <div className="err">
-            No subject is assigned to this class yet — set that up under Exams and subjects.
+            {bi(
+              'No subject is assigned to this class yet — set that up under Exams and subjects.',
+              'এই শ্রেণির জন্য এখনো কোনো বিষয় নির্ধারিত হয়নি — ‘পরীক্ষা ও বিষয় সেটআপ’ থেকে যোগ করুন।',
+              lang,
+            )}
           </div>
         )}
         {problem && <div className="err">{problem}</div>}
@@ -527,25 +560,34 @@ export default function MarkEntry() {
       */}
       {perSubject.length > 0 && (
         <div className="card">
-          <h2>Every subject in {section?.displayName ?? 'this section'}</h2>
+          <h2>
+            {bi(
+              `Every subject in ${section?.displayName ?? 'this section'}`,
+              `${section ? trClassDisplay(section.displayName) : 'এই শাখার'} সকল বিষয়`,
+              lang,
+            )}
+          </h2>
           <p style={{ marginTop: 0, color: 'var(--muted)', fontSize: 14 }}>
-            As saved. The paper you are entering counts what is on screen, so it
-            keeps step with the figures above the names.
+            {bi(
+              'As saved. The paper you are entering counts what is on screen, so it keeps step with the figures above the names.',
+              'সংরক্ষিত তথ্য অনুযায়ী। বর্তমানে এন্ট্রিকৃত বিষয়টি স্ক্রিনের লাইভ হিসাব দেখাচ্ছে।',
+              lang,
+            )}
           </p>
           <div style={{ overflowX: 'auto' }}>
             <table className="subject-tally">
               <thead>
                 <tr>
-                  <th>Subject</th>
-                  <th>Sit</th>
-                  <th>Appeared</th>
-                  <th>Passed</th>
-                  <th>Failed</th>
-                  <th>Absent</th>
-                  <th>To mark</th>
-                  <th>Pass rate</th>
-                  <th>Highest</th>
-                  <th>Average</th>
+                  <th>{tr('Subject', lang)}</th>
+                  <th>{bi('Sit', 'পরীক্ষার্থী', lang)}</th>
+                  <th>{bi('Appeared', 'অংশগ্রহণ', lang)}</th>
+                  <th>{tr('Passed', lang)}</th>
+                  <th>{tr('Failed', lang)}</th>
+                  <th>{tr('Absent', lang)}</th>
+                  <th>{bi('To mark', 'বাকি', lang)}</th>
+                  <th>{tr('Pass rate', lang)}</th>
+                  <th>{tr('Highest', lang)}</th>
+                  <th>{tr('Average', lang)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -556,20 +598,20 @@ export default function MarkEntry() {
                     <tr key={sub.subjectId}
                         className={sub.subjectId === subjectId ? 'here' : undefined}>
                       <td>
-                        {sub.subjectName}{sub.isOptional ? ' (4th)' : ''}
-                        {live && <span className="live-tag">being entered</span>}
+                        {subjectDisplayName(sub, lang)}{sub.isOptional ? ` (${bi('4th', '৪র্থ', lang)})` : ''}
+                        {live && <span className="live-tag">{bi('being entered', 'এন্ট্রি হচ্ছে', lang)}</span>}
                       </td>
-                      <td>{t.onRoll}</td>
-                      <td>{started ? t.appeared : '—'}</td>
-                      <td className="pass">{started ? t.passed : '—'}</td>
-                      <td className="fail">{started ? t.failed : '—'}</td>
-                      <td>{t.absent || '—'}</td>
+                      <td>{fmtNum(t.onRoll, lang)}</td>
+                      <td>{started ? fmtNum(t.appeared, lang) : '—'}</td>
+                      <td className="pass">{started ? fmtNum(t.passed, lang) : '—'}</td>
+                      <td className="fail">{started ? fmtNum(t.failed, lang) : '—'}</td>
+                      <td>{t.absent ? fmtNum(t.absent, lang) : '—'}</td>
                       <td className={t.waiting ? 'waiting' : undefined}>
-                        {t.waiting || '—'}
+                        {t.waiting ? fmtNum(t.waiting, lang) : '—'}
                       </td>
-                      <td>{rate === null ? '—' : `${rate.toFixed(0)}%`}</td>
-                      <td>{t.highest ?? '—'}</td>
-                      <td>{t.average === null ? '—' : t.average.toFixed(1)}</td>
+                      <td>{rate === null ? '—' : `${fmtNum(rate.toFixed(0), lang)}%`}</td>
+                      <td>{t.highest !== null && t.highest !== undefined ? fmtMark(t.highest, lang) : '—'}</td>
+                      <td>{t.average === null ? '—' : fmtMark(t.average.toFixed(1), lang)}</td>
                     </tr>
                   );
                 })}
@@ -581,47 +623,32 @@ export default function MarkEntry() {
 
       {/*
         ONE way in, for every paper: a spreadsheet.
-
-        The paste box is gone. It could only ever carry one number per
-        student, which is fine for a paper marked out of 100 and useless for
-        one marked CQ + MCQ -- and on Android it quietly filled a field the
-        screen does not even show. A spreadsheet says which column a number
-        came from, because it has columns, and it is the same shape as the
-        paper form the teacher fills in. Marks can still be typed box by box
-        in the grid below; this is the faster way in, not the only one.
       */}
       <div className="card">
-        <h2>A spreadsheet of marks</h2>
+        <h2>{bi('A spreadsheet of marks', 'স্প্রেডশিটে নম্বর এন্ট্রি', lang)}</h2>
 
-        {/*
-          The blank form comes from here rather than from somebody's old copy,
-          so the columns are always the ones this subject is actually marked
-          in and the rolls are always this section's. A form that is a year out
-          of date is the thing that makes an upload land on the wrong child.
-        */}
         <div className="btn-row" style={{ marginBottom: 8 }}>
           <button className="ghost" disabled={!subject || !sitters.length}
                   onClick={downloadForm}>
-            {withMarks ? '' : 'Blank form for '}{subject?.subjectName ?? 'this subject'}
-            {withMarks ? ' — with the marks entered' : ''}
+            {withMarks
+              ? bi(`${subject?.subjectName ?? 'this subject'} — with the marks entered`, `${subject ? subjectDisplayName(subject, lang) : 'এই বিষয়'} — প্রদত্ত নম্বরসহ`, lang)
+              : bi(`Blank form for ${subject?.subjectName ?? 'this subject'}`, `${subject ? subjectDisplayName(subject, lang) : 'এই বিষয়ের'} খালি ফর্ম`, lang)}
           </button>
           <button className="ghost" disabled={!classSubjects.length || !students.length}
                   onClick={downloadAllForms}>
-            {zipping ? 'Building…' : `Every subject in ${section?.displayName ?? 'this class'}`}
-            {!zipping && withMarks ? ', with marks' : ''}
+            {zipping
+              ? bi('Building…', 'তৈরি হচ্ছে…', lang)
+              : bi(
+                  `Every subject in ${section?.displayName ?? 'this class'}${withMarks ? ', with marks' : ''}`,
+                  `${section ? trClassDisplay(section.displayName) : 'এই শ্রেণির'} সকল বিষয়${withMarks ? ' (নম্বরসহ)' : ''}`,
+                  lang,
+                )}
           </button>
         </div>
-        {/*
-          Downloading what is already entered is how a mark gets corrected in
-          Excel, or kept as a record of the exam. It is the same sheet, so it
-          uploads straight back — and an empty box still changes nothing,
-          which is what makes correcting one box safe.
-        */}
         <label style={{
           display: 'flex', gap: 8, alignItems: 'baseline',
           margin: '0 0 12px', fontSize: 14, color: 'var(--ink)',
         }}>
-          {/* width:auto, because every other input on the page is full width */}
           <input
             type="checkbox"
             style={{ width: 'auto', margin: 0 }}
@@ -629,60 +656,72 @@ export default function MarkEntry() {
             onChange={(e) => setWithMarks(e.target.checked)}
           />
           <span>
-          Include the marks already entered{' '}
+          {bi('Include the marks already entered', 'ইতোমধ্যে এন্ট্রি করা নম্বরগুলোসহ ডাউনলোড করুন', lang)}{' '}
           <span style={{ color: 'var(--muted)' }}>
-            — correct a box and upload the file back to change that mark
+            — {bi('correct a box and upload the file back to change that mark', 'ঘরে নম্বর সংশোধন করে ফাইলটি পুনরায় আপলোড করলে নম্বর পরিবর্তন হবে', lang)}
           </span>
           </span>
         </label>
 
-        {/*
-          The school's OWN paper form, filled in, for printing and filing.
-
-          Kept apart from the two buttons above on purpose. Those hand out a
-          spreadsheet the app can read back; this prints a sheet the app never
-          reads, because the pad puts three blocks of rolls side by side and a
-          reader matching columns by name would take the first block and lose
-          rolls 34 upward without saying so. markform.ts holds the test that
-          shows exactly that, so the distinction cannot quietly rot.
-        */}
         <div className="btn-row" style={{ marginBottom: 8 }}>
           <FormLink href={formHref(subject?.subjectId)}
                     ready={Boolean(subject) && sitters.length > 0}>
-            Print the paper form — {subject?.subjectName ?? 'this subject'}
+            {bi(
+              `Print the paper form — ${subject?.subjectName ?? 'this subject'}`,
+              `কাগজের নম্বর ফর্ম প্রিন্ট — ${subject ? subjectDisplayName(subject, lang) : 'এই বিষয়'}`,
+              lang,
+            )}
           </FormLink>
           <FormLink href={formHref()}
                     ready={classSubjects.length > 0 && students.length > 0}>
-            Paper form for every subject
+            {bi('Paper form for every subject', 'সকল বিষয়ের কাগজের ফর্ম', lang)}
           </FormLink>
         </div>
         <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--muted)' }}>
-          Opens the marks laid out like the school&rsquo;s own pad, ready to print or
-          save as PDF. For filing beside the handwritten sheet — to change a mark,
-          use the spreadsheet above.
+          {bi(
+            "Opens the marks laid out like the school's own pad, ready to print or save as PDF. For filing beside the handwritten sheet — to change a mark, use the spreadsheet above.",
+            'বিদ্যালয়ের নিজস্ব প্যাডের আদলে প্রদত্ত নম্বরসহ ফর্ম খুলবে, যা প্রিন্ট বা পিডিএফ করা যাবে। নম্বর পরিবর্তন করতে উপরের স্প্রেডশিট ব্যবহার করুন।',
+            lang,
+          )}
         </p>
         {!lockReason && (
           <>
             <p style={{ color: 'var(--muted)', fontSize: 14, margin: '0 0 10px' }}>
               {parts.length
-                ? `${subject?.subjectName} is marked in ${parts.join(' and ')}, so the
-                   sheet needs a column for each.`
-                : 'Marks for a whole section at once, off an .xlsx or a CSV.'}
-              {' '}Nothing is saved until you press Save marks.
+                ? bi(
+                    `${subject?.subjectName} is marked in ${parts.join(' and ')}, so the sheet needs a column for each.`,
+                    `${subject ? subjectDisplayName(subject, lang) : ''} বিষয়ে ${parts.map((p) => trPart(p, lang)).join(' ও ')} অংশ রয়েছে, তাই শিটে প্রতিটির আলাদা কলাম থাকতে হবে।`,
+                    lang,
+                  )
+                : bi('Marks for a whole section at once, off an .xlsx or a CSV.', 'একটি .xlsx বা CSV ফাইল থেকে পুরো শাখার নম্বর একসাথে এন্ট্রি করুন।', lang)}
+              {' '}{bi('Nothing is saved until you press Save marks.', '‘নম্বর সংরক্ষণ করুন’ বোতামে চাপ না দেওয়া পর্যন্ত কিছু সংরক্ষিত হবে না।', lang)}
             </p>
 
-            <label htmlFor="pfile">An Excel file (.xlsx) or a CSV</label>
+            <label htmlFor="pfile">{bi('An Excel file (.xlsx) or a CSV', 'এক্সেল ফাইল (.xlsx) বা CSV', lang)}</label>
             <input id="pfile" type="file" accept={SHEET_ACCEPT} onChange={pickPartsFile} />
 
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '10px 0 0' }}>
-              One heading row, then a row per student: <strong>Roll</strong>, then{' '}
-              {parts.length
-                ? parts.map((c) => <strong key={c}>{c} </strong>)
-                : <strong>Marks</strong>}
-              {parts.length ? <>and a <strong>Total</strong> if you like — it is ignored
-                here, because it is worked out from the parts.</> : null}
-              {' '}Write <strong>A</strong> for absent. Leave a box empty rather than
-              writing 0 in it: a zero is a mark.
+              {lang === 'bn' ? (
+                <>
+                  প্রথম সারিতে কলামের শিরোনাম, তারপর প্রতি শিক্ষার্থীর সারি: <strong>Roll</strong>, তারপর{' '}
+                  {parts.length
+                    ? parts.map((c) => <strong key={c}>{c} </strong>)
+                    : <strong>Marks</strong>}
+                  {parts.length ? <> এবং চাইলে <strong>Total</strong> কলাম — অংশগুলো থেকেই মোট নম্বর হিসাব হবে।</> : null}
+                  {' '}অনুপস্থিতির জন্য <strong>A</strong> লিখুন। নম্বর না থাকলে ০ না লিখে ঘরটি খালি রাখুন।
+                </>
+              ) : (
+                <>
+                  One heading row, then a row per student: <strong>Roll</strong>, then{' '}
+                  {parts.length
+                    ? parts.map((c) => <strong key={c}>{c} </strong>)
+                    : <strong>Marks</strong>}
+                  {parts.length ? <>and a <strong>Total</strong> if you like — it is ignored
+                    here, because it is worked out from the parts.</> : null}
+                  {' '}Write <strong>A</strong> for absent. Leave a box empty rather than
+                  writing 0 in it: a zero is a mark.
+                </>
+              )}
             </p>
 
             {partsRead && (
@@ -691,23 +730,33 @@ export default function MarkEntry() {
                 {!partsRead.problem && (
                   <p style={{ margin: '12px 0 0' }} className="good">
                     <strong>
-                      {partsFilled} student{partsFilled === 1 ? '' : 's'} filled in
+                      {bi(
+                        `${partsFilled} student${partsFilled === 1 ? '' : 's'} filled in`,
+                        `${fmtNum(partsFilled, lang)} জন শিক্ষার্থীর নম্বর পূরণ হয়েছে`,
+                        lang,
+                      )}
                     </strong>{' '}
                     <span style={{ color: 'var(--muted)' }}>
-                      from {Object.keys(partsRead.columns).join(' and ')}. Check them
-                      below, then press Save marks.
+                      {bi(
+                        `from ${Object.keys(partsRead.columns).join(' and ')}. Check them below, then press Save marks.`,
+                        `(${Object.keys(partsRead.columns).join(', ')})। নিচে যাচাই করে ‘নম্বর সংরক্ষণ করুন’ চাপুন।`,
+                        lang,
+                      )}
                     </span>
                   </p>
                 )}
                 {strangers.length > 0 && (
                   <p className="warn" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                    This section has no roll {strangers.join(', ')} — those rows were
-                    left out. Is the file for a different class?
+                    {bi(
+                      `This section has no roll ${strangers.join(', ')} — those rows were left out. Is the file for a different class?`,
+                      `এই শাখায় ${strangers.map((n) => fmtNum(n, lang)).join(', ')} রোল নেই — ওই সারিগুলো বাদ দেওয়া হয়েছে। ফাইলটি কি অন্য শ্রেণির?`,
+                      lang,
+                    )}
                   </p>
                 )}
                 {partsRead.rows.filter((r) => r.problem).map((r) => (
                   <p key={r.line} className="warn" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                    Row {r.line}: {r.problem}
+                    {bi(`Row ${r.line}`, `সারি ${fmtNum(r.line, lang)}`, lang)}: {r.problem}
                   </p>
                 ))}
               </>
@@ -719,12 +768,16 @@ export default function MarkEntry() {
       {!lockReason && (
       <div className="card">
         <h2>
-          {busy ? 'Working…' : `${sitters.length} student${sitters.length === 1 ? '' : 's'}`}
-          {subject ? ` · out of ${subject.fullMarks}` : ''}
+          {busy
+            ? tr('Working…', lang)
+            : bi(`${sitters.length} student${sitters.length === 1 ? '' : 's'}`, `${fmtNum(sitters.length, lang)} জন শিক্ষার্থী`, lang)}
+          {subject ? ` · ${bi(`out of ${subject.fullMarks}`, `পূর্ণমান ${fmtNum(subject.fullMarks, lang)}`, lang)}` : ''}
           {notSitting > 0 && (subject?.groupNames?.length || subject?.religions?.length)
-            ? ` · ${notSitting} not shown — only ` +
-              `${[...(subject.groupNames ?? []), ...(subject.religions ?? [])].join(' and ')} ` +
-              'students sit this paper'
+            ? bi(
+                ` · ${notSitting} not shown — only ${[...(subject.groupNames ?? []), ...(subject.religions ?? [])].join(' and ')} students sit this paper`,
+                ` · ${fmtNum(notSitting, lang)} জন প্রদর্শিত হয়নি — শুধু ${[...(subject.groupNames ?? []), ...(subject.religions ?? [])].map((x) => tr(x, lang)).join(' ও ')} শিক্ষার্থীরা এই পরীক্ষা দেয়`,
+                lang,
+              )
             : ''}
         </h2>
 
@@ -845,7 +898,11 @@ export default function MarkEntry() {
                     inputMode="decimal"
                     aria-label={`${c.name} ${s.fullName}`}
                     title={fieldErr ?? (belowPass
-                      ? `Below the ${c.name} pass mark of ${c.pass} — this fails the subject`
+                      ? bi(
+                          `Below the ${c.name} pass mark of ${c.pass} — this fails the subject`,
+                          `${trPart(c.name, lang)} পাস নম্বর ${fmtNum(c.pass, lang)}-এর নিচে — এতে বিষয়ে অকৃতকার্য হবে`,
+                          lang,
+                        )
                       : undefined)}
                     value={raw} disabled={e.absent}
                     onKeyDown={(ev) => {
@@ -888,8 +945,11 @@ export default function MarkEntry() {
 
               {grade && grade.failedParts.length > 0 && (
                 <span style={{ color: 'var(--bad)', fontSize: 13, flexBasis: '100%' }}>
-                  {grade.failedParts.join(' and ')} below the pass mark — the subject is F
-                  at {got.marks} out of {subject?.fullMarks}.
+                  {bi(
+                    `${grade.failedParts.join(' and ')} below the pass mark — the subject is F at ${got.marks} out of ${subject?.fullMarks}.`,
+                    `${grade.failedParts.map((p) => trPart(p, lang)).join(' ও ')} পাস নম্বরের নিচে — ${fmtNum(subject?.fullMarks ?? 0, lang)}-এর মধ্যে ${fmtMark(got.marks, lang)} পেলেও বিষয়টি F।`,
+                    lang,
+                  )}
                 </span>
               )}
             </div>
@@ -898,20 +958,26 @@ export default function MarkEntry() {
 
         {over > 0 && (
           <div className="err">
-            {over} mark{over === 1 ? ' is' : 's are'} above the full marks for this subject.
+            {bi(
+              `${over} mark${over === 1 ? ' is' : 's are'} above the full marks for this subject.`,
+              `${fmtNum(over, lang)}টি নম্বর এই বিষয়ের পূর্ণমানের চেয়ে বেশি।`,
+              lang,
+            )}
           </div>
         )}
 
         <button onClick={save}
                 disabled={busy || !subject || !sitters.length || exam?.published || over > 0}>
-          {busy ? 'Saving…' : 'Save marks'}
+          {busy ? tr('Saving…', lang) : tr('Save marks', lang)}
         </button>
         {note && <span style={{ marginLeft: 12, color: 'var(--accent)' }}>{note}</span>}
 
         <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-          A blank box means “not entered yet”, which is not the same as a zero: a student
-          with a blank mark has no GPA at all until it is filled in, rather than a GPA
-          that will change later. Saving the same sheet again corrects it.
+          {bi(
+            'A blank box means “not entered yet”, which is not the same as a zero: a student with a blank mark has no GPA at all until it is filled in, rather than a GPA that will change later. Saving the same sheet again corrects it.',
+            'খালি ঘর মানে “এখনো নম্বর দেওয়া হয়নি”, শূন্য নয়: কোনো বিষয়ে নম্বর খালি থাকলে তা পূরণ না হওয়া পর্যন্ত জিপিএ নির্ধারিত হবে না। একই শিট পুনরায় সংরক্ষণ করলে নম্বর হালনাগাদ হয়।',
+            lang,
+          )}
         </p>
       </div>
       )}

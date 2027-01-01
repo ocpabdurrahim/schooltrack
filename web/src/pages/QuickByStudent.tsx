@@ -30,7 +30,18 @@ import {
   typedFrom,
 } from '../data/markentry';
 import { cleanMark } from '../data/quickentry';
-import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trPart, useLang } from '../i18n';
+import {
+  bi,
+  fmtMark,
+  fmtNum,
+  studentDisplayName,
+  subjectDisplayName,
+  tr,
+  trClassName,
+  trExamName,
+  trPart,
+  useLang,
+} from '../i18n';
 import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import { normalGroup } from '../data/groups';
 import { normalReligion } from '../data/religions';
@@ -84,7 +95,7 @@ export default function QuickByStudent() {
         // Their OWN first section, not the school's.
         setClassId(classesFor(access, c)[0]?.classId ?? '');
       })
-      .catch(() => setProblem('Could not read the exams.'))
+      .catch(() => setProblem(bi('Could not read the exams.', 'পরীক্ষার তালিকা লোড করা যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, []);
 
@@ -93,14 +104,29 @@ export default function QuickByStudent() {
     let live = true;
     findStudents(classId, '')
       .then((r) => { if (live) setStudents(r); })
-      .catch(() => { if (live) setProblem('Could not read the roll.'); });
+      .catch(() => { if (live) setProblem(bi('Could not read the roll.', 'রোল তালিকা লোড করা যায়নি।', lang)); });
     return () => { live = false; };
   }, [classId]);
 
   const exam = exams.find((e) => e.examId === examId);
   const lockReason = examEntryLockReason(exam, activeSession);
-  const lockMessage = examLockMessage(exam, activeSession);
+  const lockMessage = !exam || !lockReason
+    ? null
+    : lockReason === 'published'
+      ? bi(
+          'This exam is published. Mark entry fields are hidden until an administrator unpublishes it.',
+          'এই পরীক্ষাটি প্রকাশিত। অ্যাডমিন প্রকাশনা প্রত্যাহার না করা পর্যন্ত নম্বর এন্ট্রি বন্ধ থাকবে।',
+          lang,
+        )
+      : bi(
+          examLockMessage(exam, activeSession) ?? '',
+          `${trExamName(`${exam.examName} ${exam.examYear}`, lang)} পূর্ববর্তী শিক্ষাবর্ষের (বর্তমান শিক্ষাবর্ষ ${fmtNum(normalizeSessionYear(activeSession, ''), lang)})। পূর্ববর্তী শিক্ষাবর্ষের নম্বর এন্ট্রি বন্ধ।`,
+          lang,
+        );
   const section = classes.find((c) => c.classId === classId);
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
+    : trClassName(raw, lang));
   // The RULE is the control (teachesPaper in firestore.rules); these lines
   // only spare a teacher from being offered a paper that would be refused.
   //
@@ -137,7 +163,11 @@ export default function QuickByStudent() {
     const found = students.find((s) => String(s.rollNo) === rollNo.trim());
     if (!found) {
       setStudent(null);
-      setProblem(`No roll ${rollNo.trim()} in ${section?.displayName ?? 'this section'}.`);
+      setProblem(bi(
+        `No roll ${rollNo.trim()} in ${section?.displayName ?? 'this section'}.`,
+        `${section ? trClassDisplay(section.displayName) : 'এই শাখায়'} ${fmtNum(rollNo.trim(), lang)} রোল নেই।`,
+        lang,
+      ));
       return;
     }
     setBusy(true); setProblem(''); setNote('');
@@ -152,7 +182,7 @@ export default function QuickByStudent() {
         }),
       ));
     } catch {
-      setProblem('Could not read that student’s marks.');
+      setProblem(bi('Could not read that student’s marks.', 'শিক্ষার্থীর নম্বর লোড করা যায়নি।', lang));
     }
     setBusy(false);
   }
@@ -181,11 +211,15 @@ export default function QuickByStudent() {
       return;
     }
     if (over) {
-      setProblem('Fix the invalid mark fields before saving.');
+      setProblem(bi('Fix the invalid mark fields before saving.', 'সংরক্ষণের আগে ভুল নম্বরগুলো ঠিক করুন।', lang));
       return;
     }
     if (mySubjects.some((s) => !canEnterMarks(access, classId, s.subjectId))) {
-      setProblem('Those papers are not yours to enter. Ask an administrator to add them to your papers.');
+      setProblem(bi(
+        'Those papers are not yours to enter. Ask an administrator to add them to your papers.',
+        'এই বিষয়গুলোর নম্বর এন্ট্রির অনুমতি আপনার নেই। অ্যাডমিনকে আপনার বিষয় তালিকায় যোগ করতে বলুন।',
+        lang,
+      ));
       return;
     }
     setBusy(true); setProblem(''); setNote('');
@@ -208,7 +242,11 @@ export default function QuickByStudent() {
         };
       });
       await saveMarks(rows);
-      setNote(`Roll ${student.rollNo} saved — ${rows.length} subjects.`);
+      setNote(bi(
+        `Roll ${student.rollNo} saved — ${rows.length} subjects.`,
+        `রোল ${fmtNum(student.rollNo, lang)} সংরক্ষিত — ${fmtNum(rows.length, lang)}টি বিষয়।`,
+        lang,
+      ));
       if (thenNext) {
         const next = students.find((s) => s.rollNo > student.rollNo);
         setStudent(null);
@@ -219,7 +257,11 @@ export default function QuickByStudent() {
         if (next) await open(String(next.rollNo));
       }
     } catch {
-      setProblem('That save was refused. Only a teacher or the head may enter marks.');
+      setProblem(bi(
+        'That save was refused. Only a teacher or the head may enter marks.',
+        'সংরক্ষণ বাতিল হয়েছে। শুধু শিক্ষক বা প্রধান শিক্ষক নম্বর এন্ট্রি করতে পারেন।',
+        lang,
+      ));
     }
     setBusy(false);
   }
@@ -231,40 +273,42 @@ export default function QuickByStudent() {
       <div className="card">
         {noPapers && (
           <p className="callout bad" style={{ marginTop: 0 }}>
-            <strong>No papers have been given to you yet.</strong>{' '}
-            Marks are entered one paper at a time, and an administrator decides
-            which are yours on “Who can sign in”. Attendance and student lookup
-            work as usual meanwhile.
+            <strong>{bi('No papers have been given to you yet.', 'আপনাকে এখনো কোনো বিষয়ের দায়িত্ব দেওয়া হয়নি।', lang)}</strong>{' '}
+            {bi(
+              'Marks are entered one paper at a time, and an administrator decides which are yours on “Who can sign in”. Attendance and student lookup work as usual meanwhile.',
+              'নম্বর এন্ট্রি বিষয়ভিত্তিক হয় এবং “ব্যবহারকারী ও অ্যাক্সেস” পাতায় অ্যাডমিন আপনার বিষয় নির্ধারণ করে দেবেন। তবে উপস্থিতি ও শিক্ষার্থী তালিকা স্বাভাবিকভাবে কাজ করবে।',
+              lang,
+            )}
           </p>
         )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="qex">Exam</label>
+            <label htmlFor="qex">{tr('Exam', lang)}</label>
             <select id="qex" value={examId} onChange={(e) => {
               setExamId(e.target.value); setStudent(null); setRoll('');
             }}>
               {exams.map((e) => {
                 const lock = examEntryLockReason(e, activeSession);
                 const suffix = lock === 'published'
-                  ? ' (published)'
+                  ? ` (${tr('Published', lang)})`
                   : lock === 'past_session'
-                    ? ' (past session)'
+                    ? bi(' (past session)', ' (পূর্ববর্তী সেশন)', lang)
                     : '';
                 return (
                   <option key={e.examId} value={e.examId}>
-                    {e.examName} {e.examYear}{suffix}
+                    {trExamName(`${e.examName} ${e.examYear}`, lang)}{suffix}
                   </option>
                 );
               })}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="qcl">Section</label>
+            <label htmlFor="qcl">{tr('Section', lang)}</label>
             <select id="qcl" value={classId} onChange={(e) => {
               setClassId(e.target.value); setStudent(null);
             }}>
               {myClasses.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassDisplay(c.displayName)}</option>
               ))}
             </select>
           </div>
@@ -298,7 +342,7 @@ export default function QuickByStudent() {
       {student && !lockReason && (
         <div className="card">
           <h2>
-            {fmtNum(student.rollNo, lang)} · {student.fullName}
+            {fmtNum(student.rollNo, lang)} · {studentDisplayName(student, lang)}
             <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
               {' '}· {trClassName(student.className, lang)}{student.groupName ? ` · ${tr(student.groupName, lang)}` : ''}
             </span>
@@ -307,25 +351,32 @@ export default function QuickByStudent() {
           {student && !normalGroup(student.groupName) &&
            mySubjects.some((s) => s.groupNames?.length) && (
             <div className="err">
-              No group is recorded for this student, so every paper the class sits is
-              listed — including the group papers. Set the group on their record and the
-              list will narrow to the ones they actually sit.
+              {bi(
+                'No group is recorded for this student, so every paper the class sits is listed — including the group papers. Set the group on their record and the list will narrow to the ones they actually sit.',
+                'এই শিক্ষার্থীর বিভাগ নির্ধারিত নেই, তাই শ্রেণির সকল বিভাগীয় বিষয়সহ তালিকা দেখাচ্ছে। শিক্ষার্থীর প্রোফাইলে বিভাগ নির্ধারণ করলে শুধু প্রযোজ্য বিষয়গুলো দেখাবে।',
+                lang,
+              )}
             </div>
           )}
 
           {student && !normalReligion(student.religion) &&
            mySubjects.some((s) => s.religions?.length) && (
             <div className="err">
-              No religion is recorded for this student, so every religion paper is
-              listed and their result will stay unfinished. Set it on their record —
-              “Other” is a real answer and means neither paper.
+              {bi(
+                'No religion is recorded for this student, so every religion paper is listed and their result will stay unfinished. Set it on their record — “Other” is a real answer and means neither paper.',
+                'এই শিক্ষার্থীর ধর্ম নির্ধারিত নেই, তাই সব ধর্ম বিষয় দেখাচ্ছে এবং ফলাফল অসম্পূর্ণ থাকবে। শিক্ষার্থীর রেকর্ডে ধর্ম নির্ধারণ করুন।',
+                lang,
+              )}
             </div>
           )}
 
           {mySubjects.length === 0 && (
             <div className="err">
-              No subject is assigned to {student.className} yet — set that up under
-              Exams and subjects.
+              {bi(
+                `No subject is assigned to ${student.className} yet — set that up under Exams and subjects.`,
+                `${trClassName(student.className, lang)} শ্রেণির জন্য এখনো কোনো বিষয় নির্ধারিত হয়নি — ‘পরীক্ষা ও বিষয় সেটআপ’ থেকে যোগ করুন।`,
+                lang,
+              )}
             </div>
           )}
 
@@ -392,7 +443,7 @@ export default function QuickByStudent() {
                   return (
                     <span style={{ flex: '0 1 104px' }}>
                       <label htmlFor={`qk-${mine}`} style={{ fontSize: 12, margin: 0 }}>
-                        out of {s.fullMarks}
+                        {bi(`out of ${s.fullMarks}`, `পূর্ণমান ${fmtNum(s.fullMarks, lang)}`, lang)}
                       </label>
                       <input
                         id={`qk-${mine}`} inputMode="decimal"
@@ -437,7 +488,11 @@ export default function QuickByStudent() {
 
                 {grade.failedParts.length > 0 && (
                   <span style={{ color: 'var(--bad)', fontSize: 13, flexBasis: '100%' }}>
-                    {grade.failedParts.join(' and ')} below the pass mark — this subject is F.
+                    {bi(
+                      `${grade.failedParts.join(' and ')} below the pass mark — this subject is F.`,
+                      `${grade.failedParts.map((p) => trPart(p, lang)).join(' ও ')} পাস নম্বরের নিচে — বিষয়টি F।`,
+                      lang,
+                    )}
                   </span>
                 )}
               </div>
@@ -451,31 +506,44 @@ export default function QuickByStudent() {
             </strong>
             {live.incomplete && (
               <span style={{ color: 'var(--muted)' }}>
-                not every subject has a mark yet, so there is no GPA
+                {bi(
+                  'not every subject has a mark yet, so there is no GPA',
+                  'সব বিষয়ের নম্বর এখনো এন্ট্রি হয়নি, তাই জিপিএ নির্ধারিত হয়নি',
+                  lang,
+                )}
               </span>
             )}
             {live.failed.length > 0 && (
-              <span style={{ color: 'var(--bad)' }}>failed {live.failed.join(', ')}</span>
+              <span style={{ color: 'var(--bad)' }}>
+                {tr('Failed', lang)} {live.failed.map((f) => subjectDisplayName(f, lang)).join(', ')}
+              </span>
             )}
           </div>
 
-          {over && <div className="err">A mark is above what that part is out of.</div>}
+          {over && (
+            <div className="err">
+              {bi('A mark is above what that part is out of.', 'কোনো একটি নম্বর তার পূর্ণমানের চেয়ে বেশি।', lang)}
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
             <button onClick={() => save(false)}
                     disabled={busy || exam?.published || over || !mySubjects.length}>
-              {busy ? 'Saving…' : 'Save'}
+              {busy ? tr('Saving…', lang) : tr('Save', lang)}
             </button>
             <button className="ghost" onClick={() => save(true)}
                     disabled={busy || exam?.published || over || !mySubjects.length}>
-              Save and next roll
+              {bi('Save and next roll', 'সংরক্ষণ করে পরবর্তী রোল', lang)}
             </button>
             {note && <span style={{ color: 'var(--accent)', alignSelf: 'center' }}>{note}</span>}
           </div>
 
           <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-            Enter moves to the next box, so a whole marksheet can be keyed in without
-            the mouse. A blank box is “not entered yet”, not a zero.
+            {bi(
+              'Enter moves to the next box, so a whole marksheet can be keyed in without the mouse. A blank box is “not entered yet”, not a zero.',
+              'Enter চাপলে পরের ঘরে চলে যাবে, তাই মাউস ছাড়াই পুরো নম্বরপত্র এন্ট্রি করা যায়। খালি ঘর মানে “এখনো এন্ট্রি হয়নি”, শূন্য নয়।',
+              lang,
+            )}
           </p>
         </div>
       )}

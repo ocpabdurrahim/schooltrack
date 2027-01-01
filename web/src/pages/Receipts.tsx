@@ -3,13 +3,15 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { formatClassLabel, listClasses, todayInDhaka } from '../data/attendance';
 import { feeClassesFor } from '../data/classteacher';
-import { type Payment, breakdown, deletePayment, isPaymentUnpaid, money, paymentsBetween, receiptBilledTotal } from '../data/fees';
+import { type Payment, breakdown, deletePayment, isPaymentUnpaid, paymentsBetween, receiptBilledTotal } from '../data/fees';
+import { bi, fmtMoney, fmtNum, studentDisplayName, tr, trClassName, trFeeHead, useLang } from '../i18n';
 
 /**
  * Receipts and the day's collection on one page: the same question asked two
  * ways — what came in, and which receipts make it up. Defaults to today.
  */
 export default function Receipts({ archiveSession }: { archiveSession?: string } = {}) {
+  const lang = useLang();
   const { access } = useAuth();
   const isClassTeacher = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const canDeleteUnpaid = access.kind === 'staff'
@@ -22,6 +24,12 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
   const [problem, setProblem] = useState('');
   const [confirmReceiptNo, setConfirmReceiptNo] = useState<string | null>(null);
   const [deletingNo, setDeletingNo] = useState<string | null>(null);
+
+  const trClassLabel = (lbl: string) => {
+    const idx = lbl.indexOf(' - ');
+    return idx > -1 ? `${trClassName(lbl.slice(0, idx), lang)} - ${lbl.slice(idx + 3)}` : trClassName(lbl, lang);
+  };
+  const trMethod = (m: string) => (m === 'Cheque' ? bi('Cheque', 'চেক', lang) : tr(m, lang));
 
   useEffect(() => {
     if (archiveSession) {
@@ -38,7 +46,11 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
       setRows((prev) => prev.filter((item) => item.receiptNo !== receiptNo));
       setConfirmReceiptNo(null);
     } catch {
-      setProblem(`Could not delete unpaid receipt ${receiptNo}. Ensure you have permission and rules are deployed.`);
+      setProblem(bi(
+        `Could not delete unpaid receipt ${receiptNo}. Ensure you have permission and rules are deployed.`,
+        `অপরিশোধিত রসিদ ${fmtNum(receiptNo, lang)} মুছে ফেলা যায়নি। আপনার অনুমতি রয়েছে কিনা এবং নিয়মাবলি সক্রিয় আছে কিনা দেখুন।`,
+        lang,
+      ));
     } finally {
       setDeletingNo(null);
     }
@@ -68,7 +80,13 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
         setProblem('');
       })
       .catch(() => {
-        if (live) setProblem('Could not read the receipts. Only authorized staff may.');
+        if (live) {
+          setProblem(bi(
+            'Could not read the receipts. Only authorized staff may.',
+            'রসিদগুলো পড়া যায়নি। কেবল অনুমোদিত কর্মচারীরাই এটি দেখতে পারবেন।',
+            lang,
+          ));
+        }
       })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
@@ -80,16 +98,19 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Receipts</h1>
-        <h2>{archiveSession ? `Session ${archiveSession} · ` : ''}{sameDay ? `Collection on ${from}` : `Collection from ${from} to ${to}`}</h2>
+        <h1>{tr('Receipts', lang)}</h1>
+        <h2>
+          {archiveSession ? `${tr(`Session ${archiveSession}`, lang)} · ` : ''}
+          {sameDay ? tr(`Collection on ${from}`, lang) : tr(`Collection from ${from} to ${to}`, lang)}
+        </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="f">From</label>
+            <label htmlFor="f">{bi('From', 'হতে', lang)}</label>
             <input id="f" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="t">To</label>
+            <label htmlFor="t">{bi('To', 'পর্যন্ত', lang)}</label>
             <input id="t" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
         </div>
@@ -99,31 +120,37 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
       <div className="card">
         <h2>
           {busy
-            ? 'Working…'
-            : `${sum.receipts} paid receipt${sum.receipts === 1 ? '' : 's'}${
+            ? tr('Working…', lang)
+            : bi(
+              `${sum.receipts} paid receipt${sum.receipts === 1 ? '' : 's'}${
                 sum.unpaidCount > 0 ? ` · ${sum.unpaidCount} unpaid challan${sum.unpaidCount === 1 ? '' : 's'}` : ''
-              }`}
+              }`,
+              `${fmtNum(sum.receipts, lang)}টি পরিশোধিত রসিদ${
+                sum.unpaidCount > 0 ? ` · ${fmtNum(sum.unpaidCount, lang)}টি অপরিশোধিত চালান` : ''
+              }`,
+              lang,
+            )}
         </h2>
         <div className="tiles">
           <div className="tile">
-            <div className="tile-value">{money(sum.total)}</div>
-            <div className="tile-label">collected</div>
+            <div className="tile-value">{fmtMoney(sum.total, lang)}</div>
+            <div className="tile-label">{bi('collected', 'আদায়কৃত', lang)}</div>
           </div>
           {sum.byMethod.map((m) => (
             <div className="tile" key={m.method}>
-              <div className="tile-value">{money(m.amount)}</div>
-              <div className="tile-label">{m.method}</div>
+              <div className="tile-value">{fmtMoney(m.amount, lang)}</div>
+              <div className="tile-label">{trMethod(m.method)}</div>
             </div>
           ))}
         </div>
 
         {sum.byHead.length > 0 && (
           <>
-            <h2 style={{ marginTop: 18 }}>By fee head</h2>
+            <h2 style={{ marginTop: 18 }}>{bi('By fee head', 'খাত অনুযায়ী আদায়', lang)}</h2>
             {sum.byHead.map((h) => (
               <div className="row" key={h.feeHeadId}>
-                <span>{h.headName}</span>
-                <span>{money(h.amount)}</span>
+                <span>{trFeeHead(h.headName, lang)}</span>
+                <span>{fmtMoney(h.amount, lang)}</span>
               </div>
             ))}
           </>
@@ -131,9 +158,11 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
       </div>
 
       <div className="card">
-        <h2>Receipts</h2>
+        <h2>{tr('Receipts', lang)}</h2>
         {!busy && rows.length === 0 && (
-          <p style={{ color: 'var(--muted)', margin: 0 }}>Nothing was collected in this period.</p>
+          <p style={{ color: 'var(--muted)', margin: 0 }}>
+            {bi('Nothing was collected in this period.', 'এই সময়ে কোনো ফি আদায় হয়নি।', lang)}
+          </p>
         )}
         {rows.map((p) => {
           const unpaid = isPaymentUnpaid(p);
@@ -143,18 +172,20 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
           return (
             <div className="row" key={p.receiptNo} style={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ color: 'var(--ink)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <Link to={`/fees/receipts/${p.receiptNo}`}>{p.receiptNo}</Link>
-                {unpaid && <span className="collect-badge bad">UNPAID</span>}
+                <Link to={`/fees/receipts/${p.receiptNo}`}>{fmtNum(p.receiptNo, lang)}</Link>
+                {unpaid && <span className="collect-badge bad">{tr('UNPAID', lang)}</span>}
                 <span style={{ color: 'var(--muted)' }}>
-                  {p.studentName} · {p.classLabel}
+                  {studentDisplayName(p.studentName, lang)} · {trClassLabel(p.classLabel)}
                 </span>
               </span>
               <span style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                 <span style={{ color: 'var(--muted)' }}>
-                  {p.paymentDate} · {p.method}
+                  {fmtNum(p.paymentDate, lang)} · {trMethod(p.method)}
                 </span>
                 <strong style={{ color: unpaid ? 'var(--bad)' : undefined }}>
-                  {unpaid ? `৳${money(displayAmount)} due` : money(displayAmount)}
+                  {unpaid
+                    ? bi(`৳${fmtMoney(displayAmount, lang)} due`, `৳${fmtMoney(displayAmount, lang)} বকেয়া`, lang)
+                    : fmtMoney(displayAmount, lang)}
                 </strong>
                 {unpaid && canDeleteUnpaid && !confirming && (
                   <button
@@ -164,7 +195,7 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
                     disabled={deletingNo !== null}
                     onClick={() => setConfirmReceiptNo(p.receiptNo)}
                   >
-                    Delete
+                    {tr('Delete', lang)}
                   </button>
                 )}
                 {unpaid && canDeleteUnpaid && confirming && (
@@ -176,7 +207,7 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
                       disabled={deleting}
                       onClick={() => void handleDeleteUnpaid(p.receiptNo)}
                     >
-                      {deleting ? 'Deleting…' : 'Confirm'}
+                      {deleting ? bi('Deleting…', 'মুছে ফেলা হচ্ছে…', lang) : tr('Confirm', lang)}
                     </button>
                     <button
                       type="button"
@@ -185,7 +216,7 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
                       disabled={deleting}
                       onClick={() => setConfirmReceiptNo(null)}
                     >
-                      Cancel
+                      {tr('Cancel', lang)}
                     </button>
                   </span>
                 )}

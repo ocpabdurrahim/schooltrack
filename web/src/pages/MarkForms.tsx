@@ -23,6 +23,18 @@ import {
 } from '../data/markform';
 import type { TemplateStudent } from '../data/marktemplate';
 import { type StudentDetail, findStudents } from '../data/people';
+import {
+  bi,
+  fmtMark,
+  fmtNum,
+  schoolNameFor,
+  subjectDisplayName,
+  tr,
+  trClassName,
+  trExamName,
+  trPart,
+  useLang,
+} from '../i18n';
 
 /**
  * The school's own paper mark form, filled in and ready to print.
@@ -42,6 +54,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  * fall back to the first of each.
  */
 export default function MarkForms() {
+  const lang = useLang();
   const { access } = useAuth();
   const [params] = useSearchParams();
 
@@ -153,47 +166,64 @@ export default function MarkForms() {
     .filter((x) => x.pages.length);
 
   const pageCount = sheets.reduce((n, s) => n + s.pages.length, 0);
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
+    : trClassName(raw, lang));
 
   return (
     <>
       <div className="card no-print">
-        <h2>Mark form</h2>
+        <h2>{tr('Mark form', lang)}</h2>
         <p className="muted" style={{ marginTop: -4 }}>
-          The school&rsquo;s paper form with the marks already entered printed into it —
-          three blocks of 33 rolls, the same shape as the pad. For filing and checking;
-          to <em>correct</em> a mark, use the spreadsheet on Enter marks instead.
+          {lang === 'bn' ? (
+            <>
+              বিদ্যালয়ের কাগজের নম্বর ফর্মের আদলে প্রদত্ত নম্বরসহ প্রিন্টযোগ্য শিট — ৩টি ব্লকে ৩৩টি করে রোল,
+              হাতে লেখা প্যাডের মতোই বিন্যাস। ফাইল ও যাচাই করার জন্য; কোনো নম্বর <em>সংশোধন</em> করতে হলে
+              ‘নম্বর এন্ট্রি’ পাতার স্প্রেডশিট ব্যবহার করুন।
+            </>
+          ) : (
+            <>
+              The school&rsquo;s paper form with the marks already entered printed into it —
+              three blocks of 33 rolls, the same shape as the pad. For filing and checking;
+              to <em>correct</em> a mark, use the spreadsheet on Enter marks instead.
+            </>
+          )}
         </p>
 
         {noPapers && (
           <p className="callout bad">
-            <strong>No papers have been given to you yet.</strong>{' '}
-            An administrator decides which are yours on “Who can sign in”.
+            <strong>{bi('No papers have been given to you yet.', 'আপনাকে এখনো কোনো বিষয়ের দায়িত্ব দেওয়া হয়নি।', lang)}</strong>{' '}
+            {bi(
+              'An administrator decides which are yours on “Who can sign in”.',
+              '“ব্যবহারকারী ও অ্যাক্সেস” পাতা থেকে অ্যাডমিন আপনার বিষয় নির্ধারণ করে দেবেন।',
+              lang,
+            )}
           </p>
         )}
 
         <div className="row">
           <div style={{ flex: '1 1 190px' }}>
-            <label htmlFor="mfe">Exam</label>
+            <label htmlFor="mfe">{tr('Exam', lang)}</label>
             <select id="mfe" value={examId} onChange={(e) => setExamId(e.target.value)}>
               {exams.map((e) => (
-                <option key={e.examId} value={e.examId}>{e.examName}</option>
+                <option key={e.examId} value={e.examId}>{trExamName(e.examName, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 150px' }}>
-            <label htmlFor="mfc">Class</label>
+            <label htmlFor="mfc">{tr('Class', lang)}</label>
             <select id="mfc" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {myClasses.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassDisplay(c.displayName)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 220px' }}>
-            <label htmlFor="mfs">Subject</label>
+            <label htmlFor="mfs">{tr('Subject', lang)}</label>
             <select id="mfs" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
-              <option value="">Every subject — one sheet each</option>
+              <option value="">{bi('Every subject — one sheet each', 'সকল বিষয় — প্রতি বিষয়ের আলাদা শিট', lang)}</option>
               {classSubjects.map((s) => (
-                <option key={s.subjectId} value={s.subjectId}>{s.subjectName}</option>
+                <option key={s.subjectId} value={s.subjectId}>{subjectDisplayName(s, lang)}</option>
               ))}
             </select>
           </div>
@@ -201,18 +231,26 @@ export default function MarkForms() {
 
         <button onClick={() => window.print()} disabled={busy || !pageCount}
                 style={{ marginTop: 12 }}>
-          Print {pageCount} sheet{pageCount === 1 ? '' : 's'}
+          {bi(
+            `Print ${pageCount} sheet${pageCount === 1 ? '' : 's'}`,
+            `${fmtNum(pageCount, lang)}টি শিট প্রিন্ট করুন`,
+            lang,
+          )}
         </button>
         <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>
-          Choose &ldquo;Save as PDF&rdquo; in the print dialog to keep a copy.
+          {bi(
+            'Choose “Save as PDF” in the print dialog to keep a copy.',
+            'কপি সংরক্ষণ করতে প্রিন্ট ডায়ালগে “Save as PDF” নির্বাচন করুন।',
+            lang,
+          )}
         </p>
 
         {problem && <div className="err">{problem}</div>}
         {!busy && !pageCount && (
           <div className="err">
             {students.length
-              ? 'Nothing to print — this class has no subjects set up.'
-              : 'No students in this class yet.'}
+              ? bi('Nothing to print — this class has no subjects set up.', 'প্রিন্ট করার কিছু নেই — এই শ্রেণিতে এখনো কোনো বিষয় নির্ধারিত হয়নি।', lang)
+              : bi('No students in this class yet.', 'এই শ্রেণিতে এখনো কোনো শিক্ষার্থী নেই।', lang)}
           </div>
         )}
       </div>
@@ -224,12 +262,14 @@ export default function MarkForms() {
             page={page}
             columns={formColumns(subject)}
             schoolName={school?.instituteName ?? ''}
+            schoolNameBn={school?.instituteNameBn ?? ''}
             examName={exam?.examName ?? ''}
             year={exam?.examYear ?? ''}
             classLabel={classLabel}
             subjectName={subject.subjectName}
             fullMarks={subject.fullMarks}
-            part={pages.length > 1 ? `${i + 1} of ${pages.length}` : ''}
+            pageIndex={i + 1}
+            pageTotal={pages.length}
             footer={i === pages.length - 1 ? count : null}
             vacant={vacant}
           />
@@ -240,38 +280,49 @@ export default function MarkForms() {
 }
 
 function FormSheet({
-  page, columns, schoolName, examName, year, classLabel, subjectName,
-  fullMarks, part, footer, vacant,
+  page, columns, schoolName, schoolNameBn, examName, year, classLabel, subjectName,
+  fullMarks, pageIndex, pageTotal, footer, vacant,
 }: {
   page: FormPage;
   columns: FormColumn[];
   schoolName: string;
+  schoolNameBn: string;
   examName: string;
   year: string | number;
   classLabel: string;
   subjectName: string;
   fullMarks?: number;
-  part: string;
+  pageIndex: number;
+  pageTotal: number;
   footer: { entered: number; absent: number; blank: number } | null;
   /** Only then is the legend about shaded rows worth the line it costs. */
   vacant: boolean;
 }) {
+  const lang = useLang();
+  const trClassDisplay = (raw: string) => (raw.includes(' - ')
+    ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
+    : trClassName(raw, lang));
+
   return (
     <div className="print-page mf-sheet">
       <div className="mf-head">
-        <h3>{schoolName || 'Mark form'}</h3>
+        <h3>{schoolNameFor(schoolName, schoolNameBn, lang) || tr('Mark form', lang)}</h3>
         <div className="mf-line">
-          <span><b>Exam:</b> {examName || '—'}</span>
-          <span><b>Year:</b> {year || '—'}</span>
+          <span><b>{tr('Exam', lang)}:</b> {examName ? trExamName(examName, lang) : '—'}</span>
+          <span><b>{bi('Year', 'সাল', lang)}:</b> {year ? fmtNum(year, lang) : '—'}</span>
         </div>
         <div className="mf-line">
-          <span><b>Class Name:</b> {classLabel || '—'}</span>
+          <span><b>{bi('Class Name', 'শ্রেণি', lang)}:</b> {classLabel ? trClassDisplay(classLabel) : '—'}</span>
           <span>
-            <b>Subject Name:</b> {subjectName}
-            {typeof fullMarks === 'number' ? ` (${fullMarks})` : ''}
+            <b>{bi('Subject Name', 'বিষয়', lang)}:</b> {subjectDisplayName(subjectName, lang)}
+            {typeof fullMarks === 'number' ? ` (${fmtNum(fullMarks, lang)})` : ''}
           </span>
         </div>
-        {part && <div className="mf-part">Sheet {part}</div>}
+        {pageTotal > 1 && (
+          <div className="mf-part">
+            {bi(`Sheet ${pageIndex} of ${pageTotal}`, `পৃষ্ঠা ${fmtNum(pageIndex, lang)} / ${fmtNum(pageTotal, lang)}`, lang)}
+          </div>
+        )}
       </div>
 
       <div className="mf-blocks">
@@ -279,11 +330,13 @@ function FormSheet({
           <table className="mf-grid" key={b}>
             <thead>
               <tr>
-                <th className="mf-roll">Roll</th>
+                <th className="mf-roll">{tr('Roll', lang)}</th>
                 {columns.map((c) => (
                   <th key={c.name}>
-                    {c.label}
-                    {c.max !== null && <small>{c.max}</small>}
+                    {c.name === '__total__'
+                      ? tr('Total', lang)
+                      : (lang === 'bn' ? trPart(c.name, lang) : c.label)}
+                    {c.max !== null && <small>{fmtNum(c.max, lang)}</small>}
                   </th>
                 ))}
               </tr>
@@ -291,13 +344,13 @@ function FormSheet({
             <tbody>
               {rows.map((r) => (
                 <tr key={r.roll} className={r.vacant ? 'mf-vacant' : undefined}>
-                  <td className="mf-roll">{String(r.roll).padStart(2, '0')}</td>
+                  <td className="mf-roll">{fmtNum(String(r.roll).padStart(2, '0'), lang)}</td>
                   {r.absent ? (
-                    <td className="mf-abs" colSpan={columns.length}>Absent</td>
+                    <td className="mf-abs" colSpan={columns.length}>{tr('Absent', lang)}</td>
                   ) : (
                     columns.map((c, i) => (
                       <td key={c.name} className={c.name === '__total__' ? 'mf-total' : undefined}>
-                        {r.values[i] === null ? '' : r.values[i]}
+                        {r.values[i] === null ? '' : fmtMark(r.values[i], lang)}
                       </td>
                     ))
                   )}
@@ -311,17 +364,20 @@ function FormSheet({
       {footer && (
         <div className="mf-foot">
           <span>
-            {footer.entered} entered
-            {footer.absent ? `, ${footer.absent} absent` : ''}
-            {footer.blank ? `, ${footer.blank} still blank` : ''}
+            {fmtNum(footer.entered, lang)} {bi('entered', 'এন্ট্রি হয়েছে', lang)}
+            {footer.absent ? `, ${fmtNum(footer.absent, lang)} ${bi('absent', 'অনুপস্থিত', lang)}` : ''}
+            {footer.blank ? `, ${fmtNum(footer.blank, lang)} ${bi('still blank', 'খালি আছে', lang)}` : ''}
           </span>
           {vacant && (
             <span className="mf-key">
-              A shaded row is a roll with nobody on this paper — unused, or that
-              student sits a different one.
+              {bi(
+                'A shaded row is a roll with nobody on this paper — unused, or that student sits a different one.',
+                'ছায়াযুক্ত সারি মানে এই বিষয়ের তালিকায় রোলটি নেই — অব্যবহৃত অথবা শিক্ষার্থী অন্য বিষয়ে পরীক্ষা দিচ্ছে।',
+                lang,
+              )}
             </span>
           )}
-          <span className="mf-sign"><i /> Signature</span>
+          <span className="mf-sign"><i /> {bi('Signature', 'স্বাক্ষর', lang)}</span>
         </div>
       )}
     </div>

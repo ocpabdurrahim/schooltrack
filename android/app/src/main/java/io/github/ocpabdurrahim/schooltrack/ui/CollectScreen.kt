@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.BuilderRowState
 import io.github.ocpabdurrahim.schooltrack.data.Collectable
@@ -62,7 +65,6 @@ import io.github.ocpabdurrahim.schooltrack.data.effectivePrivilege
 import io.github.ocpabdurrahim.schooltrack.data.expandGroupToLines
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
 import io.github.ocpabdurrahim.schooltrack.data.feeClassesFor
-import io.github.ocpabdurrahim.schooltrack.data.freqBadgeLabel
 import io.github.ocpabdurrahim.schooltrack.data.groupCollectables
 import io.github.ocpabdurrahim.schooltrack.data.initialBuilderRows
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
@@ -72,20 +74,115 @@ import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.qtyPresetsFor
-import io.github.ocpabdurrahim.schooltrack.data.qtyUnitLabel
 import io.github.ocpabdurrahim.schooltrack.data.searchNeedle
-import io.github.ocpabdurrahim.schooltrack.data.selectedPeriodSummary
 import io.github.ocpabdurrahim.schooltrack.data.sessionPickYears
 import io.github.ocpabdurrahim.schooltrack.data.studentMatchesSession
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.round
 
 private fun round2(n: Double): Double = round(n * 100.0) / 100.0
 
 private fun fmtPlain(n: Double): String =
     if (n == n.toLong().toDouble()) n.toLong().toString() else String.format(Locale.US, "%.2f", n)
+
+private fun trClassLabelCollect(label: String, lang: AppLang): String {
+    if (lang == AppLang.EN) return label
+    val parts = label.split(" - ", limit = 2)
+    return if (parts.size == 2) "${AppI18n.trClassName(parts[0], lang)} - ${parts[1]}" else AppI18n.trClassName(label, lang)
+}
+
+private fun trPrivilegeExplainCollect(privilege: String, lang: AppLang): String {
+    val raw = explainPrivilege(privilege)
+    if (lang == AppLang.EN) return raw
+    return when (raw) {
+        "no waiver — the full rate" -> "কোনো মওকুফ নেই — পূর্ণ হার"
+        "no tuition fee" -> "বেতন সম্পূর্ণ মওকুফ"
+        "50% off tuition" -> "বেতন ৫০% মওকুফ"
+        else -> raw
+    }
+}
+
+private fun trFreqBadge(freq: Frequency, lang: AppLang): String = when (freq) {
+    Frequency.MONTHLY -> AppI18n.bi("Monthly", "মাসিক", lang)
+    Frequency.EXAM -> AppI18n.bi("Per Exam", "প্রতি পরীক্ষা", lang)
+    Frequency.PER_ABSENCE -> AppI18n.bi("Per Absence", "প্রতি অনুপস্থিতি", lang)
+    Frequency.ONE_TIME -> AppI18n.bi("Annual", "বার্ষিক", lang)
+}
+
+private fun trQtyUnit(freq: Frequency, lang: AppLang): String = when (freq) {
+    Frequency.MONTHLY -> AppI18n.bi("Months", "মাস", lang)
+    Frequency.EXAM -> AppI18n.bi("Terms", "পর্ব", lang)
+    Frequency.PER_ABSENCE -> AppI18n.bi("Days", "দিন", lang)
+    Frequency.ONE_TIME -> AppI18n.bi("Times / Year", "বার / বছর", lang)
+}
+
+private val PERIOD_PREFIX_BN = mapOf(
+    "JAN" to "জানু", "FEB" to "ফেব্রু", "MAR" to "মার্চ", "APR" to "এপ্রিল",
+    "MAY" to "মে", "JUN" to "জুন", "JUL" to "জুলাই", "AUG" to "আগস্ট",
+    "SEP" to "সেপ্টে", "OCT" to "অক্টো", "NOV" to "নভে", "DEC" to "ডিসে",
+    "SESSION" to "সেশন", "EXTRA" to "অতিরিক্ত", "ABSENCE" to "অনুপস্থিতি", "ABS" to "অনু.",
+)
+
+private fun trPeriodCollect(period: String, lang: AppLang): String {
+    if (lang == AppLang.EN) return period
+    val dashIdx = period.indexOf('-')
+    if (dashIdx > 0) {
+        val prefix = period.substring(0, dashIdx).uppercase()
+        val rest = period.substring(dashIdx + 1)
+        val bnPrefix = PERIOD_PREFIX_BN[prefix]
+        if (bnPrefix != null) return "$bnPrefix-${AppI18n.toBanglaDigits(rest)}"
+    }
+    return AppI18n.toBanglaDigits(period)
+}
+
+private fun trPresetLabel(label: String, lang: AppLang): String {
+    if (lang == AppLang.EN) return label
+    return when {
+        label == "0.5x (Half)" -> "০.৫x (অর্ধেক)"
+        label == "1x (Full)" -> "১x (পূর্ণ)"
+        label == "1 day" -> "১ দিন"
+        label.startsWith("Remaining (") -> {
+            val inner = label.removePrefix("Remaining (").removeSuffix(")")
+                .replace(" mos", " মাস").replace(" mo", " মাস")
+            "বাকি (${AppI18n.toBanglaDigits(inner)})"
+        }
+        label.startsWith("All (") -> {
+            val inner = label.removePrefix("All (").removeSuffix(")")
+                .replace(" days", " দিন").replace(" day", " দিন")
+            "সব (${AppI18n.toBanglaDigits(inner)})"
+        }
+        label.endsWith(" mos") || label.endsWith(" mo") -> {
+            val n = label.substringBefore(" ")
+            "${AppI18n.toBanglaDigits(n)} মাস"
+        }
+        label.endsWith(" Terms") || label.endsWith(" Term") -> {
+            val n = label.substringBefore(" ")
+            "${AppI18n.toBanglaDigits(n)} পর্ব"
+        }
+        else -> AppI18n.toBanglaDigits(label)
+    }
+}
+
+private fun trSelectedPeriodSummary(group: FeeHeadGroup, qty: Double, lang: AppLang): String {
+    if (group.isFullyPaid) {
+        return group.periods.joinToString(", ") { trPeriodCollect(it.periodLabel, lang) }
+    }
+    if (qty <= 0.0) {
+        return AppI18n.bi(
+            "${group.unpaid.size} unpaid period(s) available",
+            "${AppI18n.fmtNum(group.unpaid.size, lang)}টি অপরিশোধিত মেয়াদ বাকি",
+            lang,
+        )
+    }
+    val count = min(group.unpaid.size, max(1, ceil(qty).toInt()))
+    val slice = group.unpaid.take(count).map { trPeriodCollect(it.periodLabel, lang) }
+    if (slice.size <= 3) return slice.joinToString(", ")
+    return "${slice.first()} .. ${slice.last()} (${AppI18n.fmtNum(slice.size, lang)})"
+}
 
 /**
  * Collect Student Fee & Issue Receipt / Challan.
@@ -111,6 +208,7 @@ fun CollectScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     val isClassTeacherOnly = access?.isClassTeacherRole == true
 
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
@@ -180,10 +278,14 @@ fun CollectScreen(
                 className = scopedClasses[0].className
                 if (scopedClasses.size == 1) classId = scopedClasses[0].classId
             } else if (isClassTeacherOnly && scopedClasses.isEmpty()) {
-                problem = "No class is assigned to you yet. Ask an administrator to assign your class."
+                problem = AppI18n.bi(
+                    "No class is assigned to you yet. Ask an administrator to assign your class.",
+                    "আপনার জন্য এখনো কোনো শ্রেণি নির্ধারিত হয়নি। অ্যাডমিনকে শ্রেণি নির্ধারণ করতে বলুন।",
+                    lang,
+                )
             }
         } catch (_: Exception) {
-            problem = "Could not load classes and students."
+            problem = AppI18n.bi("Could not load classes and students.", "শ্রেণি ও শিক্ষার্থীদের তালিকা লোড করা যায়নি।", lang)
         }
         loadingRoster = false
     }
@@ -301,7 +403,7 @@ fun CollectScreen(
             collectables = cs
             rows = initialBuilderRows(groupCollectables(cs))
         } catch (_: Exception) {
-            problem = "Could not load fee items for this student."
+            problem = AppI18n.bi("Could not load fee items for this student.", "এই শিক্ষার্থীর ফি আইটেম লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -391,9 +493,16 @@ fun CollectScreen(
     } ?: "General"
 
     AdminScaffold(
-        "Collect Student Fee",
-        sCurrent?.let { "${it.fullName} · ${it.className} - ${it.section} · Roll #${it.rollNo}" }
-            ?: "Bill multiple fee items (Tuition, Session, Exams, Lab)",
+        AppI18n.bi("Collect Student Fee", "শিক্ষার্থীর ফি আদায়", lang),
+        sCurrent?.let {
+            "${AppI18n.studentDisplayName(it.fullName, it.fullNameBn, lang)} · " +
+                "${AppI18n.trClassName(it.className, lang)} - ${it.section} · " +
+                "${AppI18n.bi("Roll #", "রোল #", lang)}${AppI18n.fmtNum(it.rollNo, lang)}"
+        } ?: AppI18n.bi(
+            "Bill multiple fee items (Tuition, Session, Exams, Lab)",
+            "একাধিক ফি খাত একসাথে বিল করুন (বেতন, সেশন, পরীক্ষা, ল্যাব)",
+            lang,
+        ),
         onBack,
     ) {
         // Quick action bar matching Web header links
@@ -403,14 +512,18 @@ fun CollectScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (onOpenReceipts != null) {
-                    OutlinedButton(onClick = onOpenReceipts) { Text("Receipts") }
+                    OutlinedButton(onClick = onOpenReceipts) {
+                        Text(AppI18n.bi("Receipts", "রসিদসমূহ", lang))
+                    }
                 }
                 if (sCurrent != null && onOpenStudentFees != null) {
                     OutlinedButton(onClick = { onOpenStudentFees(sCurrent.studentId) }) {
-                        Text("View Student Fee Statement")
+                        Text(AppI18n.bi("View Student Fee Statement", "শিক্ষার্থীর ফি বিবরণী দেখুন", lang))
                     }
                 } else if (onOpenDues != null) {
-                    OutlinedButton(onClick = onOpenDues) { Text("View Class Dues") }
+                    OutlinedButton(onClick = onOpenDues) {
+                        Text(AppI18n.bi("View Class Dues", "শ্রেণির বকেয়া দেখুন", lang))
+                    }
                 }
             }
         }
@@ -423,73 +536,121 @@ fun CollectScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Select Session & Student", style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = ::resetFilters) { Text("Reset Filters") }
+                    Text(
+                        AppI18n.bi("Select Session & Student", "শিক্ষাবর্ষ ও শিক্ষার্থী নির্বাচন", lang),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    TextButton(onClick = ::resetFilters) {
+                        Text(AppI18n.bi("Reset Filters", "ফিল্টার রিসেট", lang))
+                    }
                 }
 
-                Picker("Session", years.map { it to it }, year) { year = it }
+                Picker(
+                    AppI18n.bi("Session", "শিক্ষাবর্ষ", lang),
+                    years.map { it to AppI18n.fmtNum(it, lang) },
+                    year,
+                ) { year = it }
 
                 val classOptions = buildList {
                     if (!isClassTeacherOnly || classNames.size > 1) {
-                        add("" to if (isClassTeacherOnly) "All My Classes" else "All Classes")
+                        add(
+                            "" to if (isClassTeacherOnly) {
+                                AppI18n.bi("All My Classes", "আমার সকল শ্রেণি", lang)
+                            } else {
+                                AppI18n.bi("All Classes", "সকল শ্রেণি", lang)
+                            },
+                        )
                     }
-                    classNames.forEach { add(it to it) }
+                    classNames.forEach { add(it to AppI18n.trClassName(it, lang)) }
                 }
-                Picker("Class / Grade", classOptions, className) { pickClass(it) }
+                Picker(AppI18n.bi("Class / Grade", "শ্রেণি", lang), classOptions, className) { pickClass(it) }
 
                 val secOptions = buildList {
                     if (!isClassTeacherOnly || sectionOptions.size > 1) {
-                        add("" to if (isClassTeacherOnly) "All My Sections" else "All Sections")
+                        add(
+                            "" to if (isClassTeacherOnly) {
+                                AppI18n.bi("All My Sections", "আমার সকল শাখা", lang)
+                            } else {
+                                AppI18n.bi("All Sections", "সকল শাখা", lang)
+                            },
+                        )
                     }
                     sectionOptions.forEach { c ->
                         add(
-                            c.classId to if (className.isNotEmpty()) c.section.ifBlank { c.displayName } else c.displayName,
+                            c.classId to if (className.isNotEmpty()) {
+                                c.section.ifBlank { trClassLabelCollect(c.displayName, lang) }
+                            } else {
+                                trClassLabelCollect(c.displayName, lang)
+                            },
                         )
                     }
                 }
-                Picker("Section", secOptions, classId) { pickSection(it) }
+                Picker(AppI18n.bi("Section", "শাখা", lang), secOptions, classId) { pickSection(it) }
 
                 val grpOptions = listOf(
-                    "" to if (groupOptions.isNotEmpty()) "All Groups" else "All Groups (N/A)",
-                ) + groupOptions.map { it to it }
+                    "" to if (groupOptions.isNotEmpty()) {
+                        AppI18n.bi("All Groups", "সকল বিভাগ", lang)
+                    } else {
+                        AppI18n.bi("All Groups (N/A)", "সকল বিভাগ (প্রযোজ্য নয়)", lang)
+                    },
+                ) + groupOptions.map { it to AppI18n.tr(it, lang) }
                 if (groupOptions.isNotEmpty()) {
-                    Picker("Group", grpOptions, groupFilter) {
+                    Picker(AppI18n.bi("Group", "বিভাগ", lang), grpOptions, groupFilter) {
                         groupFilter = it
                         rollFilter = ""
                     }
                 }
 
-                val rOptions = listOf("" to "All Rolls") + rollOptions.map { (roll, list) ->
+                val rOptions = listOf("" to AppI18n.bi("All Rolls", "সকল রোল", lang)) + rollOptions.map { (roll, list) ->
                     roll.toString() to if (list.size == 1) {
-                        "Roll #$roll — ${list[0].fullName}"
+                        AppI18n.bi(
+                            "Roll #$roll — ${list[0].fullName}",
+                            "রোল #${AppI18n.fmtNum(roll, lang)} — ${AppI18n.studentDisplayName(list[0].fullName, list[0].fullNameBn, lang)}",
+                            lang,
+                        )
                     } else {
-                        "Roll #$roll (${list.size} students)"
+                        AppI18n.bi(
+                            "Roll #$roll (${list.size} students)",
+                            "রোল #${AppI18n.fmtNum(roll, lang)} (${AppI18n.fmtNum(list.size, lang)} জন শিক্ষার্থী)",
+                            lang,
+                        )
                     }
                 }
-                Picker("Roll No", rOptions, rollFilter) { pickRoll(it) }
+                Picker(AppI18n.bi("Roll No", "রোল নং", lang), rOptions, rollFilter) { pickRoll(it) }
 
                 val stOptions = listOf(
                     "" to when {
-                        loadingRoster -> "Loading students…"
-                        matchingStudents.isNotEmpty() ->
-                            "Select Student (${matchingStudents.size})"
-                        else -> "No matching students found"
+                        loadingRoster -> AppI18n.bi("Loading students…", "শিক্ষার্থী লোড হচ্ছে…", lang)
+                        matchingStudents.isNotEmpty() -> AppI18n.bi(
+                            "Select Student (${matchingStudents.size})",
+                            "শিক্ষার্থী নির্বাচন করুন (${AppI18n.fmtNum(matchingStudents.size, lang)})",
+                            lang,
+                        )
+                        else -> AppI18n.bi("No matching students found", "কোনো শিক্ষার্থী পাওয়া যায়নি", lang)
                     },
                 ) + matchingStudents.map { st ->
                     st.studentId to buildString {
-                        append("Roll #${st.rollNo} — ${st.fullName} (${st.className} - ${st.section}")
-                        if (!st.groupName.isNullOrBlank()) append(", ${st.groupName}")
+                        append(
+                            "${AppI18n.bi("Roll #", "রোল #", lang)}${AppI18n.fmtNum(st.rollNo, lang)} — " +
+                                "${AppI18n.studentDisplayName(st.fullName, st.fullNameBn, lang)} " +
+                                "(${AppI18n.trClassName(st.className, lang)} - ${st.section}",
+                        )
+                        if (!st.groupName.isNullOrBlank()) append(", ${AppI18n.tr(st.groupName, lang)}")
                         append(")")
-                        if (!st.regNo.isNullOrBlank()) append(" [${st.regNo}]")
+                        if (!st.regNo.isNullOrBlank()) append(" [${AppI18n.fmtNum(st.regNo, lang)}]")
                     }
                 }
                 Picker(
-                    "Student (${matchingStudents.size} matching)",
+                    AppI18n.bi(
+                        "Student (${matchingStudents.size} matching)",
+                        "শিক্ষার্থী (${AppI18n.fmtNum(matchingStudents.size, lang)} জন মিলেছে)",
+                        lang,
+                    ),
                     stOptions,
                     student?.studentId.orEmpty(),
                 ) { id -> if (id.isNotEmpty()) chooseStudent(id) else student = null }
 
-                Field("Quick Search (Name, Reg# or Roll...)", search) { search = it }
+                Field(AppI18n.bi("Quick Search (Name, Reg# or Roll...)", "দ্রুত খুঁজুন (নাম, রেজি# বা রোল...)", lang), search) { search = it }
 
                 if (search.trim().length >= 2 && matchingStudents.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -505,11 +666,13 @@ fun CollectScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    "Roll #${st.rollNo} · ${st.fullName} (${st.className} - ${st.section})",
+                                    "${AppI18n.bi("Roll #", "রোল #", lang)}${AppI18n.fmtNum(st.rollNo, lang)} · " +
+                                        "${AppI18n.studentDisplayName(st.fullName, st.fullNameBn, lang)} " +
+                                        "(${AppI18n.trClassName(st.className, lang)} - ${st.section})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                 )
-                                Text("Choose", color = MaterialTheme.colorScheme.primary)
+                                Text(AppI18n.bi("Choose", "বেছে নিন", lang), color = MaterialTheme.colorScheme.primary)
                             }
                             HorizontalDivider()
                         }
@@ -518,7 +681,11 @@ fun CollectScreen(
 
                 if (year != fees.currentYear()) {
                     Text(
-                        "$year is a past session. Rates are read from the student's current class card — verify before collecting arrears.",
+                        AppI18n.bi(
+                            "$year is a past session. Rates are read from the student's current class card — verify before collecting arrears.",
+                            "${AppI18n.fmtNum(year, lang)} পূর্ববর্তী শিক্ষাবর্ষ। শিক্ষার্থীর বর্তমান শ্রেণির হার অনুযায়ী ফি দেখানো হয়েছে — বকেয়া আদায়ের আগে যাচাই করুন।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         modifier = Modifier.padding(top = 8.dp),
@@ -527,33 +694,51 @@ fun CollectScreen(
 
                 if (sCurrent != null) {
                     Spacer(Modifier.padding(top = 6.dp))
+                    val privilegeLabel = if (privilege == "General") {
+                        AppI18n.bi("General", "সাধারণ", lang)
+                    } else {
+                        AppI18n.tr(privilege, lang)
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        StatusBadge("Category: $privilege", when (privilege) {
-                            "Scholarship" -> GreenSoft to Green
-                            "Donor family" -> AmberSoft to Amber
-                            "Half fee" -> LineSoft to InkSoft
-                            else -> LineSoft to Muted
-                        })
+                        StatusBadge(
+                            AppI18n.bi("Category: $privilege", "ধরন: $privilegeLabel", lang),
+                            when (privilege) {
+                                "Scholarship" -> GreenSoft to Green
+                                "Donor family" -> AmberSoft to Amber
+                                "Half fee" -> LineSoft to InkSoft
+                                else -> LineSoft to Muted
+                            },
+                        )
                         if (!isFeeEligibleStudent(sCurrent.status, sCurrent.studentStatus)) {
+                            val stLabel = normalStudentStatus(sCurrent.status, sCurrent.studentStatus)
                             StatusBadge(
-                                "${normalStudentStatus(sCurrent.status, sCurrent.studentStatus)} — excluded from fees",
+                                AppI18n.bi(
+                                    "$stLabel — excluded from fees",
+                                    "${AppI18n.tr(stLabel, lang)} — ফি থেকে অব্যাহতিপ্রাপ্ত",
+                                    lang,
+                                ),
                                 BadSoft to Bad,
                             )
                         }
                         StatusBadge(
                             buildString {
-                                append("${sCurrent.className} - ${sCurrent.section} • Roll #${sCurrent.rollNo}")
-                                if (!sCurrent.groupName.isNullOrBlank()) append(" • ${sCurrent.groupName}")
-                                if (!sCurrent.admissionDate.isNullOrBlank()) append(" • Admitted ${sCurrent.admissionDate}")
+                                append(
+                                    "${AppI18n.trClassName(sCurrent.className, lang)} - ${sCurrent.section} • " +
+                                        "${AppI18n.bi("Roll #", "রোল #", lang)}${AppI18n.fmtNum(sCurrent.rollNo, lang)}",
+                                )
+                                if (!sCurrent.groupName.isNullOrBlank()) append(" • ${AppI18n.tr(sCurrent.groupName, lang)}")
+                                if (!sCurrent.admissionDate.isNullOrBlank()) {
+                                    append(" • ${AppI18n.bi("Admitted", "ভর্তি", lang)} ${AppI18n.fmtNum(sCurrent.admissionDate, lang)}")
+                                }
                             },
                             LineSoft to InkSoft,
                         )
                     }
                     Text(
-                        explainPrivilege(privilege),
+                        trPrivilegeExplainCollect(privilege, lang),
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         modifier = Modifier.padding(top = 6.dp),
@@ -569,18 +754,22 @@ fun CollectScreen(
                             .padding(12.dp),
                     ) {
                         Text(
-                            "Annual Fee Status ($year)",
+                            AppI18n.bi(
+                                "Annual Fee Status ($year)",
+                                "বার্ষিক ফি অবস্থা (${AppI18n.fmtNum(year, lang)})",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
                             buildString {
-                                append("Net Expected: ৳${money(summary.netAnnualTotal)}")
-                                append(" • Paid to Date: ৳${money(summary.totalPaid)}")
+                                append("${AppI18n.bi("Net Expected", "মোট প্রদেয়", lang)}: ৳${AppI18n.fmtNum(money(summary.netAnnualTotal), lang)}")
+                                append(" • ${AppI18n.bi("Paid to Date", "এ পর্যন্ত পরিশোধিত", lang)}: ৳${AppI18n.fmtNum(money(summary.totalPaid), lang)}")
                                 if (summary.totalDiscount > 0.0) {
-                                    append(" • Discount: ৳${money(summary.totalDiscount)}")
+                                    append(" • ${AppI18n.bi("Discount", "ছাড়", lang)}: ৳${AppI18n.fmtNum(money(summary.totalDiscount), lang)}")
                                 }
-                                append(" • Remaining Due: ৳${money(summary.remainingDue)}")
+                                append(" • ${AppI18n.bi("Remaining Due", "অবশিষ্ট বকেয়া", lang)}: ৳${AppI18n.fmtNum(money(summary.remainingDue), lang)}")
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (summary.remainingDue > 0.0) Bad else Green,
@@ -591,7 +780,7 @@ fun CollectScreen(
                                 onClick = ::fillRemainingFees,
                                 modifier = Modifier.padding(top = 8.dp),
                             ) {
-                                Text("Fill Remaining Year Fees")
+                                Text(AppI18n.bi("Fill Remaining Year Fees", "বাকি বছরের ফি পূরণ করুন", lang))
                             }
                         }
                     }
@@ -608,9 +797,14 @@ fun CollectScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Fee Items & Breakdown", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        AppI18n.bi("Fee Items & Breakdown", "ফি আইটেম ও বিবরণ", lang),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     if (sCurrent != null) {
-                        OutlinedButton(onClick = ::addCustomItem) { Text("+ Custom Item") }
+                        OutlinedButton(onClick = ::addCustomItem) {
+                            Text(AppI18n.bi("+ Custom Item", "+ কাস্টম আইটেম", lang))
+                        }
                     }
                 }
 
@@ -629,7 +823,7 @@ fun CollectScreen(
                                     checked = allVisibleChecked,
                                     onCheckedChange = { toggleAllVisible(it) },
                                 )
-                                Text("Select all", style = MaterialTheme.typography.bodySmall)
+                                Text(AppI18n.bi("Select all", "সব নির্বাচন", lang), style = MaterialTheme.typography.bodySmall)
                             }
                         }
                         if (paidGroupsCount > 0) {
@@ -639,7 +833,15 @@ fun CollectScreen(
                             ) {
                                 Checkbox(checked = hidePaid, onCheckedChange = { hidePaid = it })
                                 Text(
-                                    if (hidePaid) "Hide paid ($paidGroupsCount hidden)" else "Hide paid fees",
+                                    if (hidePaid) {
+                                        AppI18n.bi(
+                                            "Hide paid ($paidGroupsCount hidden)",
+                                            "পরিশোধিত লুকান (${AppI18n.fmtNum(paidGroupsCount, lang)}টি লুকানো)",
+                                            lang,
+                                        )
+                                    } else {
+                                        AppI18n.bi("Hide paid fees", "পরিশোধিত ফি লুকান", lang)
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }
@@ -649,17 +851,36 @@ fun CollectScreen(
 
                 when {
                     sCurrent == null -> Text(
-                        "Please select a student above to load class fee items.",
+                        AppI18n.bi(
+                            "Please select a student above to load class fee items.",
+                            "শ্রেণির ফি আইটেম দেখতে উপরে একজন শিক্ষার্থী নির্বাচন করুন।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Muted,
                         modifier = Modifier.padding(top = 10.dp),
                     )
-                    busy -> Text("Loading fee items for ${sCurrent.fullName}…", modifier = Modifier.padding(top = 10.dp))
+                    busy -> Text(
+                        AppI18n.bi(
+                            "Loading fee items for ${sCurrent.fullName}…",
+                            "${AppI18n.studentDisplayName(sCurrent.fullName, sCurrent.fullNameBn, lang)}-এর ফি আইটেম লোড হচ্ছে…",
+                            lang,
+                        ),
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
                     visibleGroups.isEmpty() && customItems.isEmpty() -> Text(
                         if (groups.isEmpty()) {
-                            "No fee rates are set for ${sCurrent.className} in $year. Set them under Fee setup or add a custom item."
+                            AppI18n.bi(
+                                "No fee rates are set for ${sCurrent.className} in $year. Set them under Fee setup or add a custom item.",
+                                "${AppI18n.fmtNum(year, lang)} শিক্ষাবর্ষে ${AppI18n.trClassName(sCurrent.className, lang)}-এর কোনো ফি হার নির্ধারিত নেই। ফি সেটআপ থেকে নির্ধারণ করুন অথবা কাস্টম আইটেম যোগ করুন।",
+                                lang,
+                            )
                         } else {
-                            "Every fee item for this session is already paid. Uncheck \"Hide paid\" to review them."
+                            AppI18n.bi(
+                                "Every fee item for this session is already paid. Uncheck \"Hide paid\" to review them.",
+                                "এই শিক্ষাবর্ষের সকল ফি ইতোমধ্যে পরিশোধিত। দেখতে \"পরিশোধিত ফি লুকান\" টিকচিহ্ন সরান।",
+                                lang,
+                            )
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = Muted,
@@ -675,6 +896,7 @@ fun CollectScreen(
                                     qty = fmtPlain(g.defaultQty),
                                     discount = "0",
                                 ),
+                                lang = lang,
                                 onUpdate = { transform -> updateRow(g.head.feeHeadId, transform) },
                             )
                         }
@@ -686,6 +908,7 @@ fun CollectScreen(
                         CustomFeeRowCard(
                             item = item,
                             heads = heads,
+                            lang = lang,
                             onChange = { next ->
                                 customItems = customItems.map { if (it.id == item.id) next else it }
                             },
@@ -703,12 +926,12 @@ fun CollectScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Multi-Item Calculated Total:",
+                            AppI18n.bi("Multi-Item Calculated Total:", "নির্বাচিত আইটেমের মোট:", lang),
                             style = MaterialTheme.typography.bodyMedium,
                             color = InkSoft,
                         )
                         Text(
-                            "৳${money(collectingTotal)}",
+                            "৳${AppI18n.fmtNum(money(collectingTotal), lang)}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
@@ -726,12 +949,15 @@ fun CollectScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Payment & Receipt", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            AppI18n.bi("Payment & Receipt", "পেমেন্ট ও রসিদ", lang),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         val (badgeText, badgeColors) = when {
-                            lines.isEmpty() -> "NONE SELECTED" to (LineSoft to Muted)
-                            !immediatePayment -> "UNPAID CHALLAN" to (BadSoft to Bad)
-                            balanceAfter == 0.0 -> "SETTLED IN FULL" to (GreenSoft to Green)
-                            else -> "PARTIAL COLLECTION" to (AmberSoft to Amber)
+                            lines.isEmpty() -> AppI18n.bi("NONE SELECTED", "কিছু নির্বাচিত নয়", lang) to (LineSoft to Muted)
+                            !immediatePayment -> AppI18n.bi("UNPAID CHALLAN", "অপরিশোধিত চালান", lang) to (BadSoft to Bad)
+                            balanceAfter == 0.0 -> AppI18n.bi("SETTLED IN FULL", "সম্পূর্ণ পরিশোধিত", lang) to (GreenSoft to Green)
+                            else -> AppI18n.bi("PARTIAL COLLECTION", "আংশিক আদায়", lang) to (AmberSoft to Amber)
                         }
                         StatusBadge(badgeText, badgeColors)
                     }
@@ -746,12 +972,28 @@ fun CollectScreen(
                     ) {
                         Text(
                             buildString {
-                                append("Session Remaining: ৳${money(summary.remainingDue)}")
-                                append(" • ${if (immediatePayment) "Collecting Now" else "Challan Billed"}: ৳${money(collectingTotal)}")
+                                append("${AppI18n.bi("Session Remaining", "শিক্ষাবর্ষের বাকি", lang)}: ৳${AppI18n.fmtNum(money(summary.remainingDue), lang)}")
+                                append(
+                                    " • ${
+                                        if (immediatePayment) {
+                                            AppI18n.bi("Collecting Now", "এখন আদায়", lang)
+                                        } else {
+                                            AppI18n.bi("Challan Billed", "চালান বিল", lang)
+                                        }
+                                    }: ৳${AppI18n.fmtNum(money(collectingTotal), lang)}",
+                                )
                                 if (collectingDiscount > 0.0) {
-                                    append(" • Discount: ৳${money(collectingDiscount)}")
+                                    append(" • ${AppI18n.bi("Discount", "ছাড়", lang)}: ৳${AppI18n.fmtNum(money(collectingDiscount), lang)}")
                                 }
-                                append(" • ${if (immediatePayment) "Balance After" else "Balance If Paid"}: ৳${money(balanceAfter)}")
+                                append(
+                                    " • ${
+                                        if (immediatePayment) {
+                                            AppI18n.bi("Balance After", "পরবর্তী বকেয়া", lang)
+                                        } else {
+                                            AppI18n.bi("Balance If Paid", "পরিশোধের পর বকেয়া", lang)
+                                        }
+                                    }: ৳${AppI18n.fmtNum(money(balanceAfter), lang)}",
+                                )
                             },
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
@@ -774,15 +1016,23 @@ fun CollectScreen(
                         )
                         Column(Modifier.padding(start = 4.dp)) {
                             Text(
-                                "Immediate payment (mark as Paid)",
+                                AppI18n.bi("Immediate payment (mark as Paid)", "তাৎক্ষণিক পরিশোধ (পরিশোধিত হিসেবে চিহ্নিত)", lang),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
                                 if (immediatePayment) {
-                                    "Paid now — updates student balance and collection totals immediately."
+                                    AppI18n.bi(
+                                        "Paid now — updates student balance and collection totals immediately.",
+                                        "এখনই পরিশোধ — শিক্ষার্থীর বকেয়া ও মোট আদায় তাৎক্ষণিক হালনাগাদ হবে।",
+                                        lang,
+                                    )
                                 } else {
-                                    "Unpaid mode — issues a 3-Part Challan marked Unpaid until collected later."
+                                    AppI18n.bi(
+                                        "Unpaid mode — issues a 3-Part Challan marked Unpaid until collected later.",
+                                        "অপরিশোধিত মোড — পরে আদায় না হওয়া পর্যন্ত 'অপরিশোধিত' ৩-অংশের চালান তৈরি হবে।",
+                                        lang,
+                                    )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Muted,
@@ -791,20 +1041,38 @@ fun CollectScreen(
                     }
 
                     Picker(
-                        "Payment Method",
-                        listOf("Cash", "bKash", "Nagad", "Bank", "Card").map { it to it },
+                        AppI18n.bi("Payment Method", "পেমেন্ট মাধ্যম", lang),
+                        listOf("Cash", "bKash", "Nagad", "Bank", "Card").map { it to AppI18n.tr(it, lang) },
                         method,
                     ) { method = it }
-                    Field(if (immediatePayment) "Receipt Date" else "Issue Date", date) { date = it }
-                    Field("Remarks / Transaction Ref (Optional)", remarks) { remarks = it }
+                    Field(
+                        if (immediatePayment) AppI18n.bi("Receipt Date", "রসিদের তারিখ", lang)
+                        else AppI18n.bi("Issue Date", "ইস্যুর তারিখ", lang),
+                        date,
+                    ) { date = it }
+                    Field(
+                        AppI18n.bi("Remarks / Transaction Ref (Optional)", "মন্তব্য / ট্রানজেকশন রেফারেন্স (ঐচ্ছিক)", lang),
+                        remarks,
+                    ) { remarks = it }
 
                     Text(
-                        "${lines.size} line${if (lines.size == 1) "" else "s"} ready · " +
-                            if (immediatePayment) {
-                                "Sequential receipt number assigned as Paid."
-                            } else {
-                                "Sequential challan number assigned as Unpaid."
-                            },
+                        AppI18n.bi(
+                            "${lines.size} line${if (lines.size == 1) "" else "s"} ready · ",
+                            "${AppI18n.fmtNum(lines.size, lang)}টি আইটেম প্রস্তুত · ",
+                            lang,
+                        ) + if (immediatePayment) {
+                            AppI18n.bi(
+                                "Sequential receipt number assigned as Paid.",
+                                "ধারাবাহিক রসিদ নম্বর পরিশোধিত হিসেবে যুক্ত হবে।",
+                                lang,
+                            )
+                        } else {
+                            AppI18n.bi(
+                                "Sequential challan number assigned as Unpaid.",
+                                "ধারাবাহিক চালান নম্বর অপরিশোধিত হিসেবে যুক্ত হবে।",
+                                lang,
+                            )
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                         modifier = Modifier.padding(top = 10.dp),
@@ -817,7 +1085,7 @@ fun CollectScreen(
                         OutlinedButton(
                             enabled = !submitting,
                             onClick = ::resetFilters,
-                        ) { Text("Clear") }
+                        ) { Text(AppI18n.bi("Clear", "পরিষ্কার", lang)) }
 
                         Button(
                             enabled = !submitting && !busy && lines.isNotEmpty() &&
@@ -840,8 +1108,11 @@ fun CollectScreen(
                                             ),
                                         )
                                     } catch (_: Exception) {
-                                        problem = "That payment was refused. Only the head, " +
-                                            "accounts staff, or the class teacher may collect fees."
+                                        problem = AppI18n.bi(
+                                            "That payment was refused. Only the head, accounts staff, or the class teacher may collect fees.",
+                                            "পেমেন্টটি প্রত্যাখ্যাত হয়েছে। শুধু প্রধান শিক্ষক, হিসাবরক্ষক বা শ্রেণি শিক্ষক ফি আদায় করতে পারেন।",
+                                            lang,
+                                        )
                                         submitting = false
                                     }
                                 }
@@ -849,9 +1120,21 @@ fun CollectScreen(
                         ) {
                             Text(
                                 when {
-                                    submitting -> if (immediatePayment) "Issuing Receipt…" else "Issuing Challan…"
-                                    immediatePayment -> "Collect ৳${money(collectingTotal)} & Issue Receipt"
-                                    else -> "Issue Unpaid Challan (৳${money(collectingTotal)})"
+                                    submitting -> if (immediatePayment) {
+                                        AppI18n.bi("Issuing Receipt…", "রসিদ তৈরি হচ্ছে…", lang)
+                                    } else {
+                                        AppI18n.bi("Issuing Challan…", "চালান তৈরি হচ্ছে…", lang)
+                                    }
+                                    immediatePayment -> AppI18n.bi(
+                                        "Collect ৳${money(collectingTotal)} & Issue Receipt",
+                                        "৳${AppI18n.fmtNum(money(collectingTotal), lang)} আদায় ও রসিদ",
+                                        lang,
+                                    )
+                                    else -> AppI18n.bi(
+                                        "Issue Unpaid Challan (৳${money(collectingTotal)})",
+                                        "অপরিশোধিত চালান ইস্যু (৳${AppI18n.fmtNum(money(collectingTotal), lang)})",
+                                        lang,
+                                    )
                                 },
                             )
                         }
@@ -869,6 +1152,7 @@ fun CollectScreen(
 private fun GroupFeeRowCard(
     group: FeeHeadGroup,
     state: BuilderRowState,
+    lang: AppLang,
     onUpdate: ((BuilderRowState) -> BuilderRowState) -> Unit,
 ) {
     val qtyNum = state.qty.toDoubleOrNull() ?: 0.0
@@ -903,7 +1187,7 @@ private fun GroupFeeRowCard(
             )
             Column(Modifier.weight(1f)) {
                 Text(
-                    group.head.headName,
+                    AppI18n.trFeeHead(group.head.headName, lang),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -918,31 +1202,43 @@ private fun GroupFeeRowCard(
                         Frequency.PER_ABSENCE -> BadSoft to Bad
                         Frequency.ONE_TIME -> LineSoft to Muted
                     }
-                    StatusBadge(freqBadgeLabel(group.head.frequency), freqColors)
+                    StatusBadge(trFreqBadge(group.head.frequency, lang), freqColors)
                     if (group.isFullyPaid) {
                         StatusBadge(
-                            "Already Paid (${group.paidPeriodsCount}/${group.periods.size})",
+                            AppI18n.bi(
+                                "Already Paid (${group.paidPeriodsCount}/${group.periods.size})",
+                                "ইতোমধ্যে পরিশোধিত (${AppI18n.fmtNum(group.paidPeriodsCount, lang)}/${AppI18n.fmtNum(group.periods.size, lang)})",
+                                lang,
+                            ),
                             GreenSoft to Green,
                         )
                     } else if (group.paidAmount > 0.0 || group.paidDiscount > 0.0) {
                         StatusBadge(
-                            "৳${money(group.paidAmount + group.paidDiscount)} Paid • ৳${money(group.remainingAmount)} Left",
+                            AppI18n.bi(
+                                "৳${money(group.paidAmount + group.paidDiscount)} Paid • ৳${money(group.remainingAmount)} Left",
+                                "৳${AppI18n.fmtNum(money(group.paidAmount + group.paidDiscount), lang)} পরিশোধিত • ৳${AppI18n.fmtNum(money(group.remainingAmount), lang)} বাকি",
+                                lang,
+                            ),
                             LineSoft to InkSoft,
                         )
                     }
                 }
             }
             Text(
-                "৳${money(if (state.checked && totals != null) totals.subtotal else 0.0)}",
+                "৳${AppI18n.fmtNum(money(if (state.checked && totals != null) totals.subtotal else 0.0), lang)}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
         }
 
         Text(
-            selectedPeriodSummary(group, if (state.checked) qtyNum else 0.0) +
+            trSelectedPeriodSummary(group, if (state.checked) qtyNum else 0.0, lang) +
                 if (group.waivedPerUnit > 0.0) {
-                    " · ৳${money(group.waivedPerUnit)}/unit privilege waiver applied"
+                    AppI18n.bi(
+                        " · ৳${money(group.waivedPerUnit)}/unit privilege waiver applied",
+                        " · প্রতি এককে ৳${AppI18n.fmtNum(money(group.waivedPerUnit), lang)} মওকুফ প্রয়োগ করা হয়েছে",
+                        lang,
+                    )
                 } else {
                     ""
                 },
@@ -965,7 +1261,7 @@ private fun GroupFeeRowCard(
                                     cur.copy(checked = true, qty = fmtPlain(pr.qty))
                                 }
                             },
-                            label = { Text(pr.label) },
+                            label = { Text(trPresetLabel(pr.label, lang)) },
                         )
                     }
                 }
@@ -976,14 +1272,14 @@ private fun GroupFeeRowCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SmallNumField(
-                    label = "Rate (৳)",
+                    label = AppI18n.bi("Rate (৳)", "হার (৳)", lang),
                     value = state.unitRate,
                     enabled = true,
                     modifier = Modifier.weight(1f),
                 ) { raw -> onUpdate { it.copy(unitRate = cleanMark(raw)) } }
 
                 SmallNumField(
-                    label = qtyUnitLabel(group.head.frequency),
+                    label = trQtyUnit(group.head.frequency, lang),
                     value = state.qty,
                     enabled = true,
                     modifier = Modifier.weight(1f),
@@ -996,7 +1292,7 @@ private fun GroupFeeRowCard(
                 }
 
                 SmallNumField(
-                    label = "Disc (৳)",
+                    label = AppI18n.bi("Disc (৳)", "ছাড় (৳)", lang),
                     value = state.discount,
                     enabled = state.checked,
                     modifier = Modifier.weight(1f),
@@ -1010,6 +1306,7 @@ private fun GroupFeeRowCard(
 private fun CustomFeeRowCard(
     item: CustomFeeItem,
     heads: List<FeeHead>,
+    lang: AppLang,
     onChange: (CustomFeeItem) -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -1028,47 +1325,49 @@ private fun CustomFeeRowCard(
                 onCheckedChange = { onChange(item.copy(checked = it)) },
             )
             Text(
-                "Custom Fee Item",
+                AppI18n.bi("Custom Fee Item", "কাস্টম ফি আইটেম", lang),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                "৳${money(if (item.checked) totals.subtotal else 0.0)}",
+                "৳${AppI18n.fmtNum(money(if (item.checked) totals.subtotal else 0.0), lang)}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            TextButton(onClick = onRemove) { Text("Remove", color = Bad) }
+            TextButton(onClick = onRemove) {
+                Text(AppI18n.bi("Remove", "মুছুন", lang), color = Bad)
+            }
         }
 
         Picker(
-            "Fee head",
-            heads.map { it.feeHeadId to it.headName },
+            AppI18n.bi("Fee head", "ফি খাত", lang),
+            heads.map { it.feeHeadId to AppI18n.trFeeHead(it.headName, lang) },
             item.feeHeadId,
         ) { onChange(item.copy(feeHeadId = it)) }
 
-        Field("Period", item.periodLabel) { onChange(item.copy(periodLabel = it)) }
+        Field(AppI18n.bi("Period", "সময়কাল", lang), item.periodLabel) { onChange(item.copy(periodLabel = it)) }
 
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SmallNumField(
-                label = "Rate (৳)",
+                label = AppI18n.bi("Rate (৳)", "হার (৳)", lang),
                 value = item.unitRate,
                 enabled = true,
                 modifier = Modifier.weight(1f),
             ) { onChange(item.copy(unitRate = cleanMark(it))) }
 
             SmallNumField(
-                label = "Qty",
+                label = AppI18n.bi("Qty", "পরিমাণ", lang),
                 value = item.qty,
                 enabled = true,
                 modifier = Modifier.weight(1f),
             ) { onChange(item.copy(qty = cleanMark(it))) }
 
             SmallNumField(
-                label = "Disc (৳)",
+                label = AppI18n.bi("Disc (৳)", "ছাড় (৳)", lang),
                 value = item.discount,
                 enabled = item.checked,
                 modifier = Modifier.weight(1f),

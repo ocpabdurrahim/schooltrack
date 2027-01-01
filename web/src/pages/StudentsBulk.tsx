@@ -13,8 +13,39 @@ import { type Subject, listSubjects } from '../data/exams';
 import type { Cells } from '../data/gridedit';
 import { type StudentDetail, findStudents } from '../data/people';
 import { normalStudentStatus } from '../data/studentstatus';
-import { transliterateNameToBn } from '../i18n';
+import { bi, fmtNum, studentDisplayName, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
 import SheetGrid, { type Column } from '../components/SheetGrid';
+
+const BULK_COL_LABEL_BN: Record<string, string> = {
+  roll: 'রোল',
+  name: 'নাম',
+  'bangla name': 'বাংলা নাম',
+  "father's name": 'পিতার নাম',
+  "mother's name": 'মাতার নাম',
+  mobile: 'মোবাইল',
+  'date of birth': 'জন্ম তারিখ',
+  'admission date': 'ভর্তির তারিখ',
+  'reg no': 'রেজি. নং',
+  group: 'বিভাগ',
+  religion: 'ধর্ম',
+  sex: 'লিঙ্গ',
+  blood: 'রক্তের গ্রুপ',
+  category: 'ক্যাটাগরি',
+  status: 'অবস্থা',
+  '4th subject': '৪র্থ বিষয়',
+  session: 'শিক্ষাবর্ষ',
+};
+
+const BULK_COL_HINT_BN: Record<string, string> = {
+  'bangla name': 'বাংলা বানান — খালি রাখলে ইংরেজি থেকে স্বয়ংক্রিয়ভাবে রূপান্তরিত হবে',
+  'date of birth': '০৫/০৩/২০১২ মানে ৫ মার্চ হিসেবে পড়া হয়',
+  'admission date': 'ভর্তির মাস থেকে মাসিক বেতন হিসাব হয়',
+  group: 'বিজ্ঞান, মানবিক, ব্যবসায় শিক্ষা',
+  category: 'সাধারণ, বৃত্তিপ্রাপ্ত, দাতা পরিবার, অর্ধবেতন — খালি মানে সাধারণ',
+  status: 'নিয়মিত, অনিয়মিত, অপেক্ষমাণ, টিসি — শুধু নিয়মিত শিক্ষার্থীদের ফি হিসাব হয়',
+  '4th subject': 'বিষয় কোড বা নাম — খালি মানে নির্ধারিত নয়',
+  session: 'শিক্ষাবর্ষ, যেমন ২০২৬',
+};
 
 /**
  * Editing a whole section's records at once.
@@ -52,6 +83,7 @@ import SheetGrid, { type Column } from '../components/SheetGrid';
  * could be done to forty children by a stray paste.
  */
 export default function StudentsBulk() {
+  const lang = useLang();
   const [classes, setClasses] = useState<ClassRow[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
@@ -84,12 +116,12 @@ export default function StudentsBulk() {
   const [note, setNote] = useState('');
 
   useEffect(() => {
-    listAllClasses().then(setClasses).catch(() => setProblem('Could not read the class list.'));
+    listAllClasses().then(setClasses).catch(() => setProblem(bi('Could not read the class list.', 'শ্রেণি তালিকা পড়া যায়নি।', lang)));
     // The 4th subject column accepts only papers this class is really
     // offered, so the subject list is not decoration -- see Choices.
     listSubjects().then(setSubjects).catch(() => {});
     getSettings().then(setSettings).catch(() => {});
-  }, []);
+  }, [lang]);
 
   const live = useMemo(() => classes.filter((c) => c.active !== false), [classes]);
   const classNames = useMemo(
@@ -151,11 +183,11 @@ export default function StudentsBulk() {
       setCells(prefilled);
       if (all.length === 0) {
         setProblem(targets.length > 1
-          ? 'There are no students in this class yet.'
-          : 'There are no students in this section yet.');
+          ? bi('There are no students in this class yet.', 'এই শ্রেণিতে এখনো কোনো শিক্ষার্থী নেই।', lang)
+          : bi('There are no students in this section yet.', 'এই শাখায় এখনো কোনো শিক্ষার্থী নেই।', lang));
       }
     } catch {
-      setProblem('Could not read the students.');
+      setProblem(bi('Could not read the students.', 'শিক্ষার্থীদের তথ্য পড়া যায়নি।', lang));
     } finally {
       setLoading(false);
     }
@@ -219,10 +251,13 @@ export default function StudentsBulk() {
       // AFTER the reload, not before: load() clears the note, so a line set
       // first is wiped before anybody reads it -- which looked, on screen,
       // exactly like a save that had not happened.
-      setNote(`${countOf(done)} saved.`);
+      setNote(bi(`${countOf(done)} saved.`, `${fmtNum(done, lang)} জন শিক্ষার্থীর তথ্য সংরক্ষিত হয়েছে।`, lang));
     } catch {
-      setProblem('Some of the changes were refused. Nothing more was written — '
-        + 'load the class again to see where it stopped.');
+      setProblem(bi(
+        'Some of the changes were refused. Nothing more was written — load the class again to see where it stopped.',
+        'কিছু পরিবর্তন প্রত্যাখ্যাত হয়েছে। আর কিছু সংরক্ষণ করা হয়নি — কোথায় থেমেছে দেখতে শ্রেণিটি আবার লোড করুন।',
+        lang,
+      ));
     } finally {
       setSaving(false);
     }
@@ -232,11 +267,13 @@ export default function StudentsBulk() {
    *  a closed set of answers are lists rather than boxes -- see optionsFor. */
   const columns: Column[] = useMemo(() => onScreen.map(({ column }) => ({
     key: column.key,
-    label: column.key.replace(/^./, (ch) => ch.toUpperCase()),
+    label: lang === 'bn'
+      ? (BULK_COL_LABEL_BN[column.key] ?? column.key.replace(/^./, (ch) => ch.toUpperCase()))
+      : column.key.replace(/^./, (ch) => ch.toUpperCase()),
     size: column.size,
-    hint: column.hint,
+    hint: lang === 'bn' ? (BULK_COL_HINT_BN[column.key] ?? column.hint) : column.hint,
     options: optionsFor(column, choices),
-  })), [onScreen, choices]);
+  })), [onScreen, choices, lang]);
 
   const showing = (key: string) => onScreen.some(({ column }) => column.key === key);
 
@@ -262,8 +299,16 @@ export default function StudentsBulk() {
     const res = fillMissingBanglaCells(cells, loaded, transliterateNameToBn);
     setCells(res.cells);
     setNote(res.filled > 0
-      ? `Pre-filled ${res.filled} Bangla name${res.filled === 1 ? '' : 's'} — edit any issues below and press Save.`
-      : 'All loaded students already have Bangla names in the grid.');
+      ? bi(
+          `Pre-filled ${res.filled} Bangla name${res.filled === 1 ? '' : 's'} — edit any issues below and press Save.`,
+          `${fmtNum(res.filled, lang)}টি বাংলা নাম স্বয়ংক্রিয়ভাবে পূরণ করা হয়েছে — নিচে কোনো ভুল থাকলে ঠিক করে সংরক্ষণ করুন।`,
+          lang,
+        )
+      : bi(
+          'All loaded students already have Bangla names in the grid.',
+          'লোড করা সকল শিক্ষার্থীর বাংলা নাম ইতোমধ্যেই ঘরে দেওয়া আছে।',
+          lang,
+        ));
   }
 
   function clearFilters() {
@@ -295,27 +340,27 @@ export default function StudentsBulk() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Edit multiple students</h1>
+        <h1>{tr('Edit multiple students', lang)}</h1>
         <h2>
-          The records themselves, in a form — type over what is wrong
-          {settings?.sessionLabel ? ` · session ${settings.sessionLabel}` : ''}
+          {bi('The records themselves, in a form — type over what is wrong', 'ফর্মে থাকা সংরক্ষিত তথ্য — ভুল অংশটি সরাসরি পরিবর্তন করুন', lang)}
+          {settings?.sessionLabel ? bi(` · session ${settings.sessionLabel}`, ` · শিক্ষাবর্ষ ${fmtNum(settings.sessionLabel, lang)}`, lang) : ''}
         </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 150px' }}>
-            <label htmlFor="cls">Class</label>
+            <label htmlFor="cls">{tr('Class', lang)}</label>
             <select id="cls" value={className} disabled={busy}
                     onChange={(e) => { setClassName(e.target.value); setClassId(''); }}>
-              <option value="">— pick a class —</option>
-              {classNames.map((n) => <option key={n} value={n}>{n}</option>)}
+              <option value="">{bi('— pick a class —', '— শ্রেণি নির্বাচন করুন —', lang)}</option>
+              {classNames.map((n) => <option key={n} value={n}>{trClassName(n, lang)}</option>)}
             </select>
           </div>
 
           <div style={{ flex: '1 1 150px' }}>
-            <label htmlFor="sec">Section</label>
+            <label htmlFor="sec">{tr('Section', lang)}</label>
             <select id="sec" value={classId} disabled={busy || !className}
                     onChange={(e) => setClassId(e.target.value)}>
-              <option value="">{className ? 'All sections' : '—'}</option>
+              <option value="">{className ? bi('All sections', 'সকল শাখা', lang) : '—'}</option>
               {sections.map((c) => (
                 <option key={c.classId} value={c.classId}>{c.section}</option>
               ))}
@@ -324,19 +369,27 @@ export default function StudentsBulk() {
         </div>
 
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-          These two decide what is <strong>read</strong>. Everything else below
-          only narrows what is shown, so it costs nothing and keeps whatever
-          you have typed.
+          {lang === 'bn' ? (
+            <>
+              এই দুটি ঘর থেকে কোন তথ্য <strong>লোড করা হবে</strong> তা নির্ধারিত হয়। নিচের বাকি ফিল্টারগুলো কেবল প্রদর্শিত সারি কমিয়ে দেখায়, ফলে টাইপ করা কোনো তথ্য হারায় না।
+            </>
+          ) : (
+            <>
+              These two decide what is <strong>read</strong>. Everything else below
+              only narrows what is shown, so it costs nothing and keeps whatever
+              you have typed.
+            </>
+          )}
         </p>
 
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft} disabled={busy}
                  onChange={(e) => setIncludeLeft(e.target.checked)} />
-          Include Pending / Left on TC students when loading
+          {bi('Include Pending / Left on TC students when loading', 'লোড করার সময় অপেক্ষমাণ / টিসি নিয়ে চলে যাওয়া শিক্ষার্থীদেরও অন্তর্ভুক্ত করুন', lang)}
         </label>
 
         <button onClick={load} disabled={busy || !className}>
-          {loading ? 'Reading…' : 'Bring up the students'}
+          {loading ? bi('Reading…', 'লোড হচ্ছে…', lang) : bi('Bring up the students', 'শিক্ষার্থীদের তালিকা আনুন', lang)}
         </button>
 
         {problem && <div className="err">{problem}</div>}
@@ -347,124 +400,125 @@ export default function StudentsBulk() {
         <div className="card">
           <h2>
             {isNarrowed(filter)
-              ? `${countOf(rows.length)} of ${loaded.length}`
-              : countOf(rows.length)}
-            {here ? ` · ${here.displayName}` : ''}
-            {!here && className ? ` · ${className}, every section` : ''}
+              ? bi(`${countOf(rows.length)} of ${loaded.length}`, `${fmtNum(loaded.length, lang)} জনের মধ্যে ${fmtNum(rows.length, lang)} জন`, lang)
+              : bi(countOf(rows.length), `${fmtNum(rows.length, lang)} জন শিক্ষার্থী`, lang)}
+            {here ? ` · ${trClassName(here.displayName, lang)}` : ''}
+            {!here && className ? bi(` · ${className}, every section`, ` · ${trClassName(className, lang)}, সকল শাখা`, lang) : ''}
           </h2>
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 130px' }}>
-              <label htmlFor="rolls">Rolls</label>
-              <input id="rolls" value={rolls} disabled={busy} placeholder="all"
+              <label htmlFor="rolls">{bi('Rolls', 'রোল নম্বর', lang)}</label>
+              <input id="rolls" value={rolls} disabled={busy} placeholder={bi('all', 'সকল', lang)}
                      onChange={(e) => setRolls(e.target.value)} />
             </div>
             <div style={{ flex: '1 1 150px' }}>
-              <label htmlFor="who">Name, roll or reg no</label>
-              <input id="who" value={text} disabled={busy} placeholder="anybody"
+              <label htmlFor="who">{bi('Name, roll or reg no', 'নাম, রোল বা রেজি. নং', lang)}</label>
+              <input id="who" value={text} disabled={busy} placeholder={bi('anybody', 'যেকোনো শিক্ষার্থী', lang)}
                      onChange={(e) => setText(e.target.value)} />
             </div>
             {groups.length > 1 && (
               <div style={{ flex: '1 1 130px' }}>
-                <label htmlFor="grp">Group</label>
+                <label htmlFor="grp">{tr('Group', lang)}</label>
                 <select id="grp" value={group} disabled={busy}
                         onChange={(e) => setGroup(e.target.value)}>
-                  <option value="">Any group</option>
-                  {groups.map((g) => <option key={g} value={g}>{g}</option>)}
+                  <option value="">{bi('Any group', 'সকল বিভাগ', lang)}</option>
+                  {groups.map((g) => <option key={g} value={g}>{tr(g, lang)}</option>)}
                 </select>
               </div>
             )}
             {religions.length > 1 && (
               <div style={{ flex: '1 1 120px' }}>
-                <label htmlFor="rel">Religion</label>
+                <label htmlFor="rel">{tr('Religion', lang)}</label>
                 <select id="rel" value={religion} disabled={busy}
                         onChange={(e) => setReligion(e.target.value)}>
-                  <option value="">Any religion</option>
-                  {religions.map((r) => <option key={r} value={r}>{r}</option>)}
+                  <option value="">{bi('Any religion', 'সকল ধর্ম', lang)}</option>
+                  {religions.map((r) => <option key={r} value={r}>{tr(r, lang)}</option>)}
                 </select>
               </div>
             )}
             {sexes.length > 1 && (
               <div style={{ flex: '1 1 90px' }}>
-                <label htmlFor="sex">Sex</label>
+                <label htmlFor="sex">{bi('Sex', 'লিঙ্গ', lang)}</label>
                 <select id="sex" value={gender} disabled={busy}
                         onChange={(e) => setGender(e.target.value)}>
-                  <option value="">Any</option>
-                  {sexes.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <option value="">{bi('Any', 'সকল', lang)}</option>
+                  {sexes.map((s) => <option key={s} value={s}>{tr(s === 'M' ? 'Male' : s === 'F' ? 'Female' : s, lang)}</option>)}
                 </select>
               </div>
             )}
             {privileges.length > 1 && (
               <div style={{ flex: '1 1 150px' }}>
-                <label htmlFor="priv">Category</label>
+                <label htmlFor="priv">{tr('Category', lang)}</label>
                 <select id="priv" value={privilege} disabled={busy}
                         onChange={(e) => setPrivilege(e.target.value)}>
-                  <option value="">Any category</option>
-                  {privileges.map((p) => <option key={p} value={p}>{p}</option>)}
+                  <option value="">{bi('Any category', 'সকল ক্যাটাগরি', lang)}</option>
+                  {privileges.map((p) => <option key={p} value={p}>{tr(p, lang)}</option>)}
                 </select>
               </div>
             )}
             {statuses.length > 1 && (
               <div style={{ flex: '1 1 140px' }}>
-                <label htmlFor="stf">Status</label>
+                <label htmlFor="stf">{tr('Status', lang)}</label>
                 <select id="stf" value={studentStatus} disabled={busy}
                         onChange={(e) => setStudentStatus(e.target.value)}>
-                  <option value="">Any status</option>
-                  {statuses.map((st) => <option key={st} value={st}>{st}</option>)}
+                  <option value="">{bi('Any status', 'সকল অবস্থা', lang)}</option>
+                  {statuses.map((st) => <option key={st} value={st}>{tr(st, lang)}</option>)}
                 </select>
               </div>
             )}
           </div>
 
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-            Leave <strong>Rolls</strong> empty for everybody, or name
-            them: <code>12</code>, <code>5-20</code>, <code>1,4,9-11</code>.
+            {lang === 'bn' ? (
+              <>
+                সবার জন্য <strong>রোল নম্বর</strong> খালি রাখুন, অথবা নির্দিষ্ট করুন: <code>12</code>, <code>5-20</code>, <code>1,4,9-11</code>।
+              </>
+            ) : (
+              <>
+                Leave <strong>Rolls</strong> empty for everybody, or name
+                them: <code>12</code>, <code>5-20</code>, <code>1,4,9-11</code>.
+              </>
+            )}
             {isNarrowed(filter) && (
               <>
                 {' '}
                 <button type="button" className="link" onClick={clearFilters}>
-                  Show all {loaded.length} again
+                  {bi(`Show all ${loaded.length} again`, `আবার সকল ${fmtNum(loaded.length, lang)} জন দেখুন`, lang)}
                 </button>
               </>
             )}
           </p>
           {rollProblem && <div className="err">{rollProblem}</div>}
 
-          {/*
-            The columns are a choice because thirteen of them do not fit a
-            screen, and the grid then scrolls sideways under somebody typing
-            one column of it. Unticking the twelve they are not correcting is
-            the difference between a register and a horizontal scrollbar.
-          */}
-          <p className="field-label">Columns to edit</p>
+          <p className="field-label">{bi('Columns to edit', 'সম্পাদনার কলামসমূহ', lang)}</p>
           <div className="ticks">
             {COLUMNS.map((c) => (
-              <label key={c.key} className="tick" title={c.hint}>
-                {/* Named outright. The word beside the box IS the label, but a
-                    tick box reached by keyboard should say what it does rather
-                    than read out the column's hint, which is what the title on
-                    the pill would otherwise give it. */}
+              <label key={c.key} className="tick" title={lang === 'bn' ? (BULK_COL_HINT_BN[c.key] ?? c.hint) : c.hint}>
                 <input type="checkbox" checked={picked.has(c.key)} disabled={busy}
                        aria-label={`Edit the ${c.key} column`}
                        onChange={(e) => pick(c.key, e.target.checked)} />
-                {c.key}
+                {lang === 'bn' ? (BULK_COL_LABEL_BN[c.key] ?? c.key) : c.key}
               </label>
             ))}
             {onScreen.length < COLUMN_KEYS.length && (
               <button type="button" className="link"
                       onClick={() => choose(new Set(COLUMN_KEYS))}>
-                all {COLUMN_KEYS.length}
+                {bi(`all ${COLUMN_KEYS.length}`, `সবগুলো (${fmtNum(COLUMN_KEYS.length, lang)})`, lang)}
               </button>
             )}
             <button type="button" className="link" disabled={busy} onClick={fillEmptyBanglaNames}>
-              fill empty bangla names
+              {bi('fill empty bangla names', 'খালি বাংলা নাম স্বয়ংক্রিয়ভাবে পূরণ', lang)}
             </button>
           </div>
 
           {rows.length === 0 ? (
             <div className="callout">
-              None of the {loaded.length} students read matches these filters.
-              Nothing has been lost — widen them and the rows come back.
+              {bi(
+                `None of the ${loaded.length} students read matches these filters. Nothing has been lost — widen them and the rows come back.`,
+                `লোড করা ${fmtNum(loaded.length, lang)} জন শিক্ষার্থীর কেউ এই ফিল্টারের সাথে মেলেনি। কোনো তথ্য হারায়নি — ফিল্টার শিথিল করলে সারিগুলো ফিরে আসবে।`,
+                lang,
+              )}
             </div>
           ) : (
             <SheetGrid
@@ -472,15 +526,11 @@ export default function StudentsBulk() {
               cells={view}
               disabled={busy}
               fixedRows
-              // A narrowed grid still scrolls when the columns are wide, and a
-              // row number would leave the office typing a fee privilege
-              // against "row 7". The gutter says who, and stays put. With more
-              // than one section up it says which section too, because two
-              // children of a class can share a roll and nearly share a name.
               rowLabel={(r) => {
                 const s = loaded[rows[r]];
                 if (!s) return '';
-                return manySections ? `${s.fullName} · ${s.section}` : s.fullName;
+                const dName = studentDisplayName(s, lang);
+                return manySections ? `${dName} · ${s.section}` : dName;
               }}
               onChange={(next) => {
                 setCells((now) => mergeView(now, onScreen, rows, next));
@@ -490,57 +540,100 @@ export default function StudentsBulk() {
           )}
 
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '10px 0 0' }}>
-            These are the stored records. <strong>Tab</strong> moves across and
-            a pasted block lands from the box you are in, across the columns on
-            screen. Rows cannot be added or removed here — each one belongs to
-            the student it was read with, and only the boxes you change are
-            written.
+            {lang === 'bn' ? (
+              <>
+                এগুলো সংরক্ষিত তথ্য। <strong>Tab</strong> চাপলে ডানের ঘরে যাবে এবং পেস্ট করা ব্লক বর্তমান ঘর থেকে ডানের কলামগুলোতে বসবে। এখানে নতুন সারি যোগ বা বাদ দেওয়া যায় না — শুধু পরিবর্তিত ঘরগুলোই সংরক্ষিত হয়।
+              </>
+            ) : (
+              <>
+                These are the stored records. <strong>Tab</strong> moves across and
+                a pasted block lands from the box you are in, across the columns on
+                screen. Rows cannot be added or removed here — each one belongs to
+                the student it was read with, and only the boxes you change are
+                written.
+              </>
+            )}
           </p>
           <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-            <strong>Emptying a box clears that detail</strong>, which is how a
-            mobile number typed against the wrong child is taken off; in a
-            list, the dash at the top is the empty one. A column you have not
-            ticked is not emptied — it is simply not drawn. The name and the
-            roll cannot be emptied, and a date or a sex that cannot be read is
-            refused rather than treated as empty.
+            {lang === 'bn' ? (
+              <>
+                <strong>কোনো ঘর খালি করলে সেই তথ্য মুছে যাবে</strong> — যেমন ভুল মোবাইল নম্বর সরাতে ঘরটি খালি করুন; ড্রপডাউনে উপরের ড্যাশ (-) হলো খালি মান। যে কলাম টিক দেওয়া হয়নি তা মোছা হবে না। নাম ও রোল খালি রাখা যাবে না।
+              </>
+            ) : (
+              <>
+                <strong>Emptying a box clears that detail</strong>, which is how a
+                mobile number typed against the wrong child is taken off; in a
+                list, the dash at the top is the empty one. A column you have not
+                ticked is not emptied — it is simply not drawn. The name and the
+                roll cannot be emptied, and a date or a sex that cannot be read is
+                refused rather than treated as empty.
+              </>
+            )}
           </p>
           {showing('category') && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-              <strong>Category</strong> is a list: General, Scholarship,
-              Donor family or Half fee. An empty one is General — the card
-              rate — and only tuition is ever waived.
+              {lang === 'bn' ? (
+                <>
+                  <strong>ক্যাটাগরি</strong> তালিকা: সাধারণ, বৃত্তিপ্রাপ্ত, দাতা পরিবার বা অর্ধবেতন। খালি মানে সাধারণ (পূর্ণ হার), এবং শুধু মাসিক বেতনই মওকুফ হয়।
+                </>
+              ) : (
+                <>
+                  <strong>Category</strong> is a list: General, Scholarship,
+                  Donor family or Half fee. An empty one is General — the card
+                  rate — and only tuition is ever waived.
+                </>
+              )}
             </p>
           )}
           {showing('status') && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-              <strong>Status</strong> is a list: Running, Irregular, Pending or Left on TC.
-              Only Running students are counted in fee collection; Pending and Left on TC are archived off active registers.
+              {lang === 'bn' ? (
+                <>
+                  <strong>অবস্থা</strong> তালিকা: নিয়মিত (Running), অনিয়মিত (Irregular), অপেক্ষমাণ (Pending) বা টিসি নিয়ে চলে গেছে (Left on TC)। শুধু নিয়মিত শিক্ষার্থীদের ফি আদায় হিসাবে গণনা করা হয়।
+                </>
+              ) : (
+                <>
+                  <strong>Status</strong> is a list: Running, Irregular, Pending or Left on TC.
+                  Only Running students are counted in fee collection; Pending and Left on TC are archived off active registers.
+                </>
+              )}
             </p>
           )}
           {showing('4th subject') && (
             <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-              <strong>4th subject</strong>{' '}
-              {choices.optionals.length > 0 ? (
+              {lang === 'bn' ? (
                 <>
-                  is a list of the papers this class is offered
-                  {' ('}
-                  {choices.optionals.map((o) => o.subjectName).join(', ')}
-                  {'). '}
-                  Empty means nobody has recorded one, and the child is then
-                  left in every optional paper rather than taken out of all of
-                  them. A paper their group does not sit is still refused, by
-                  name, when you try to save it.
+                  <strong>৪র্থ বিষয়</strong>{' '}
+                  {choices.optionals.length > 0
+                    ? `এই শ্রেণির ঐচ্ছিক বিষয়গুলোর তালিকা (${choices.optionals.map((o) => o.subjectName).join(', ')})। খালি থাকলে কোনো নির্দিষ্ট ৪র্থ বিষয় ধরা হয় না।`
+                    : '— এই শ্রেণিতে কোনো ঐচ্ছিক বিষয় নির্ধারিত নেই।'}
                 </>
               ) : (
-                <>— this class is offered no optional paper, so the list has
-                  nothing in it.</>
+                <>
+                  <strong>4th subject</strong>{' '}
+                  {choices.optionals.length > 0 ? (
+                    <>
+                      is a list of the papers this class is offered
+                      {' ('}
+                      {choices.optionals.map((o) => o.subjectName).join(', ')}
+                      {'). '}
+                      Empty means nobody has recorded one, and the child is then
+                      left in every optional paper rather than taken out of all of
+                      them. A paper their group does not sit is still refused, by
+                      name, when you try to save it.
+                    </>
+                  ) : (
+                    <>— this class is offered no optional paper, so the list has
+                      nothing in it.</>
+                  )}
+                </>
               )}
             </p>
           )}
 
           {plan.problems.length > 0 && (
             <div className="err">
-              <strong>Nothing has been saved.</strong>
+              <strong>{bi('Nothing has been saved.', 'কোনো তথ্য সংরক্ষিত হয়নি।', lang)}</strong>
               <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
                 {plan.problems.map((p) => <li key={p}>{p}</li>)}
               </ul>
@@ -549,17 +642,18 @@ export default function StudentsBulk() {
 
           {plan.edits.length > 0 && (
             <div style={{ overflowX: 'auto', marginTop: 14 }}>
-              {/* Every change, including one in a row a filter is hiding and
-                  one in a column nobody has ticked. This list is the whole of
-                  what Save is about to write. */}
               <table className="sheet">
                 <thead>
-                  <tr><th style={{ width: 54 }}>Roll</th><th>Student</th><th>What changes</th></tr>
+                  <tr>
+                    <th style={{ width: 54 }}>{tr('Roll', lang)}</th>
+                    <th>{tr('Student', lang)}</th>
+                    <th>{bi('What changes', 'যা পরিবর্তিত হচ্ছে', lang)}</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {plan.edits.map((e) => (
                     <tr key={e.studentId}>
-                      <td>{e.rollNo}</td>
+                      <td>{fmtNum(e.rollNo, lang)}</td>
                       <td>{e.fullName}</td>
                       <td>{describe(e)}</td>
                     </tr>
@@ -571,16 +665,13 @@ export default function StudentsBulk() {
 
           <button onClick={save}
                   disabled={busy || plan.edits.length === 0 || plan.problems.length > 0}>
-            {/* "Nothing changed yet" would be a lie while a row is refused:
-                something WAS changed, and the button is the place the office
-                looks to find out why it cannot go in. */}
-            {saving ? 'Saving…'
-              : plan.problems.length > 0 ? 'Put the problems above right first'
-                : plan.edits.length === 0 ? 'Nothing changed yet'
-                  : `Save ${countOf(plan.edits.length)}`}
+            {saving ? tr('Saving…', lang)
+              : plan.problems.length > 0 ? bi('Put the problems above right first', 'প্রথমে উপরের ত্রুটিগুলো ঠিক করুন', lang)
+                : plan.edits.length === 0 ? bi('Nothing changed yet', 'এখনো কোনো পরিবর্তন হয়নি', lang)
+                  : bi(`Save ${countOf(plan.edits.length)}`, `${fmtNum(plan.edits.length, lang)}টি পরিবর্তন সংরক্ষণ করুন`, lang)}
           </button>
           <Link className="ghost" to="/students" style={{ marginLeft: 10 }}>
-            Back to the student list
+            {bi('Back to the student list', 'শিক্ষার্থী তালিকায় ফিরে যান', lang)}
           </Link>
         </div>
       )}

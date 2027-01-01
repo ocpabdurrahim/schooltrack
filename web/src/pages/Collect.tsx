@@ -11,32 +11,42 @@ import {
   buildCustomLine,
   calcRowTotals,
   expandGroupToLines,
-  freqBadgeLabel,
   groupCollectables,
   initialBuilderRows,
   qtyPresetsFor,
-  qtyUnitLabel,
   selectedPeriodSummary,
 } from '../data/collectbuilder';
 import {
   type Collectable,
   type FeeHead,
+  type Frequency,
   type PaymentLine,
   collectPayment,
   collectablesFor,
   currentYear,
   listFeeHeads,
-  money,
 } from '../data/fees';
 import { type StudentDetail, findStudents } from '../data/people';
 import { effectivePrivilege, explainPrivilege } from '../data/privileges';
 import { normalizeSessionYear, sessionPickYears } from '../data/session';
 import { matchesStudent, searchNeedle } from '../data/studentsearch';
 import { isFeeEligibleStudent, normalStudentStatus } from '../data/studentstatus';
+import {
+  bi,
+  fmtMoney,
+  fmtNum,
+  studentDisplayName,
+  tr,
+  trClassName,
+  trFeeHead,
+  trPeriodLabel,
+  useLang,
+} from '../i18n';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export default function Collect() {
+  const lang = useLang();
   const { access } = useAuth();
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const navigate = useNavigate();
@@ -73,6 +83,58 @@ export default function Collect() {
   const [submitting, setSubmitting] = useState(false);
   const [problem, setProblem] = useState('');
 
+  const trClassLabel = (lbl: string) => {
+    const idx = lbl.indexOf(' - ');
+    return idx > -1 ? `${trClassName(lbl.slice(0, idx), lang)} - ${lbl.slice(idx + 3)}` : trClassName(lbl, lang);
+  };
+  const trFreq = (freq: Frequency) => {
+    if (freq === 'MONTHLY') return bi('Monthly', 'মাসিক', lang);
+    if (freq === 'EXAM') return bi('Per Exam', 'পরীক্ষাভিত্তিক', lang);
+    if (freq === 'PER_ABSENCE') return bi('Per Absence', 'অনুপস্থিতিভিত্তিক', lang);
+    return bi('Annual', 'বার্ষিক', lang);
+  };
+  const trQtyUnit = (freq: Frequency) => {
+    if (freq === 'MONTHLY') return bi('Months', 'মাস', lang);
+    if (freq === 'EXAM') return bi('Terms', 'টার্ম', lang);
+    if (freq === 'PER_ABSENCE') return bi('Days', 'দিন', lang);
+    return bi('Times / Year', 'বার / বছর', lang);
+  };
+  const trPresetLabel = (label: string) => {
+    if (lang === 'en') return label;
+    let m: RegExpMatchArray | null;
+    if ((m = label.match(/^(\d+(?:\.\d+)?)\s+mos?$/))) return `${fmtNum(m[1], lang)} মাস`;
+    if ((m = label.match(/^Remaining\s+\((\d+(?:\.\d+)?)\s+mos?\)$/))) return `বাকি (${fmtNum(m[1], lang)} মাস)`;
+    if ((m = label.match(/^(\d+)\s+Terms?$/))) return `${fmtNum(m[1], lang)} টার্ম`;
+    if ((m = label.match(/^Remaining\s+\((\d+(?:\.\d+)?)\)$/))) return `বাকি (${fmtNum(m[1], lang)})`;
+    if (label === '1 day') return '১ দিন';
+    if ((m = label.match(/^All\s+\((\d+(?:\.\d+)?)\s+days?\)$/))) return `সব (${fmtNum(m[1], lang)} দিন)`;
+    if ((m = label.match(/^Remaining\s+\((\d+(?:\.\d+)?)x\)$/))) return `বাকি (${fmtNum(m[1], lang)}x)`;
+    if (label === '0.5x (Half)') return '০.৫x (অর্ধেক)';
+    if (label === '1x (Full)') return '১x (পূর্ণ)';
+    return fmtNum(label, lang);
+  };
+  const trPeriodSummary = (raw: string) => {
+    if (lang === 'en') return raw;
+    let m: RegExpMatchArray | null;
+    if ((m = raw.match(/^(\d+)\s+unpaid period\(s\) available$/))) {
+      return `${fmtNum(m[1], lang)}টি অপরিশোধিত পর্ব বাকি`;
+    }
+    if ((m = raw.match(/^(.*?)\s+\.\.\s+(.*?)\s+\((\d+)\)$/))) {
+      return `${trPeriodLabel(m[1], lang)} .. ${trPeriodLabel(m[2], lang)} (${fmtNum(m[3], lang)})`;
+    }
+    if (raw.includes(', ')) {
+      return raw.split(', ').map((p) => trPeriodLabel(p, lang)).join(', ');
+    }
+    return trPeriodLabel(raw, lang);
+  };
+  const trExplainPriv = (priv: string) => {
+    if (lang === 'en') return explainPrivilege(priv);
+    if (priv === 'Scholarship' || priv === 'Donor family') return 'বেতন সম্পূর্ণ মওকুফ';
+    if (priv === 'Half fee') return 'বেতন ৫০% মওকুফ';
+    return 'কোনো ছাড় নেই — পূর্ণ হার';
+  };
+  const trPriv = (priv: string) => (priv === 'General' ? bi('General', 'সাধারণ', lang) : tr(priv, lang));
+
   const years = useMemo(
     () => sessionPickYears(currentYear(), sessionLabel),
     [sessionLabel],
@@ -101,14 +163,22 @@ export default function Collect() {
           setClassName(scopedClasses[0].className);
           if (scopedClasses.length === 1) setClassId(scopedClasses[0].classId);
         } else if (isClassTeacherOnly && scopedClasses.length === 0) {
-          setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
+          setProblem(bi(
+            'No class is assigned to you yet. Ask an administrator to assign your class.',
+            'আপনার নামে এখনো কোনো শ্রেণি নির্ধারিত হয়নি। অ্যাডমিনের সাথে যোগাযোগ করুন।',
+            lang,
+          ));
         }
         setHeads(fh.filter((h) => h.active !== false));
         setSchoolSettings(settings);
         setSessionLabel(settings?.sessionLabel);
         if (activeYear) setYear(activeYear);
       })
-      .catch(() => setProblem('Could not load classes and students.'))
+      .catch(() => setProblem(bi(
+        'Could not load classes and students.',
+        'শ্রেণি ও শিক্ষার্থীর তথ্য লোড করা যায়নি।',
+        lang,
+      )))
       .finally(() => setLoadingRoster(false));
   }, [access, isClassTeacherOnly]);
 
@@ -239,7 +309,13 @@ export default function Collect() {
         setRows(initialBuilderRows(groupCollectables(cs)));
       })
       .catch(() => {
-        if (live) setProblem('Could not load fee items for this student.');
+        if (live) {
+          setProblem(bi(
+            'Could not load fee items for this student.',
+            'এই শিক্ষার্থীর ফি তালিকা লোড করা যায়নি।',
+            lang,
+          ));
+        }
       })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
@@ -365,15 +441,23 @@ export default function Collect() {
 
   async function submit() {
     if (!student) {
-      setProblem('Select a student first.');
+      setProblem(bi('Select a student first.', 'প্রথমে একজন শিক্ষার্থী নির্বাচন করুন।', lang));
       return;
     }
     if (!lines.length) {
-      setProblem('Select at least one fee item with an amount greater than 0.');
+      setProblem(bi(
+        'Select at least one fee item with an amount greater than 0.',
+        'শূন্যের চেয়ে বেশি পরিমাণের অন্তত একটি ফি খাত নির্বাচন করুন।',
+        lang,
+      ));
       return;
     }
     if (collectingTotal <= 0 && collectingDiscount <= 0) {
-      setProblem('The total is zero — nothing would be collected.');
+      setProblem(bi(
+        'The total is zero — nothing would be collected.',
+        'মোট পরিমাণ শূন্য — কিছুই আদায় করা হবে না।',
+        lang,
+      ));
       return;
     }
     setSubmitting(true);
@@ -390,7 +474,11 @@ export default function Collect() {
       });
       navigate(`/fees/receipts/${receiptNo}`);
     } catch {
-      setProblem('That payment was refused. Only the head or the accounts user may collect fees.');
+      setProblem(bi(
+        'That payment was refused. Only the head or the accounts user may collect fees.',
+        'ফি আদায় প্রত্যাখ্যাত হয়েছে। কেবল প্রধান শিক্ষক বা হিসাবরক্ষক ফি আদায় করতে পারেন।',
+        lang,
+      ));
       setSubmitting(false);
     }
   }
@@ -399,17 +487,25 @@ export default function Collect() {
     <div className="wrap">
       <div className="collect-head">
         <div>
-          <Link to="/fees/receipts" className="collect-back">← Back to Receipts</Link>
-          <h1>Collect Student Fee &amp; Issue Receipt</h1>
+          <Link to="/fees/receipts" className="collect-back">
+            {bi('← Back to Receipts', '← রসিদ তালিকায় ফিরুন', lang)}
+          </Link>
+          <h1>{bi('Collect Student Fee & Issue Receipt', 'শিক্ষার্থীর ফি আদায় ও রসিদ ইস্যু', lang)}</h1>
           <p className="collect-head-sub">
-            Bill multiple fee items (Tuition, Session, Exams, Lab) and collect full or partial payments cleanly
+            {bi(
+              'Bill multiple fee items (Tuition, Session, Exams, Lab) and collect full or partial payments cleanly',
+              'একাধিক ফি খাত (মাসিক বেতন, সেশন, পরীক্ষা, ল্যাব) একত্রে বিল করুন এবং পূর্ণ বা আংশিক ফি আদায় করুন',
+              lang,
+            )}
           </p>
         </div>
         <Link
           to={student ? `/students/${student.studentId}/fees` : '/fees/dues'}
           className="collect-btn-outline"
         >
-          {student ? 'View Student Fee Statement' : 'View Class Dues'}
+          {student
+            ? bi('View Student Fee Statement', 'শিক্ষার্থীর ফি বিবরণী দেখুন', lang)
+            : bi('View Class Dues', 'শ্রেণির বকেয়া দেখুন', lang)}
         </Link>
       </div>
 
@@ -417,62 +513,78 @@ export default function Collect() {
         {/* 1. Select Session & Student */}
         <div className="collect-box">
           <div className="collect-box-bar">
-            <span className="collect-box-title">Select Session &amp; Student</span>
+            <span className="collect-box-title">{bi('Select Session & Student', 'শিক্ষাবর্ষ ও শিক্ষার্থী নির্বাচন', lang)}</span>
             <button type="button" className="collect-btn-sm" onClick={resetFilters}>
-              Reset Filters
+              {bi('Reset Filters', 'ফিল্টার রিসেট', lang)}
             </button>
           </div>
 
           <div className="collect-grid-5">
             <div className="collect-field">
-              <label htmlFor="cy">Session</label>
+              <label htmlFor="cy">{tr('Session', lang)}</label>
               <select id="cy" value={year} onChange={(e) => setYear(e.target.value)}>
-                {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                {years.map((y) => <option key={y} value={y}>{fmtNum(y, lang)}</option>)}
               </select>
             </div>
             <div className="collect-field">
-              <label htmlFor="ccl">Class / Grade</label>
+              <label htmlFor="ccl">{bi('Class / Grade', 'শ্রেণি', lang)}</label>
               <select id="ccl" value={className} onChange={(e) => pickClass(e.target.value)}>
                 {(!isClassTeacherOnly || classNames.length > 1) && (
-                  <option value="">{isClassTeacherOnly ? 'All My Classes' : 'All Classes'}</option>
+                  <option value="">{isClassTeacherOnly ? tr('All my classes', lang) : tr('All classes', lang)}</option>
                 )}
-                {classNames.map((n) => <option key={n} value={n}>{n}</option>)}
+                {classNames.map((n) => <option key={n} value={n}>{trClassName(n, lang)}</option>)}
               </select>
             </div>
             <div className="collect-field">
-              <label htmlFor="cse">Section</label>
+              <label htmlFor="cse">{tr('Section', lang)}</label>
               <select id="cse" value={classId} onChange={(e) => pickSection(e.target.value)}>
                 {(!isClassTeacherOnly || sectionOptions.length > 1) && (
-                  <option value="">{isClassTeacherOnly ? 'All My Sections' : 'All Sections'}</option>
+                  <option value="">
+                    {isClassTeacherOnly
+                      ? bi('All My Sections', 'আমার সকল শাখা', lang)
+                      : bi('All Sections', 'সকল শাখা', lang)}
+                  </option>
                 )}
                 {sectionOptions.map((c) => (
                   <option key={c.classId} value={c.classId}>
-                    {className ? (c.section || c.displayName) : c.displayName}
+                    {className ? (c.section || trClassLabel(c.displayName)) : trClassLabel(c.displayName)}
                   </option>
                 ))}
               </select>
             </div>
             <div className="collect-field">
-              <label htmlFor="cgr">Group</label>
+              <label htmlFor="cgr">{tr('Group', lang)}</label>
               <select
                 id="cgr"
                 value={groupFilter}
                 disabled={groupOptions.length === 0}
                 onChange={(e) => { setGroupFilter(e.target.value); setRollFilter(''); }}
               >
-                <option value="">{groupOptions.length ? 'All Groups' : 'All Groups (N/A)'}</option>
-                {groupOptions.map((g) => <option key={g} value={g}>{g}</option>)}
+                <option value="">
+                  {groupOptions.length
+                    ? tr('All groups', lang)
+                    : bi('All Groups (N/A)', 'সকল বিভাগ (প্রযোজ্য নয়)', lang)}
+                </option>
+                {groupOptions.map((g) => <option key={g} value={g}>{tr(g, lang)}</option>)}
               </select>
             </div>
             <div className="collect-field">
-              <label htmlFor="crl">Roll No</label>
+              <label htmlFor="crl">{tr('Roll No', lang)}</label>
               <select id="crl" value={rollFilter} onChange={(e) => pickRoll(e.target.value)}>
-                <option value="">All Rolls</option>
+                <option value="">{bi('All Rolls', 'সকল রোল', lang)}</option>
                 {rollOptions.map(([roll, list]) => (
                   <option key={roll} value={String(roll)}>
                     {list.length === 1
-                      ? `Roll #${roll} — ${list[0].fullName}`
-                      : `Roll #${roll} (${list.length} students)`}
+                      ? bi(
+                        `Roll #${roll} — ${list[0].fullName}`,
+                        `রোল #${fmtNum(roll, lang)} — ${studentDisplayName(list[0], lang)}`,
+                        lang,
+                      )
+                      : bi(
+                        `Roll #${roll} (${list.length} students)`,
+                        `রোল #${fmtNum(roll, lang)} (${fmtNum(list.length, lang)} জন)`,
+                        lang,
+                      )}
                   </option>
                 ))}
               </select>
@@ -482,9 +594,9 @@ export default function Collect() {
           <div className="collect-grid-2">
             <div className="collect-field">
               <label htmlFor="cst">
-                <span>Student</span>
+                <span>{tr('Student', lang)}</span>
                 <span className="collect-badge info">
-                  {matchingStudents.length} {matchingStudents.length === 1 ? 'student' : 'students'}
+                  {tr(`${matchingStudents.length} student(s)`, lang)}
                 </span>
               </label>
               <select
@@ -495,27 +607,29 @@ export default function Collect() {
               >
                 <option value="">
                   {loadingRoster
-                    ? 'Loading students…'
+                    ? bi('Loading students…', 'শিক্ষার্থী তালিকা লোড হচ্ছে…', lang)
                     : matchingStudents.length
-                      ? '--------- Select Student ---------'
-                      : 'No matching students found'}
+                      ? bi('--------- Select Student ---------', '--------- শিক্ষার্থী নির্বাচন করুন ---------', lang)
+                      : bi('No matching students found', 'মিলছে এমন কোনো শিক্ষার্থী পাওয়া যায়নি', lang)}
                 </option>
                 {matchingStudents.map((s) => (
                   <option key={s.studentId} value={s.studentId}>
-                    Roll #{s.rollNo} — {s.fullName} ({s.className} - {s.section}
-                    {s.groupName ? `, ${s.groupName}` : ''})
-                    {s.regNo ? ` [Reg: ${s.regNo}]` : ''}
+                    {bi(
+                      `Roll #${s.rollNo} — ${s.fullName} (${s.className} - ${s.section}${s.groupName ? `, ${s.groupName}` : ''})${s.regNo ? ` [Reg: ${s.regNo}]` : ''}`,
+                      `রোল #${fmtNum(s.rollNo, lang)} — ${studentDisplayName(s, lang)} (${trClassName(s.className, lang)} - ${s.section}${s.groupName ? `, ${tr(s.groupName, lang)}` : ''})${s.regNo ? ` [রেজি: ${fmtNum(s.regNo, lang)}]` : ''}`,
+                      lang,
+                    )}
                   </option>
                 ))}
               </select>
             </div>
 
             <div className="collect-field">
-              <label htmlFor="cq">Quick Search</label>
+              <label htmlFor="cq">{bi('Quick Search', 'দ্রুত খুঁজুন', lang)}</label>
               <input
                 id="cq"
                 autoComplete="off"
-                placeholder="Name, Reg# or Roll..."
+                placeholder={bi('Name, Reg# or Roll...', 'নাম, রেজি. নং বা রোল লিখুন...', lang)}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -524,7 +638,11 @@ export default function Collect() {
 
           {year !== currentYear() && (
             <p style={{ color: 'var(--muted)', fontSize: 12.5, margin: '10px 0 0' }}>
-              {year} is a past session. Rates are read from the student&apos;s current class card — verify before collecting arrears.
+              {bi(
+                `${year} is a past session. Rates are read from the student's current class card — verify before collecting arrears.`,
+                `${fmtNum(year, lang)} একটি পূর্ববর্তী শিক্ষাবর্ষ। শিক্ষার্থীর বর্তমান শ্রেণির হার দেখানো হচ্ছে — বকেয়া আদায়ের আগে যাচাই করে নিন।`,
+                lang,
+              )}
             </p>
           )}
 
@@ -532,41 +650,46 @@ export default function Collect() {
             <>
               <div className="collect-strip">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span style={{ color: 'var(--muted)' }}>Category:</span>
-                  <span className={`collect-badge ${privBadgeClass}`}>{privilege}</span>
+                  <span style={{ color: 'var(--muted)' }}>{tr('Category', lang)}:</span>
+                  <span className={`collect-badge ${privBadgeClass}`}>{trPriv(privilege)}</span>
                   {!isFeeEligibleStudent(student) && (
                     <span className="collect-badge bad">
-                      {normalStudentStatus(student)} — excluded from fees
+                      {tr(normalStudentStatus(student), lang)} — {bi('excluded from fees', 'ফি হিসাবের বাইরে', lang)}
                     </span>
                   )}
                   <span className="collect-badge">
-                    {student.className} - {student.section} • Roll #{student.rollNo}
-                    {student.groupName ? ` • ${student.groupName}` : ''}
-                    {student.admissionDate ? ` • Admitted ${student.admissionDate}` : ''}
+                    {trClassName(student.className, lang)} - {student.section} • {tr('Roll', lang)} #{fmtNum(student.rollNo, lang)}
+                    {student.groupName ? ` • ${tr(student.groupName, lang)}` : ''}
+                    {student.admissionDate ? ` • ${bi('Admitted', 'ভর্তি', lang)} ${fmtNum(student.admissionDate, lang)}` : ''}
                   </span>
                 </div>
                 <span style={{ color: 'var(--muted)', fontSize: 12.5 }}>
-                  {explainPrivilege(privilege)}
+                  {trExplainPriv(privilege)}
                 </span>
               </div>
 
               <div className="collect-strip">
                 <div>
                   <div style={{ fontWeight: 700, color: 'var(--ink)' }}>
-                    Annual Fee Status ({year})
+                    {bi(`Annual Fee Status (${year})`, `বার্ষিক ফি অবস্থা (${fmtNum(year, lang)})`, lang)}
                   </div>
                   <div style={{ color: 'var(--muted)', marginTop: 2 }}>
-                    Net Expected: <strong style={{ color: 'var(--ink)' }}>৳{money(summary.netAnnualTotal)}</strong>
+                    {bi('Net Expected:', 'মোট প্রদেয়:', lang)}{' '}
+                    <strong style={{ color: 'var(--ink)' }}>৳{fmtMoney(summary.netAnnualTotal, lang)}</strong>
                     {' • '}
-                    Paid to Date: <strong style={{ color: 'var(--accent)' }}>৳{money(summary.totalPaid)}</strong>
+                    {bi('Paid to Date:', 'এ পর্যন্ত পরিশোধিত:', lang)}{' '}
+                    <strong style={{ color: 'var(--accent)' }}>৳{fmtMoney(summary.totalPaid, lang)}</strong>
                     {summary.totalDiscount > 0 && (
                       <>
                         {' • '}
-                        Discount: <strong>৳{money(summary.totalDiscount)}</strong>
+                        {tr('Discount', lang)}: <strong>৳{fmtMoney(summary.totalDiscount, lang)}</strong>
                       </>
                     )}
                     {' • '}
-                    Remaining Due: <strong style={{ color: summary.remainingDue > 0 ? 'var(--bad)' : 'var(--accent)' }}>৳{money(summary.remainingDue)}</strong>
+                    {bi('Remaining Due:', 'বকেয়া:', lang)}{' '}
+                    <strong style={{ color: summary.remainingDue > 0 ? 'var(--bad)' : 'var(--accent)' }}>
+                      ৳{fmtMoney(summary.remainingDue, lang)}
+                    </strong>
                   </div>
                 </div>
                 {summary.remainingDue > 0 && (
@@ -575,7 +698,7 @@ export default function Collect() {
                     className="collect-btn-sm primary"
                     onClick={fillRemainingFees}
                   >
-                    Fill Remaining Year Fees
+                    {bi('Fill Remaining Year Fees', 'সারা বছরের বাকি ফি পূরণ করুন', lang)}
                   </button>
                 )}
               </div>
@@ -589,7 +712,7 @@ export default function Collect() {
           gap: 10, flexWrap: 'wrap', marginBottom: 10,
         }}>
           <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)' }}>
-            Fee Items &amp; Breakdown
+            {bi('Fee Items & Breakdown', 'ফি খাত ও বিস্তারিত হিসাব', lang)}
           </span>
         </div>
 
@@ -597,7 +720,11 @@ export default function Collect() {
           <div className="collect-builder-top">
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--muted)' }}>
-                Select the fee items to collect (Monthly tuition, Session, Exams, Lab):
+                {bi(
+                  'Select the fee items to collect (Monthly tuition, Session, Exams, Lab):',
+                  'আদায়যোগ্য ফি খাতসমূহ নির্বাচন করুন (মাসিক বেতন, সেশন, পরীক্ষা, ল্যাব):',
+                  lang,
+                )}
               </span>
               {paidGroupsCount > 0 && (
                 <label className="collect-switch">
@@ -606,9 +733,11 @@ export default function Collect() {
                     checked={hidePaid}
                     onChange={(e) => setHidePaid(e.target.checked)}
                   />
-                  <span>Hide fees already paid</span>
+                  <span>{bi('Hide fees already paid', 'পরিশোধিত ফি লুকান', lang)}</span>
                   {hidePaid && (
-                    <span className="collect-badge">{paidGroupsCount} paid hidden</span>
+                    <span className="collect-badge">
+                      {bi(`${paidGroupsCount} paid hidden`, `${fmtNum(paidGroupsCount, lang)}টি পরিশোধিত লুকানো`, lang)}
+                    </span>
                   )}
                 </label>
               )}
@@ -616,7 +745,7 @@ export default function Collect() {
 
             {student && (
               <button type="button" className="collect-btn-sm" onClick={addCustomItem}>
-                + Add Custom Fee Item
+                {bi('+ Add Custom Fee Item', '+ অতিরিক্ত ফি খাত যোগ করুন', lang)}
               </button>
             )}
           </div>
@@ -630,29 +759,37 @@ export default function Collect() {
                       type="checkbox"
                       checked={allVisibleChecked}
                       disabled={!student || (selectableGroups.length === 0 && customItems.length === 0)}
-                      title="Select/Deselect All"
+                      title={bi('Select/Deselect All', 'সব নির্বাচন / বাতিল করুন', lang)}
                       onChange={(e) => toggleAllVisible(e.target.checked)}
                     />
                   </th>
-                  <th>Fee Item / Category</th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Base Rate (৳)</th>
-                  <th style={{ width: 195, textAlign: 'center' }}>Qty / Months / Terms</th>
-                  <th style={{ width: 125, textAlign: 'right' }}>Discount (৳)</th>
-                  <th style={{ width: 125, textAlign: 'right' }}>Subtotal (৳)</th>
+                  <th>{bi('Fee Item / Category', 'ফি খাত / বিবরণ', lang)}</th>
+                  <th style={{ width: 120, textAlign: 'right' }}>{bi('Base Rate (৳)', 'নির্ধারিত হার (৳)', lang)}</th>
+                  <th style={{ width: 195, textAlign: 'center' }}>{bi('Qty / Months / Terms', 'পরিমাণ / মাস / টার্ম', lang)}</th>
+                  <th style={{ width: 125, textAlign: 'right' }}>{bi('Discount (৳)', 'ছাড় (৳)', lang)}</th>
+                  <th style={{ width: 125, textAlign: 'right' }}>{bi('Subtotal (৳)', 'উপমোট (৳)', lang)}</th>
                 </tr>
               </thead>
               <tbody>
                 {!student && (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: '26px 12px', color: 'var(--muted)' }}>
-                      Please select a student above to load class fee items.
+                      {bi(
+                        'Please select a student above to load class fee items.',
+                        'শ্রেণির ফি খাত দেখতে অনুগ্রহ করে উপরে একজন শিক্ষার্থী নির্বাচন করুন।',
+                        lang,
+                      )}
                     </td>
                   </tr>
                 )}
                 {student && busy && (
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: '22px 12px', color: 'var(--muted)' }}>
-                      Loading fee items for {student.fullName}…
+                      {bi(
+                        `Loading fee items for ${student.fullName}…`,
+                        `${studentDisplayName(student, lang)}-এর ফি তালিকা লোড হচ্ছে…`,
+                        lang,
+                      )}
                     </td>
                   </tr>
                 )}
@@ -660,8 +797,16 @@ export default function Collect() {
                   <tr>
                     <td colSpan={6} style={{ textAlign: 'center', padding: '22px 12px', color: 'var(--muted)' }}>
                       {groups.length === 0
-                        ? `No fee rates are set for ${student.className} in ${year}. Set them under Fee setup or add a custom item.`
-                        : 'Every fee item for this session is already paid. Uncheck "Hide fees already paid" to review them.'}
+                        ? bi(
+                          `No fee rates are set for ${student.className} in ${year}. Set them under Fee setup or add a custom item.`,
+                          `${fmtNum(year, lang)} শিক্ষাবর্ষে ${trClassName(student.className, lang)}-এর কোনো ফি হার নির্ধারিত নেই। ফি সেটআপ থেকে নির্ধারণ করুন অথবা অতিরিক্ত খাত যোগ করুন।`,
+                          lang,
+                        )
+                        : bi(
+                          'Every fee item for this session is already paid. Uncheck "Hide fees already paid" to review them.',
+                          'এই শিক্ষাবর্ষের সকল ফি ইতিমধ্যে পরিশোধিত। দেখতে "পরিশোধিত ফি লুকান" টিক চিহ্নটি সরান।',
+                          lang,
+                        )}
                     </td>
                   </tr>
                 )}
@@ -677,7 +822,7 @@ export default function Collect() {
                     ? { gross: 0, discount: 0, subtotal: 0 }
                     : calcRowTotals(row);
                   const presets = qtyPresetsFor(g);
-                  const freq = freqBadgeLabel(g.head.frequency);
+                  const freq = trFreq(g.head.frequency);
                   const freqClass =
                     g.head.frequency === 'MONTHLY'
                       ? 'info'
@@ -695,7 +840,9 @@ export default function Collect() {
                           type="checkbox"
                           checked={!g.isFullyPaid && row.checked}
                           disabled={g.isFullyPaid}
-                          title={g.isFullyPaid ? 'Already fully paid for this session' : `Include ${g.head.headName}`}
+                          title={g.isFullyPaid
+                            ? bi('Already fully paid for this session', 'এই শিক্ষাবর্ষের জন্য সম্পূর্ণ পরিশোধিত', lang)
+                            : bi(`Include ${g.head.headName}`, `${trFeeHead(g.head.headName, lang)} অন্তর্ভুক্ত করুন`, lang)}
                           onChange={(e) => updateRow(g.head.feeHeadId, {
                             checked: e.target.checked,
                             qty: e.target.checked && qtyNum <= 0 ? String(g.defaultQty || 1) : row.qty,
@@ -704,24 +851,39 @@ export default function Collect() {
                       </td>
                       <td>
                         <div className="collect-item-meta">
-                          <span className="collect-item-title">{g.head.headName}</span>
+                          <span className="collect-item-title">{trFeeHead(g.head.headName, lang)}</span>
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                             {g.isFullyPaid ? (
                               <span className="collect-badge accent">
-                                Already Paid ({g.paidPeriodsCount}/{g.periods.length})
+                                {bi(
+                                  `Already Paid (${g.paidPeriodsCount}/${g.periods.length})`,
+                                  `পরিশোধিত (${fmtNum(g.paidPeriodsCount, lang)}/${fmtNum(g.periods.length, lang)})`,
+                                  lang,
+                                )}
                               </span>
                             ) : (g.paidAmount > 0 || g.paidDiscount > 0) ? (
                               <span className="collect-badge info">
-                                ৳{money(g.paidAmount + g.paidDiscount)} Paid • ৳{money(g.remainingAmount)} Left
+                                {bi(
+                                  `৳${fmtMoney(g.paidAmount + g.paidDiscount, lang)} Paid • ৳${fmtMoney(g.remainingAmount, lang)} Left`,
+                                  `৳${fmtMoney(g.paidAmount + g.paidDiscount, lang)} পরিশোধিত • ৳${fmtMoney(g.remainingAmount, lang)} বাকি`,
+                                  lang,
+                                )}
                               </span>
                             ) : null}
                             <span className={`collect-badge ${freqClass}`}>{freq}</span>
                           </div>
                         </div>
                         <div className="collect-item-sub">
-                          {selectedPeriodSummary(g, row.checked ? qtyNum : 0)}
+                          {trPeriodSummary(selectedPeriodSummary(g, row.checked ? qtyNum : 0))}
                           {g.waivedPerUnit > 0 && (
-                            <span> · ৳{money(g.waivedPerUnit)}/unit privilege waiver applied</span>
+                            <span>
+                              {' · '}
+                              {bi(
+                                `৳${fmtMoney(g.waivedPerUnit, lang)}/unit privilege waiver applied`,
+                                `প্রতি এককে ৳${fmtMoney(g.waivedPerUnit, lang)} সুবিধা ছাড় প্রয়োগ হয়েছে`,
+                                lang,
+                              )}
+                            </span>
                           )}
                         </div>
                       </td>
@@ -761,7 +923,7 @@ export default function Collect() {
                             }}
                           />
                           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                            {qtyUnitLabel(g.head.frequency)}
+                            {trQtyUnit(g.head.frequency)}
                           </span>
                         </div>
                         {presets.length > 0 && (
@@ -776,7 +938,7 @@ export default function Collect() {
                                   qty: String(pr.qty),
                                 })}
                               >
-                                {pr.label}
+                                {trPresetLabel(pr.label)}
                               </button>
                             ))}
                           </div>
@@ -795,7 +957,7 @@ export default function Collect() {
                         />
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--ink)' }}>
-                        ৳{money(row.checked ? totals.subtotal : 0)}
+                        ৳{fmtMoney(row.checked ? totals.subtotal : 0, lang)}
                       </td>
                     </tr>
                   );
@@ -821,7 +983,7 @@ export default function Collect() {
                             onChange={(e) => updateCustom(item.id, { feeHeadId: e.target.value })}
                           >
                             {heads.map((h) => (
-                              <option key={h.feeHeadId} value={h.feeHeadId}>{h.headName}</option>
+                              <option key={h.feeHeadId} value={h.feeHeadId}>{trFeeHead(h.headName, lang)}</option>
                             ))}
                           </select>
                           <input
@@ -835,10 +997,10 @@ export default function Collect() {
                           <button
                             type="button"
                             className="collect-btn-sm danger"
-                            title="Remove custom item"
+                            title={bi('Remove custom item', 'অতিরিক্ত খাতটি সরান', lang)}
                             onClick={() => removeCustom(item.id)}
                           >
-                            Remove
+                            {tr('Remove', lang)}
                           </button>
                         </div>
                       </td>
@@ -862,7 +1024,7 @@ export default function Collect() {
                             value={item.qty}
                             onChange={(e) => updateCustom(item.id, { qty: e.target.value })}
                           />
-                          <span style={{ fontSize: 12, color: 'var(--muted)' }}>Qty</span>
+                          <span style={{ fontSize: 12, color: 'var(--muted)' }}>{bi('Qty', 'সংখ্যা', lang)}</span>
                         </div>
                       </td>
                       <td>
@@ -877,7 +1039,7 @@ export default function Collect() {
                         />
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--ink)' }}>
-                        ৳{money(item.checked ? totals.subtotal : 0)}
+                        ৳{fmtMoney(item.checked ? totals.subtotal : 0, lang)}
                       </td>
                     </tr>
                   );
@@ -886,10 +1048,10 @@ export default function Collect() {
               <tfoot>
                 <tr>
                   <td colSpan={5} style={{ textAlign: 'right', color: 'var(--ink-soft)' }}>
-                    Multi-Item Calculated Total:
+                    {bi('Multi-Item Calculated Total:', 'নির্বাচিত খাতসমূহের সর্বমোট:', lang)}
                   </td>
                   <td style={{ textAlign: 'right', color: 'var(--ink)' }}>
-                    ৳{money(collectingTotal)}
+                    ৳{fmtMoney(collectingTotal, lang)}
                   </td>
                 </tr>
               </tfoot>
@@ -902,28 +1064,32 @@ export default function Collect() {
           <div className="collect-box" style={{ marginBottom: 0 }}>
             <div className="collect-summary-bar">
               <div>
-                <span style={{ color: 'var(--muted)' }}>Session Remaining:</span>{' '}
-                <strong>৳{money(summary.remainingDue)}</strong>
+                <span style={{ color: 'var(--muted)' }}>{bi('Session Remaining:', 'শিক্ষাবর্ষের বকেয়া:', lang)}</span>{' '}
+                <strong>৳{fmtMoney(summary.remainingDue, lang)}</strong>
                 <span style={{ margin: '0 8px', color: 'var(--muted)' }}>•</span>
                 <span style={{ color: 'var(--muted)' }}>
-                  {immediatePayment ? 'Collecting Now:' : 'Challan Billed:'}
+                  {immediatePayment
+                    ? bi('Collecting Now:', 'এখন আদায়:', lang)
+                    : bi('Challan Billed:', 'চালানে ধার্য:', lang)}
                 </span>{' '}
                 <strong style={{ color: immediatePayment ? 'var(--accent)' : 'var(--bad)' }}>
-                  ৳{money(collectingTotal)}
+                  ৳{fmtMoney(collectingTotal, lang)}
                 </strong>
                 {collectingDiscount > 0 && (
                   <>
                     <span style={{ margin: '0 8px', color: 'var(--muted)' }}>•</span>
-                    <span style={{ color: 'var(--muted)' }}>Discount:</span>{' '}
-                    <strong>৳{money(collectingDiscount)}</strong>
+                    <span style={{ color: 'var(--muted)' }}>{tr('Discount', lang)}:</span>{' '}
+                    <strong>৳{fmtMoney(collectingDiscount, lang)}</strong>
                   </>
                 )}
                 <span style={{ margin: '0 8px', color: 'var(--muted)' }}>•</span>
                 <span style={{ color: 'var(--muted)' }}>
-                  {immediatePayment ? 'Balance After:' : 'Balance If Paid:'}
+                  {immediatePayment
+                    ? bi('Balance After:', 'আদায়ের পর বকেয়া:', lang)
+                    : bi('Balance If Paid:', 'পরিশোধের পর বকেয়া:', lang)}
                 </span>{' '}
                 <strong style={{ color: balanceAfter > 0 ? 'var(--bad)' : 'var(--accent)' }}>
-                  ৳{money(balanceAfter)}
+                  ৳{fmtMoney(balanceAfter, lang)}
                 </strong>
               </div>
               <span className={`collect-badge ${
@@ -936,12 +1102,12 @@ export default function Collect() {
                       : 'warn'
               }`}>
                 {lines.length === 0
-                  ? 'NONE SELECTED'
+                  ? bi('NONE SELECTED', 'কোনোটি নির্বাচিত নয়', lang)
                   : !immediatePayment
-                    ? 'UNPAID CHALLAN'
+                    ? tr('UNPAID CHALLAN', lang)
                     : balanceAfter === 0
-                      ? 'SETTLED IN FULL'
-                      : 'PARTIAL COLLECTION'}
+                      ? bi('SETTLED IN FULL', 'সম্পূর্ণ পরিশোধ', lang)
+                      : bi('PARTIAL COLLECTION', 'আংশিক আদায়', lang)}
               </span>
             </div>
 
@@ -952,27 +1118,37 @@ export default function Collect() {
                   checked={immediatePayment}
                   onChange={(e) => setImmediatePayment(e.target.checked)}
                 />
-                <span>Immediate payment (mark as Paid)</span>
+                <span>{bi('Immediate payment (mark as Paid)', 'তাৎক্ষণিক পরিশোধ (পরিশোধিত হিসেবে চিহ্নিত করুন)', lang)}</span>
               </label>
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
                 {immediatePayment
-                  ? 'Paid now — updates student balance and collection totals immediately.'
-                  : 'Unpaid mode — issues a 3-Part Challan marked Unpaid until collected later.'}
+                  ? bi(
+                    'Paid now — updates student balance and collection totals immediately.',
+                    'এখনই পরিশোধিত — শিক্ষার্থীর বকেয়া ও মোট আদায় তাৎক্ষণিকভাবে হালনাগাদ হবে।',
+                    lang,
+                  )
+                  : bi(
+                    'Unpaid mode — issues a 3-Part Challan marked Unpaid until collected later.',
+                    'অপরিশোধিত মোড — পরে আদায়ের জন্য অপরিশোধিত হিসেবে ৩-অংশের চালান ইস্যু হবে।',
+                    lang,
+                  )}
               </span>
             </div>
 
             <div className="collect-grid-pay">
               <div className="collect-field">
-                <label htmlFor="pm">Payment Method</label>
+                <label htmlFor="pm">{bi('Payment Method', 'পরিশোধের মাধ্যম', lang)}</label>
                 <select id="pm" value={method} onChange={(e) => setMethod(e.target.value)}>
                   {['Cash', 'bKash', 'Nagad', 'Bank', 'Card'].map((x) => (
-                    <option key={x} value={x}>{x}</option>
+                    <option key={x} value={x}>{tr(x, lang)}</option>
                   ))}
                 </select>
               </div>
 
               <div className="collect-field">
-                <label htmlFor="pd">{immediatePayment ? 'Receipt Date' : 'Issue Date'}</label>
+                <label htmlFor="pd">
+                  {immediatePayment ? bi('Receipt Date', 'রসিদের তারিখ', lang) : bi('Issue Date', 'ইস্যুর তারিখ', lang)}
+                </label>
                 <input
                   id="pd"
                   type="date"
@@ -982,10 +1158,10 @@ export default function Collect() {
               </div>
 
               <div className="collect-field">
-                <label htmlFor="pr">Remarks / Transaction Ref (Optional)</label>
+                <label htmlFor="pr">{bi('Remarks / Transaction Ref (Optional)', 'মন্তব্য / লেনদেন নম্বর (ঐচ্ছিক)', lang)}</label>
                 <input
                   id="pr"
-                  placeholder="e.g. bKash TrxID or remarks"
+                  placeholder={bi('e.g. bKash TrxID or remarks', 'যেমন: বিকাশ TrxID বা মন্তব্য', lang)}
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
                 />
@@ -994,10 +1170,14 @@ export default function Collect() {
 
             <div className="collect-foot">
               <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                {lines.length} line{lines.length === 1 ? '' : 's'} ready ·{' '}
+                {bi(
+                  `${lines.length} line${lines.length === 1 ? '' : 's'} ready · `,
+                  `${fmtNum(lines.length, lang)}টি খাত প্রস্তুত · `,
+                  lang,
+                )}
                 {immediatePayment
-                  ? 'Sequential receipt number assigned as Paid.'
-                  : 'Sequential challan number assigned as Unpaid.'}
+                  ? bi('Sequential receipt number assigned as Paid.', 'পরিশোধিত হিসেবে ধারাবাহিক রসিদ নম্বর দেওয়া হবে।', lang)
+                  : bi('Sequential challan number assigned as Unpaid.', 'অপরিশোধিত হিসেবে ধারাবাহিক চালান নম্বর দেওয়া হবে।', lang)}
               </span>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <button
@@ -1007,7 +1187,7 @@ export default function Collect() {
                   onClick={resetFilters}
                   disabled={submitting}
                 >
-                  Clear
+                  {tr('Clear', lang)}
                 </button>
                 <button
                   type="button"
@@ -1016,10 +1196,12 @@ export default function Collect() {
                   onClick={submit}
                 >
                   {submitting
-                    ? (immediatePayment ? 'Issuing Receipt…' : 'Issuing Challan…')
+                    ? (immediatePayment
+                      ? bi('Issuing Receipt…', 'রসিদ ইস্যু হচ্ছে…', lang)
+                      : bi('Issuing Challan…', 'চালান ইস্যু হচ্ছে…', lang))
                     : immediatePayment
-                      ? `Collect ৳${money(collectingTotal)} & Issue Receipt`
-                      : `Issue Unpaid Challan (৳${money(collectingTotal)})`}
+                      ? bi(`Collect ৳${fmtMoney(collectingTotal, lang)} & Issue Receipt`, `৳${fmtMoney(collectingTotal, lang)} আদায় ও রসিদ ইস্যু`, lang)
+                      : bi(`Issue Unpaid Challan (৳${fmtMoney(collectingTotal, lang)})`, `অপরিশোধিত চালান ইস্যু (৳${fmtMoney(collectingTotal, lang)})`, lang)}
                 </button>
               </div>
             </div>

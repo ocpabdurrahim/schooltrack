@@ -1,11 +1,12 @@
 import QRCode from 'qrcode';
 import { Fragment, useEffect, useState } from 'react';
 import { type SchoolSettings, getSettings } from '../data/admin';
-import { type SchoolClass, listClasses } from '../data/attendance';
+import { type SchoolClass, formatClassLabel, listClasses } from '../data/attendance';
 import { cardCode } from '../data/documents';
 import { PER_SHEET, chunk, mirrored } from '../data/idcards';
 import { getStudentPhotos } from '../data/photos';
 import { type StudentDetail, findStudents } from '../data/people';
+import { bi, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayName, tr, trClassName, useLang } from '../i18n';
 
 /**
  * Printable student ID cards — CR80 PORTRAIT, 54 x 86 mm, the size a lanyard
@@ -27,6 +28,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  */
 
 export default function IdCards() {
+  const lang = useLang();
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [classId, setClassId] = useState('');
   const [students, setStudents] = useState<StudentDetail[]>([]);
@@ -44,7 +46,7 @@ export default function IdCards() {
         setSchool(s);
         setClassId(c[0]?.classId ?? '');
       })
-      .catch(() => setProblem('Could not read the class list.'))
+      .catch(() => setProblem(bi('Could not read the class list.', 'শ্রেণি তালিকা পড়া যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, []);
 
@@ -73,7 +75,7 @@ export default function IdCards() {
 
         setProblem('');
       } catch {
-        if (live) setProblem('Could not build the cards.');
+        if (live) setProblem(bi('Could not build the cards.', 'আইডি কার্ড তৈরি করা যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
@@ -90,26 +92,26 @@ export default function IdCards() {
     return (
       <div className="idc-card" key={key}>
         <div className="idc-head">
-          <b>{school?.instituteName ?? 'School'}</b>
+          <b>{schoolNameFor(school?.instituteName, school?.instituteNameBn, lang)}</b>
           <span>
-            {school?.eiin ? `EIIN ${school.eiin}` : 'Student identity card'}
-            {school?.sessionLabel ? ` · ${school.sessionLabel}` : ''}
+            {school?.eiin ? `${bi('EIIN', 'ইআইআইএন', lang)} ${fmtNum(school.eiin, lang)}` : bi('Student identity card', 'শিক্ষার্থী পরিচয়পত্র', lang)}
+            {school?.sessionLabel ? ` · ${fmtNum(school.sessionLabel, lang)}` : ''}
           </span>
         </div>
 
         <div className="idc-body">
           {faces[s.studentId]
             ? <img className="idc-photo" src={faces[s.studentId]} alt="" />
-            : <div className="idc-photo">PHOTO</div>}
-          <div className="idc-name">{s.fullName}</div>
-          <div className="idc-role">{s.className} - {s.section}</div>
+            : <div className="idc-photo">{bi('PHOTO', 'ছবি', lang)}</div>}
+          <div className="idc-name">{studentDisplayName(s, lang)}</div>
+          <div className="idc-role">{trClassName(formatClassLabel(s.className, s.section), lang)}</div>
 
           <div className="idc-rows">
-            <div><i>Roll</i><b>{s.rollNo}</b></div>
-            {s.regNo && <div><i>Reg</i><b>{s.regNo}</b></div>}
-            {s.groupName && <div><i>Group</i><b>{s.groupName}</b></div>}
-            {s.dob && <div><i>Date of birth</i><b>{s.dob}</b></div>}
-            {s.bloodGroup && <div><i>Blood</i><b>{s.bloodGroup}</b></div>}
+            <div><i>{tr('Roll', lang)}</i><b>{fmtNum(s.rollNo, lang)}</b></div>
+            {s.regNo && <div><i>{bi('Reg', 'রেজি.', lang)}</i><b>{fmtNum(s.regNo, lang)}</b></div>}
+            {s.groupName && <div><i>{tr('Group', lang)}</i><b>{tr(s.groupName, lang)}</b></div>}
+            {s.dob && <div><i>{bi('Date of birth', 'জন্ম তারিখ', lang)}</i><b>{fmtNum(s.dob, lang)}</b></div>}
+            {s.bloodGroup && <div><i>{bi('Blood', 'রক্ত', lang)}</i><b>{s.bloodGroup}</b></div>}
           </div>
         </div>
 
@@ -120,9 +122,10 @@ export default function IdCards() {
 
   const back = (s: StudentDetail | null, key: string) => {
     if (!s) return <div className="idc-card blank" key={key} />;
+    const addr = schoolAddressFor(school?.address, school?.addressBn, lang);
     return (
       <div className="idc-card" key={key}>
-        <div className="idc-back-top">{school?.instituteName ?? 'School'}</div>
+        <div className="idc-back-top">{schoolNameFor(school?.instituteName, school?.instituteNameBn, lang)}</div>
 
         <div className="idc-body" style={{ paddingTop: 0 }}>
           {codes[s.studentId] && (
@@ -131,16 +134,28 @@ export default function IdCards() {
           <div className="idc-code">{cardCode(s.studentId)}</div>
 
           <div className="idc-note">
-            <strong>Scan at the gate</strong> to mark attendance.
-            {s.fatherName && <><br />Father: {s.fatherName}</>}
-            {s.mobileNo && <><br />Mobile: {s.mobileNo}</>}
-            {school?.address && <><br />{school.address}</>}
-            <br />If found, please return it to the school office.
+            {lang === 'bn' ? (
+              <>
+                উপস্থিতির জন্য <strong>গেটে স্ক্যান করুন</strong>।
+                {s.fatherName && <><br />পিতা: {s.fatherName}</>}
+                {s.mobileNo && <><br />মোবাইল: {fmtNum(s.mobileNo, lang)}</>}
+                {addr && <><br />{addr}</>}
+                <br />কার্ডটি পাওয়া গেলে অনুগ্রহ করে বিদ্যালয় অফিসে জমা দিন।
+              </>
+            ) : (
+              <>
+                <strong>Scan at the gate</strong> to mark attendance.
+                {s.fatherName && <><br />Father: {s.fatherName}</>}
+                {s.mobileNo && <><br />Mobile: {s.mobileNo}</>}
+                {addr && <><br />{addr}</>}
+                <br />If found, please return it to the school office.
+              </>
+            )}
           </div>
 
           <div className="idc-sign">
             <i />
-            <span>{school?.headTeacher ?? 'Head teacher'}</span>
+            <span>{school?.headTeacher ?? bi('Head teacher', 'প্রধান শিক্ষক', lang)}</span>
           </div>
         </div>
       </div>
@@ -152,56 +167,75 @@ export default function IdCards() {
   return (
     <div className="wrap idc-wrap">
       <div className="card no-print">
-        <h1>ID cards</h1>
+        <h1>{tr('ID cards', lang)}</h1>
         <h2>
-          {section ? section.displayName : 'Pick a section'} · 54 × 86 mm, portrait
+          {section ? trClassName(section.displayName, lang) : bi('Pick a section', 'একটি শাখা নির্বাচন করুন', lang)} · {bi('54 × 86 mm, portrait', '৫৪ × ৮৬ মি.মি., পোর্ট্রেট', lang)}
         </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 200px' }}>
-            <label htmlFor="cl">Section</label>
+            <label htmlFor="cl">{tr('Section', lang)}</label>
             <select id="cl" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {classes.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassName(c.displayName, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 240px' }}>
-            <label htmlFor="lay">Put on paper as</label>
+            <label htmlFor="lay">{bi('Put on paper as', 'কাগজে সাজানোর ধরন', lang)}</label>
             <select id="lay" value={layout}
                     onChange={(e) => setLayout(e.target.value as 'sheets' | 'pairs')}>
-              <option value="sheets">Sheets — 9 a page, backs on the next page</option>
-              <option value="pairs">Pairs — front beside back, 3 a page</option>
+              <option value="sheets">{bi('Sheets — 9 a page, backs on the next page', 'শিট — প্রতি পৃষ্ঠায় ৯টি, পরের পৃষ্ঠায় পিছনের অংশ', lang)}</option>
+              <option value="pairs">{bi('Pairs — front beside back, 3 a page', 'জোড়া — সামনে-পিছনে পাশাপাশি, প্রতি পৃষ্ঠায় ৩টি', lang)}</option>
             </select>
           </div>
         </div>
 
         <button onClick={() => window.print()} disabled={busy || !students.length}>
-          Print {students.length} card{students.length === 1 ? '' : 's'}
-          {students.length > 0 && layout === 'sheets' && ` · ${sheets.length * 2} pages`}
+          {bi(
+            `Print ${students.length} card${students.length === 1 ? '' : 's'}`,
+            `${fmtNum(students.length, lang)}টি কার্ড প্রিন্ট করুন`,
+            lang,
+          )}
+          {students.length > 0 && layout === 'sheets' && bi(
+            ` · ${sheets.length * 2} pages`,
+            ` · ${fmtNum(sheets.length * 2, lang)} পৃষ্ঠা`,
+            lang,
+          )}
         </button>
 
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-          {layout === 'sheets'
-            ? 'Nine to a page, the backs on the page after. Print double-sided, flipping on '
-              + 'the LONG edge — the backs are mirrored to suit that — or print single-sided '
-              + 'and glue each pair back to back before laminating.'
-            : 'One student to a row, front beside back: cut both out, glue them back to back '
-              + 'and laminate. Three students to a page.'}
-          {' '}Keep the printer at A4 and <strong>100% scale</strong> — "fit to page" shrinks
-          the cards and they stop fitting a lanyard holder.
-          {' '}The QR carries <code>SMS-STU-&lt;student number&gt;</code>, exactly what the gate
-          scanner reads. A student with a photo on their record gets it printed; the rest get an
-          empty box to fill in before lamination.
+          {lang === 'bn' ? (
+            <>
+              {layout === 'sheets'
+                ? 'প্রতি পৃষ্ঠায় ৯টি করে কার্ড এবং পরের পৃষ্ঠায় উল্টো দিকের অংশ। উভয় পাশে প্রিন্ট করলে লং-এজ ফ্লিপ করুন অথবা একপাশে প্রিন্ট করে জোড়া মিলিয়ে ল্যামিনেট করুন।'
+                : 'প্রতি সারিতে একজন শিক্ষার্থীর সামনের ও পিছনের অংশ পাশাপাশি: কেটে জোড়া লাগিয়ে ল্যামিনেট করুন। প্রতি পৃষ্ঠায় ৩ জন করে।'}
+              {' '}প্রিন্টারে A4 কাগজ এবং <strong>১০০% স্কেল</strong> রাখুন — "fit to page" দিলে কার্ড ছোট হয়ে যাবে। কিউআর কোডে <code>SMS-STU-&lt;student number&gt;</code> থাকে যা গেট স্ক্যানারে পড়া হয়।
+            </>
+          ) : (
+            <>
+              {layout === 'sheets'
+                ? 'Nine to a page, the backs on the page after. Print double-sided, flipping on '
+                  + 'the LONG edge — the backs are mirrored to suit that — or print single-sided '
+                  + 'and glue each pair back to back before laminating.'
+                : 'One student to a row, front beside back: cut both out, glue them back to back '
+                  + 'and laminate. Three students to a page.'}
+              {' '}Keep the printer at A4 and <strong>100% scale</strong> — "fit to page" shrinks
+              the cards and they stop fitting a lanyard holder.
+              {' '}The QR carries <code>SMS-STU-&lt;student number&gt;</code>, exactly what the gate
+              scanner reads. A student with a photo on their record gets it printed; the rest get an
+              empty box to fill in before lamination.
+            </>
+          )}
         </p>
         {problem && <div className="err">{problem}</div>}
       </div>
 
-      {busy && <div className="card no-print"><p>Working…</p></div>}
+      {busy && <div className="card no-print"><p>{tr('Working…', lang)}</p></div>}
 
       {!busy && students.length === 0 && (
         <div className="card no-print">
-          <p style={{ color: 'var(--muted)', margin: 0 }}>No students in this section.</p>
+          <p style={{ color: 'var(--muted)', margin: 0 }}>{bi('No students in this section.', 'এই শাখায় কোনো শিক্ষার্থী নেই।', lang)}</p>
         </div>
       )}
 

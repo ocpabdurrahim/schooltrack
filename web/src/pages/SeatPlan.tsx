@@ -11,6 +11,17 @@ import {
   seatPlan,
 } from '../data/examops';
 import { type StudentDetail, findStudents } from '../data/people';
+import {
+  bi,
+  fmtNum,
+  schoolNameFor,
+  studentDisplayName,
+  subjectDisplayName,
+  tr,
+  trClassName,
+  trExamName,
+  useLang,
+} from '../i18n';
 
 /**
  * The seat plan for one exam day. APEX p42.
@@ -19,6 +30,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  * class that is not sitting would hand the invigilator a sheet of empty chairs.
  */
 export default function SeatPlan() {
+  const lang = useLang();
   const [exams, setExams] = useState<Exam[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
@@ -37,7 +49,7 @@ export default function SeatPlan() {
         setExams(e); setRooms(r); setSchool(s);
         setExamId(e[0]?.examId ?? '');
       })
-      .catch(() => setProblem('Could not read the exams.'))
+      .catch(() => setProblem(bi('Could not read the exams.', 'পরীক্ষার তালিকা লোড করা যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, []);
 
@@ -50,7 +62,7 @@ export default function SeatPlan() {
         const days = examDates(r);
         setDate((d) => (days.includes(d) ? d : days[0] ?? ''));
       })
-      .catch(() => setProblem('Could not read the routine.'))
+      .catch(() => setProblem(bi('Could not read the routine.', 'পরীক্ষার রুটিন লোড করা যায়নি।', lang)))
       .finally(() => setBusy(false));
   }, [examId]);
 
@@ -68,7 +80,7 @@ export default function SeatPlan() {
     setBusy(true);
     Promise.all(sitting.map((classId) => findStudents(classId, '')))
       .then((lists) => { if (live) setStudents(lists.flat()); })
-      .catch(() => { if (live) setProblem('Could not read the students.'); })
+      .catch(() => { if (live) setProblem(bi('Could not read the students.', 'শিক্ষার্থীদের তালিকা লোড করা যায়নি।', lang)); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
   }, [sitting.join('|')]);
@@ -88,67 +100,85 @@ export default function SeatPlan() {
   const papers = useMemo(() => {
     const label = (classId: string) => {
       const s = students.find((st) => st.classId === classId);
-      return s ? formatClassLabel(s.className, s.section) : classId;
+      if (!s) return classId;
+      return lang === 'bn'
+        ? `${trClassName(s.className, lang)} - ${tr(s.section, lang)}`
+        : formatClassLabel(s.className, s.section);
     };
     const bySubject = new Map<string, string[]>();
     for (const r of routine.filter((x) => x.date === date)) {
       bySubject.set(r.subjectName, [...(bySubject.get(r.subjectName) ?? []), label(r.classId)]);
     }
     return [...bySubject.entries()]
-      .map(([subject, classNames]) => `${subject} (${classNames.join(', ')})`);
-  }, [routine, date, students]);
+      .map(([subject, classNames]) => `${subjectDisplayName(subject, lang)} (${classNames.join(', ')})`);
+  }, [routine, date, students, lang]);
 
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Seat plan</h1>
-        <h2>{exam ? `${exam.examName} ${exam.examYear}` : 'Pick an exam'}</h2>
+        <h1>{tr('Seat plan', lang)}</h1>
+        <h2>{exam ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : bi('Pick an exam', 'পরীক্ষা নির্বাচন করুন', lang)}</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="ex">Exam</label>
+            <label htmlFor="ex">{tr('Exam', lang)}</label>
             <select id="ex" value={examId} onChange={(e) => setExamId(e.target.value)}>
               {exams.map((e) => (
-                <option key={e.examId} value={e.examId}>{e.examName} {e.examYear}</option>
+                <option key={e.examId} value={e.examId}>{trExamName(`${e.examName} ${e.examYear}`, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="dt">Exam day</label>
+            <label htmlFor="dt">{bi('Exam day', 'পরীক্ষার তারিখ', lang)}</label>
             <select id="dt" value={date} onChange={(e) => setDate(e.target.value)}>
-              {days.map((d) => <option key={d} value={d}>{d}</option>)}
+              {days.map((d) => <option key={d} value={d}>{fmtNum(d, lang)}</option>)}
             </select>
           </div>
         </div>
 
         {!days.length && (
           <p style={{ color: 'var(--muted)', marginBottom: 0 }}>
-            This exam has no routine yet — set the papers first and the exam days
-            will appear here.
+            {bi(
+              'This exam has no routine yet — set the papers first and the exam days will appear here.',
+              'এই পরীক্ষার রুটিন এখনো সেট করা হয়নি — আগে রুটিন তৈরি করলে পরীক্ষার তারিখ এখানে দেখা যাবে।',
+              lang,
+            )}
           </p>
         )}
         {!rooms.length && (
           <div className="err">
-            There are no rooms yet. Add them on the routine page; the plan needs
-            somewhere to seat the students.
+            {bi(
+              'There are no rooms yet. Add them on the routine page; the plan needs somewhere to seat the students.',
+              'এখনো কোনো কক্ষ যোগ করা হয়নি। পরীক্ষার রুটিন পাতা থেকে কক্ষ যোগ করুন।',
+              lang,
+            )}
           </div>
         )}
         {unseated.length > 0 && (
           <div className="err">
-            {unseated.length} student{unseated.length === 1 ? '' : 's'} did not fit
-            in the rooms: {unseated.map((s) => `${formatClassLabel(s.className, s.section)} roll ${s.rollNo}`).join(', ')}.
-            Add a room or more seats.
+            {bi(
+              `${unseated.length} student${unseated.length === 1 ? '' : 's'} did not fit in the rooms: ${unseated.map((s) => `${formatClassLabel(s.className, s.section)} roll ${s.rollNo}`).join(', ')}. Add a room or more seats.`,
+              `${fmtNum(unseated.length, lang)} জন শিক্ষার্থীর জন্য কক্ষে আসন সংকুলান হয়নি: ${unseated.map((s) => `${trClassName(s.className, lang)}-${tr(s.section, lang)} রোল ${fmtNum(s.rollNo, lang)}`).join(', ')}। আরও কক্ষ বা আসন যোগ করুন।`,
+              lang,
+            )}
           </div>
         )}
         {problem && <div className="err">{problem}</div>}
-        {busy && <p>Working…</p>}
+        {busy && <p>{tr('Working…', lang)}</p>}
 
         <button onClick={() => window.print()} disabled={!plans.length}>
-          Print {plans.length} room{plans.length === 1 ? '' : 's'}
+          {bi(
+            `Print ${plans.length} room${plans.length === 1 ? '' : 's'}`,
+            `${fmtNum(plans.length, lang)}টি কক্ষের আসন বিন্যাস প্রিন্ট করুন`,
+            lang,
+          )}
         </button>
         <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
-          Two students of the same class are never seated side by side while
-          another class still has someone waiting.
+          {bi(
+            'Two students of the same class are never seated side by side while another class still has someone waiting.',
+            'অন্য শ্রেণির শিক্ষার্থী বাকি থাকা পর্যন্ত একই শ্রেণির দুইজনকে পাশাপাশি বসানো হয় না।',
+            lang,
+          )}
         </p>
       </div>
 
@@ -163,13 +193,13 @@ export default function SeatPlan() {
             <div className="print-sheet" style={{ breakAfter: 'page', pageBreakAfter: 'always' }}>
               <div style={{ textAlign: 'center', marginBottom: 12 }}>
                 <div style={{ fontSize: 17, fontWeight: 700 }}>
-                  {school?.instituteName ?? 'School'}
+                  {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
                 </div>
                 <div style={{ fontWeight: 600 }}>
-                  SEAT PLAN — {plan.room.roomName.toUpperCase()}
+                  {bi('SEAT PLAN', 'আসন বিন্যাস', lang)} — {lang === 'bn' ? plan.room.roomName : plan.room.roomName.toUpperCase()}
                 </div>
                 <div style={{ fontSize: 13 }}>
-                  {exam ? `${exam.examName} ${exam.examYear} · ` : ''}{date}
+                  {exam ? `${trExamName(`${exam.examName} ${exam.examYear}`, lang)} · ` : ''}{fmtNum(date, lang)}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                   {papers.join(' · ')}
@@ -185,10 +215,10 @@ export default function SeatPlan() {
                           border: '1px solid var(--line)', padding: '6px 8px',
                           width: `${Math.floor(100 / across)}%`, verticalAlign: 'top',
                         }}>
-                          <div style={{ fontWeight: 700 }}>Seat {seat.seatNo}</div>
-                          <div>{seat.student.fullName}</div>
+                          <div style={{ fontWeight: 700 }}>{bi('Seat', 'আসন', lang)} {fmtNum(seat.seatNo, lang)}</div>
+                          <div>{studentDisplayName(seat.student, lang)}</div>
                           <div style={{ color: 'var(--muted)' }}>
-                            {seat.student.className} - {seat.student.section} · Roll {seat.student.rollNo}
+                            {trClassName(seat.student.className, lang)} - {tr(seat.student.section, lang)} · {tr('Roll', lang)} {fmtNum(seat.student.rollNo, lang)}
                           </div>
                         </td>
                       ))}
@@ -205,11 +235,11 @@ export default function SeatPlan() {
                 display: 'flex', justifyContent: 'space-between', marginTop: 40, fontSize: 12,
               }}>
                 <div style={{ borderTop: '1px solid #000', paddingTop: 4, minWidth: 160 }}>
-                  Invigilator
+                  {bi('Invigilator', 'পরিদর্শক', lang)}
                 </div>
                 <div style={{ borderTop: '1px solid #000', paddingTop: 4, minWidth: 160,
                               textAlign: 'right' }}>
-                  {school?.headTeacher ?? 'Head teacher'}
+                  {lang === 'bn' ? 'প্রধান শিক্ষক' : (school?.headTeacher ?? 'Head teacher')}
                 </div>
               </div>
             </div>
@@ -220,7 +250,11 @@ export default function SeatPlan() {
       {!busy && !plans.length && days.length > 0 && rooms.length > 0 && (
         <div className="card">
           <p style={{ color: 'var(--muted)', margin: 0 }}>
-            No students in the sections sitting on {date}.
+            {bi(
+              `No students in the sections sitting on ${date}.`,
+              `${fmtNum(date, lang)} তারিখে পরীক্ষা থাকা শাখায় কোনো শিক্ষার্থী নেই।`,
+              lang,
+            )}
           </p>
         </div>
       )}

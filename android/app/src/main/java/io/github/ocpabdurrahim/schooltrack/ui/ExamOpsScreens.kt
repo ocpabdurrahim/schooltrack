@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Exam
 import io.github.ocpabdurrahim.schooltrack.data.ExamOpsRepository
@@ -61,6 +64,7 @@ fun RoutineScreen(
     attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     var examList by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
@@ -92,7 +96,7 @@ fun RoutineScreen(
             examId = examList.firstOrNull()?.examId.orEmpty()
             classId = classes.firstOrNull()?.classId.orEmpty()
         } catch (_: Exception) {
-            problem = "Could not read the exams."
+            problem = AppI18n.bi("Could not read the exams.", "পরীক্ষাগুলো লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -115,14 +119,25 @@ fun RoutineScreen(
 
     val mine = routineFor(routine, classId)
 
-    AdminScaffold("Exam routine", examList.firstOrNull { it.examId == examId }
-        ?.let { it.examName + " " + it.examYear }, onBack) {
+    AdminScaffold(
+        AppI18n.bi("Exam routine", "পরীক্ষার রুটিন", lang),
+        examList.firstOrNull { it.examId == examId }
+            ?.let { AppI18n.trExamName("${it.examName} ${it.examYear}", lang) },
+        onBack,
+    ) {
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Picker("Exam", examList.map { it.examId to (it.examName + " " + it.examYear) },
-                    examId) { examId = it }
-                Picker("Section", classes.map { it.classId to it.displayName }, classId) {
+                Picker(
+                    AppI18n.bi("Exam", "পরীক্ষা", lang),
+                    examList.map { it.examId to AppI18n.trExamName("${it.examName} ${it.examYear}", lang) },
+                    examId,
+                ) { examId = it }
+                Picker(
+                    AppI18n.bi("Section", "শাখা", lang),
+                    classes.map { it.classId to AppI18n.trClassName(it.displayName, lang) },
+                    classId,
+                ) {
                     classId = it
                 }
                 Problem(problem)
@@ -135,31 +150,39 @@ fun RoutineScreen(
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Set a paper", style = MaterialTheme.typography.titleMedium)
+                Text(AppI18n.bi("Set a paper", "বিষয় নির্ধারণ করুন", lang), style = MaterialTheme.typography.titleMedium)
 
                 if (classSubjects.isEmpty()) {
                     Text(
-                        (className.ifBlank { "This section" }) + " sits no subjects yet. " +
-                            "Tick it on the subjects under Exams first — otherwise there " +
-                            "is nothing to timetable.",
+                        AppI18n.bi(
+                            "${className.ifBlank { "This section" }} sits no subjects yet. " +
+                                "Tick it on the subjects under Exams first — otherwise there " +
+                                "is nothing to timetable.",
+                            "${if (className.isBlank()) "এই শাখায়" else AppI18n.trClassName(className, lang) + "-এ"} এখনো কোনো বিষয় নির্ধারিত নেই। " +
+                                "আগে 'পরীক্ষা ও বিষয়' থেকে বিষয় যুক্ত করুন — নাহলে রুটিনে দেওয়ার মতো কিছু থাকবে না।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 } else {
-                    Picker("Subject", classSubjects.map { it.subjectId to it.subjectName },
-                        subjectId) { subjectId = it }
-                    Field("Date (YYYY-MM-DD)", date) { date = it }
+                    Picker(
+                        AppI18n.bi("Subject", "বিষয়", lang),
+                        classSubjects.map { it.subjectId to AppI18n.subjectDisplayName(it.subjectName, it.subjectNameBn, lang) },
+                        subjectId,
+                    ) { subjectId = it }
+                    Field(AppI18n.bi("Date (YYYY-MM-DD)", "তারিখ (YYYY-MM-DD)", lang), date) { date = it }
                     Row(Modifier.fillMaxWidth()) {
-                        Field("From", startTime, modifier = Modifier.weight(1f)) { startTime = it }
-                        Field("To", endTime, modifier = Modifier.weight(1f)) { endTime = it }
+                        Field(AppI18n.bi("From", "শুরু", lang), startTime, modifier = Modifier.weight(1f)) { startTime = it }
+                        Field(AppI18n.bi("To", "শেষ", lang), endTime, modifier = Modifier.weight(1f)) { endTime = it }
                     }
                     Button(
                         enabled = !busy,
                         onClick = {
                             val subject = classSubjects.firstOrNull { it.subjectId == subjectId }
                             if (subject == null || date.isBlank()) {
-                                problem = "Pick a subject and a date."
+                                problem = AppI18n.bi("Pick a subject and a date.", "একটি বিষয় ও তারিখ নির্বাচন করুন।", lang)
                                 return@Button
                             }
                             busy = true; problem = ""; note = ""
@@ -178,18 +201,29 @@ fun RoutineScreen(
                                             endTime = endTime,
                                         ),
                                     )
-                                    note = subject.subjectName + " set for " + date + "."
+                                    note = AppI18n.bi(
+                                        "${subject.subjectName} set for $date.",
+                                        "${AppI18n.subjectDisplayName(subject.subjectName, subject.subjectNameBn, lang)} ${AppI18n.fmtNum(date, lang)} তারিখে নির্ধারণ করা হয়েছে।",
+                                        lang,
+                                    )
                                 } catch (_: Exception) {
-                                    problem = "That was refused. Only an administrator " +
-                                        "may set the routine."
+                                    problem = AppI18n.bi(
+                                        "That was refused. Only an administrator may set the routine.",
+                                        "সংরক্ষণ করা যায়নি। শুধুমাত্র অ্যাডমিন রুটিন নির্ধারণ করতে পারেন।",
+                                        lang,
+                                    )
                                 }
                                 busy = false
                             }
                         },
                         modifier = Modifier.padding(top = 12.dp),
-                    ) { Text("Set paper") }
+                    ) { Text(AppI18n.bi("Set paper", "সময়সূচি যুক্ত করুন", lang)) }
                     Text(
-                        "Setting a subject again moves it rather than adding a second sitting.",
+                        AppI18n.bi(
+                            "Setting a subject again moves it rather than adding a second sitting.",
+                            "একই বিষয় আবার নির্ধারণ করলে নতুন সারি যোগ না হয়ে আগের সময়সূচি হালনাগাদ হবে।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -200,25 +234,26 @@ fun RoutineScreen(
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text(section?.displayName.orEmpty(), style = MaterialTheme.typography.titleMedium)
+                Text(AppI18n.trClassName(section?.displayName.orEmpty(), lang), style = MaterialTheme.typography.titleMedium)
                 if (mine.isEmpty()) {
                     Text(
-                        "No papers set for this section yet.",
+                        AppI18n.bi("No papers set for this section yet.", "এই শাখার জন্য এখনো কোনো পরীক্ষার সময়সূচি নেই।", lang),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 mine.forEach { r ->
+                    val subjBn = subjects.firstOrNull { it.subjectId == r.subjectId }?.subjectNameBn
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text(r.subjectName, style = MaterialTheme.typography.bodyLarge)
+                            Text(AppI18n.subjectDisplayName(r.subjectName, subjBn, lang), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                r.date + " (" + weekdayOf(r.date) + ")  ·  " +
-                                    r.startTime + "–" + r.endTime,
+                                "${AppI18n.fmtNum(r.date, lang)} (${AppI18n.trDay(weekdayOf(r.date), lang)})  ·  " +
+                                    "${AppI18n.fmtNum(r.startTime, lang)}–${AppI18n.fmtNum(r.endTime, lang)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -231,12 +266,12 @@ fun RoutineScreen(
                                     try {
                                         routine = ops.dropPaper(examId, r.classId, r.subjectId)
                                     } catch (_: Exception) {
-                                        problem = "That change was refused."
+                                        problem = AppI18n.bi("That change was refused.", "পরিবর্তনটি সংরক্ষণ করা যায়নি।", lang)
                                     }
                                     busy = false
                                 }
                             },
-                        ) { Text("Remove") }
+                        ) { Text(AppI18n.bi("Remove", "মুছুন", lang)) }
                     }
                     HorizontalDivider()
                 }
@@ -245,10 +280,14 @@ fun RoutineScreen(
 
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text("Rooms", style = MaterialTheme.typography.titleMedium)
+                Text(AppI18n.bi("Rooms", "কক্ষসমূহ", lang), style = MaterialTheme.typography.titleMedium)
                 if (rooms.isEmpty()) {
                     Text(
-                        "No rooms yet — the seat plan needs at least one.",
+                        AppI18n.bi(
+                            "No rooms yet — the seat plan needs at least one.",
+                            "এখনো কোনো কক্ষ যুক্ত করা হয়নি — আসন বিন্যাসের জন্য অন্তত একটি কক্ষ প্রয়োজন।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -259,9 +298,13 @@ fun RoutineScreen(
                         Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(r.roomName, style = MaterialTheme.typography.bodyLarge)
+                        Text(AppI18n.fmtNum(r.roomName, lang), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            r.capacity.toString() + " seats  ·  " + r.columns + " across",
+                            AppI18n.bi(
+                                "${r.capacity} seats  ·  ${r.columns} across",
+                                "${AppI18n.fmtNum(r.capacity, lang)} আসন  ·  ${AppI18n.fmtNum(r.columns, lang)} কলাম",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -269,19 +312,22 @@ fun RoutineScreen(
                     HorizontalDivider()
                 }
 
-                Field("Room", roomName) { roomName = it }
+                Field(AppI18n.bi("Room", "কক্ষের নাম", lang), roomName) { roomName = it }
                 Row(Modifier.fillMaxWidth()) {
-                    Field("Seats", capacity, numeric = true, modifier = Modifier.weight(1f)) {
+                    Field(AppI18n.bi("Seats", "আসন সংখ্যা", lang), capacity, numeric = true, modifier = Modifier.weight(1f)) {
                         capacity = it
                     }
-                    Field("Across", columns, numeric = true, modifier = Modifier.weight(1f)) {
+                    Field(AppI18n.bi("Across", "কলাম সংখ্যা", lang), columns, numeric = true, modifier = Modifier.weight(1f)) {
                         columns = it
                     }
                 }
                 Button(
                     enabled = !busy,
                     onClick = {
-                        if (roomName.isBlank()) { problem = "A room needs a name."; return@Button }
+                        if (roomName.isBlank()) {
+                            problem = AppI18n.bi("A room needs a name.", "কক্ষের নাম দিন।", lang)
+                            return@Button
+                        }
                         busy = true; problem = ""
                         scope.launch {
                             try {
@@ -295,14 +341,17 @@ fun RoutineScreen(
                                 )
                                 roomName = ""
                             } catch (_: Exception) {
-                                problem = "That was refused. Only an administrator " +
-                                    "may change the rooms."
+                                problem = AppI18n.bi(
+                                    "That was refused. Only an administrator may change the rooms.",
+                                    "সংরক্ষণ করা যায়নি। শুধুমাত্র অ্যাডমিন কক্ষ পরিবর্তন করতে পারেন।",
+                                    lang,
+                                )
                             }
                             busy = false
                         }
                     },
                     modifier = Modifier.padding(top = 12.dp),
-                ) { Text("Save room") }
+                ) { Text(AppI18n.bi("Save room", "কক্ষ সংরক্ষণ করুন", lang)) }
             }
         }
     }
@@ -319,6 +368,7 @@ fun SeatPlanScreen(
     people: PeopleRepository = remember { PeopleRepository() },
     admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     val printHtml = rememberHtmlPrinter()
     var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var examList by remember { mutableStateOf<List<Exam>>(emptyList()) }
@@ -337,7 +387,7 @@ fun SeatPlanScreen(
             rooms = ops.listRooms()
             examId = examList.firstOrNull()?.examId.orEmpty()
         } catch (_: Exception) {
-            problem = "Could not read the exams."
+            problem = AppI18n.bi("Could not read the exams.", "পরীক্ষাগুলো লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -359,7 +409,7 @@ fun SeatPlanScreen(
         students = try {
             sitting.flatMap { people.findStudents(it, "") }
         } catch (_: Exception) {
-            problem = "Could not read the students."
+            problem = AppI18n.bi("Could not read the students.", "শিক্ষার্থীদের তথ্য লোড করা যায়নি।", lang)
             emptyList()
         }
         busy = false
@@ -367,41 +417,68 @@ fun SeatPlanScreen(
 
     val plan = seatPlan(students, rooms)
 
-    AdminScaffold("Seat plan", examList.firstOrNull { it.examId == examId }
-        ?.let { it.examName + " " + it.examYear }, onBack) {
+    AdminScaffold(
+        AppI18n.bi("Seat plan", "আসন বিন্যাস", lang),
+        examList.firstOrNull { it.examId == examId }
+            ?.let { AppI18n.trExamName("${it.examName} ${it.examYear}", lang) },
+        onBack,
+    ) {
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Picker("Exam", examList.map { it.examId to (it.examName + " " + it.examYear) },
-                    examId) { examId = it }
+                Picker(
+                    AppI18n.bi("Exam", "পরীক্ষা", lang),
+                    examList.map { it.examId to AppI18n.trExamName("${it.examName} ${it.examYear}", lang) },
+                    examId,
+                ) { examId = it }
                 val days = examDates(routine)
-                Picker("Exam day", days.map { it to (it + " (" + weekdayOf(it) + ")") }, date) {
+                Picker(
+                    AppI18n.bi("Exam day", "পরীক্ষার দিন", lang),
+                    days.map { it to "${AppI18n.fmtNum(it, lang)} (${AppI18n.trDay(weekdayOf(it), lang)})" },
+                    date,
+                ) {
                     date = it
                 }
                 if (days.isEmpty()) {
                     Text(
-                        "This exam has no routine yet — set the papers first.",
+                        AppI18n.bi(
+                            "This exam has no routine yet — set the papers first.",
+                            "এই পরীক্ষার রুটিন এখনো তৈরি হয়নি — আগে রুটিন নির্ধারণ করুন।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 if (rooms.isEmpty()) {
-                    Problem("There are no rooms yet. Add them on the routine screen.")
+                    Problem(
+                        AppI18n.bi(
+                            "There are no rooms yet. Add them on the routine screen.",
+                            "কোনো কক্ষ যুক্ত করা হয়নি। রুটিন পর্দা থেকে কক্ষ যোগ করুন।",
+                            lang,
+                        ),
+                    )
                 }
                 if (plan.unseated.isNotEmpty()) {
                     Problem(
-                        plan.unseated.size.toString() + " students did not fit in the rooms. " +
-                            "Add a room or more seats.",
+                        AppI18n.bi(
+                            "${plan.unseated.size} students did not fit in the rooms. Add a room or more seats.",
+                            "${AppI18n.fmtNum(plan.unseated.size, lang)} জন শিক্ষার্থীর জন্য কক্ষে জায়গা হয়নি। আরও কক্ষ বা আসন যোগ করুন।",
+                            lang,
+                        ),
                     )
                 }
                 Problem(problem)
                 if (busy) {
-                    Text("Working…", modifier = Modifier.padding(top = 8.dp))
+                    Text(AppI18n.bi("Working…", "কাজ চলছে…", lang), modifier = Modifier.padding(top = 8.dp))
                 }
                 Text(
-                    "Two students of the same class are never seated side by side while " +
-                        "another class still has someone waiting.",
+                    AppI18n.bi(
+                        "Two students of the same class are never seated side by side while another class still has someone waiting.",
+                        "অন্য শ্রেণির শিক্ষার্থী বাকি থাকা অবস্থায় একই শ্রেণির দুজন শিক্ষার্থীকে পাশাপাশি বসানো হয় না।",
+                        lang,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -409,11 +486,15 @@ fun SeatPlanScreen(
                 val selectedExam = examList.firstOrNull { it.examId == examId }
                 if (selectedExam != null && plan.plans.isNotEmpty() && !busy) {
                     PrintPdfButton(
-                        label = "Print / Save PDF",
+                        label = AppI18n.bi("Print / Save PDF", "প্রিন্ট / পিডিএফ সংরক্ষণ", lang),
                         modifier = Modifier.padding(top = 10.dp),
                     ) {
                         printHtml(
-                            "Seat Plan - ${selectedExam.examName}",
+                            AppI18n.bi(
+                                "Seat Plan - ${selectedExam.examName}",
+                                "আসন বিন্যাস - ${AppI18n.trExamName(selectedExam.examName, lang)}",
+                                lang,
+                            ),
                             io.github.ocpabdurrahim.schooltrack.data.seatPlanPrintHtml(settings, selectedExam, plan),
                             false,
                         )
@@ -422,17 +503,21 @@ fun SeatPlanScreen(
             }
         }
 
-        plan.plans.forEach { RoomPlanCard(it) }
+        plan.plans.forEach { RoomPlanCard(it, lang) }
     }
 }
 
 @Composable
-private fun RoomPlanCard(plan: RoomPlan) {
+private fun RoomPlanCard(plan: RoomPlan, lang: AppLang) {
     Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
         Column(Modifier.padding(16.dp)) {
-            Text(plan.room.roomName, style = MaterialTheme.typography.titleMedium)
+            Text(AppI18n.fmtNum(plan.room.roomName, lang), style = MaterialTheme.typography.titleMedium)
             Text(
-                plan.seats.size.toString() + " of " + plan.room.capacity + " seats used",
+                AppI18n.bi(
+                    "${plan.seats.size} of ${plan.room.capacity} seats used",
+                    "${AppI18n.fmtNum(plan.room.capacity, lang)}-টির মধ্যে ${AppI18n.fmtNum(plan.seats.size, lang)}-টি আসন ব্যবহৃত",
+                    lang,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -442,15 +527,19 @@ private fun RoomPlanCard(plan: RoomPlan) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        seat.seatNo.toString(),
+                        AppI18n.fmtNum(seat.seatNo, lang),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                        Text(seat.student.fullName, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            seat.student.className + " - " + seat.student.section +
-                                "  ·  Roll " + seat.student.rollNo,
+                            AppI18n.studentDisplayName(seat.student.fullName, seat.student.fullNameBn, lang),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            "${AppI18n.trClassName(seat.student.className, lang)}" +
+                                (if (seat.student.section.isNotBlank()) " - ${seat.student.section}" else "") +
+                                "  ·  ${AppI18n.tr("Roll", lang)} ${AppI18n.fmtNum(seat.student.rollNo, lang)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -474,6 +563,7 @@ fun AdmitCardsScreen(
     people: PeopleRepository = remember { PeopleRepository() },
     admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     val printHtml = rememberHtmlPrinter()
     var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var examList by remember { mutableStateOf<List<Exam>>(emptyList()) }
@@ -497,7 +587,7 @@ fun AdmitCardsScreen(
             examId = examList.firstOrNull()?.examId.orEmpty()
             classId = classes.firstOrNull()?.classId.orEmpty()
         } catch (_: Exception) {
-            problem = "Could not read the exams."
+            problem = AppI18n.bi("Could not read the exams.", "পরীক্ষাগুলো লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -519,7 +609,7 @@ fun AdmitCardsScreen(
         byClass = try {
             wanted.associateWith { people.findStudents(it, "") }
         } catch (_: Exception) {
-            problem = "Could not read the students."
+            problem = AppI18n.bi("Could not read the students.", "শিক্ষার্থীদের তথ্য লোড করা যায়নি।", lang)
             emptyMap()
         }
         busy = false
@@ -534,39 +624,66 @@ fun AdmitCardsScreen(
     val mine = routineFor(routine, classId)
     val students = byClass[classId].orEmpty()
 
-    AdminScaffold("Admit cards", examList.firstOrNull { it.examId == examId }
-        ?.let { it.examName + " " + it.examYear }, onBack) {
+    AdminScaffold(
+        AppI18n.bi("Admit cards", "প্রবেশপত্র", lang),
+        examList.firstOrNull { it.examId == examId }
+            ?.let { AppI18n.trExamName("${it.examName} ${it.examYear}", lang) },
+        onBack,
+    ) {
 
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Picker("Exam", examList.map { it.examId to (it.examName + " " + it.examYear) },
-                    examId) { examId = it }
-                Picker("Section", classes.map { it.classId to it.displayName }, classId) {
+                Picker(
+                    AppI18n.bi("Exam", "পরীক্ষা", lang),
+                    examList.map { it.examId to AppI18n.trExamName("${it.examName} ${it.examYear}", lang) },
+                    examId,
+                ) { examId = it }
+                Picker(
+                    AppI18n.bi("Section", "শাখা", lang),
+                    classes.map { it.classId to AppI18n.trClassName(it.displayName, lang) },
+                    classId,
+                ) {
                     classId = it
                 }
                 if (mine.isEmpty()) {
                     Problem(
-                        "This section has no papers in this exam. Set the routine first.",
+                        AppI18n.bi(
+                            "This section has no papers in this exam. Set the routine first.",
+                            "এই পরীক্ষায় এই শাখার কোনো বিষয় নির্ধারিত নেই। আগে রুটিন নির্ধারণ করুন।",
+                            lang,
+                        ),
                     )
                 } else if (rooms.isEmpty()) {
                     Text(
-                        "No rooms are set up, so the cards show no room or seat.",
+                        AppI18n.bi(
+                            "No rooms are set up, so the cards show no room or seat.",
+                            "কোনো কক্ষ নির্ধারিত না থাকায় প্রবেশপত্রে কক্ষ ও আসন দেখাবে না।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
                 Problem(problem)
-                if (busy) Text("Working…", modifier = Modifier.padding(top = 8.dp))
+                if (busy) Text(AppI18n.bi("Working…", "কাজ চলছে…", lang), modifier = Modifier.padding(top = 8.dp))
                 val selectedExam = examList.firstOrNull { it.examId == examId }
                 if (selectedExam != null && mine.isNotEmpty() && students.isNotEmpty() && !busy) {
                     PrintPdfButton(
-                        label = "Print ${students.size} admit card(s)",
+                        label = AppI18n.bi(
+                            "Print ${students.size} admit card(s)",
+                            "${AppI18n.fmtNum(students.size, lang)}-টি প্রবেশপত্র প্রিন্ট করুন",
+                            lang,
+                        ),
                         modifier = Modifier.padding(top = 10.dp),
                     ) {
                         val allPlans = seatsByDate.values.flatten()
                         printHtml(
-                            "Admit Cards - ${selectedExam.examName}",
+                            AppI18n.bi(
+                                "Admit Cards - ${selectedExam.examName}",
+                                "প্রবেশপত্র - ${AppI18n.trExamName(selectedExam.examName, lang)}",
+                                lang,
+                            ),
                             io.github.ocpabdurrahim.schooltrack.data.admitCardsPrintHtml(
                                 settings, selectedExam, students, routine, allPlans,
                             ),
@@ -581,10 +698,15 @@ fun AdmitCardsScreen(
             students.forEach { s ->
                 Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(s.fullName, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            s.className + " - " + s.section + "  ·  Roll " + s.rollNo +
-                                (s.regNo?.let { "  ·  Reg " + it } ?: ""),
+                            AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "${AppI18n.trClassName(s.className, lang)}" +
+                                (if (s.section.isNotBlank()) " - ${s.section}" else "") +
+                                "  ·  ${AppI18n.tr("Roll", lang)} ${AppI18n.fmtNum(s.rollNo, lang)}" +
+                                (s.regNo?.let { "  ·  ${AppI18n.bi("Reg", "রেজিঃ", lang)} ${AppI18n.fmtNum(it, lang)}" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -596,17 +718,21 @@ fun AdmitCardsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(r.subjectName,
-                                        style = MaterialTheme.typography.bodyMedium)
                                     Text(
-                                        r.date + " (" + weekdayOf(r.date) + ")  ·  " +
-                                            r.startTime + "–" + r.endTime,
+                                        AppI18n.subjectDisplayName(r.subjectName, null, lang),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Text(
+                                        "${AppI18n.fmtNum(r.date, lang)} (${AppI18n.trDay(weekdayOf(r.date), lang)})  ·  " +
+                                            "${AppI18n.fmtNum(r.startTime, lang)}–${AppI18n.fmtNum(r.endTime, lang)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 Text(
-                                    seat?.let { it.first + "  ·  seat " + it.second } ?: "—",
+                                    seat?.let {
+                                        "${AppI18n.fmtNum(it.first, lang)}  ·  ${AppI18n.bi("seat", "আসন", lang)} ${AppI18n.fmtNum(it.second, lang)}"
+                                    } ?: "—",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../auth';
+import { roleLabel, useAuth } from '../auth';
+import { bi, fmtNum, studentDisplayName, subjectDisplayName, tr, trClassName, useLang } from '../i18n';
 import {
   type ClassRow,
   type GuardianRow,
@@ -42,8 +43,23 @@ const blankAccount = {
 };
 
 export default function Users() {
+  const lang = useLang();
   const { user, access } = useAuth();
   const [members, setMembers] = useState<MemberRow[]>([]);
+
+  const roleLabels: Record<MemberRow['role'], string> = {
+    ADMIN: bi(ROLES.ADMIN, 'অ্যাডমিন — এই অনুমতিগুলোসহ বিদ্যালয়ের সব কিছু', lang),
+    CLASS_TEACHER: bi(ROLES.CLASS_TEACHER, 'শ্রেণি শিক্ষক — কেবল নির্ধারিত শ্রেণির উপস্থিতি, নম্বর, শিক্ষার্থী ও ফি আদায়', lang),
+    TEACHER: bi(ROLES.TEACHER, 'শিক্ষক — উপস্থিতি, শিক্ষার্থী দেখা এবং নিজের নির্ধারিত বিষয়ের নম্বর এন্ট্রি', lang),
+    ACCOUNTS: bi(ROLES.ACCOUNTS, 'হিসাবরক্ষক — ফি আদায় ও আয়-ব্যয়', lang),
+    OFFICE: bi(ROLES.OFFICE, 'অফিস সহকারী — শিক্ষার্থীর তথ্য ও কাগজপত্র', lang),
+  };
+
+  const classLabel = (c: { className: string; section?: string; displayName: string }) => {
+    if (lang === 'en') return c.displayName;
+    const base = trClassName(c.className, 'bn');
+    return c.section ? `${base} - ${c.section}` : base;
+  };
   const [guardians, setGuardians] = useState<GuardianRow[]>([]);
   const [m, setM] = useState<MemberRow>({ ...blankMember });
   const [g, setG] = useState<GuardianRow>({ ...blankGuardian });
@@ -107,10 +123,14 @@ export default function Users() {
   const offerable = pickedClass
     ? subjectsForClass(subjects, pickedClass.className)
     : [];
-  const subjectName = (id: string) =>
-    subjects.find((x) => x.subjectId === id)?.subjectName ?? id;
-  const className = (id: string) =>
-    classes.find((c) => c.classId === id)?.displayName ?? id;
+  const subjectName = (id: string) => {
+    const sub = subjects.find((x) => x.subjectId === id);
+    return sub ? subjectDisplayName(sub, lang) : id;
+  };
+  const className = (id: string) => {
+    const cls = classes.find((c) => c.classId === id);
+    return cls ? classLabel(cls) : id;
+  };
 
   function addPaper() {
     if (!pickClass || !pickSubject) return;
@@ -140,7 +160,7 @@ export default function Users() {
       setAssignClassId('');
       await load();
     } catch {
-      setProblem('Could not update class assignment.');
+      setProblem(bi('Could not update class assignment.', 'শ্রেণি নির্ধারণ হালনাগাদ করা যায়নি।', lang));
     } finally {
       setBusy(false);
     }
@@ -178,8 +198,11 @@ export default function Users() {
     setChildren(children.filter((c) => c.studentId !== id));
   }
 
-  const refused =
-    'That save was refused. Only an administrator may change who can sign in.';
+  const refused = bi(
+    'That save was refused. Only an administrator may change who can sign in.',
+    'সংরক্ষণ সম্ভব হয়নি। কে সাইন-ইন করতে পারবেন তা কেবল অ্যাডমিন পরিবর্তন করতে পারেন।',
+    lang,
+  );
 
   /**
    * Approving is just writing the member record — the same write the form
@@ -221,7 +244,10 @@ export default function Users() {
 
   async function saveM() {
     const email = m.email.trim().toLowerCase();
-    if (!email.includes('@')) { setProblem('A member needs the email they sign in with.'); return; }
+    if (!email.includes('@')) {
+      setProblem(bi('A member needs the email they sign in with.', 'সদস্যের সাইন-ইন করার ইমেইল দিন।', lang));
+      return;
+    }
     setBusy(true); setProblem('');
     try {
       await saveMember(m);
@@ -239,8 +265,18 @@ export default function Users() {
   }
 
   async function saveG() {
-    if (!g.email.includes('@')) { setProblem('A parent needs the email they sign in with.'); return; }
-    if (!g.studentIds.length) { setProblem('Link at least one student, or the parent sees nothing.'); return; }
+    if (!g.email.includes('@')) {
+      setProblem(bi('A parent needs the email they sign in with.', 'অভিভাবকের সাইন-ইন করার ইমেইল দিন।', lang));
+      return;
+    }
+    if (!g.studentIds.length) {
+      setProblem(bi(
+        'Link at least one student, or the parent sees nothing.',
+        'অন্তত একজন শিক্ষার্থী যুক্ত করুন, নতুবা অভিভাবক কিছুই দেখতে পাবেন না।',
+        lang,
+      ));
+      return;
+    }
     setBusy(true); setProblem('');
     try {
       await saveGuardian(g);
@@ -261,9 +297,18 @@ export default function Users() {
   async function createAccount() {
     const address = newAcc.email.trim().toLowerCase();
     const name = newAcc.name.trim();
-    if (!address.includes('@')) { setAccErr('A staff account needs the email they will sign in with.'); return; }
-    if (!name) { setAccErr('Give the person a name, so the list below means something.'); return; }
-    if (newAcc.password.length < 6) { setAccErr('Pick a password of at least six characters.'); return; }
+    if (!address.includes('@')) {
+      setAccErr(bi('A staff account needs the email they will sign in with.', 'স্টাফ অ্যাকাউন্টের জন্য সাইন-ইন ইমেইল দিন।', lang));
+      return;
+    }
+    if (!name) {
+      setAccErr(bi('Give the person a name, so the list below means something.', 'ব্যক্তির নাম দিন, যাতে তালিকায় চেনা যায়।', lang));
+      return;
+    }
+    if (newAcc.password.length < 6) {
+      setAccErr(bi('Pick a password of at least six characters.', 'কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন।', lang));
+      return;
+    }
 
     setBusy(true); setAccErr(''); setAccNote('');
     try {
@@ -275,13 +320,19 @@ export default function Users() {
     }
     try {
       await saveMember({ email: address, name, role: newAcc.role, active: true, teaches: [] });
-      setAccNote(`Account made for ${address}. Hand that password over -- they can `
-                 + 'change it themselves from "Forgot your password?" on the sign-in page.');
+      setAccNote(bi(
+        `Account made for ${address}. Hand that password over -- they can change it themselves from "Forgot your password?" on the sign-in page.`,
+        `${address}-এর জন্য অ্যাকাউন্ট তৈরি হয়েছে। এই পাসওয়ার্ডটি তাঁকে দিয়ে দিন — সাইন-ইন পাতার "পাসওয়ার্ড ভুলে গেছেন?" থেকে তিনি নিজেই তা পরিবর্তন করতে পারবেন।`,
+        lang,
+      ));
       setNewAcc({ ...blankAccount });
       await load();
     } catch {
-      setAccErr('The sign-in account was made, but the staff record was refused. '
-                + 'Add that email in the staff list below to finish the job.');
+      setAccErr(bi(
+        'The sign-in account was made, but the staff record was refused. Add that email in the staff list below to finish the job.',
+        'সাইন-ইন অ্যাকাউন্ট তৈরি হয়েছে, কিন্তু স্টাফ অ্যাক্সেস রেকর্ড সংরক্ষণ করা যায়নি। নিচের স্টাফ অ্যাক্সেস তালিকায় ওই ইমেইলটি যোগ করে কাজটি সম্পন্ন করুন।',
+        lang,
+      ));
       setBusy(false);
     }
   }
@@ -291,9 +342,17 @@ export default function Users() {
     setBusy(true); setAccErr(''); setAccNote('');
     try {
       await sendResetLink(email);
-      setAccNote(`A link to choose a new password is on its way to ${email}.`);
+      setAccNote(bi(
+        `A link to choose a new password is on its way to ${email}.`,
+        `নতুন পাসওয়ার্ড সেট করার লিংক ${email} ঠিকানায় পাঠানো হয়েছে।`,
+        lang,
+      ));
     } catch {
-      setAccErr(`That reset link could not be sent to ${email}.`);
+      setAccErr(bi(
+        `That reset link could not be sent to ${email}.`,
+        `${email} ঠিকানায় রিসেট লিংক পাঠানো যায়নি।`,
+        lang,
+      ));
     }
     setBusy(false);
   }
@@ -304,10 +363,23 @@ export default function Users() {
     setStaffErr(''); setProblem('');
     const check = canRemoveMember(members, row.email, currentEmail);
     if (!check.ok) {
-      setStaffErr(check.reason);
+      if (lang === 'bn') {
+        const isSelf = currentEmail && row.email.trim().toLowerCase() === currentEmail;
+        setStaffErr(
+          isSelf
+            ? 'এই অ্যাকাউন্ট দিয়ে সাইন-ইন থাকা অবস্থায় আপনি নিজের অ্যাক্সেস মুছতে পারবেন না।'
+            : 'আগে আরেকজন সক্রিয় অ্যাডমিন যোগ করুন — শেষ অ্যাডমিনকে মুছে ফেললে সবাই লক হয়ে যাবেন।',
+        );
+      } else {
+        setStaffErr(check.reason);
+      }
       return;
     }
-    if (!window.confirm(`Remove ${row.name} (${row.email}) from who can sign in?`)) return;
+    if (!window.confirm(bi(
+      `Remove ${row.name} (${row.email}) from who can sign in?`,
+      `${row.name} (${row.email})-কে সাইন-ইন তালিকা থেকে সরিয়ে দেবেন?`,
+      lang,
+    ))) return;
     setBusy(true);
     try {
       await removeMember(row.email);
@@ -321,7 +393,11 @@ export default function Users() {
 
   async function removeParentAccess(row: GuardianRow) {
     setProblem('');
-    if (!window.confirm(`Remove ${row.name} (${row.email}) from parent access?`)) return;
+    if (!window.confirm(bi(
+      `Remove ${row.name} (${row.email}) from parent access?`,
+      `${row.name} (${row.email})-কে অভিভাবক অ্যাক্সেস থেকে সরিয়ে দেবেন?`,
+      lang,
+    ))) return;
     setBusy(true);
     try {
       await removeGuardian(row.email);
@@ -336,34 +412,46 @@ export default function Users() {
     }
   }
 
+  const riskWarningBn = risk.admins === 0
+    ? 'কোনো সক্রিয় অ্যাডমিন নেই। কে সাইন-ইন করতে পারবেন তা কেউ পরিবর্তন করতে পারবেন না। এখনই কাউকে অ্যাডমিন করুন।'
+    : 'মাত্র একজন অ্যাডমিন রয়েছেন। সেই অ্যাকাউন্টের পাসওয়ার্ড হারালে বা লক হলে কেউ বিদ্যালয়ে প্রবেশ করতে বা কাউকে অনুমতি দিতে পারবেন না। বিশ্বস্ত দ্বিতীয় একজন অ্যাডমিন (যেমন প্রধান শিক্ষক) যোগ করুন।';
+
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Who can sign in</h1>
+        <h1>{tr('Who can sign in', lang)}</h1>
         <h2>
-          Signing in grants nothing on its own. Access comes from the records below,
-          and only an administrator can write them.
+          {bi(
+            'Signing in grants nothing on its own. Access comes from the records below, and only an administrator can write them.',
+            'শুধু সাইন-ইন করলেই কোনো অনুমতি পাওয়া যায় না। নিচের তালিকা থেকেই অ্যাক্সেস নির্ধারিত হয়, এবং কেবল অ্যাডমিনই তা লিখতে পারেন।',
+            lang,
+          )}
         </h2>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: 0 }}>
-          You make the account below and hand the password over — there is no
-          sign-up on the sign-in page, so nobody can let themselves in. Afterwards
-          nobody can set a password for anybody else: send them a reset link and
-          they choose their own.
+          {bi(
+            'You make the account below and hand the password over — there is no sign-up on the sign-in page, so nobody can let themselves in. Afterwards nobody can set a password for anybody else: send them a reset link and they choose their own.',
+            'নিচে থেকে অ্যাকাউন্ট তৈরি করে পাসওয়ার্ড দিয়ে দিন — সাইন-ইন পাতায় আলাদা কোনো নিবন্ধনের ব্যবস্থা নেই, তাই কেউ নিজে থেকে ঢুকতে পারেন না। পরবর্তীতে কেউ অন্যের পাসওয়ার্ড বদলাতে পারবেন না: রিসেট লিংক পাঠালে তিনি নিজেই নতুন পাসওয়ার্ড ঠিক করে নেবেন।',
+            lang,
+          )}
         </p>
       </div>
 
       {!!waiting.length && (
         <div className="card">
-          <h1>Waiting for approval</h1>
+          <h1>{bi('Waiting for approval', 'অনুমোদনের অপেক্ষায়', lang)}</h1>
           <h2>
-            {waiting.length} {waiting.length === 1 ? 'person has' : 'people have'} asked
-            to be let in
+            {bi(
+              `${waiting.length} ${waiting.length === 1 ? 'person has' : 'people have'} asked to be let in`,
+              `${fmtNum(waiting.length, lang)} জন প্রবেশের আবেদন করেছেন`,
+              lang,
+            )}
           </h2>
           <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-            They made their own account and confirmed the address shown, which is
-            why it does not have to be retyped. Asking granted them nothing —
-            approving is what grants access. A teacher starts with no papers, so
-            set those below once they are in.
+            {bi(
+              'They made their own account and confirmed the address shown, which is why it does not have to be retyped. Asking granted them nothing — approving is what grants access. A teacher starts with no papers, so set those below once they are in.',
+              'তারা নিজেরাই অ্যাকাউন্ট খুলে প্রদর্শিত ইমেইল নিশ্চিত করেছেন। আবেদন করলেই অ্যাক্সেস মেলে না — অনুমোদন দিলে তবেই অনুমতি কার্যকর হয়। নতুন শিক্ষকের শুরুতে কোনো বিষয় নির্ধারিত থাকে না, অনুমোদনের পর নিচে থেকে বিষয় দিন।',
+              lang,
+            )}
           </p>
 
           {waiting.map((r) => (
@@ -379,14 +467,16 @@ export default function Users() {
               </span>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <select value={asRole[r.email] ?? 'TEACHER'} disabled={busy}
-                        aria-label={`Role for ${r.name}`}
+                        aria-label={bi(`Role for ${r.name}`, `${r.name}-এর ভূমিকা`, lang)}
                         onChange={(e) => setAsRole({
                           ...asRole, [r.email]: e.target.value as MemberRow['role'],
                         })}>
-                  {Object.keys(ROLES).map((k) => <option key={k} value={k}>{k}</option>)}
+                  {Object.keys(ROLES).map((k) => (
+                    <option key={k} value={k}>{tr(roleLabel(k), lang)}</option>
+                  ))}
                 </select>
-                <button onClick={() => approve(r)} disabled={busy}>Approve</button>
-                <button className="link" onClick={() => decline(r)} disabled={busy}>decline</button>
+                <button onClick={() => approve(r)} disabled={busy}>{bi('Approve', 'অনুমোদন', lang)}</button>
+                <button className="link" onClick={() => decline(r)} disabled={busy}>{bi('decline', 'প্রত্যাখ্যান', lang)}</button>
               </span>
             </div>
           ))}
@@ -395,11 +485,14 @@ export default function Users() {
 
       {!!declined.length && (
         <div className="card">
-          <h1>Turned down</h1>
-          <h2>{declined.length} kept on file</h2>
+          <h1>{bi('Turned down', 'প্রত্যাখ্যাত আবেদন', lang)}</h1>
+          <h2>{bi(`${declined.length} kept on file`, `${fmtNum(declined.length, lang)}টি নথিতে সংরক্ষিত`, lang)}</h2>
           <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-            Kept so the same person asking again is visible rather than new.
-            They can ask once more, which puts them back in the queue above.
+            {bi(
+              'Kept so the same person asking again is visible rather than new. They can ask once more, which puts them back in the queue above.',
+              'সংরক্ষণ করা হয়েছে যাতে একই ব্যক্তি আবার আবেদন করলে চেনা যায়। তারা পুনরায় আবেদন করলে ওপরের তালিকায় ফিরে আসবে।',
+              lang,
+            )}
           </p>
           {declined.map((r) => (
             <div className="row" key={r.email}>
@@ -407,8 +500,8 @@ export default function Users() {
                 {r.name} · {r.email}
               </span>
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <button onClick={() => approve(r)} disabled={busy}>Approve after all</button>
-                <button className="link" onClick={() => forget(r)} disabled={busy}>forget</button>
+                <button onClick={() => approve(r)} disabled={busy}>{bi('Approve after all', 'অনুমোদন দিন', lang)}</button>
+                <button className="link" onClick={() => forget(r)} disabled={busy}>{bi('forget', 'মুছুন', lang)}</button>
               </span>
             </div>
           ))}
@@ -422,26 +515,26 @@ export default function Users() {
         who its teachers are, and every stranger's row was declined.
       */}
       <div className="card">
-        <h1>Add a staff member</h1>
-        <h2>Makes the sign-in account and the access record together</h2>
+        <h1>{bi('Add a staff member', 'নতুন স্টাফ অ্যাকাউন্ট তৈরি', lang)}</h1>
+        <h2>{bi('Makes the sign-in account and the access record together', 'একসাথে সাইন-ইন অ্যাকাউন্ট ও অ্যাক্সেস রেকর্ড তৈরি করে', lang)}</h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
-            <label htmlFor="ne">Email</label>
+            <label htmlFor="ne">{bi('Email', 'ইমেইল', lang)}</label>
             <input id="ne" type="email" autoComplete="off" value={newAcc.email}
                    onChange={(e) => setNewAcc({ ...newAcc, email: e.target.value })} />
           </div>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="nn">Name</label>
+            <label htmlFor="nn">{tr('Name', lang)}</label>
             <input id="nn" value={newAcc.name}
                    onChange={(e) => setNewAcc({ ...newAcc, name: e.target.value })} />
           </div>
         </div>
 
-        <label htmlFor="nr">Role</label>
+        <label htmlFor="nr">{bi('Role', 'ভূমিকা / পদ', lang)}</label>
         <select id="nr" value={newAcc.role}
                 onChange={(e) => setNewAcc({ ...newAcc, role: e.target.value as MemberRow['role'] })}>
-          {Object.entries(ROLES).map(([key, label]) => (
+          {Object.entries(roleLabels).map(([key, label]) => (
             <option key={key} value={key}>{label}</option>
           ))}
         </select>
@@ -450,12 +543,12 @@ export default function Users() {
             out to the person it belongs to, and a row of dots cannot be read
             out. It is on screen for a moment in a page only an administrator
             can open. */}
-        <label htmlFor="np">Password to give them</label>
+        <label htmlFor="np">{bi('Password to give them', 'তাঁদের দেওয়ার জন্য পাসওয়ার্ড', lang)}</label>
         <input id="np" type="text" autoComplete="off" value={newAcc.password}
-               placeholder="at least six characters"
+               placeholder={bi('at least six characters', 'কমপক্ষে ৬ অক্ষর', lang)}
                onChange={(e) => setNewAcc({ ...newAcc, password: e.target.value })} />
 
-        <button onClick={createAccount} disabled={busy}>Create the account</button>
+        <button onClick={createAccount} disabled={busy}>{bi('Create the account', 'অ্যাকাউন্ট তৈরি করুন', lang)}</button>
 
         {accErr && <div className="err">{accErr}</div>}
         {accNote && (
@@ -463,15 +556,23 @@ export default function Users() {
         )}
 
         <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 12 }}>
-          A teacher starts with no papers and can enter no marks until given some
-          in the staff list below. Nobody can set a password for somebody else
-          afterwards -- use <em>reset link</em> and they choose their own.
+          {lang === 'bn' ? (
+            <>নতুন শিক্ষকের শুরুতে কোনো বিষয় নির্ধারিত থাকে না, তাই নিচের স্টাফ অ্যাক্সেস তালিকা থেকে বিষয় না দেওয়া পর্যন্ত তিনি নম্বর এন্ট্রি করতে পারবেন না। পরে কেউ অন্যের পাসওয়ার্ড বদলাতে পারবেন না — <em>রিসেট লিংক</em> ব্যবহার করলে তিনি নিজেই নিজের পাসওয়ার্ড ঠিক করে নিতে পারবেন।</>
+          ) : (
+            <>A teacher starts with no papers and can enter no marks until given some
+              in the staff list below. Nobody can set a password for somebody else
+              afterwards -- use <em>reset link</em> and they choose their own.</>
+          )}
         </p>
       </div>
 
       <div className="card">
-        <h1>Staff access</h1>
-        <h2>{busy ? 'Working…' : `${members.length} account${members.length === 1 ? '' : 's'}`}</h2>
+        <h1>{bi('Staff access', 'স্টাফ অ্যাক্সেস', lang)}</h1>
+        <h2>
+          {busy
+            ? tr('Working…', lang)
+            : bi(`${members.length} account${members.length === 1 ? '' : 's'}`, `${fmtNum(members.length, lang)}টি অ্যাকাউন্ট`, lang)}
+        </h2>
 
         {/*
           Shown here rather than on the dashboard because the fix is on this
@@ -480,9 +581,11 @@ export default function Users() {
         {!busy && risk.atRisk && (
           <p className="callout bad" style={{ marginTop: 0 }}>
             <strong>
-              {risk.admins === 1 ? 'Only one person can get in.' : 'Nobody can grant access.'}
+              {risk.admins === 1
+                ? bi('Only one person can get in.', 'মাত্র একজন প্রবেশ করতে পারছেন।', lang)
+                : bi('Nobody can grant access.', 'কেউ অ্যাক্সেস দিতে পারছেন না।', lang)}
             </strong>{' '}
-            {risk.warning}
+            {lang === 'bn' ? riskWarningBn : risk.warning}
           </p>
         )}
 
@@ -490,8 +593,9 @@ export default function Users() {
           const rowClasses = row.role === 'CLASS_TEACHER'
             ? allClasses
               .filter((c) => (c.classTeacher ?? '').trim().toLowerCase() === row.email.toLowerCase())
-              .map((c) => c.displayName)
+              .map((c) => classLabel(c))
             : [];
+          const roleText = tr(roleLabel(row.role), lang);
           return (
             <div className="row" key={row.email}>
               <span style={{ color: 'var(--ink)' }}>
@@ -501,15 +605,17 @@ export default function Users() {
               <span>
                 <span className={row.active ? 'pill' : 'pill none'} style={{ marginRight: 10 }}>
                   {row.active
-                    ? (rowClasses.length ? `${row.role} · ${rowClasses.join(', ')}` : row.role)
-                    : 'off'}
+                    ? (rowClasses.length ? `${roleText} · ${rowClasses.join(', ')}` : roleText)
+                    : bi('off', 'নিষ্ক্রিয়', lang)}
                 </span>
                 <button className="link"
-                        onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setAssignClassId(''); setProblem(''); setStaffErr(''); }}>edit</button>
+                        onClick={() => { setM({ ...row, teaches: row.teaches ?? [] }); setAssignClassId(''); setProblem(''); setStaffErr(''); }}>
+                  {tr('edit', lang)}
+                </button>
                 <button className="link" style={{ marginLeft: 10 }} disabled={busy}
-                        onClick={() => resetFor(row.email)}>reset link</button>
+                        onClick={() => resetFor(row.email)}>{bi('reset link', 'রিসেট লিংক', lang)}</button>
                 <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
-                        onClick={() => removeStaffAccess(row)}>remove</button>
+                        onClick={() => removeStaffAccess(row)}>{tr('remove', lang)}</button>
               </span>
             </div>
           );
@@ -518,66 +624,74 @@ export default function Users() {
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
-            <label htmlFor="me">Email</label>
+            <label htmlFor="me">{bi('Email', 'ইমেইল', lang)}</label>
             <input id="me" autoComplete="off" value={m.email}
                    onChange={(e) => setM({ ...m, email: e.target.value })} />
           </div>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="mn">Name</label>
+            <label htmlFor="mn">{tr('Name', lang)}</label>
             <input id="mn" value={m.name} onChange={(e) => setM({ ...m, name: e.target.value })} />
           </div>
         </div>
 
-        <label htmlFor="mr">Role</label>
+        <label htmlFor="mr">{bi('Role', 'ভূমিকা / পদ', lang)}</label>
         <select id="mr" value={m.role}
                 onChange={(e) => setM({ ...m, role: e.target.value as MemberRow['role'] })}>
-          {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {Object.entries(roleLabels).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
 
         {(m.role === 'TEACHER' || m.role === 'CLASS_TEACHER') && (
           <div style={{ marginTop: 14 }}>
             {m.role === 'CLASS_TEACHER' && (
               <div style={{ marginBottom: 16 }}>
-                <label>Assigned class(es) as Class Teacher</label>
+                <label>{bi('Assigned class(es) as Class Teacher', 'শ্রেণি শিক্ষক হিসেবে নির্ধারিত শ্রেণি', lang)}</label>
                 <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-                  A Class Teacher can mark attendance and add or edit students ONLY in the class(es)
-                  assigned below (or on <Link to="/classes">Classes and sections</Link>).
+                  {lang === 'bn' ? (
+                    <>একজন শ্রেণি শিক্ষক কেবল নিচে নির্ধারিত শ্রেণিতে (অথবা <Link to="/classes">শ্রেণি ও শাখা</Link> পাতায় নির্ধারিত শ্রেণিতে) হাজিরা নিতে এবং শিক্ষার্থী যোগ বা সম্পাদনা করতে পারবেন।</>
+                  ) : (
+                    <>A Class Teacher can mark attendance and add or edit students ONLY in the class(es)
+                      assigned below (or on <Link to="/classes">Classes and sections</Link>).</>
+                  )}
                 </p>
                 {!memberEmail.includes('@') ? (
-                  <p style={{ color: 'var(--muted)', fontSize: 13 }}>Enter the staff member’s email above first.</p>
+                  <p style={{ color: 'var(--muted)', fontSize: 13 }}>
+                    {bi('Enter the staff member’s email above first.', 'আগে ওপরের ঘরে শিক্ষকের ইমেইল লিখুন।', lang)}
+                  </p>
                 ) : (
                   <>
                     {assignedClasses.length === 0 ? (
-                      <p style={{ color: 'var(--muted)', fontSize: 13 }}>No class assigned yet.</p>
+                      <p style={{ color: 'var(--muted)', fontSize: 13 }}>
+                        {bi('No class assigned yet.', 'এখনো কোনো শ্রেণি নির্ধারিত নেই।', lang)}
+                      </p>
                     ) : (
                       assignedClasses.map((c) => (
                         <div className="row" key={c.classId}>
-                          <span style={{ color: 'var(--ink)' }}>{c.displayName}</span>
+                          <span style={{ color: 'var(--ink)' }}>{classLabel(c)}</span>
                           <button
                             type="button"
                             className="link"
                             disabled={busy}
                             onClick={() => void assignAsClassTeacher(c, '')}
                           >
-                            unassign
+                            {bi('unassign', 'বাদ দিন', lang)}
                           </button>
                         </div>
                       ))
                     )}
                     <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
                       <div style={{ flex: '1 1 200px' }}>
-                        <label htmlFor="ac">Assign class</label>
+                        <label htmlFor="ac">{bi('Assign class', 'শ্রেণি নির্ধারণ করুন', lang)}</label>
                         <select
                           id="ac"
                           value={assignClassId}
                           onChange={(e) => setAssignClassId(e.target.value)}
                         >
-                          <option value="">Choose…</option>
+                          <option value="">{bi('Choose…', 'নির্বাচন করুন…', lang)}</option>
                           {allClasses
                             .filter((c) => c.active !== false)
                             .map((c) => (
                               <option key={c.classId} value={c.classId}>
-                                {c.displayName}{c.classTeacher ? ` (currently ${c.classTeacher})` : ''}
+                                {classLabel(c)}{c.classTeacher ? bi(` (currently ${c.classTeacher})`, ` (বর্তমানে ${c.classTeacher})`, lang) : ''}
                               </option>
                             ))}
                         </select>
@@ -590,7 +704,7 @@ export default function Users() {
                           if (target) void assignAsClassTeacher(target, memberEmail);
                         }}
                       >
-                        Assign class
+                        {bi('Assign class', 'শ্রেণি দিন', lang)}
                       </button>
                     </div>
                   </>
@@ -598,15 +712,17 @@ export default function Users() {
               </div>
             )}
 
-            <label>Papers this teacher may enter marks for</label>
+            <label>{bi('Papers this teacher may enter marks for', 'যেসব বিষয়ের নম্বর এই শিক্ষক এন্ট্রি করতে পারবেন', lang)}</label>
             <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-              Marks only. Attendance and student lookup come with the role. A
-              teacher with no paper here can enter no marks at all — which is
-              what a brand-new account should be.
+              {bi(
+                'Marks only. Attendance and student lookup come with the role. A teacher with no paper here can enter no marks at all — which is what a brand-new account should be.',
+                'শুধু নম্বর এন্ট্রির জন্য। উপস্থিতি ও শিক্ষার্থী দেখার অনুমতি ভূমিকা অনুযায়ী স্বয়ংক্রিয়ভাবে আসে। এখানে কোনো বিষয় না থাকলে তিনি কোনো নম্বর এন্ট্রি করতে পারবেন না — নতুন অ্যাকাউন্টের ক্ষেত্রে শুরুতে এমনই থাকা উচিত।',
+                lang,
+              )}
             </p>
 
             {(m.teaches ?? []).length === 0 ? (
-              <p style={{ color: 'var(--muted)', fontSize: 13 }}>No papers yet.</p>
+              <p style={{ color: 'var(--muted)', fontSize: 13 }}>{bi('No papers yet.', 'এখনো কোনো বিষয় নেই।', lang)}</p>
             ) : (
               (m.teaches ?? []).map((key) => {
                 const { classId, subjectId } = teachParts(key);
@@ -618,7 +734,7 @@ export default function Users() {
                         {subjectName(subjectId)}
                       </span>
                     </span>
-                    <button className="link" onClick={() => removePaper(key)}>remove</button>
+                    <button className="link" onClick={() => removePaper(key)}>{tr('remove', lang)}</button>
                   </div>
                 );
               })
@@ -626,26 +742,26 @@ export default function Users() {
 
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
               <div style={{ flex: '1 1 180px' }}>
-                <label htmlFor="tc">Class</label>
+                <label htmlFor="tc">{tr('Class', lang)}</label>
                 <select id="tc" value={pickClass}
                         onChange={(e) => { setPickClass(e.target.value); setPickSubject(''); }}>
-                  <option value="">Choose…</option>
+                  <option value="">{bi('Choose…', 'নির্বাচন করুন…', lang)}</option>
                   {classes.map((c) => (
-                    <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                    <option key={c.classId} value={c.classId}>{classLabel(c)}</option>
                   ))}
                 </select>
               </div>
               <div style={{ flex: '2 1 220px' }}>
-                <label htmlFor="ts">Subject</label>
+                <label htmlFor="ts">{tr('Subject', lang)}</label>
                 <select id="ts" value={pickSubject} disabled={!pickClass}
                         onChange={(e) => setPickSubject(e.target.value)}>
-                  <option value="">Choose…</option>
+                  <option value="">{bi('Choose…', 'নির্বাচন করুন…', lang)}</option>
                   {offerable.map((x) => (
-                    <option key={x.subjectId} value={x.subjectId}>{x.subjectName}</option>
+                    <option key={x.subjectId} value={x.subjectId}>{subjectDisplayName(x, lang)}</option>
                   ))}
                 </select>
               </div>
-              <button onClick={addPaper} disabled={!pickClass || !pickSubject}>Add paper</button>
+              <button onClick={addPaper} disabled={!pickClass || !pickSubject}>{bi('Add paper', 'বিষয় যোগ করুন', lang)}</button>
             </div>
           </div>
         )}
@@ -653,19 +769,27 @@ export default function Users() {
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={m.active}
                  onChange={(e) => setM({ ...m, active: e.target.checked })} />
-          Can sign in
+          {bi('Can sign in', 'সাইন-ইন করতে পারবেন', lang)}
         </label>
 
-        <button onClick={saveM} disabled={busy}>Save staff access</button>
+        <button onClick={saveM} disabled={busy}>{bi('Save staff access', 'স্টাফ অ্যাক্সেস সংরক্ষণ করুন', lang)}</button>
         <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-          Untick “can sign in” to pause access temporarily, or use <strong>remove</strong> to
-          take someone off this list while keeping their name on past records.
+          {lang === 'bn' ? (
+            <>সাময়িকভাবে প্রবেশ বন্ধ রাখতে “সাইন-ইন করতে পারবেন” টিকটি তুলে দিন, অথবা পুরোনো রেকর্ডে নাম রেখে তালিকা থেকে সরাতে <strong>মুছুন</strong> ব্যবহার করুন।</>
+          ) : (
+            <>Untick “can sign in” to pause access temporarily, or use <strong>remove</strong> to
+              take someone off this list while keeping their name on past records.</>
+          )}
         </p>
       </div>
 
       <div className="card">
-        <h1>Parent access</h1>
-        <h2>{busy ? 'Working…' : `${guardians.length} parent${guardians.length === 1 ? '' : 's'}`}</h2>
+        <h1>{bi('Parent access', 'অভিভাবক অ্যাক্সেস', lang)}</h1>
+        <h2>
+          {busy
+            ? tr('Working…', lang)
+            : bi(`${guardians.length} parent${guardians.length === 1 ? '' : 's'}`, `${fmtNum(guardians.length, lang)} জন অভিভাবক`, lang)}
+        </h2>
 
         {guardians.map((row) => (
           <div className="row" key={row.email}>
@@ -675,64 +799,67 @@ export default function Users() {
             </span>
             <span>
               <span className={row.active ? 'pill' : 'pill none'} style={{ marginRight: 10 }}>
-                {row.studentIds.length} linked
+                {bi(`${row.studentIds.length} linked`, `${fmtNum(row.studentIds.length, lang)} জন যুক্ত`, lang)}
               </span>
-              <button className="link" onClick={() => editGuardian(row)}>edit</button>
+              <button className="link" onClick={() => editGuardian(row)}>{tr('edit', lang)}</button>
               <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
-                      onClick={() => removeParentAccess(row)}>remove</button>
+                      onClick={() => removeParentAccess(row)}>{tr('remove', lang)}</button>
             </span>
           </div>
         ))}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
-            <label htmlFor="ge">Email</label>
+            <label htmlFor="ge">{bi('Email', 'ইমেইল', lang)}</label>
             <input id="ge" autoComplete="off" value={g.email}
                    onChange={(e) => setG({ ...g, email: e.target.value })} />
           </div>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="gn">Name</label>
+            <label htmlFor="gn">{tr('Name', lang)}</label>
             <input id="gn" value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} />
           </div>
         </div>
 
-        <label htmlFor="kid">Children</label>
+        <label htmlFor="kid">{bi('Children', 'সন্তান / শিক্ষার্থীবৃন্দ', lang)}</label>
         {children.map((c) => (
           <div className="row" key={c.studentId}>
             <span style={{ color: 'var(--ink)' }}>
-              {c.fullName}
+              {studentDisplayName(c, lang)}
               <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {c.className} {c.section} · roll {c.rollNo}
+                {trClassName(c.className, lang)} {c.section} · {tr('Roll', lang)} {fmtNum(c.rollNo, lang)}
               </span>
             </span>
-            <button className="link" onClick={() => removeChild(c.studentId)}>remove</button>
+            <button className="link" onClick={() => removeChild(c.studentId)}>{tr('remove', lang)}</button>
           </div>
         ))}
 
-        <input id="kid" placeholder="search a student by name or roll" value={search}
+        <input id="kid" placeholder={bi('search a student by name or roll', 'নাম বা রোল দিয়ে শিক্ষার্থী খুঁজুন', lang)} value={search}
                autoComplete="off" onChange={(e) => setSearch(e.target.value)} />
         {found.map((s) => (
           <div className="row" key={s.studentId}>
             <span style={{ color: 'var(--ink)' }}>
-              {s.fullName}
+              {studentDisplayName(s, lang)}
               <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {s.className} {s.section} · roll {s.rollNo}
+                {trClassName(s.className, lang)} {s.section} · {tr('Roll', lang)} {fmtNum(s.rollNo, lang)}
               </span>
             </span>
-            <button className="link" onClick={() => addChild(s)}>add</button>
+            <button className="link" onClick={() => addChild(s)}>{tr('Add', lang)}</button>
           </div>
         ))}
 
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
           <input type="checkbox" style={{ width: 'auto' }} checked={g.active}
                  onChange={(e) => setG({ ...g, active: e.target.checked })} />
-          Can sign in
+          {bi('Can sign in', 'সাইন-ইন করতে পারবেন', lang)}
         </label>
 
-        <button onClick={saveG} disabled={busy}>Save parent access</button>
+        <button onClick={saveG} disabled={busy}>{bi('Save parent access', 'অভিভাবক অ্যাক্সেস সংরক্ষণ করুন', lang)}</button>
         <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-          A parent sees exactly the children listed here and nothing else — the list on
-          this record is the only thing that decides it.
+          {bi(
+            'A parent sees exactly the children listed here and nothing else — the list on this record is the only thing that decides it.',
+            'একজন অভিভাবক কেবল এখানে যুক্ত শিক্ষার্থীর তথ্যই দেখতে পারবেন, আর কিছু নয় — এই তালিকাই তা নির্ধারণ করে।',
+            lang,
+          )}
         </p>
         {problem && <div className="err">{problem}</div>}
       </div>

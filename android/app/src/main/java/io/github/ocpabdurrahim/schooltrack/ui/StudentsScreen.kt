@@ -68,6 +68,7 @@ import io.github.ocpabdurrahim.schooltrack.data.UNSET_FILTER
 import io.github.ocpabdurrahim.schooltrack.data.activeFilterCount
 import io.github.ocpabdurrahim.schooltrack.data.attendanceTotals
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudentInClass
+import io.github.ocpabdurrahim.schooltrack.data.classLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.filterOptionsFor
 import io.github.ocpabdurrahim.schooltrack.data.filterStudents
 import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
@@ -145,7 +146,7 @@ fun StudentsScreen(
                 selected = access.managedClassesFor(loaded) { it.classTeacher }.firstOrNull()
             }
         } catch (_: Exception) {
-            problem = "Could not read the class list."
+            problem = AppI18n.bi("Could not read the class list.", "শ্রেণির তালিকা পড়া যায়নি।", lang)
         }
         schoolSettings = runCatching { admin.getSettings() }.getOrNull()
         activeSession = archiveSession ?: normalizeSessionYear(schoolSettings?.sessionLabel, "")
@@ -199,7 +200,7 @@ fun StudentsScreen(
                 loadedRows
             }
         } catch (_: Exception) {
-            problem = "Could not search the students."
+            problem = AppI18n.bi("Could not search the students.", "শিক্ষার্থী খোঁজা যায়নি।", lang)
         }
         busy = false
     }
@@ -208,8 +209,8 @@ fun StudentsScreen(
     val rows = remember(allRows, filters) { filterStudents(allRows, filters) }
     val filterCount = activeFilterCount(filters)
     val narrowed = filterCount > 0 || filters.text.isNotBlank()
-    val subjectNames = remember(subjects) {
-        subjects.associate { it.subjectId to it.subjectName }
+    val subjectNames = remember(subjects, lang) {
+        subjects.associate { it.subjectId to AppI18n.subjectDisplayName(it.subjectName, it.subjectNameBn, lang) }
     }
 
     // Attendance, once there is a section to fetch it for: one query for the
@@ -269,7 +270,9 @@ fun StudentsScreen(
         ) {
             add(selectedValue to labelFor(selectedValue))
         }
-        if (choices.hasUnset || selectedValue == UNSET_FILTER) add(UNSET_FILTER to "Not set")
+        if (choices.hasUnset || selectedValue == UNSET_FILTER) {
+            add(UNSET_FILTER to AppI18n.bi("Not set", "নির্ধারিত নয়", lang))
+        }
     }
 
     val showSession = options.sessions.hasChoices() || filters.session.isNotEmpty()
@@ -283,7 +286,15 @@ fun StudentsScreen(
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (archiveSession != null) "Students · Session $archiveSession" else "Students",
+                if (archiveSession != null) {
+                    AppI18n.bi(
+                        "Students · Session $archiveSession",
+                        "শিক্ষার্থী · শিক্ষাবর্ষ ${AppI18n.fmtNum(archiveSession, lang)}",
+                        lang,
+                    )
+                } else {
+                    AppI18n.tr("Students", lang)
+                },
                 style = MaterialTheme.typography.headlineSmall,
             )
             Spacer(Modifier.weight(1f))
@@ -291,15 +302,15 @@ fun StudentsScreen(
                 access == null || !access.isClassTeacherRole ||
                     access.managedClassesFor(classes) { it.classTeacher }.isNotEmpty()
                 )
-            if (showAdd) TextButton(onClick = onAdd!!) { Text("Add") }
-            TextButton(onClick = onBack) { Text("Back") }
+            if (showAdd) TextButton(onClick = onAdd!!) { Text(AppI18n.tr("Add", lang)) }
+            TextButton(onClick = onBack) { Text(AppI18n.tr("Back", lang)) }
         }
         headerContent?.invoke()
 
         OutlinedTextField(
             value = filters.text,
             onValueChange = { filters = filters.copy(text = it) },
-            label = { Text("Name, roll or registration no.") },
+            label = { Text(AppI18n.bi("Name, roll or registration no.", "নাম, রোল বা রেজিস্ট্রেশন নম্বর", lang)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Text,
@@ -308,29 +319,34 @@ fun StudentsScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         )
 
+        val allSectionsLabel = AppI18n.bi(
+            if (isClassTeacherOnly) "All my sections" else "All sections",
+            if (isClassTeacherOnly) "আমার সব শাখা" else "সব শাখা",
+            lang,
+        )
         ExposedDropdownMenuBox(
             expanded = expanded,
             onExpandedChange = { expanded = !expanded },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
             OutlinedTextField(
-                value = selected?.displayName ?: if (isClassTeacherOnly) "All my sections" else "All sections",
+                value = selected?.let { classLabelFor(it.displayName, lang) } ?: allSectionsLabel,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Section") },
+                label = { Text(AppI18n.tr("Section", lang)) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                 modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
             )
             ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                 if (!isClassTeacherOnly || managedClasses.size > 1) {
                     DropdownMenuItem(
-                        text = { Text(if (isClassTeacherOnly) "All my sections" else "All sections") },
+                        text = { Text(allSectionsLabel) },
                         onClick = { selected = null; expanded = false },
                     )
                 }
                 managedClasses.forEach { c ->
                     DropdownMenuItem(
-                        text = { Text(c.displayName) },
+                        text = { Text(classLabelFor(c.displayName, lang)) },
                         onClick = { selected = c; expanded = false },
                     )
                 }
@@ -344,23 +360,41 @@ fun StudentsScreen(
             FilterChip(
                 selected = !thisYear,
                 onClick = { thisYear = false },
-                label = { Text(archiveSession?.let { "Dec $it" } ?: "This month") },
+                label = {
+                    Text(
+                        archiveSession?.let {
+                            AppI18n.bi("Dec $it", "ডিসেম্বর ${AppI18n.fmtNum(it, lang)}", lang)
+                        } ?: AppI18n.bi("This month", "এই মাস", lang),
+                    )
+                },
             )
             FilterChip(
                 selected = thisYear,
                 onClick = { thisYear = true },
-                label = { Text(archiveSession?.let { "Full $it" } ?: "This year") },
+                label = {
+                    Text(
+                        archiveSession?.let {
+                            AppI18n.bi("Full $it", "পূর্ণ ${AppI18n.fmtNum(it, lang)}", lang)
+                        } ?: AppI18n.bi("This year", "এই বছর", lang),
+                    )
+                },
             )
             FilterChip(
                 selected = showFilters || filterCount > 0,
                 onClick = { showFilters = !showFilters },
                 label = {
-                    Text(if (filterCount > 0) "Filters ($filterCount)" else "Filters")
+                    Text(
+                        if (filterCount > 0) {
+                            AppI18n.bi("Filters ($filterCount)", "ফিল্টার (${AppI18n.fmtNum(filterCount, lang)})", lang)
+                        } else {
+                            AppI18n.tr("Filter", lang)
+                        },
+                    )
                 },
             )
             if (narrowed) {
                 TextButton(onClick = { filters = StudentFilters() }) {
-                    Text("Clear")
+                    Text(AppI18n.tr("Clear", lang))
                 }
             }
         }
@@ -369,38 +403,57 @@ fun StudentsScreen(
             Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                 if (showSession) {
                     Picker(
-                        "Session",
-                        choiceList(options.sessions, "Any session", filters.session),
+                        AppI18n.tr("Session", lang),
+                        choiceList(
+                            options.sessions,
+                            AppI18n.bi("Any session", "যেকোনো শিক্ষাবর্ষ", lang),
+                            filters.session,
+                        ) { AppI18n.fmtNum(it, lang) },
                         filters.session,
                     ) { filters = filters.copy(session = it) }
                 }
                 if (showGroup) {
                     Picker(
-                        "Group",
-                        choiceList(options.groups, "Any group", filters.group),
+                        AppI18n.tr("Group", lang),
+                        choiceList(
+                            options.groups,
+                            AppI18n.bi("Any group", "যেকোনো বিভাগ", lang),
+                            filters.group,
+                        ) { AppI18n.tr(it, lang) },
                         filters.group,
                     ) { filters = filters.copy(group = it) }
                 }
                 if (showGender) {
                     Picker(
-                        "Sex",
-                        choiceList(options.genders, "Any", filters.gender) { sexLabel(it) },
+                        AppI18n.tr("Gender", lang),
+                        choiceList(
+                            options.genders,
+                            AppI18n.bi("Any", "যেকোনো", lang),
+                            filters.gender,
+                        ) {
+                            val lbl = sexLabel(it)
+                            AppI18n.bi(lbl, when (lbl) { "Male" -> "ছাত্র"; "Female" -> "ছাত্রী"; else -> lbl }, lang)
+                        },
                         filters.gender,
                     ) { filters = filters.copy(gender = it) }
                 }
                 if (showReligion) {
                     Picker(
-                        "Religion",
-                        choiceList(options.religions, "Any religion", filters.religion),
+                        AppI18n.tr("Religion", lang),
+                        choiceList(
+                            options.religions,
+                            AppI18n.bi("Any religion", "যেকোনো ধর্ম", lang),
+                            filters.religion,
+                        ) { AppI18n.tr(it, lang) },
                         filters.religion,
                     ) { filters = filters.copy(religion = it) }
                 }
                 if (showOptional) {
                     Picker(
-                        "4th subject",
+                        AppI18n.bi("4th subject", "৪র্থ বিষয়", lang),
                         choiceList(
                             options.optionals,
-                            "Any 4th subject",
+                            AppI18n.bi("Any 4th subject", "যেকোনো ৪র্থ বিষয়", lang),
                             filters.optionalSubjectId,
                         ) { subjectNames[it] ?: it },
                         filters.optionalSubjectId,
@@ -408,22 +461,38 @@ fun StudentsScreen(
                 }
                 if (showPrivilege) {
                     Picker(
-                        "Fee privilege",
-                        choiceList(options.privileges, "Any privilege", filters.privilege),
+                        AppI18n.bi("Fee privilege", "বেতন সুবিধা", lang),
+                        choiceList(
+                            options.privileges,
+                            AppI18n.bi("Any privilege", "যেকোনো সুবিধা", lang),
+                            filters.privilege,
+                        ) { AppI18n.tr(it, lang) },
                         filters.privilege,
                     ) { filters = filters.copy(privilege = it) }
                 }
                 if (showBlood) {
                     Picker(
-                        "Blood group",
-                        choiceList(options.bloodGroups, "Any blood group", filters.bloodGroup),
+                        AppI18n.bi("Blood group", "রক্তের গ্রুপ", lang),
+                        choiceList(
+                            options.bloodGroups,
+                            AppI18n.bi("Any blood group", "যেকোনো রক্তের গ্রুপ", lang),
+                            filters.bloodGroup,
+                        ),
                         filters.bloodGroup,
                     ) { filters = filters.copy(bloodGroup = it) }
                 }
                 FilterChip(
                     selected = includeLeft,
                     onClick = { includeLeft = !includeLeft },
-                    label = { Text("Include Pending / Left on TC students") },
+                    label = {
+                        Text(
+                            AppI18n.bi(
+                                "Include Pending / Left on TC students",
+                                "অপেক্ষমাণ / টিসি নেওয়া শিক্ষার্থীসহ দেখান",
+                                lang,
+                            ),
+                        )
+                    },
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -431,11 +500,19 @@ fun StudentsScreen(
 
         Text(
             when {
-                busy -> "Searching…"
+                busy -> AppI18n.bi("Searching…", "খোঁজা হচ্ছে…", lang)
                 problem.isNotEmpty() -> problem
-                rows.isEmpty() -> "No student matched."
-                narrowed -> "${rows.size} of ${allRows.size} student(s)"
-                else -> "${rows.size} student(s)"
+                rows.isEmpty() -> AppI18n.bi("No student matched.", "কোনো শিক্ষার্থী পাওয়া যায়নি।", lang)
+                narrowed -> AppI18n.bi(
+                    "${rows.size} of ${allRows.size} student(s)",
+                    "${AppI18n.fmtNum(allRows.size, lang)} জনের মধ্যে ${AppI18n.fmtNum(rows.size, lang)} জন শিক্ষার্থী",
+                    lang,
+                )
+                else -> AppI18n.bi(
+                    "${rows.size} student(s)",
+                    "${AppI18n.fmtNum(rows.size, lang)} জন শিক্ষার্থী",
+                    lang,
+                )
             },
             style = MaterialTheme.typography.bodyMedium,
             color = if (problem.isNotEmpty()) MaterialTheme.colorScheme.error
@@ -506,7 +583,11 @@ fun StudentsScreen(
                                         lang,
                                     )
                                 } catch (_: Exception) {
-                                    problem = "Could not save some Bangla names."
+                                    problem = AppI18n.bi(
+                                        "Could not save some Bangla names.",
+                                        "কিছু বাংলা নাম সংরক্ষণ করা যায়নি।",
+                                        lang,
+                                    )
                                 }
                                 bnSaving = false
                             }
@@ -596,7 +677,7 @@ fun StudentsScreen(
                             ?: AppI18n.transliterateNameToBn(s.fullName)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                s.fullName + if (enrollStatus != "Running") "  ($enrollStatus)" else "",
+                                s.fullName + if (enrollStatus != "Running") "  (${AppI18n.tr(enrollStatus, lang)})" else "",
                                 Modifier.weight(1.05f),
                                 style = MaterialTheme.typography.bodyLarge,
                             )
@@ -626,14 +707,18 @@ fun StudentsScreen(
                             .let { id -> if (id.isNotEmpty()) subjectNames[id] ?: id else "" }
                         val bg = s.bloodGroup?.trim()?.uppercase().orEmpty()
                         val sess = s.session?.trim().orEmpty()
+                        val sexTxt = sex.ifEmpty { null }?.let {
+                            val lbl = sexLabel(it)
+                            AppI18n.bi(lbl, when (lbl) { "Male" -> "ছাত্র"; "Female" -> "ছাত্রী"; else -> lbl }, lang)
+                        }
                         val meta = listOfNotNull(
-                            formatClassLabel(s.className, s.section),
-                            sess.ifEmpty { null }?.let { "Session $it" },
-                            grp.ifEmpty { null },
-                            sex.ifEmpty { null }?.let { sexLabel(it) },
-                            rel.ifEmpty { null },
-                            if (opt.isNotEmpty()) "4th: $opt" else null,
-                            if (priv != "Regular") priv else null,
+                            classLabelFor(formatClassLabel(s.className, s.section), lang),
+                            sess.ifEmpty { null }?.let { AppI18n.tr("Session $it", lang) },
+                            grp.ifEmpty { null }?.let { AppI18n.tr(it, lang) },
+                            sexTxt,
+                            rel.ifEmpty { null }?.let { AppI18n.tr(it, lang) },
+                            if (opt.isNotEmpty()) "${AppI18n.bi("4th", "৪র্থ", lang)}: $opt" else null,
+                            if (priv != "Regular") AppI18n.tr(priv, lang) else null,
                             bg.ifEmpty { null },
                         ).joinToString("  ·  ")
                         Text(
@@ -657,20 +742,35 @@ fun StudentsScreen(
                             when {
                                 selected == null -> Unit
                                 t == null -> Unit
-                                pc == null -> add("register not taken" to false)
+                                pc == null -> add(AppI18n.bi("register not taken", "হাজিরা নেওয়া হয়নি", lang) to false)
                                 // The count as well as the percentage: nobody
                                 // should have to guess what it is a
                                 // percentage OF.
                                 else -> add(
-                                    "present " + percent(pc) +
-                                        " (" + t.present + " of " + t.marked +
-                                        (if (t.marked == 1) " day)" else " days)") to
-                                        (pc < 70),
+                                    AppI18n.bi(
+                                        "present ${percent(pc)} (${t.present} of ${t.marked} day${if (t.marked == 1) "" else "s"})",
+                                        "উপস্থিত ${AppI18n.fmtNum(percent(pc), lang)} (${AppI18n.fmtNum(t.marked, lang)} দিনের মধ্যে ${AppI18n.fmtNum(t.present, lang)} দিন)",
+                                        lang,
+                                    ) to (pc < 70),
                                 )
                             }
                             if (d != null) {
-                                add("paid " + money(d.paid) to false)
-                                if (d.due > 0) add("due " + money(d.due) to true)
+                                add(
+                                    AppI18n.bi(
+                                        "paid ${money(d.paid)}",
+                                        "পরিশোধিত ৳${AppI18n.fmtNum(money(d.paid), lang)}",
+                                        lang,
+                                    ) to false,
+                                )
+                                if (d.due > 0) {
+                                    add(
+                                        AppI18n.bi(
+                                            "due ${money(d.due)}",
+                                            "বকেয়া ৳${AppI18n.fmtNum(money(d.due), lang)}",
+                                            lang,
+                                        ) to true,
+                                    )
+                                }
                             }
                         }
                         if (pieces.isNotEmpty()) {
@@ -692,7 +792,7 @@ fun StudentsScreen(
                         access == null || access.canEditStudentInClass(s.classId, rowTeacher)
                         )
                     if (canEditThis) {
-                        TextButton(onClick = { onEdit!!(s.studentId) }) { Text("Edit") }
+                        TextButton(onClick = { onEdit!!(s.studentId) }) { Text(AppI18n.tr("Edit", lang)) }
                     }
                     Text("›", style = MaterialTheme.typography.titleLarge)
                 }
@@ -710,6 +810,7 @@ fun ChildrenScreen(
     onBack: () -> Unit,
     people: PeopleRepository = remember { PeopleRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     var rows by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var problem by remember { mutableStateOf("") }
@@ -719,22 +820,30 @@ fun ChildrenScreen(
         try {
             rows = studentIds.mapNotNull { people.getStudent(it) }
             if (rows.isEmpty() && studentIds.isNotEmpty()) {
-                problem = "Those student records could not be read."
+                problem = AppI18n.bi(
+                    "Those student records could not be read.",
+                    "শিক্ষার্থীদের তথ্য পড়া যায়নি।",
+                    lang,
+                )
             }
         } catch (_: Exception) {
-            problem = "Those student records could not be read."
+            problem = AppI18n.bi(
+                "Those student records could not be read.",
+                "শিক্ষার্থীদের তথ্য পড়া যায়নি।",
+                lang,
+            )
         }
         busy = false
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("My children", style = MaterialTheme.typography.headlineSmall)
+            Text(AppI18n.tr("My children", lang), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text("Back") }
+            TextButton(onClick = onBack) { Text(AppI18n.tr("Back", lang)) }
         }
 
-        if (busy) Text("Loading…", modifier = Modifier.padding(top = 16.dp))
+        if (busy) Text(AppI18n.tr("Loading…", lang), modifier = Modifier.padding(top = 16.dp))
         if (problem.isNotEmpty()) {
             Text(
                 problem,
@@ -754,9 +863,13 @@ fun ChildrenScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column {
-                        Text(s.fullName, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            formatClassLabel(s.className, s.section) + "  ·  Roll " + s.rollNo,
+                            AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            classLabelFor(formatClassLabel(s.className, s.section), lang) +
+                                "  ·  ${AppI18n.tr("Roll", lang)} ${AppI18n.fmtNum(s.rollNo, lang)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

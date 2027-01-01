@@ -78,6 +78,7 @@ fun QuickByStudentBody(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var activeSession by remember { mutableStateOf(java.time.Year.now().value.toString()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
@@ -112,7 +113,7 @@ fun QuickByStudentBody(
             classId = access.classesFor(classes) { it.classId }
                 .firstOrNull()?.classId.orEmpty()
         } catch (_: Exception) {
-            problem = "Could not read the exams."
+            problem = AppI18n.bi("Could not read the exams.", "পরীক্ষাগুলো লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -122,13 +123,28 @@ fun QuickByStudentBody(
         try {
             students = people.findStudents(classId, "")
         } catch (_: Exception) {
-            problem = "Could not read the roll."
+            problem = AppI18n.bi("Could not read the roll.", "শিক্ষার্থীদের রোল তালিকা লোড করা যায়নি।", lang)
         }
     }
 
     val exam = exams.firstOrNull { it.examId == examId }
     val lockReason = examEntryLockReason(exam, activeSession)
-    val lockMessage = examLockMessage(exam, activeSession)
+    val lockMessage = when (lockReason) {
+        ExamEntryLock.PUBLISHED -> AppI18n.bi(
+            "This exam is published. Mark entry fields are hidden until an administrator unpublishes it.",
+            "এই পরীক্ষাটি প্রকাশিত হয়েছে। অ্যাডমিন প্রকাশনা বাতিল না করা পর্যন্ত নম্বর এন্ট্রির ঘরগুলো বন্ধ থাকবে।",
+            lang,
+        )
+        ExamEntryLock.PAST_SESSION -> {
+            val active = normalizeSessionYear(activeSession, "")
+            AppI18n.bi(
+                "${exam?.examName.orEmpty()} ${exam?.examYear.orEmpty()} belongs to a past session (active session is $active). Mark entry fields are hidden for past sessions.",
+                "${AppI18n.trExamName("${exam?.examName.orEmpty()} ${exam?.examYear.orEmpty()}", lang)} পূর্ববর্তী শিক্ষাবর্ষের পরীক্ষা (বর্তমান শিক্ষাবর্ষ ${AppI18n.fmtNum(active, lang)})। পূর্ববর্তী শিক্ষাবর্ষের নম্বর এন্ট্রি বন্ধ রাখা হয়েছে।",
+                lang,
+            )
+        }
+        null -> null
+    }
     val section = classes.firstOrNull { it.classId == classId }
     val myClasses = access.classesFor(classes) { it.classId }
     /**
@@ -142,11 +158,15 @@ fun QuickByStudentBody(
     ) { it.subjectId }
 
     suspend fun open(wanted: String) {
-        val found = students.firstOrNull { it.rollNo.toString() == wanted.trim() }
+        val wantedNorm = AppI18n.normalizeBanglaDigits(wanted.trim())
+        val found = students.firstOrNull { it.rollNo.toString() == wantedNorm }
         if (found == null) {
             student = null
-            problem = "No roll " + wanted.trim() + " in " +
-                (section?.displayName ?: "this section") + "."
+            problem = AppI18n.bi(
+                "No roll ${wanted.trim()} in ${section?.displayName ?: "this section"}.",
+                "${section?.let { AppI18n.trClassName(it.displayName, lang) } ?: "এই শাখায়"} রোল ${AppI18n.fmtNum(wantedNorm, lang)} পাওয়া যায়নি।",
+                lang,
+            )
             return
         }
         busy = true; problem = ""; note = ""
@@ -158,7 +178,7 @@ fun QuickByStudentBody(
                 s.subjectId to typedFrom(got?.marks, got?.parts, got?.absent ?: false)
             }
         } catch (_: Exception) {
-            problem = "Could not read that student's marks."
+            problem = AppI18n.bi("Could not read that student's marks.", "এই শিক্ষার্থীর নম্বর লোড করা যায়নি।", lang)
         }
         busy = false
     }
@@ -180,32 +200,39 @@ fun QuickByStudentBody(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Picker(
-                    "Exam",
+                    AppI18n.bi("Exam", "পরীক্ষা", lang),
                     exams.map { e ->
                         val lock = examEntryLockReason(e, activeSession)
                         val suffix = when (lock) {
-                            ExamEntryLock.PUBLISHED -> " (published)"
-                            ExamEntryLock.PAST_SESSION -> " (past session)"
+                            ExamEntryLock.PUBLISHED -> " (${AppI18n.bi("published", "প্রকাশিত", lang)})"
+                            ExamEntryLock.PAST_SESSION -> " (${AppI18n.bi("past session", "পূর্ববর্তী শিক্ষাবর্ষ", lang)})"
                             null -> ""
                         }
-                        e.examId to (e.examName + " " + e.examYear + suffix)
+                        e.examId to (AppI18n.trExamName("${e.examName} ${e.examYear}", lang) + suffix)
                     },
                     examId,
                 ) {
                     focusLock.clear()
                     examId = it; student = null; roll = ""
                 }
-                Picker("Section", myClasses.map { it.classId to it.displayName }, classId) {
+                Picker(
+                    AppI18n.bi("Section", "শাখা", lang),
+                    myClasses.map { it.classId to AppI18n.trClassName(it.displayName, lang) },
+                    classId,
+                ) {
                     focusLock.clear()
                     classId = it; student = null
                 }
                 if (!access.hasPapers) {
                     Problem(
-                        "No papers have been given to you yet. An administrator " +
-                            "decides which are yours on “Who can sign in”.",
+                        AppI18n.bi(
+                            "No papers have been given to you yet. An administrator " +
+                                "decides which are yours on “Who can sign in”.",
+                            "আপনাকে এখনো কোনো বিষয় বরাদ্দ দেওয়া হয়নি। অ্যাডমিন 'ব্যবহারকারী ও অ্যাক্সেস' থেকে আপনার বিষয় নির্ধারণ করে দেবেন।",
+                            lang,
+                        ),
                     )
                 }
-                val lang by AppI18n.lang.collectAsState()
                 if (lockReason == null) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                         Field(
@@ -230,22 +257,27 @@ fun QuickByStudentBody(
 
         val who = student
         if (who != null && lockReason == null) {
-            val sLang by AppI18n.lang.collectAsState()
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "${AppI18n.fmtNum(who.rollNo, sLang)} · ${who.fullName}",
+                        "${AppI18n.fmtNum(who.rollNo, lang)} · ${AppI18n.studentDisplayName(who.fullName, who.fullNameBn, lang)}",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        AppI18n.trClassName(who.className, sLang) +
-                            (who.groupName?.let { " · ${AppI18n.tr(it, sLang)}" } ?: ""),
+                        AppI18n.trClassName(who.className, lang) +
+                            (who.groupName?.let { " · ${AppI18n.tr(it, lang)}" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     if (mySubjects.isEmpty()) {
-                        Problem("No subject is assigned to " + who.className + " yet.")
+                        Problem(
+                            AppI18n.bi(
+                                "No subject is assigned to ${who.className} yet.",
+                                "${AppI18n.trClassName(who.className, lang)}-এর জন্য এখনো কোনো বিষয় নির্ধারিত হয়নি।",
+                                lang,
+                            ),
+                        )
                     }
 
                     val totalBoxes = mySubjects.sumOf { it.components.size.coerceAtLeast(1) }
@@ -266,14 +298,14 @@ fun QuickByStudentBody(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                AppI18n.subjectDisplayName(s.subjectName, s.subjectNameBn, sLang) +
-                                    if (s.isOptional) " (${AppI18n.bi("4th", "৪র্থ", sLang)})" else "",
+                                AppI18n.subjectDisplayName(s.subjectName, s.subjectNameBn, lang) +
+                                    if (s.isOptional) " (${AppI18n.bi("4th", "৪র্থ", lang)})" else "",
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
                                 total?.let {
-                                    "${AppI18n.fmtNum(it.toInt(), sLang)}/${AppI18n.fmtNum(s.fullMarks.toInt(), sLang)}"
+                                    "${AppI18n.fmtNum(it.toInt(), lang)}/${AppI18n.fmtNum(s.fullMarks.toInt(), lang)}"
                                 } ?: "—",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -290,7 +322,11 @@ fun QuickByStudentBody(
                                 val idx = runningIdx++
                                 MarkNumberField(
                                     fieldKey = s.subjectId + ":total",
-                                    label = "out of " + s.fullMarks.toInt(),
+                                    label = AppI18n.bi(
+                                        "out of ${s.fullMarks.toInt()}",
+                                        "পূর্ণমান ${AppI18n.fmtNum(s.fullMarks.toInt(), lang)}",
+                                        lang,
+                                    ),
                                     value = t.marks,
                                     max = s.fullMarks,
                                     enabled = !t.absent && !busy,
@@ -309,7 +345,7 @@ fun QuickByStudentBody(
                                     val idx = runningIdx++
                                     MarkNumberField(
                                         fieldKey = s.subjectId + ":" + c.name,
-                                        label = c.name + " /" + c.max.toInt(),
+                                        label = "${AppI18n.trPart(c.name, lang)} /${AppI18n.fmtNum(c.max.toInt(), lang)}",
                                         value = t.parts[c.name].orEmpty(),
                                         max = c.max,
                                         enabled = !t.absent && !busy,
@@ -339,12 +375,16 @@ fun QuickByStudentBody(
                                     typed = typed + (s.subjectId to t.copy(absent = it))
                                 },
                             )
-                            Text("absent", style = MaterialTheme.typography.bodySmall)
+                            Text(AppI18n.tr("Absent", lang), style = MaterialTheme.typography.bodySmall)
                         }
                         if (grade.failedParts.isNotEmpty()) {
                             Text(
-                                grade.failedParts.joinToString(" and ") +
-                                    " below the pass mark — this subject is F.",
+                                grade.failedParts.joinToString(AppI18n.bi(" and ", " ও ", lang)) { AppI18n.trPart(it, lang) } +
+                                    AppI18n.bi(
+                                        " below the pass mark — this subject is F.",
+                                        " অংশে পাস নম্বরের নিচে — বিষয়টি F।",
+                                        lang,
+                                    ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )
@@ -359,19 +399,35 @@ fun QuickByStudentBody(
                     )
                     if (live.incomplete) {
                         Text(
-                            "Not every subject has a mark yet, so there is no GPA.",
+                            AppI18n.bi(
+                                "Not every subject has a mark yet, so there is no GPA.",
+                                "সব বিষয়ের নম্বর এখনো দেওয়া হয়নি, তাই জিপিএ তৈরি হয়নি।",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (live.failed.isNotEmpty()) {
                         Text(
-                            "Failed " + live.failed.joinToString(", "),
+                            AppI18n.bi(
+                                "Failed ${live.failed.joinToString(", ")}",
+                                "অকৃতকার্য: ${live.failed.joinToString(", ") { AppI18n.subjectDisplayName(it, null, lang) }}",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    if (over) Problem("A mark is above what that part is out of.")
+                    if (over) {
+                        Problem(
+                            AppI18n.bi(
+                                "A mark is above what that part is out of.",
+                                "কোনো একটি নম্বর নির্ধারিত পূর্ণমানের চেয়ে বেশি।",
+                                lang,
+                            ),
+                        )
+                    }
 
                     Row(
                         Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -383,14 +439,21 @@ fun QuickByStudentBody(
                                 return@saver
                             }
                             if (mySubjects.any { overMax(it, typed[it.subjectId] ?: Typed()) }) {
-                                problem = "Fix invalid mark fields before saving."
+                                problem = AppI18n.bi(
+                                    "Fix invalid mark fields before saving.",
+                                    "সংরক্ষণের আগে ভুল নম্বরের ঘরগুলো ঠিক করুন।",
+                                    lang,
+                                )
                                 return@saver
                             }
                             // Checked before the write, so a teacher is told what
                             // is wrong rather than reading the generic refusal.
                             if (mySubjects.any { !access.canEnterMarks(classId, it.subjectId) }) {
-                                problem = "Those papers are not yours to enter. Ask an " +
-                                    "administrator to add them to your papers."
+                                problem = AppI18n.bi(
+                                    "Those papers are not yours to enter. Ask an administrator to add them to your papers.",
+                                    "এই বিষয়গুলোর নম্বর এন্ট্রি করার অনুমতি আপনার নেই। অ্যাডমিনকে আপনার বিষয় তালিকায় যোগ করতে বলুন।",
+                                    lang,
+                                )
                                 return@saver
                             }
                             busy = true; problem = ""; note = ""
@@ -414,8 +477,11 @@ fun QuickByStudentBody(
                                         )
                                     },
                                 )
-                                note = "Roll " + who.rollNo + " saved — " +
-                                    mySubjects.size + " subjects."
+                                note = AppI18n.bi(
+                                    "Roll ${who.rollNo} saved — ${mySubjects.size} subjects.",
+                                    "রোল ${AppI18n.fmtNum(who.rollNo, lang)} সংরক্ষিত হয়েছে — ${AppI18n.fmtNum(mySubjects.size, lang)}-টি বিষয়।",
+                                    lang,
+                                )
                                 if (thenNext) {
                                     val next = students.firstOrNull { it.rollNo > who.rollNo }
                                     student = null
@@ -424,8 +490,11 @@ fun QuickByStudentBody(
                                     if (next != null) open(roll)
                                 }
                             } catch (_: Exception) {
-                                problem = "That save was refused. Only a teacher or the head " +
-                                    "may enter marks."
+                                problem = AppI18n.bi(
+                                    "That save was refused. Only a teacher or the head may enter marks.",
+                                    "সংরক্ষণ করা যায়নি। শুধুমাত্র শিক্ষক বা প্রধান শিক্ষক নম্বর এন্ট্রি করতে পারেন।",
+                                    lang,
+                                )
                             }
                             busy = false
                         }
@@ -433,12 +502,17 @@ fun QuickByStudentBody(
                             enabled = !busy && lockReason == null && !over &&
                                 mySubjects.isNotEmpty(),
                             onClick = { scope.launch { save(false) } },
-                        ) { Text(if (busy) "Saving…" else "Save") }
+                        ) {
+                            Text(
+                                if (busy) AppI18n.tr("Saving…", lang)
+                                else AppI18n.tr("Save", lang),
+                            )
+                        }
                         OutlinedButton(
                             enabled = !busy && lockReason == null && !over &&
                                 mySubjects.isNotEmpty(),
                             onClick = { scope.launch { save(true) } },
-                        ) { Text("Save and next roll") }
+                        ) { Text(AppI18n.bi("Save and next roll", "সংরক্ষণ ও পরবর্তী রোল", lang)) }
                     }
                     if (note.isNotEmpty()) {
                         Text(
@@ -449,7 +523,11 @@ fun QuickByStudentBody(
                         )
                     }
                     Text(
-                        "A blank box is “not entered yet”, not a zero.",
+                        AppI18n.bi(
+                            "A blank box is “not entered yet”, not a zero.",
+                            "খালি ঘর মানে “এখনো নম্বর দেওয়া হয়নি”, শূন্য নয়।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),

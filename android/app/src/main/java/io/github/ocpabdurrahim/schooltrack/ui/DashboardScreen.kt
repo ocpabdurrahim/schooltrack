@@ -71,6 +71,8 @@ import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.SchoolTrackApp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
+import io.github.ocpabdurrahim.schooltrack.data.classLabelFor
 import io.github.ocpabdurrahim.schooltrack.update.UpdateState
 import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
@@ -337,29 +339,46 @@ fun HomeScreen(
                     updateState is UpdateState.Installing
                 )
         ) {
-            SectionCard("APP UPDATE") {
+            SectionCard(AppI18n.bi("APP UPDATE", "অ্যাপ আপডেট", lang)) {
                 when (val st = updateState) {
                     is UpdateState.Downloading -> {
+                        val pct = (st.progress * 100).toInt()
                         Text(
-                            "Downloading SchoolTrack ${st.release.version} (${(st.progress * 100).toInt()}%)…",
+                            AppI18n.bi(
+                                "Downloading SchoolTrack ${st.release.version} ($pct%)…",
+                                "SchoolTrack ${AppI18n.fmtNum(st.release.version, lang)} ডাউনলোড হচ্ছে (${AppI18n.fmtNum(pct, lang)}%)…",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     is UpdateState.Installing -> {
                         Text(
-                            "Installing SchoolTrack ${st.release.version}…",
+                            AppI18n.bi(
+                                "Installing SchoolTrack ${st.release.version}…",
+                                "SchoolTrack ${AppI18n.fmtNum(st.release.version, lang)} ইনস্টল হচ্ছে…",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                     is UpdateState.Ready -> {
                         Text(
-                            "SchoolTrack ${st.release.version} is ready",
+                            AppI18n.bi(
+                                "SchoolTrack ${st.release.version} is ready",
+                                "SchoolTrack ${AppI18n.fmtNum(st.release.version, lang)} প্রস্তুত",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         if (!updater.canInstall()) {
                             Text(
-                                "Allow SchoolTrack to install updates once so updates can install automatically.",
+                                AppI18n.bi(
+                                    "Allow SchoolTrack to install updates once so updates can install automatically.",
+                                    "স্বয়ংক্রিয়ভাবে আপডেট ইনস্টল করতে SchoolTrack-কে একবার অনুমতি দিন।",
+                                    lang,
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Muted,
                                 modifier = Modifier.padding(top = 4.dp),
@@ -367,13 +386,21 @@ fun HomeScreen(
                             Button(
                                 onClick = { updater.openInstallPermissionSettings() },
                                 modifier = Modifier.padding(top = 8.dp),
-                            ) { Text("Allow updates in Settings") }
+                            ) { Text(AppI18n.bi("Allow updates in Settings", "সেটিংসে আপডেট অনুমতি দিন", lang)) }
                         } else {
                             Text(
                                 if (updater.mayInstallSilently()) {
-                                    "Will install automatically in the background when you leave the app."
+                                    AppI18n.bi(
+                                        "Will install automatically in the background when you leave the app.",
+                                        "আপনি অ্যাপ থেকে বের হলে স্বয়ংক্রিয়ভাবে ব্যাকগ্রাউন্ডে ইনস্টল হবে।",
+                                        lang,
+                                    )
                                 } else {
-                                    "Tap Install now once — after that, future updates install automatically."
+                                    AppI18n.bi(
+                                        "Tap Install now once — after that, future updates install automatically.",
+                                        "একবার 'এখনই ইনস্টল করুন' চাপুন — এরপর ভবিষ্যতের আপডেট স্বয়ংক্রিয়ভাবে ইনস্টল হবে।",
+                                        lang,
+                                    )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Muted,
@@ -382,7 +409,7 @@ fun HomeScreen(
                             Button(
                                 onClick = { updater.installNow() },
                                 modifier = Modifier.padding(top = 8.dp),
-                            ) { Text("Install now") }
+                            ) { Text(AppI18n.bi("Install now", "এখনই ইনস্টল করুন", lang)) }
                         }
                     }
                     else -> Unit
@@ -448,34 +475,46 @@ fun HomeScreen(
 
         if (access is Access.Guardian) {
             children?.forEach { (student, month) ->
+                val childName = AppI18n.studentDisplayName(student.fullName, student.fullNameBn, lang)
+                val secPart = student.section.trim().takeIf { it.isNotEmpty() }
+                    ?.let { " - ${AppI18n.fmtNum(it, lang)}" }.orEmpty()
                 SectionCard(
-                    title = student.fullName.uppercase(),
+                    title = if (lang == AppLang.EN) childName.uppercase() else childName,
                     action = {
-                        TextButton(onClick = { onOpenAttendance(student.studentId) }) { Text("Report") }
+                        TextButton(onClick = { onOpenAttendance(student.studentId) }) {
+                            Text(AppI18n.bi("Report", "রিপোর্ট", lang))
+                        }
                     },
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Ring(month.percent?.roundToInt())
                         Spacer(Modifier.width(18.dp))
                         Column(Modifier.weight(1f)) {
-                            Legend("Present", month.present.toString(), Green)
+                            Legend(AppI18n.tr("Present", lang), AppI18n.fmtNum(month.present, lang), Green)
                             Legend(
-                                "Absent",
-                                max(0, month.marked - month.present).toString(),
+                                AppI18n.tr("Absent", lang),
+                                AppI18n.fmtNum(max(0, month.marked - month.present), lang),
                                 Bad,
                             )
                             Text(
-                                "${student.className} - ${student.section} · Roll ${student.rollNo}",
+                                "${AppI18n.trClassName(student.className, lang)}$secPart · ${AppI18n.tr("Roll", lang)} ${AppI18n.fmtNum(student.rollNo, lang)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Muted,
                                 modifier = Modifier.padding(top = 6.dp),
                             )
                             Text(
                                 if (month.marked == 0) {
-                                    "No days marked this month yet."
+                                    AppI18n.bi(
+                                        "No days marked this month yet.",
+                                        "এই মাসে এখনও কোনো দিনের হাজিরা নেওয়া হয়নি।",
+                                        lang,
+                                    )
                                 } else {
-                                    "${month.marked} day${if (month.marked == 1) "" else "s"} " +
-                                        "marked this month."
+                                    AppI18n.bi(
+                                        "${month.marked} day${if (month.marked == 1) "" else "s"} marked this month.",
+                                        "এই মাসে ${AppI18n.fmtNum(month.marked, lang)} দিন হাজিরা নেওয়া হয়েছে।",
+                                        lang,
+                                    )
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Muted,
@@ -490,26 +529,30 @@ fun HomeScreen(
                         TextButton(
                             onClick = { onOpenResults(student.studentId) },
                             contentPadding = PaddingValues(0.dp),
-                        ) { Text("Results") }
+                        ) { Text(AppI18n.tr("Results", lang)) }
                         TextButton(
                             onClick = { onOpenFees(student.studentId) },
                             contentPadding = PaddingValues(0.dp),
-                        ) { Text("Fees") }
+                        ) { Text(AppI18n.tr("Fees", lang)) }
                         TextButton(
                             onClick = { onOpenRoutine(student.classId) },
                             contentPadding = PaddingValues(0.dp),
-                        ) { Text("Routine") }
+                        ) { Text(AppI18n.bi("Routine", "রুটিন", lang)) }
                         TextButton(
                             onClick = { onOpenStudent(student.studentId) },
                             contentPadding = PaddingValues(0.dp),
-                        ) { Text("Student details") }
+                        ) { Text(AppI18n.bi("Student details", "শিক্ষার্থীর তথ্য", lang)) }
                     }
                 }
             }
             if (children?.isEmpty() == true) {
-                SectionCard("MY CHILDREN") {
+                SectionCard(AppI18n.bi("MY CHILDREN", "আমার সন্তানেরা", lang)) {
                     Text(
-                        "No student records are linked to this account yet.",
+                        AppI18n.bi(
+                            "No student records are linked to this account yet.",
+                            "এই অ্যাকাউন্টের সাথে এখনও কোনো শিক্ষার্থীর তথ্য যুক্ত হয়নি।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Muted,
                     )
@@ -537,6 +580,7 @@ private fun Hero(
     today: String,
     access: Access,
 ) {
+    val lang by AppI18n.lang.collectAsState()
     Box(
         Modifier
             .fillMaxWidth()
@@ -569,9 +613,10 @@ private fun Hero(
                         color = Color.White,
                     )
                     Text(
-                        listOf(session, today.takeIf { it.isNotEmpty() }?.let { longDate(it) })
-                            .filter { !it.isNullOrEmpty() }
-                            .joinToString(" · "),
+                        listOfNotNull(
+                            session.takeIf { it.isNotBlank() }?.let { AppI18n.fmtNum(it, lang) },
+                            today.takeIf { it.isNotEmpty() }?.let { fmtLongDate(it, lang) },
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.85f),
                     )
@@ -583,10 +628,13 @@ private fun Hero(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val label = when (access) {
-                    is Access.Staff -> roleLabel(access.role)
-                    is Access.Guardian -> "Guardian · " + access.studentIds.size +
-                        if (access.studentIds.size == 1) " student" else " students"
-                    else -> "No access"
+                    is Access.Staff -> AppI18n.tr(roleLabel(access.role), lang)
+                    is Access.Guardian -> AppI18n.bi(
+                        "Guardian · ${access.studentIds.size} student${if (access.studentIds.size == 1) "" else "s"}",
+                        "অভিভাবক · ${AppI18n.fmtNum(access.studentIds.size, lang)} জন শিক্ষার্থী",
+                        lang,
+                    )
+                    else -> AppI18n.bi("No access", "অনুমতি নেই", lang)
                 }
                 Box(
                     Modifier
@@ -640,9 +688,10 @@ private fun AttendanceToday(
     onOpenRegister: () -> Unit,
     onOpenScan: () -> Unit,
 ) {
+    val lang by AppI18n.lang.collectAsState()
     if (loading) {
-        SectionCard("ATTENDANCE TODAY") {
-            Text("Loading…", style = MaterialTheme.typography.bodyMedium, color = Muted)
+        SectionCard(AppI18n.bi("ATTENDANCE TODAY", "আজকের উপস্থিতি", lang)) {
+            Text(AppI18n.tr("Loading…", lang), style = MaterialTheme.typography.bodyMedium, color = Muted)
         }
         return
     }
@@ -656,8 +705,8 @@ private fun AttendanceToday(
     val unmarked = stats.students?.let { max(0, it - marked) }
 
     SectionCard(
-        title = "ATTENDANCE TODAY",
-        action = { TextButton(onClick = onOpenRegister) { Text("Register") } },
+        title = AppI18n.bi("ATTENDANCE TODAY", "আজকের উপস্থিতি", lang),
+        action = { TextButton(onClick = onOpenRegister) { Text(AppI18n.bi("Register", "হাজিরা খাতা", lang)) } },
     ) {
         if (!stats.takenToday && marked == 0) {
             Box(
@@ -668,14 +717,17 @@ private fun AttendanceToday(
                     .padding(14.dp),
             ) {
                 Text(
-                    "Not taken yet today.",
+                    AppI18n.bi("Not taken yet today.", "আজ এখনও হাজিরা নেওয়া হয়নি।", lang),
                     style = MaterialTheme.typography.bodyMedium,
                     color = Amber,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
             ButtonGrid(
-                listOf("Scan ID cards" to onOpenScan, "Mark the register" to onOpenRegister),
+                listOf(
+                    AppI18n.tr("Scan ID cards", lang) to onOpenScan,
+                    AppI18n.bi("Mark the register", "উপস্থিতি নিন", lang) to onOpenRegister,
+                ),
                 filled = true,
             )
         } else {
@@ -683,12 +735,22 @@ private fun AttendanceToday(
                 Ring(percentOf(present, marked))
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
-                    Legend("Present", present.toString(), Green)
-                    Legend("Absent", absent.toString(), Bad)
-                    if (unmarked != null) Legend("Not marked", unmarked.toString(), Line)
+                    Legend(AppI18n.tr("Present", lang), AppI18n.fmtNum(present, lang), Green)
+                    Legend(AppI18n.tr("Absent", lang), AppI18n.fmtNum(absent, lang), Bad)
+                    if (unmarked != null) {
+                        Legend(
+                            AppI18n.bi("Not marked", "নেওয়া হয়নি", lang),
+                            AppI18n.fmtNum(unmarked, lang),
+                            Line,
+                        )
+                    }
                     if (unmarked != null && unmarked > 0) {
                         Text(
-                            "$unmarked still to mark.",
+                            AppI18n.bi(
+                                "$unmarked still to mark.",
+                                "আরও ${AppI18n.fmtNum(unmarked, lang)} জনের হাজিরা বাকি।",
+                                lang,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = Muted,
                             modifier = Modifier.padding(top = 6.dp),
@@ -703,6 +765,7 @@ private fun AttendanceToday(
 /** A donut. Nothing marked draws no figure at all, rather than a zero. */
 @Composable
 private fun Ring(percent: Int?, diameter: Dp = 112.dp) {
+    val lang by AppI18n.lang.collectAsState()
     val poor = percent != null && percent < 75
     val arc = if (poor) Bad else Green
 
@@ -734,12 +797,12 @@ private fun Ring(percent: Int?, diameter: Dp = 112.dp) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                if (percent == null) "—" else "$percent%",
+                if (percent == null) "—" else "${AppI18n.fmtNum(percent, lang)}%",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = arc,
             )
-            Text("PRESENT", style = MaterialTheme.typography.labelSmall, color = Muted)
+            Text(AppI18n.bi("PRESENT", "উপস্থিত", lang), style = MaterialTheme.typography.labelSmall, color = Muted)
         }
     }
 }
@@ -771,9 +834,9 @@ private fun SchoolFigures(
     onOpenClasses: (() -> Unit)?,
     onOpenReceipts: (() -> Unit)?,
 ) {
+    val figLang by AppI18n.lang.collectAsState()
     // A refused count is left out of the row completely; it is not a zero.
     val figures = buildList {
-        val figLang = AppI18n.current()
         stats?.students?.let { add(Figure(AppI18n.tr("Students", figLang).uppercase(), AppI18n.fmtNum(it, figLang), AppI18n.bi("on the roll", "তালিকাভুক্ত", figLang), onOpenStudents)) }
         stats?.staff?.let { add(Figure(AppI18n.tr("Staff", figLang).uppercase(), AppI18n.fmtNum(it, figLang), AppI18n.bi("teaching and office", "শিক্ষক ও কর্মচারী", figLang), onOpenStaff)) }
         stats?.classes?.let { add(Figure(AppI18n.bi("SECTIONS", "শাখা", figLang), AppI18n.fmtNum(it, figLang), AppI18n.tr("Classes and sections", figLang), onOpenClasses)) }
@@ -794,7 +857,7 @@ private fun SchoolFigures(
     }
     if (figures.isEmpty()) return
 
-    SectionCard(AppI18n.bi("THE SCHOOL", "বিদ্যালয়", AppI18n.current())) {
+    SectionCard(AppI18n.bi("THE SCHOOL", "বিদ্যালয়", figLang)) {
         figures.chunked(2).forEach { row ->
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -814,7 +877,7 @@ private fun StudentDetailsCard(
     loading: Boolean,
     onOpenStudents: () -> Unit,
 ) {
-    val lang = AppI18n.current()
+    val lang by AppI18n.lang.collectAsState()
     if (loading) {
         SectionCard(AppI18n.bi("STUDENT DETAILS", "শিক্ষার্থীদের বিবরণ", lang)) {
             Text(AppI18n.tr("Loading…", lang), style = MaterialTheme.typography.bodyMedium, color = Muted)
@@ -1042,9 +1105,10 @@ private fun FigureCard(figure: Figure, modifier: Modifier = Modifier) {
 
 @Composable
 private fun TrendCard(days: List<TrendDay>, today: String) {
+    val lang by AppI18n.lang.collectAsState()
     val summary = trendSummary(days)
 
-    SectionCard("LAST SEVEN DAYS") {
+    SectionCard(AppI18n.bi("LAST SEVEN DAYS", "গত সাত দিন", lang)) {
         Row(
             Modifier.fillMaxWidth().height(120.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1058,7 +1122,7 @@ private fun TrendCard(days: List<TrendDay>, today: String) {
                 ) {
                     if (d.kind == DayKind.WORKING && d.percent != null) {
                         Text(
-                            "${d.percent}%",
+                            "${AppI18n.fmtNum(d.percent, lang)}%",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = InkSoft,
@@ -1086,13 +1150,13 @@ private fun TrendCard(days: List<TrendDay>, today: String) {
                             .background(colour),
                     )
                     Text(
-                        shortWeekday(d.date),
+                        AppI18n.trDay(shortWeekday(d.date), lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = InkSoft,
                         modifier = Modifier.padding(top = 5.dp),
                     )
                     Text(
-                        d.date.takeLast(2),
+                        AppI18n.fmtNum(d.date.takeLast(2), lang),
                         style = MaterialTheme.typography.labelSmall,
                         color = Muted,
                     )
@@ -1102,15 +1166,28 @@ private fun TrendCard(days: List<TrendDay>, today: String) {
 
         Text(
             if (summary.average == null) {
-                "Nothing has been marked in the last seven days."
+                AppI18n.bi(
+                    "Nothing has been marked in the last seven days.",
+                    "গত সাত দিনে কোনো উপস্থিতি নেওয়া হয়নি।",
+                    lang,
+                )
             } else {
-                "${summary.average}% present across ${summary.taken} of " +
-                    "${summary.working} working day${if (summary.working == 1) "" else "s"}" +
-                    if (summary.missed.isEmpty()) {
-                        ""
-                    } else {
-                        " · nothing marked on " + summary.missed.joinToString(", ") { it.takeLast(2) }
-                    }
+                AppI18n.bi(
+                    "${summary.average}% present across ${summary.taken} of " +
+                        "${summary.working} working day${if (summary.working == 1) "" else "s"}" +
+                        if (summary.missed.isEmpty()) {
+                            ""
+                        } else {
+                            " · nothing marked on " + summary.missed.joinToString(", ") { it.takeLast(2) }
+                        },
+                    "গত ${AppI18n.fmtNum(summary.working, lang)} কার্যদিবসের মধ্যে ${AppI18n.fmtNum(summary.taken, lang)} দিনে উপস্থিতি ${AppI18n.fmtNum(summary.average, lang)}%" +
+                        if (summary.missed.isEmpty()) {
+                            ""
+                        } else {
+                            " · হাজিরা নেওয়া হয়নি: " + summary.missed.joinToString(", ") { AppI18n.fmtNum(it.takeLast(2), lang) }
+                        },
+                    lang,
+                )
             },
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
@@ -1124,35 +1201,68 @@ private fun shortWeekday(date: String): String =
         .dayOfWeek
         .getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK)
 
+private fun fmtLongDate(date: String, lang: AppLang): String {
+    if (lang == AppLang.EN) return longDate(date)
+    val d = runCatching { java.time.LocalDate.parse(date) }.getOrNull() ?: return date
+    val dayBn = AppI18n.trDay(d.dayOfWeek.name, AppLang.BN)
+    val monthBn = MONTH_BN.getOrElse(d.monthValue - 1) { "" }
+    return "$dayBn, ${AppI18n.fmtNum(d.dayOfMonth, lang)} $monthBn ${AppI18n.fmtNum(d.year, lang)}"
+}
+
+private fun fmtLongMonth(month: String, lang: AppLang): String {
+    if (lang == AppLang.EN) return longMonth(month).uppercase()
+    val d = runCatching { java.time.LocalDate.parse("$month-01") }.getOrNull() ?: return month
+    val monthBn = MONTH_BN.getOrElse(d.monthValue - 1) { "" }
+    return "$monthBn ${AppI18n.fmtNum(d.year, lang)}"
+}
+
+private val MONTH_BN = listOf(
+    "জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন",
+    "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর",
+)
+
 /* -------------------------------------------------------------------------
    money
    ------------------------------------------------------------------------- */
 
 @Composable
 private fun MoneyCard(cash: MoneySnapshot, onOpen: (Screen) -> Unit) {
+    val lang by AppI18n.lang.collectAsState()
     val scale = max(cash.collectedMonth, cash.spentMonth ?: 0.0)
 
     SectionCard(
-        title = longMonth(cash.month).uppercase(),
-        action = { TextButton(onClick = { onOpen(Screen.IncomeExpense) }) { Text("Full report") } },
+        title = fmtLongMonth(cash.month, lang),
+        action = {
+            TextButton(onClick = { onOpen(Screen.IncomeExpense) }) {
+                Text(AppI18n.bi("Full report", "সম্পূর্ণ হিসাব", lang))
+            }
+        },
     ) {
-        MoneyLine("Collected", cash.collectedMonth, scale, Green)
-        cash.spentMonth?.let { MoneyLine("Spent", it, scale, Amber) }
+        MoneyLine(AppI18n.bi("Collected", "আদায়", lang), cash.collectedMonth, scale, Green, lang)
+        cash.spentMonth?.let { MoneyLine(AppI18n.bi("Spent", "ব্যয়", lang), it, scale, Amber, lang) }
         cash.net?.let {
             Row(
                 Modifier.fillMaxWidth().padding(top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Net", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "collected, not charged — dues are not income",
+                        AppI18n.bi("Net", "নিট", lang),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        AppI18n.bi(
+                            "collected, not charged — dues are not income",
+                            "আদায়কৃত অর্থ, ধার্যকৃত নয় — বকেয়া আয় হিসেবে গণ্য নয়",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                     )
                 }
                 Text(
-                    money(it),
+                    AppI18n.fmtNum(money(it), lang),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (it >= 0) Green else Bad,
@@ -1162,7 +1272,7 @@ private fun MoneyCard(cash: MoneySnapshot, onOpen: (Screen) -> Unit) {
 
         if (cash.latest.isNotEmpty()) {
             Text(
-                "LATEST RECEIPTS",
+                AppI18n.bi("LATEST RECEIPTS", "সর্বশেষ রসিদসমূহ", lang),
                 style = MaterialTheme.typography.labelSmall,
                 color = Muted,
                 modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
@@ -1177,18 +1287,18 @@ private fun MoneyCard(cash: MoneySnapshot, onOpen: (Screen) -> Unit) {
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            p.studentName,
+                            AppI18n.studentDisplayName(p.studentName, null, lang),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "${p.classLabel} · Roll ${p.rollNo} · ${p.paymentDate}",
+                            "${classLabelFor(p.classLabel, lang)} · ${AppI18n.tr("Roll", lang)} ${AppI18n.fmtNum(p.rollNo, lang)} · ${AppI18n.fmtNum(p.paymentDate, lang)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = Muted,
                         )
                     }
                     Text(
-                        money(p.totalAmount),
+                        AppI18n.fmtNum(money(p.totalAmount), lang),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1199,7 +1309,7 @@ private fun MoneyCard(cash: MoneySnapshot, onOpen: (Screen) -> Unit) {
 }
 
 @Composable
-private fun MoneyLine(label: String, amount: Double, scale: Double, colour: Color) {
+private fun MoneyLine(label: String, amount: Double, scale: Double, colour: Color, lang: AppLang) {
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1226,7 +1336,7 @@ private fun MoneyLine(label: String, amount: Double, scale: Double, colour: Colo
         }
         Spacer(Modifier.width(14.dp))
         Text(
-            money(amount),
+            AppI18n.fmtNum(money(amount), lang),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = colour,
@@ -1356,6 +1466,7 @@ private fun AskForAccess(
     email: String,
     requests: JoinRequestRepository = remember { JoinRequestRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     val scope = rememberCoroutineScope()
     var asked by remember { mutableStateOf(false) }
     var mine by remember { mutableStateOf<JoinRequest?>(null) }
@@ -1378,28 +1489,45 @@ private fun AskForAccess(
     val waiting = mine?.status == "PENDING"
     val turnedDown = mine?.status == "DECLINED"
 
-    SectionCard(if (waiting) "WAITING FOR APPROVAL" else "NO ACCESS RECORD") {
+    SectionCard(
+        if (waiting) AppI18n.bi("WAITING FOR APPROVAL", "অনুমোদনের অপেক্ষায়", lang)
+        else AppI18n.bi("NO ACCESS RECORD", "অনুমতির রেকর্ড নেই", lang),
+    ) {
         if (waiting) {
             Text(
-                "Your request has been passed to the school office. Until an " +
-                    "administrator approves it, $email can see nothing here — " +
-                    "approval is what grants access, not signing in. Open the app " +
-                    "again later to check.",
+                AppI18n.bi(
+                    "Your request has been passed to the school office. Until an " +
+                        "administrator approves it, $email can see nothing here — " +
+                        "approval is what grants access, not signing in. Open the app " +
+                        "again later to check.",
+                    "আপনার অনুরোধ বিদ্যালয় অফিসে পাঠানো হয়েছে। অ্যাডমিন অনুমোদন না করা পর্যন্ত " +
+                        "$email থেকে এখানে কিছু দেখা যাবে না — শুধু সাইন ইন করলে অ্যাক্সেস পাওয়া যায় না। পরে আবার অ্যাপ খুলে দেখুন।",
+                    lang,
+                ),
                 style = MaterialTheme.typography.bodyMedium,
             )
             return@SectionCard
         }
 
         Text(
-            "Your sign-in worked, but nobody has been given access to this " +
-                "school under $email. Signing in by itself grants nothing. " +
-                if (turnedDown) {
-                    "A previous request was turned down. If that was a mistake, " +
-                        "say a little more and ask again."
-                } else {
-                    "If you teach here, leave your name below and an " +
-                        "administrator can let you in."
-                },
+            AppI18n.bi(
+                "Your sign-in worked, but nobody has been given access to this " +
+                    "school under $email. Signing in by itself grants nothing. " +
+                    if (turnedDown) {
+                        "A previous request was turned down. If that was a mistake, " +
+                            "say a little more and ask again."
+                    } else {
+                        "If you teach here, leave your name below and an " +
+                            "administrator can let you in."
+                    },
+                "আপনার সাইন ইন সফল হয়েছে, কিন্তু $email-এ এখনও এই বিদ্যালয়ের অনুমতি দেওয়া হয়নি। শুধু সাইন ইন করলে অ্যাক্সেস পাওয়া যায় না। " +
+                    if (turnedDown) {
+                        "আগের একটি অনুরোধ প্রত্যাখ্যান করা হয়েছিল। ভুল হয়ে থাকলে বিস্তারিত লিখে আবার অনুরোধ করুন।"
+                    } else {
+                        "আপনি এখানে শিক্ষকতা করলে নিচে আপনার নাম লিখে দিন, অ্যাডমিন আপনাকে যুক্ত করবেন।"
+                    },
+                lang,
+            ),
             style = MaterialTheme.typography.bodyMedium,
         )
 
@@ -1407,10 +1535,14 @@ private fun AskForAccess(
 
         if (!confirmed) {
             Text(
-                "Confirm your email address first. We sent a link to $email when " +
-                    "the account was made — open it, then start the app again. " +
-                    "Until the address is confirmed the school cannot be sure the " +
-                    "request is yours.",
+                AppI18n.bi(
+                    "Confirm your email address first. We sent a link to $email when " +
+                        "the account was made — open it, then start the app again. " +
+                        "Until the address is confirmed the school cannot be sure the " +
+                        "request is yours.",
+                    "প্রথমে আপনার ইমেইল ঠিকানা নিশ্চিত করুন। অ্যাকাউন্ট তৈরির সময় $email-এ একটি লিংক পাঠানো হয়েছে — সেটি খুলে পুনরায় অ্যাপ চালু করুন।",
+                    lang,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = Bad,
                 modifier = Modifier.padding(top = 12.dp),
@@ -1418,12 +1550,18 @@ private fun AskForAccess(
             return@SectionCard
         }
 
-        Field("Your name", name, modifier = Modifier.padding(top = 12.dp)) {
+        Field(AppI18n.bi("Your name", "আপনার নাম", lang), name, modifier = Modifier.padding(top = 12.dp)) {
             name = it; problem = ""
         }
-        Field("What do you teach? (optional)", note) { note = it; problem = "" }
+        Field(AppI18n.bi("What do you teach? (optional)", "আপনি কী পড়ান? (ঐচ্ছিক)", lang), note) {
+            note = it; problem = ""
+        }
         Text(
-            "So the office knows which papers to give you.",
+            AppI18n.bi(
+                "So the office knows which papers to give you.",
+                "যাতে অফিস বুঝতে পারে আপনাকে কোন বিষয়গুলো দিতে হবে।",
+                lang,
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
         )
@@ -1449,7 +1587,11 @@ private fun AskForAccess(
                         requests.ask(email, name, note)
                         mine = JoinRequest(email, name.trim(), note.trim(), "PENDING")
                     } catch (_: Exception) {
-                        problem = "That could not be sent. Check your connection and try again."
+                        problem = AppI18n.bi(
+                            "That could not be sent. Check your connection and try again.",
+                            "পাঠানো যায়নি। ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
+                            lang,
+                        )
                     } finally {
                         saving = false
                     }
@@ -1457,7 +1599,11 @@ private fun AskForAccess(
             },
         ) {
             Text(
-                if (saving) "Sending…" else if (turnedDown) "Ask again" else "Ask for access",
+                when {
+                    saving -> AppI18n.bi("Sending…", "পাঠানো হচ্ছে…", lang)
+                    turnedDown -> AppI18n.bi("Ask again", "আবার অনুরোধ করুন", lang)
+                    else -> AppI18n.bi("Ask for access", "অ্যাক্সেসের অনুরোধ করুন", lang)
+                },
             )
         }
     }

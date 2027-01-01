@@ -38,7 +38,7 @@ import {
   studentExportRows,
 } from '../data/studentsearch';
 import { safeFileName, save as saveFile, workbookOf } from '../data/xlsx';
-import { bi, fmtNum, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
+import { bi, fmtNum, subjectDisplayName, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
 
 /**
  * The student list, with the figures the office is usually about to look up
@@ -151,7 +151,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
         lang,
       ));
     } catch {
-      setProblem('Could not save some Bangla names.');
+      setProblem(bi('Could not save some Bangla names.', 'কিছু বাংলা নাম সংরক্ষণ করা যায়নি।', lang));
     } finally {
       setBnSaving(false);
     }
@@ -206,7 +206,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
         setAllRows(scoped);
         setProblem('');
       })
-      .catch(() => { if (live) setProblem('Could not read the student list.'); })
+      .catch(() => { if (live) setProblem(bi('Could not read the student list.', 'শিক্ষার্থী তালিকা পড়া যায়নি।', lang)); })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
   }, [classId, includeLeft, isClassTeacherOnly, classesLoaded, classes, activeSession, archiveSession, maySeeMoney]);
@@ -215,6 +215,12 @@ export default function Students({ archiveSession }: { archiveSession?: string }
   const rows = useMemo(() => filterStudents(allRows, filters), [allRows, filters]);
   const filterCount = activeFilterCount(filters);
   const narrowed = filterCount > 0 || filters.text.trim() !== '';
+
+  const subjectMap = useMemo(() => {
+    const map = new Map<string, Subject>();
+    for (const s of subjects) map.set(s.subjectId, s);
+    return map;
+  }, [subjects]);
 
   const subjectName = useMemo(() => {
     const map = new Map<string, string>();
@@ -239,7 +245,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
         : effectiveAttendanceMonthStart(today, schoolSettings));
     marksBetween(classId, from, to)
       .then((m) => { if (live) setAttendance(attendanceTotals(allRows, m)); })
-      .catch(() => { if (live) setProblem('The list is here, but attendance could not be read.'); })
+      .catch(() => { if (live) setProblem(bi('The list is here, but attendance could not be read.', 'তালিকা পাওয়া গেছে, কিন্তু উপস্থিতি পড়া যায়নি।', lang)); })
       .finally(() => { if (live) setExtras(false); });
     return () => { live = false; };
   }, [classId, allRows, since, schoolSettings, archiveSession]);
@@ -254,7 +260,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
     let live = true;
     duesFor(allRows, activeSession || currentYear())
       .then((d) => { if (live) setFees(new Map(d.map((x) => [x.student.studentId, x]))); })
-      .catch(() => { if (live) setProblem('The list is here, but the fees could not be read.'); });
+      .catch(() => { if (live) setProblem(bi('The list is here, but the fees could not be read.', 'তালিকা পাওয়া গেছে, কিন্তু ফি-এর তথ্য পড়া যায়নি।', lang)); });
     return () => { live = false; };
   }, [allRows, maySeeMoney, classesLoaded, activeSession]);
 
@@ -275,8 +281,16 @@ export default function Students({ archiveSession }: { archiveSession?: string }
     selected && selected !== UNSET && !values.includes(selected) ? [...values, selected] : values;
 
   const headingCount = narrowed && !busy
-    ? `${rows.length} of ${allRows.length} student${allRows.length === 1 ? '' : 's'}`
-    : `${rows.length} student${rows.length === 1 ? '' : 's'}`;
+    ? bi(
+        `${rows.length} of ${allRows.length} student${allRows.length === 1 ? '' : 's'}`,
+        `${fmtNum(allRows.length, lang)} জনের মধ্যে ${fmtNum(rows.length, lang)} জন শিক্ষার্থী`,
+        lang,
+      )
+    : bi(
+        `${rows.length} student${rows.length === 1 ? '' : 's'}`,
+        `${fmtNum(rows.length, lang)} জন শিক্ষার্থী`,
+        lang,
+      );
 
   function exportExcel() {
     if (rows.length === 0) return;
@@ -303,32 +317,47 @@ export default function Students({ archiveSession }: { archiveSession?: string }
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Students</h1>
-        <h2>{archiveSession ? `Session ${archiveSession} · ` : ''}{busy ? 'Searching…' : headingCount}</h2>
+        <h1>{tr('Students', lang)}</h1>
+        <h2>
+          {archiveSession ? bi(`Session ${archiveSession} · `, `শিক্ষাবর্ষ ${fmtNum(archiveSession, lang)} · `, lang) : ''}
+          {busy ? tr('Searching…', lang) : headingCount}
+        </h2>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
-            <label htmlFor="q">Name, roll or registration number</label>
+            <label htmlFor="q">{bi('Name, roll or registration number', 'নাম, রোল বা রেজিস্ট্রেশন নম্বর', lang)}</label>
             <input id="q" value={filters.text} onChange={(e) => setFilter('text', e.target.value)}
-                   placeholder="Ayesha, or 3, or R-1001" autoComplete="off" />
+                   placeholder={bi('Ayesha, or 3, or R-1001', 'আয়েশা, অথবা ৩, অথবা R-1001', lang)} autoComplete="off" />
           </div>
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="cls">Section</label>
+            <label htmlFor="cls">{tr('Section', lang)}</label>
             <select id="cls" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {(!isClassTeacherOnly || visibleClasses.length > 1) && (
-                <option value="">{isClassTeacherOnly ? 'All my sections' : 'All sections'}</option>
+                <option value="">
+                  {isClassTeacherOnly
+                    ? bi('All my sections', 'আমার সকল শাখা', lang)
+                    : bi('All sections', 'সকল শাখা', lang)}
+                </option>
               )}
               {visibleClasses.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{trClassName(c.displayName, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="since">Attendance</label>
+            <label htmlFor="since">{tr('Attendance', lang)}</label>
             <select id="since" value={since}
                     onChange={(e) => setSince(e.target.value as 'month' | 'year')}>
-              <option value="month">{archiveSession ? `Dec ${archiveSession}` : 'This month'}</option>
-              <option value="year">{archiveSession ? `Full ${archiveSession}` : 'This year'}</option>
+              <option value="month">
+                {archiveSession
+                  ? bi(`Dec ${archiveSession}`, `ডিসেম্বর ${fmtNum(archiveSession, lang)}`, lang)
+                  : bi('This month', 'এই মাস', lang)}
+              </option>
+              <option value="year">
+                {archiveSession
+                  ? bi(`Full ${archiveSession}`, `সম্পূর্ণ ${fmtNum(archiveSession, lang)}`, lang)
+                  : bi('This year', 'এই বছর', lang)}
+              </option>
             </select>
           </div>
         </div>
@@ -337,114 +366,119 @@ export default function Students({ archiveSession }: { archiveSession?: string }
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 4 }}>
             {showSession && (
               <div style={{ flex: '1 1 130px' }}>
-                <label htmlFor="f-sess">Session</label>
+                <label htmlFor="f-sess">{tr('Session', lang)}</label>
                 <select id="f-sess" value={filters.session ?? ''}
                         onChange={(e) => setFilter('session', e.target.value)}>
-                  <option value="">Any session</option>
+                  <option value="">{bi('Any session', 'সকল শিক্ষাবর্ষ', lang)}</option>
                   {withSelected(options.sessions.values, filters.session ?? '').map((y) => (
-                    <option key={y} value={y}>{y}</option>
+                    <option key={y} value={y}>{fmtNum(y, lang)}</option>
                   ))}
                   {(options.sessions.hasUnset || filters.session === UNSET) && (
-                    <option value={UNSET}>Not set</option>
+                    <option value={UNSET}>{tr('Not set', lang)}</option>
                   )}
                 </select>
               </div>
             )}
             {showGroup && (
               <div style={{ flex: '1 1 140px' }}>
-                <label htmlFor="f-grp">Group</label>
+                <label htmlFor="f-grp">{tr('Group', lang)}</label>
                 <select id="f-grp" value={filters.group}
                         onChange={(e) => setFilter('group', e.target.value)}>
-                  <option value="">Any group</option>
+                  <option value="">{bi('Any group', 'সকল বিভাগ', lang)}</option>
                   {withSelected(options.groups.values, filters.group).map((g) => (
-                    <option key={g} value={g}>{g}</option>
+                    <option key={g} value={g}>{tr(g, lang)}</option>
                   ))}
                   {(options.groups.hasUnset || filters.group === UNSET) && (
-                    <option value={UNSET}>Not set</option>
+                    <option value={UNSET}>{tr('Not set', lang)}</option>
                   )}
                 </select>
               </div>
             )}
             {showGender && (
               <div style={{ flex: '1 1 120px' }}>
-                <label htmlFor="f-sex">Sex</label>
+                <label htmlFor="f-sex">{bi('Sex', 'লিঙ্গ', lang)}</label>
                 <select id="f-sex" value={filters.gender}
                         onChange={(e) => setFilter('gender', e.target.value)}>
-                  <option value="">Any</option>
+                  <option value="">{bi('Any', 'সকল', lang)}</option>
                   {withSelected(options.genders.values, filters.gender).map((g) => (
-                    <option key={g} value={g}>{sexLabel(g)}</option>
+                    <option key={g} value={g}>{tr(sexLabel(g), lang)}</option>
                   ))}
                   {(options.genders.hasUnset || filters.gender === UNSET) && (
-                    <option value={UNSET}>Not set</option>
+                    <option value={UNSET}>{tr('Not set', lang)}</option>
                   )}
                 </select>
               </div>
             )}
             {showReligion && (
               <div style={{ flex: '1 1 130px' }}>
-                <label htmlFor="f-rel">Religion</label>
+                <label htmlFor="f-rel">{tr('Religion', lang)}</label>
                 <select id="f-rel" value={filters.religion}
                         onChange={(e) => setFilter('religion', e.target.value)}>
-                  <option value="">Any religion</option>
+                  <option value="">{bi('Any religion', 'সকল ধর্ম', lang)}</option>
                   {withSelected(options.religions.values, filters.religion).map((r) => (
-                    <option key={r} value={r}>{r}</option>
+                    <option key={r} value={r}>{tr(r, lang)}</option>
                   ))}
                   {(options.religions.hasUnset || filters.religion === UNSET) && (
-                    <option value={UNSET}>Not set</option>
+                    <option value={UNSET}>{tr('Not set', lang)}</option>
                   )}
                 </select>
               </div>
             )}
             {showOptional && (
               <div style={{ flex: '1 1 170px' }}>
-                <label htmlFor="f-opt">4th subject</label>
+                <label htmlFor="f-opt">{tr('4th subject', lang)}</label>
                 <select id="f-opt" value={filters.optionalSubjectId}
                         onChange={(e) => setFilter('optionalSubjectId', e.target.value)}>
-                  <option value="">Any 4th subject</option>
-                  {withSelected(options.optionals.values, filters.optionalSubjectId).map((id) => (
-                    <option key={id} value={id}>{subjectName.get(id) ?? id}</option>
-                  ))}
+                  <option value="">{bi('Any 4th subject', 'সকল ৪র্থ বিষয়', lang)}</option>
+                  {withSelected(options.optionals.values, filters.optionalSubjectId).map((id) => {
+                    const sub = subjectMap.get(id);
+                    return (
+                      <option key={id} value={id}>
+                        {sub ? subjectDisplayName(sub, lang) : id}
+                      </option>
+                    );
+                  })}
                   {(options.optionals.hasUnset || filters.optionalSubjectId === UNSET) && (
-                    <option value={UNSET}>Not set</option>
+                    <option value={UNSET}>{tr('Not set', lang)}</option>
                   )}
                 </select>
               </div>
             )}
             {showPrivilege && (
               <div style={{ flex: '1 1 150px' }}>
-                <label htmlFor="f-priv">Category</label>
+                <label htmlFor="f-priv">{tr('Category', lang)}</label>
                 <select id="f-priv" value={filters.privilege}
                         onChange={(e) => setFilter('privilege', e.target.value)}>
-                  <option value="">Any category</option>
+                  <option value="">{bi('Any category', 'সকল ক্যাটাগরি', lang)}</option>
                   {withSelected(options.privileges.values, filters.privilege).map((p) => (
-                    <option key={p} value={p}>{p}</option>
+                    <option key={p} value={p}>{tr(p, lang)}</option>
                   ))}
                 </select>
               </div>
             )}
             {showStatus && (
               <div style={{ flex: '1 1 140px' }}>
-                <label htmlFor="f-st">Status</label>
+                <label htmlFor="f-st">{tr('Status', lang)}</label>
                 <select id="f-st" value={filters.studentStatus ?? ''}
                         onChange={(e) => setFilter('studentStatus', e.target.value)}>
-                  <option value="">Any status</option>
+                  <option value="">{bi('Any status', 'সকল অবস্থা', lang)}</option>
                   {withSelected(options.studentStatuses.values, filters.studentStatus ?? '').map((st) => (
-                    <option key={st} value={st}>{st}</option>
+                    <option key={st} value={st}>{tr(st, lang)}</option>
                   ))}
                 </select>
               </div>
             )}
             {showBlood && (
               <div style={{ flex: '1 1 110px' }}>
-                <label htmlFor="f-bg">Blood group</label>
+                <label htmlFor="f-bg">{tr('Blood Group', lang)}</label>
                 <select id="f-bg" value={filters.bloodGroup}
                         onChange={(e) => setFilter('bloodGroup', e.target.value)}>
-                  <option value="">Any blood</option>
+                  <option value="">{bi('Any blood', 'সকল গ্রুপ', lang)}</option>
                   {withSelected(options.bloodGroups.values, filters.bloodGroup).map((b) => (
                     <option key={b} value={b}>{b}</option>
                   ))}
                   {(options.bloodGroups.hasUnset || filters.bloodGroup === UNSET) && (
-                    <option value={UNSET}>Not set</option>
+                    <option value={UNSET}>{tr('Not set', lang)}</option>
                   )}
                 </select>
               </div>
@@ -458,12 +492,12 @@ export default function Students({ archiveSession }: { archiveSession?: string }
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: 0 }}>
             <input type="checkbox" style={{ width: 'auto' }} checked={includeLeft}
                    onChange={(e) => setIncludeLeft(e.target.checked)} />
-            Include Pending / Left on TC students
+            {bi('Include Pending / Left on TC students', 'অপেক্ষমাণ / টিসি নিয়ে চলে যাওয়া শিক্ষার্থীসহ দেখুন', lang)}
           </label>
           {narrowed && (
             <button type="button" className="link"
                     onClick={() => setFilters(EMPTY_FILTERS)}>
-              Clear search &amp; filters
+              {bi('Clear search & filters', 'খোঁজা ও ফিল্টার মুছুন', lang)}
             </button>
           )}
           <button
@@ -473,36 +507,48 @@ export default function Students({ archiveSession }: { archiveSession?: string }
             disabled={busy || rows.length === 0}
             onClick={exportExcel}
           >
-            Export Excel ({rows.length})
+            {bi(`Export Excel (${rows.length})`, `এক্সেল ডাউনলোড (${fmtNum(rows.length, lang)})`, lang)}
           </button>
         </div>
 
         {access.kind === 'staff' && access.role === 'CLASS_TEACHER' && (
           <p className="muted small" style={{ marginTop: 12, marginBottom: 0 }}>
             {myManagedClasses.length > 0 ? (
-              <>
-                Class teacher for <strong>{myManagedClasses.map((c) => c.displayName).join(', ')}</strong>
-                {' — '}you can add students and edit anyone in your assigned class.
-              </>
+              lang === 'bn' ? (
+                <>
+                  আপনি <strong>{myManagedClasses.map((c) => trClassName(c.displayName, lang)).join(', ')}</strong>-এর শ্রেণি শিক্ষক — আপনার নির্ধারিত শ্রেণিতে নতুন শিক্ষার্থী যোগ ও সম্পাদনা করতে পারবেন।
+                </>
+              ) : (
+                <>
+                  Class teacher for <strong>{myManagedClasses.map((c) => c.displayName).join(', ')}</strong>
+                  {' — '}you can add students and edit anyone in your assigned class.
+                </>
+              )
             ) : (
-              <>
-                You have the <strong>Class Teacher</strong> role, but no class is assigned to your
-                email yet. Ask an administrator to assign your class on <em>Who can sign in</em> or{' '}
-                <em>Classes and sections</em>.
-              </>
+              lang === 'bn' ? (
+                <>
+                  আপনার ভূমিকা <strong>শ্রেণি শিক্ষক</strong>, তবে আপনার ইমেইলে এখনো কোনো শ্রেণি নির্ধারিত হয়নি। অ্যাডমিনকে <em>ব্যবহারকারী ও অ্যাক্সেস</em> অথবা <em>শ্রেণি ও শাখা</em> থেকে শ্রেণি নির্ধারণ করতে বলুন।
+                </>
+              ) : (
+                <>
+                  You have the <strong>Class Teacher</strong> role, but no class is assigned to your
+                  email yet. Ask an administrator to assign your class on <em>Who can sign in</em> or{' '}
+                  <em>Classes and sections</em>.
+                </>
+              )
             )}
           </p>
         )}
 
         {!archiveSession && (mayEdit || mayAddScoped) && (
           <p style={{ marginTop: 14, marginBottom: 0 }}>
-            <Link to="/students/new">Add a student</Link>
+            <Link to="/students/new">{tr('Add a student', lang)}</Link>
             {' · '}
-            <Link to="/students/batch">Add many at once</Link>
+            <Link to="/students/batch">{bi('Add many at once', 'একসাথে অনেক শিক্ষার্থী যোগ', lang)}</Link>
             {mayEdit && (
               <>
                 {' · '}
-                <Link to="/students/bulk">Edit multiple students</Link>
+                <Link to="/students/bulk">{tr('Edit multiple students', lang)}</Link>
               </>
             )}
           </p>
@@ -539,13 +585,13 @@ export default function Students({ archiveSession }: { archiveSession?: string }
 
         {!busy && rows.length === 0 && (
           <p style={{ color: 'var(--muted)', margin: 0 }}>
-            Nobody matches that.
+            {bi('Nobody matches that.', 'কোনো শিক্ষার্থী খুঁজে পাওয়া যায়নি।', lang)}
             {narrowed && (
               <>
                 {' '}
                 <button type="button" className="link"
                         onClick={() => setFilters(EMPTY_FILTERS)}>
-                  Show all {allRows.length}
+                  {bi(`Show all ${allRows.length}`, `সকল ${fmtNum(allRows.length, lang)} জন দেখুন`, lang)}
                 </button>
               </>
             )}
@@ -589,22 +635,23 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                   : enrollStatus === 'Irregular' || enrollStatus === 'Pending'
                     ? 'pill warn'
                     : 'pill';
+                const optSub = s.optionalSubjectId ? subjectMap.get(s.optionalSubjectId) : undefined;
                 const opt = s.optionalSubjectId
-                  ? (subjectName.get(s.optionalSubjectId) ?? s.optionalSubjectId)
+                  ? (optSub ? subjectDisplayName(optSub, lang) : s.optionalSubjectId)
                   : '';
                 const bg = (s.bloodGroup ?? '').trim().toUpperCase();
                 const details = [
-                  sex ? sexLabel(sex) : '',
-                  rel,
-                  opt ? `4th: ${opt}` : '',
+                  sex ? tr(sexLabel(sex), lang) : '',
+                  rel ? tr(rel, lang) : '',
+                  opt ? `${bi('4th', '৪র্থ', lang)}: ${opt}` : '',
                   bg,
                 ].filter(Boolean);
                 const autoBn = !s.fullNameBn?.trim();
                 const banglaName = s.fullNameBn?.trim() || transliterateNameToBn(s.fullName);
                 return (
                   <tr key={s.studentId}>
-                    <td data-label="Roll" className="num stu-roll">{fmtNum(s.rollNo, lang)}</td>
-                    <td data-label="Name" className="stu-head">
+                    <td data-label={tr('Roll', lang)} className="num stu-roll">{fmtNum(s.rollNo, lang)}</td>
+                    <td data-label={tr('Name', lang)} className="stu-head">
                       <Link to={`/students/${s.studentId}`}>{s.fullName}</Link>
                       {(mayEdit || canEditStudentInClass(access, s.classId, classes)) && (
                         <Link
@@ -620,9 +667,11 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                       )}
                     </td>
                     <td
-                      data-label="Bangla Name"
+                      data-label={bi('Bangla Name', 'বাংলা নাম', lang)}
                       lang="bn"
-                      title={autoBn ? 'Auto-transliterated from English — edit or save to customize' : 'Saved Bangla name'}
+                      title={autoBn
+                        ? bi('Auto-transliterated from English — edit or save to customize', 'ইংরেজি থেকে স্বয়ংক্রিয়ভাবে বাংলায় রূপান্তরিত — প্রয়োজন হলে সম্পাদনা করে সংরক্ষণ করুন', lang)
+                        : bi('Saved Bangla name', 'সংরক্ষিত বাংলা নাম', lang)}
                     >
                       {editingBn && canEditRow(s) ? (
                         <input
@@ -642,43 +691,49 @@ export default function Students({ archiveSession }: { archiveSession?: string }
                         <Link to={`/students/${s.studentId}`}>{banglaName || '—'}</Link>
                       )}
                     </td>
-                    <td data-label="Class" className="muted">{trClassName(formatClassLabel(s.className, s.section), lang)}</td>
-                    <td data-label="Session">{s.session?.trim() || <span className="muted">—</span>}</td>
-                    <td data-label="Group">
+                    <td data-label={tr('Class', lang)} className="muted">{trClassName(formatClassLabel(s.className, s.section), lang)}</td>
+                    <td data-label={tr('Session', lang)}>{s.session?.trim() ? fmtNum(s.session.trim(), lang) : <span className="muted">—</span>}</td>
+                    <td data-label={tr('Group', lang)}>
                       {grp
-                        ? <span className="chip">{grp}</span>
+                        ? <span className="chip">{tr(grp, lang)}</span>
                         : <span className="muted">—</span>}
                     </td>
-                    <td data-label="Category">{priv}</td>
-                    <td data-label="Status">
-                      <span className={statusClass}>{enrollStatus}</span>
+                    <td data-label={tr('Category', lang)}>{tr(priv, lang)}</td>
+                    <td data-label={tr('Status', lang)}>
+                      <span className={statusClass}>{tr(enrollStatus, lang)}</span>
                     </td>
-                    <td data-label="Days present" className={`num${thin ? ' bad' : ''}`}>
+                    <td data-label={bi('Days present', 'উপস্থিত দিন', lang)} className={`num${thin ? ' bad' : ''}`}>
                       {!classId
-                        ? <span className="muted">pick a section</span>
+                        ? <span className="muted">{bi('pick a section', 'শাখা নির্বাচন করুন', lang)}</span>
                         : a === undefined || a.percent === null
                           ? <span className="muted">
-                              {extras ? '…' : 'register not taken'}
+                              {extras ? '…' : bi('register not taken', 'হাজিরা নেওয়া হয়নি', lang)}
                             </span>
                           : (
-                            <span title={`Present on ${a.present} of the ${a.marked} day`
-                              + `${a.marked === 1 ? '' : 's'} the register was taken`
-                              + ' (late counts as present)'}>
-                              {a.percent}%
+                            <span title={bi(
+                              `Present on ${a.present} of the ${a.marked} day${a.marked === 1 ? '' : 's'} the register was taken (late counts as present)`,
+                              `মোট ${fmtNum(a.marked, lang)} দিনের হাজিরার মধ্যে ${fmtNum(a.present, lang)} দিন উপস্থিত (বিলম্ব উপস্থিত হিসেবে গণ্য)`,
+                              lang,
+                            )}>
+                              {fmtNum(a.percent, lang)}%
                               <span className="of">
-                                {a.present} of {a.marked} day{a.marked === 1 ? '' : 's'}
+                                {bi(
+                                  `${a.present} of ${a.marked} day${a.marked === 1 ? '' : 's'}`,
+                                  `${fmtNum(a.marked, lang)} দিনের মধ্যে ${fmtNum(a.present, lang)} দিন`,
+                                  lang,
+                                )}
                               </span>
                             </span>
                           )}
                     </td>
                     {maySeeMoney && (
-                      <td data-label="Paid" className="num">
-                        {m ? money(m.paid) : <span className="muted">—</span>}
+                      <td data-label={bi('Paid', 'পরিশোধিত', lang)} className="num">
+                        {m ? fmtNum(money(m.paid), lang) : <span className="muted">—</span>}
                       </td>
                     )}
                     {maySeeMoney && (
-                      <td data-label="Due" className={`num${m && m.due > 0 ? ' bad' : ''}`}>
-                        {m ? money(m.due) : <span className="muted">—</span>}
+                      <td data-label={tr('Due', lang)} className={`num${m && m.due > 0 ? ' bad' : ''}`}>
+                        {m ? fmtNum(money(m.due), lang) : <span className="muted">—</span>}
                       </td>
                     )}
                   </tr>
@@ -691,13 +746,16 @@ export default function Students({ archiveSession }: { archiveSession?: string }
         {rows.length > 0 && (
           <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 0 }}>
             {classId
-              ? '“2 of 25 days” counts only the days the register was actually taken, not '
-                + 'every working day — a week nobody marked is not a week of truancy. Late '
-                + 'counts as present. Money is this year’s: what has been taken, and what is '
-                + 'still owed up to this month.'
-              : 'Pick a section above to see how many days each child was present: that is '
-                + 'one query for the whole section, and a year of marks for the whole school '
-                + 'is not worth fetching to show a list.'}
+              ? bi(
+                  '“2 of 25 days” counts only the days the register was actually taken, not every working day — a week nobody marked is not a week of truancy. Late counts as present. Money is this year’s: what has been taken, and what is still owed up to this month.',
+                  '“২৫ দিনের মধ্যে ২ দিন” হিসাবটি কেবল যেসব দিনে হাজিরা নেওয়া হয়েছে তার ওপর ভিত্তি করে — যে সপ্তাহে হাজিরা নেওয়া হয়নি তা অনুপস্থিতি হিসেবে ধরা হয় না। বিলম্ব উপস্থিত হিসেবে গণ্য। অর্থের হিসাবটি চলতি শিক্ষাবর্ষের: এই মাস পর্যন্ত কত আদায় হয়েছে এবং কত বকেয়া আছে।',
+                  lang,
+                )
+              : bi(
+                  'Pick a section above to see how many days each child was present: that is one query for the whole section, and a year of marks for the whole school is not worth fetching to show a list.',
+                  'প্রতিটি শিক্ষার্থীর উপস্থিতির দিন দেখতে উপরে একটি শাখা নির্বাচন করুন — তালিকা দেখানোর জন্য পুরো বিদ্যালয়ের এক বছরের হাজিরা একবারে লোড করা হয় না।',
+                  lang,
+                )}
           </p>
         )}
       </div>

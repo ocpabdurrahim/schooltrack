@@ -13,7 +13,14 @@ import { fileToCardPhoto } from '../data/photoFile';
 import { deleteStudentPhoto, getStudentPhoto, saveStudentPhoto } from '../data/photos';
 import { attachPendingStudentPhoto } from '../data/offline';
 import { normalizeSessionYear } from '../data/session';
-import { transliterateNameToBn } from '../i18n';
+import { bi, fmtNum, subjectDisplayName, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
+
+const EXPLAIN_PRIVILEGE_BN: Record<string, string> = {
+  General: 'কোনো ছাড় নেই — পূর্ণ নির্ধারিত হার',
+  Scholarship: 'মাসিক বেতন মওকুফ',
+  'Donor family': 'মাসিক বেতন মওকুফ',
+  'Half fee': 'মাসিক বেতনে ৫০% ছাড়',
+};
 
 type Form = {
   fullName: string;
@@ -46,6 +53,7 @@ const blank: Form = {
 };
 
 export default function StudentEdit() {
+  const lang = useLang();
   const { studentId } = useParams();
   const navigate = useNavigate();
   const isNew = !studentId;
@@ -92,9 +100,13 @@ export default function StudentEdit() {
         if (studentId) {
           const s = await getStudent(studentId);
           if (!live) return;
-          if (!s) { setProblem('No student with that number.'); return; }
+          if (!s) { setProblem(bi('No student with that number.', 'এই নম্বরের কোনো শিক্ষার্থী নেই।', lang)); return; }
           if (isClassTeacherOnly && !canEditStudentInClass(access, s.classId, cs)) {
-            setProblem('As a Class Teacher you may add or edit students only in your assigned class.');
+            setProblem(bi(
+              'As a Class Teacher you may add or edit students only in your assigned class.',
+              'শ্রেণি শিক্ষক হিসেবে আপনি কেবল আপনার নির্ধারিত শ্রেণিতে শিক্ষার্থী যোগ বা সম্পাদনা করতে পারবেন।',
+              lang,
+            ));
           }
           getStudentPhoto(studentId).then((j) => { if (live) setPhoto(j); }).catch(() => {});
           setForm({
@@ -131,12 +143,16 @@ export default function StudentEdit() {
           else {
             setForm((f) => ({ ...f, session: resolvedSession }));
             if (isClassTeacherOnly) {
-              setProblem('No class is assigned to you yet. Ask an administrator to assign your class.');
+              setProblem(bi(
+                'No class is assigned to you yet. Ask an administrator to assign your class.',
+                'আপনার জন্য এখনো কোনো শ্রেণি নির্ধারণ করা হয়নি। অ্যাডমিনকে আপনার শ্রেণি নির্ধারণ করতে বলুন।',
+                lang,
+              ));
             }
           }
         }
       } catch {
-        if (live) setProblem('Could not load this page.');
+        if (live) setProblem(bi('Could not load this page.', 'পৃষ্ঠাটি লোড করা যায়নি।', lang));
       } finally {
         if (live) setBusy(false);
       }
@@ -176,7 +192,7 @@ export default function StudentEdit() {
       setPhoto(await fileToCardPhoto(file));
       setPhotoChanged(true);
     } catch (e) {
-      setProblem(e instanceof Error ? e.message : 'That photo could not be read.');
+      setProblem(e instanceof Error ? e.message : bi('That photo could not be read.', 'ছবিটি পড়া যায়নি।', lang));
     } finally {
       setPhotoBusy(false);
       // so that picking the SAME file again after a failure still fires
@@ -186,10 +202,10 @@ export default function StudentEdit() {
 
   async function save(addAnother = false) {
     const trimmedName = form.fullName.trim();
-    if (!trimmedName) { setProblem('A student needs a name.'); return; }
-    if (!form.classId) { setProblem('Pick a section. If there are none, add one first.'); return; }
+    if (!trimmedName) { setProblem(bi('A student needs a name.', 'শিক্ষার্থীর নাম প্রয়োজন।', lang)); return; }
+    if (!form.classId) { setProblem(bi('Pick a section. If there are none, add one first.', 'একটি শাখা নির্বাচন করুন। শাখা না থাকলে প্রথমে যোগ করুন।', lang)); return; }
     if (isClassTeacherOnly && !canEditStudentInClass(access, form.classId, classes)) {
-      setProblem('You may add or edit students only in your assigned class.');
+      setProblem(bi('You may add or edit students only in your assigned class.', 'আপনি কেবল আপনার নির্ধারিত শ্রেণিতে শিক্ষার্থী যোগ বা সম্পাদনা করতে পারবেন।', lang));
       return;
     }
 
@@ -250,9 +266,11 @@ export default function StudentEdit() {
 
       navigate(`/students/${id}`);
     } catch {
-      setProblem(
+      setProblem(bi(
         'That save was refused. Only the head, the office, or the assigned class teacher may save this student.',
-      );
+        'সংরক্ষণটি প্রত্যাখ্যাত হয়েছে। শুধু প্রধান শিক্ষক, অফিস বা নির্ধারিত শ্রেণি শিক্ষক এই শিক্ষার্থী সংরক্ষণ করতে পারেন।',
+        lang,
+      ));
       setBusy(false);
     }
   }
@@ -272,23 +290,27 @@ export default function StudentEdit() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>{isNew ? 'New student' : `Edit student ${studentId}`}</h1>
+        <h1>{isNew ? bi('New student', 'নতুন শিক্ষার্থী', lang) : bi(`Edit student ${studentId}`, `শিক্ষার্থী ${fmtNum(studentId, lang)} সম্পাদনা`, lang)}</h1>
         <h2>
           {isNew
-            ? 'The student number is given automatically, and becomes the QR code on the ID card'
-            : `Card code SMS-STU-${studentId}`}
+            ? bi(
+                'The student number is given automatically, and becomes the QR code on the ID card',
+                'শিক্ষার্থী নম্বর স্বয়ংক্রিয়ভাবে দেওয়া হবে এবং এটি আইডি কার্ডের কিউআর কোড হিসেবে ব্যবহৃত হবে',
+                lang,
+              )
+            : bi(`Card code SMS-STU-${studentId}`, `কার্ড কোড SMS-STU-${studentId}`, lang)}
         </h2>
         {savedBanner && (
           <div className="good" style={{ marginBottom: 12 }}>
-            Saved <strong>{savedBanner.name}</strong>
-            {savedBanner.rollNo > 0 ? ` (Roll ${savedBanner.rollNo})` : ''} — Student #{savedBanner.id}.{' '}
-            <Link to={`/students/${savedBanner.id}`}>View student</Link>
+            {bi('Saved', 'সংরক্ষিত হয়েছে:', lang)} <strong>{savedBanner.name}</strong>
+            {savedBanner.rollNo > 0 ? bi(` (Roll ${savedBanner.rollNo})`, ` (রোল ${fmtNum(savedBanner.rollNo, lang)})`, lang) : ''} — {bi(`Student #${savedBanner.id}`, `শিক্ষার্থী #${fmtNum(savedBanner.id, lang)}`, lang)}.{' '}
+            <Link to={`/students/${savedBanner.id}`}>{bi('View student', 'শিক্ষার্থীর প্রোফাইল দেখুন', lang)}</Link>
           </div>
         )}
 
         <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div>
-            <label htmlFor="photo">Photo</label>
+            <label htmlFor="photo">{bi('Photo', 'ছবি', lang)}</label>
             <div style={{
               width: 92, height: 115, borderRadius: 8,
               border: '1px dashed var(--line)', overflow: 'hidden',
@@ -299,7 +321,7 @@ export default function StudentEdit() {
                 ? <img src={photo} alt="" style={{
                     width: '100%', height: '100%', objectFit: 'cover',
                   }} />
-                : <span>{photoBusy ? '…' : 'none'}</span>}
+                : <span>{photoBusy ? '…' : bi('none', 'নেই', lang)}</span>}
             </div>
             <input ref={pick} id="photo" type="file" accept="image/*"
                    style={{ display: 'none' }}
@@ -307,23 +329,23 @@ export default function StudentEdit() {
             <div style={{ display: 'flex', gap: 10, marginTop: 6, fontSize: 13 }}>
               <button type="button" className="link" onClick={() => pick.current?.click()}
                       disabled={photoBusy}>
-                {photo ? 'change' : 'choose'}
+                {photo ? bi('change', 'পরিবর্তন', lang) : bi('choose', 'নির্বাচন', lang)}
               </button>
               {photo && (
                 <button type="button" className="link"
                         onClick={() => { setPhoto(null); setPhotoChanged(true); }}>
-                  remove
+                  {tr('remove', lang)}
                 </button>
               )}
             </div>
           </div>
 
           <div style={{ flex: '2 1 220px' }}>
-            <label htmlFor="fn">Full name</label>
+            <label htmlFor="fn">{bi('Full name', 'পূর্ণ নাম (ইংরেজি)', lang)}</label>
             <input id="fn" ref={nameRef} {...text('fullName')} />
           </div>
           <div style={{ flex: '2 1 220px' }}>
-            <label htmlFor="fnbn">Full name (Bangla / বাংলা)</label>
+            <label htmlFor="fnbn">{bi('Full name (Bangla / বাংলা)', 'পূর্ণ নাম (বাংলা)', lang)}</label>
             <input
               id="fnbn"
               lang="bn"
@@ -337,14 +359,12 @@ export default function StudentEdit() {
                 style={{ fontSize: 12, marginTop: 4 }}
                 onClick={() => setForm((f) => ({ ...f, fullNameBn: transliterateNameToBn(f.fullName) }))}
               >
-                Fill from English name
+                {bi('Fill from English name', 'ইংরেজি নাম থেকে পূরণ করুন', lang)}
               </button>
             )}
           </div>
           <div style={{ flex: '1 1 120px' }}>
-            <label htmlFor="roll">Roll</label>
-            {/* empty rather than 0 on a new record: a prefilled zero has to be
-                deleted before every single student is typed in */}
+            <label htmlFor="roll">{tr('Roll', lang)}</label>
             <input
               id="roll"
               type="number"
@@ -365,131 +385,140 @@ export default function StudentEdit() {
         </div>
 
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '2px 0 10px' }}>
-          The photo goes on the ID card, and is shrunk to card size as it is picked —
-          pick the original from the camera, there is no need to resize it first. It is
-          kept with the record, not in the student list, so it costs nothing to the pages
-          that do not show it.
+          {bi(
+            'The photo goes on the ID card, and is shrunk to card size as it is picked — pick the original from the camera, there is no need to resize it first. It is kept with the record, not in the student list, so it costs nothing to the pages that do not show it.',
+            'এই ছবিটি আইডি কার্ডে ব্যবহৃত হবে এবং নির্বাচনের সাথে সাথেই কার্ডের মাপে ছোট হয়ে যাবে — ক্যামেরা থেকে তোলা মূল ছবিটিই নির্বাচন করুন।',
+            lang,
+          )}
         </p>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 200px' }}>
-            <label htmlFor="cls">Section</label>
+            <label htmlFor="cls">{tr('Section', lang)}</label>
             <select id="cls" value={form.classId}
                     disabled={isClassTeacherOnly && !isNew}
                     onChange={(e) => setForm({ ...form, classId: e.target.value })}>
-              <option value="">— pick a section —</option>
+              <option value="">{bi('— pick a section —', '— শাখা নির্বাচন করুন —', lang)}</option>
               {(isClassTeacherOnly
                 ? managedClassesFor(access, classes).filter((c) => c.active !== false || c.classId === form.classId)
                 : classes.filter((c) => c.active !== false || c.classId === form.classId)
               ).map((c) => (
                 <option key={c.classId} value={c.classId}>
-                  {c.displayName}{c.active === false ? ' (retired)' : ''}
+                  {trClassName(c.displayName, lang)}{c.active === false ? bi(' (retired)', ' (বন্ধ)', lang) : ''}
                 </option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 120px' }}>
-            <label htmlFor="sess">Session</label>
+            <label htmlFor="sess">{tr('Session', lang)}</label>
             <input id="sess" placeholder={activeSession} {...text('session')} />
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="reg">Registration no.</label>
+            <label htmlFor="reg">{bi('Registration no.', 'রেজিস্ট্রেশন নং', lang)}</label>
             <input id="reg" {...text('regNo')} />
           </div>
           <div style={{ flex: '1 1 140px' }}>
-            <label htmlFor="grp">Group</label>
+            <label htmlFor="grp">{tr('Group', lang)}</label>
             <select id="grp" value={form.groupName}
                     onChange={(e) => setForm({ ...form, groupName: e.target.value })}>
-              <option value="">— none —</option>
+              <option value="">{bi('— none —', '— নেই —', lang)}</option>
               {groupOptions(form.groupName).map((g) => (
-                <option key={g} value={g}>{g}</option>
+                <option key={g} value={g}>{tr(g, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 140px' }}>
-            <label htmlFor="rel">Religion</label>
+            <label htmlFor="rel">{tr('Religion', lang)}</label>
             <select id="rel" value={form.religion}
                     onChange={(e) => setForm({ ...form, religion: e.target.value })}>
-              <option value="">— none —</option>
+              <option value="">{bi('— none —', '— নেই —', lang)}</option>
               {religionOptions(form.religion).map((r) => (
-                <option key={r} value={r}>{r}</option>
+                <option key={r} value={r}>{tr(r, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="opt">Optional (4th) subject</label>
+            <label htmlFor="opt">{tr('Optional (4th subject)', lang)}</label>
             <select id="opt" value={form.optionalSubjectId}
                     onChange={(e) => setForm({ ...form, optionalSubjectId: e.target.value })}>
-              <option value="">— not recorded —</option>
+              <option value="">{bi('— not recorded —', '— নির্ধারিত নয় —', lang)}</option>
               {optionalSubjects.map((s) => (
-                <option key={s.subjectId} value={s.subjectId}>{s.subjectName}</option>
+                <option key={s.subjectId} value={s.subjectId}>{subjectDisplayName(s, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="priv">Category</label>
+            <label htmlFor="priv">{tr('Category', lang)}</label>
             <select id="priv" value={form.privilege}
                     onChange={(e) => setForm({ ...form, privilege: e.target.value })}>
               {privilegeOptions(form.privilege).map((p) => (
-                <option key={p} value={p}>{p}</option>
+                <option key={p} value={p}>{tr(p, lang)}</option>
               ))}
             </select>
           </div>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-          <strong>{form.privilege || 'General'}</strong>: {explainPrivilege(form.privilege)}.
-          Category changes the monthly tuition this student is charged from now on
-          — it is not a discount on one receipt, and it never touches session,
-          exam or other fees. Receipts already written are left as they were.
+          <strong>{tr(form.privilege || 'General', lang)}</strong>:{' '}
+          {lang === 'bn'
+            ? (EXPLAIN_PRIVILEGE_BN[form.privilege || 'General'] ?? explainPrivilege(form.privilege))
+            : explainPrivilege(form.privilege)}.
+          {' '}
+          {bi(
+            'Category changes the monthly tuition this student is charged from now on — it is not a discount on one receipt, and it never touches session, exam or other fees. Receipts already written are left as they were.',
+            'ক্যাটাগরি অনুযায়ী এই শিক্ষার্থীর এখন থেকে মাসিক বেতন নির্ধারিত হবে — সেশন, পরীক্ষা বা অন্যান্য ফি এতে পরিবর্তিত হয় না এবং পূর্বের রসিদ অপরিবর্তিত থাকে।',
+            lang,
+          )}
         </p>
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-          The religion decides which religion paper this student sits. “Other” is a real
-          answer — it means neither paper. Left blank, the student is expected to sit
-          both, and their result will say it is not finished until this is filled in.
+          {bi(
+            'The religion decides which religion paper this student sits. “Other” is a real answer — it means neither paper. Left blank, the student is expected to sit both, and their result will say it is not finished until this is filled in.',
+            'ধর্ম অনুযায়ী শিক্ষার্থী কোন ধর্ম বিষয়ে পরীক্ষা দেবে তা নির্ধারিত হয়। “অন্যান্য” দিলে কোনো ধর্ম পত্র থাকে না। খালি রাখলে ফলাফল অসম্পূর্ণ দেখাতে পারে।',
+            lang,
+          )}
         </p>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 140px' }}>
-            <label htmlFor="g">Gender</label>
+            <label htmlFor="g">{tr('Gender', lang)}</label>
             <select id="g" value={form.gender}
                     onChange={(e) => setForm({ ...form, gender: e.target.value })}>
               <option value="">—</option>
-              <option value="M">Male</option>
-              <option value="F">Female</option>
+              <option value="M">{tr('Male', lang)}</option>
+              <option value="F">{tr('Female', lang)}</option>
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="dob">Date of birth</label>
+            <label htmlFor="dob">{bi('Date of birth', 'জন্ম তারিখ', lang)}</label>
             <input id="dob" type="date" {...text('dob')} />
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="adm">Admission date</label>
+            <label htmlFor="adm">{bi('Admission date', 'ভর্তির তারিখ', lang)}</label>
             <input id="adm" type="date" {...text('admissionDate')} />
           </div>
           <div style={{ flex: '1 1 120px' }}>
-            <label htmlFor="bg">Blood group</label>
+            <label htmlFor="bg">{tr('Blood Group', lang)}</label>
             <input id="bg" placeholder="B+" {...text('bloodGroup')} />
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 220px' }}>
-            <label htmlFor="fa">Father's name</label>
+            <label htmlFor="fa">{tr("Father's Name", lang)}</label>
             <input id="fa" {...text('fatherName')} />
           </div>
           <div style={{ flex: '1 1 220px' }}>
-            <label htmlFor="mo">Mother's name</label>
+            <label htmlFor="mo">{tr("Mother's Name", lang)}</label>
             <input id="mo" {...text('motherName')} />
           </div>
         </div>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 200px' }}>
-            <label htmlFor="mob">Guardian's mobile</label>
+            <label htmlFor="mob">{bi("Guardian's mobile", 'অভিভাবকের মোবাইল', lang)}</label>
             <input id="mob" {...text('mobileNo')} />
           </div>
           <div style={{ flex: '1 1 200px' }}>
-            <label htmlFor="st">Status</label>
+            <label htmlFor="st">{tr('Status', lang)}</label>
             <select
               id="st"
               value={form.studentStatus}
@@ -499,7 +528,7 @@ export default function StudentEdit() {
               }}
             >
               {STUDENT_STATUSES.map((st) => (
-                <option key={st} value={st}>{st}</option>
+                <option key={st} value={st}>{tr(st, lang)}</option>
               ))}
             </select>
           </div>
@@ -512,14 +541,25 @@ export default function StudentEdit() {
             checked={form.newAdmission}
             onChange={(e) => setForm({ ...form, newAdmission: e.target.checked })}
           />
-          New admission (charges Admission fee; uncheck for continuing students)
+          {bi('New admission (charges Admission fee; uncheck for continuing students)', 'নতুন ভর্তি (ভর্তি ফি প্রযোজ্য হবে; পুরনো শিক্ষার্থীর ক্ষেত্রে টিক তুলে দিন)', lang)}
         </label>
 
         <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 14 }}>
-          <strong>Running</strong> students are counted in fee collection.{' '}
-          <strong>Irregular</strong> students stay on the roll but are counted out of fee collection.{' '}
-          <strong>Pending</strong> archives undecided students off active lists, registers, and fees while keeping past records.{' '}
-          <strong>Left on TC</strong> marks the student as left and counts them out of fee collection and daily registers.
+          {lang === 'bn' ? (
+            <>
+              <strong>নিয়মিত (Running)</strong> শিক্ষার্থীরা ফি আদায়ের হিসাবে থাকে।{' '}
+              <strong>অনিয়মিত (Irregular)</strong> শিক্ষার্থীরা তালিকায় থাকলেও ফি আদায়ে গণনা হয় না।{' '}
+              <strong>অপেক্ষমাণ (Pending)</strong> শিক্ষার্থীরা সক্রিয় তালিকা থেকে আর্কাইভে থাকে।{' '}
+              <strong>টিসি নিয়ে চলে গেছে (Left on TC)</strong> শিক্ষার্থীরা ফি ও দৈনিক হাজিরার বাইরে থাকে।
+            </>
+          ) : (
+            <>
+              <strong>Running</strong> students are counted in fee collection.{' '}
+              <strong>Irregular</strong> students stay on the roll but are counted out of fee collection.{' '}
+              <strong>Pending</strong> archives undecided students off active lists, registers, and fees while keeping past records.{' '}
+              <strong>Left on TC</strong> marks the student as left and counts them out of fee collection and daily registers.
+            </>
+          )}
         </p>
 
         <div className="btn-row" style={{ alignItems: 'center' }}>
@@ -528,7 +568,7 @@ export default function StudentEdit() {
             onClick={() => void save(false)}
             disabled={busy || Boolean(liveRollError) || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
           >
-            {busy ? 'Saving…' : 'Save student'}
+            {busy ? tr('Saving…', lang) : bi('Save student', 'শিক্ষার্থী সংরক্ষণ করুন', lang)}
           </button>
           {isNew && (
             <button
@@ -537,12 +577,12 @@ export default function StudentEdit() {
               onClick={() => void save(true)}
               disabled={busy || Boolean(liveRollError) || (isClassTeacherOnly && (!form.classId || !canEditStudentInClass(access, form.classId, classes)))}
             >
-              {busy ? 'Saving…' : 'Save & add another'}
+              {busy ? tr('Saving…', lang) : bi('Save & add another', 'সংরক্ষণ ও আরেকজন যোগ করুন', lang)}
             </button>
           )}
           <Link to={studentId ? `/students/${studentId}` : '/students'}
                 style={{ fontSize: 14 }}>
-            cancel
+            {tr('Cancel', lang)}
           </Link>
         </div>
         {problem && <div className="err">{problem}</div>}

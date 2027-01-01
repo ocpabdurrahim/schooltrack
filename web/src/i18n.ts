@@ -271,6 +271,9 @@ const PHRASES: Record<string, string> = {
   'Monthly sheet': 'মাসিক হাজিরা শিট',
   'Low attendance': 'কম উপস্থিতি',
   'Holidays': 'ছুটির দিন',
+  'the calendar every percentage counts from': 'ছুটির তালিকা যার ভিত্তিতে উপস্থিতির হার গণনা হয়',
+  'the stored records in a form, with the columns you pick': 'সংরক্ষিত তথ্য ফর্ম আকারে, আপনার পছন্দের কলামসহ',
+  'printed sheet, with the QR code': 'কিউআর কোডসহ প্রিন্টযোগ্য শিট',
   'Enter marks': 'নম্বর এন্ট্রি',
   'one subject, whole section': 'এক বিষয়, সম্পূর্ণ শাখা',
   'Quick entry': 'দ্রুত নম্বর এন্ট্রি',
@@ -278,6 +281,7 @@ const PHRASES: Record<string, string> = {
   'Scan a mark sheet': 'নম্বরপত্র স্ক্যান',
   'photograph the filled-in paper form': 'পূরণকৃত কাগজের ছবি তুলুন',
   'Mark form': 'নম্বর ফর্ম',
+  'the paper form, printed with the marks in it': 'নম্বরসহ প্রিন্টযোগ্য কাগজের ফর্ম',
   'Seat plan': 'আসন বিন্যাস',
   'Admit cards': 'প্রবেশপত্র',
   'Exam routine': 'পরীক্ষার রুটিন',
@@ -290,32 +294,50 @@ const PHRASES: Record<string, string> = {
   'Progress report': 'প্রগতিপত্র',
   'two exams side by side, one per student': 'পাশাপাশি দুই পরীক্ষার তুলনা',
   'Move a class up': 'পরবর্তী শ্রেণিতে উত্তীর্ণ',
+  "merit list becomes next year's roll numbers": 'মেধাক্রম অনুযায়ী পরবর্তী শ্রেণির রোল',
   'Students info': 'শিক্ষার্থীর তথ্য',
+  'rosters, rolls and status for one session only': 'শুধু নির্ধারিত শিক্ষাবর্ষের তালিকা, রোল ও অবস্থা',
+  'rosters, rolls and status for that session only': 'শুধু নির্ধারিত শিক্ষাবর্ষের তালিকা, রোল ও অবস্থা',
   'Results info': 'ফলাফলের তথ্য',
+  'tabulation, merit list and result sheets for that session': 'উক্ত শিক্ষাবর্ষের ট্যাবুলেশন, মেধাতালিকা ও ফলাফল শিট',
   'Attendance info': 'উপস্থিতির তথ্য',
+  'presence and absence for that session year': 'উক্ত শিক্ষাবর্ষের উপস্থিতি ও অনুপস্থিতি',
   'Fee info': 'ফি ও বেতনের তথ্য',
+  'collection, categories, dues and receipts for that session': 'উক্ত শিক্ষাবর্ষের আদায়, খাত, বকেয়া ও রসিদ',
   'Collect a fee': 'ফি আদায়',
   'Receipts': 'রসিদসমূহ',
   "a day's collection": 'দৈনিক আদায়',
   'Dues': 'বকেয়া',
   'Category report': 'খাতভিত্তিক প্রতিবেদন',
+  'collection breakdown by fee head': 'ফি খাত অনুযায়ী আদায়ের হিসাব',
   'Student report': 'শিক্ষার্থীভিত্তিক প্রতিবেদন',
+  'collection and due per student': 'প্রতি শিক্ষার্থীর আদায় ও বকেয়া',
   'Fee setup': 'ফি সেটআপ',
+  'heads and what each class pays': 'ফি খাত ও শ্রেণিভিত্তিক নির্ধারিত হার',
   'Expenses': 'ব্যয়',
   'Income and expense': 'আয় ও ব্যয়',
+  'month by month': 'মাসভিত্তিক হিসাব',
   'Pay salary': 'বেতন প্রদান',
   'Salary register': 'বেতন রেজিস্টার',
   'Salary structure': 'বেতন কাঠামো',
+  'scale, increments, deductions': 'স্কেল, ইনক্রিমেন্ট ও কর্তন',
   'Classes and sections': 'শ্রেণি ও শাখা',
   'Staff': 'শিক্ষক ও কর্মচারী',
   'Staff ID cards': 'শিক্ষক আইডি কার্ড',
   'Who can sign in': 'ব্যবহারকারী ও অ্যাক্সেস',
+  'staff roles and guardians': 'শিক্ষক-কর্মচারী ও অভিভাবকের অ্যাক্সেস',
   'The public page': 'পাবলিক পেজ',
+  'notices, events, routines and results, with no sign-in': 'সাইন-ইন ছাড়াই নোটিশ, রুটিন ও ফলাফল',
   'Courses': 'কোর্সসমূহ',
+  'what the public page offers, and its batches': 'পাবলিক পেজের কোর্স ও ব্যাচসমূহ',
   'Course signups': 'কোর্স আবেদন',
+  'people who asked for a place': 'যারা কোর্সে ভর্তির আবেদন করেছেন',
   'School setup': 'বিদ্যালয় সেটআপ',
+  'name, session, weekend': 'নাম, শিক্ষাবর্ষ, সাপ্তাহিক ছুটি',
   'New session': 'নতুন শিক্ষাবর্ষ',
+  'start next year, copy rates, move classes up': 'নতুন বছর শুরু, ফি হার কপি ও শ্রেণি উত্তীর্ণ',
   'Backup': 'ব্যাকআপ',
+  'the whole school as one Excel file': 'সম্পূর্ণ বিদ্যালয়ের তথ্য একটি এক্সেল ফাইলে',
 
   // Roles & User status
   'Administrator': 'অ্যাডমিন',
@@ -526,7 +548,86 @@ const PHRASES: Record<string, string> = {
   'Public Noticeboard': 'পাবলিক নোটিশবোর্ড',
   'Check Exam Result': 'পরীক্ষার ফলাফল দেখুন',
   'Forgot your password?': 'পাসওয়ার্ড ভুলে গেছেন?',
+  'Add': 'যোগ করুন',
+  'Working…': 'কাজ চলছে…',
+  'Searching…': 'খোঁজা হচ্ছে…',
+  'bKash': 'বিকাশ',
+  'Nagad': 'নগদ',
+  'Bank': 'ব্যাংক',
+  'Card': 'কার্ড',
+  'Pending': 'অপেক্ষমাণ',
+  'Not set': 'নির্ধারিত নয়',
+  'Clear filter': 'ফিল্টার মুছুন',
+  'Export CSV': 'সিএসভি ডাউনলোড',
+  'Export Excel': 'এক্সেল ডাউনলোড',
+  'Print A4 Report': 'A4 প্রতিবেদন প্রিন্ট',
+  'Print / Save PDF': 'প্রিন্ট / পিডিএফ সংরক্ষণ',
+  'Student-Wise Fee Collection Report': 'শিক্ষার্থীভিত্তিক ফি আদায়ের প্রতিবেদন',
+  'Category-Wise Fee Collection Report': 'খাতভিত্তিক ফি আদায়ের প্রতিবেদন',
+  'What is still owed for the session': 'এই শিক্ষাবর্ষের বকেয়া হিসাব',
+  'What each class is charged, and how often': 'প্রতি শ্রেণির নির্ধারিত ফি ও মেয়াদ',
+  'Collect a fee · Dues & Receipts': 'ফি আদায়, বকেয়া ও রসিদ',
+  'Previous session': 'পূর্ববর্তী শিক্ষাবর্ষ',
+  'Archive · Previous session': 'আর্কাইভ · পূর্ববর্তী শিক্ষাবর্ষ',
+  'Result / Tabulation / Merit': 'ফলাফল / ট্যাবুলেশন / মেধাতালিকা',
+  'Monthly attendance': 'মাসিক উপস্থিতি',
+  'Category summary': 'খাতভিত্তিক সারসংক্ষেপ',
+  'Fee summary': 'ফি সারসংক্ষেপ',
 };
+
+const FEE_HEAD_BN: Record<string, string> = {
+  tuition: 'বেতন (টিউশন ফি)',
+  'monthly tuition': 'মাসিক বেতন',
+  'tuition fee': 'বেতন (টিউশন ফি)',
+  admission: 'ভর্তি ফি',
+  'admission fee': 'ভর্তি ফি',
+  exam: 'পরীক্ষার ফি',
+  'exam fee': 'পরীক্ষার ফি',
+  session: 'সেশন ফি',
+  'session fee': 'সেশন ফি',
+  fine: 'জরিমানা',
+  'absence fine': 'অনুপস্থিতি জরিমানা',
+  coaching: 'কোচিং ফি',
+  scout: 'স্কাউট ফি',
+  'red crescent': 'রেড ক্রিসেন্ট ফি',
+  library: 'লাইব্রেরি ফি',
+  sports: 'ক্রীড়া ফি',
+  science: 'বিজ্ঞান ফি',
+  'it fee': 'আইটি ফি',
+  ict: 'আইসিটি ফি',
+  'id card': 'আইডি কার্ড ফি',
+  testimonial: 'প্রশংসাপত্র ফি',
+  certificate: 'সনদপত্র ফি',
+  development: 'উন্নয়ন ফি',
+  magazine: 'ম্যাগাজিন ফি',
+  electricity: 'বিদ্যুৎ ফি',
+};
+
+export function trFeeHead(name: string, lang: Lang = currentLang): string {
+  if (lang === 'en') return name;
+  const key = name.trim().toLowerCase();
+  if (FEE_HEAD_BN[key]) return FEE_HEAD_BN[key];
+  return tr(name, 'bn');
+}
+
+const WEEKDAY_BN: Record<string, string> = {
+  SUN: 'রবি', MON: 'সোম', TUE: 'মঙ্গল', WED: 'বুধ', THU: 'বৃহঃ', FRI: 'শুক্র', SAT: 'শনি',
+  SUNDAY: 'রবিবার', MONDAY: 'সোমবার', TUESDAY: 'মঙ্গলবার', WEDNESDAY: 'বুধবার',
+  THURSDAY: 'বৃহস্পতিবার', FRIDAY: 'শুক্রবার', SATURDAY: 'শনিবার',
+};
+
+export function trDay(day: string, lang: Lang = currentLang): string {
+  if (lang === 'en') return day;
+  return WEEKDAY_BN[day.trim().toUpperCase()] ?? day;
+}
+
+export function fmtMoney(amount: number, lang: Lang = currentLang): string {
+  const formatted = amount.toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  return lang === 'bn' ? toBanglaDigits(formatted) : formatted;
+}
 
 const PARTS_BN: Record<string, string> = {
   CQ: 'সৃজনশীল',
@@ -613,6 +714,27 @@ export function tr(en: string, lang: Lang = currentLang): string {
   let m: RegExpMatchArray | null;
   if ((m = en.match(/^Session\s+(.+)$/))) {
     return `শিক্ষাবর্ষ ${toBanglaDigits(m[1])}`;
+  }
+  if ((m = en.match(/^Showing Session\s+(.+)\s+data only$/))) {
+    return `শুধু শিক্ষাবর্ষ ${toBanglaDigits(m[1])}-এর তথ্য`;
+  }
+  if ((m = en.match(/^Session\s+(\S+)\s+·\s+(.+)$/))) {
+    return `শিক্ষাবর্ষ ${toBanglaDigits(m[1])} · ${tr(m[2], 'bn')}`;
+  }
+  if ((m = en.match(/^Collection on\s+(.+)$/))) {
+    return `${toBanglaDigits(m[1])} তারিখের আদায়`;
+  }
+  if ((m = en.match(/^Collection from\s+(.+)\s+to\s+(.+)$/))) {
+    return `${toBanglaDigits(m[1])} থেকে ${toBanglaDigits(m[2])} পর্যন্ত আদায়`;
+  }
+  if ((m = en.match(/^Below\s+(.+)%\s+in\s+(.+)$/))) {
+    return `${toBanglaDigits(m[2])} মাসে ${toBanglaDigits(m[1])}% এর নিচে`;
+  }
+  if ((m = en.match(/^(\d+)\s+receipt\(s\)$/))) {
+    return `${toBanglaDigits(m[1])}টি রসিদ`;
+  }
+  if ((m = en.match(/^(\d+)\s+student\(s\)$/))) {
+    return `${toBanglaDigits(m[1])} জন শিক্ষার্থী`;
   }
   if ((m = en.match(/^Max\s+(.+)$/))) {
     return `সর্বোচ্চ ${toBanglaDigits(m[1])}`;

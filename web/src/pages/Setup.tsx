@@ -12,10 +12,12 @@ import { resetAttendance } from '../data/attendance';
 import { getIntegrations, maskKey, saveIntegrations } from '../data/integrations';
 import { listModels, rankVisionModels } from '../data/gemini';
 import { BUILD, isStale, liveBuild } from '../data/freshness';
+import { bi, fmtNum, tr, trClassName, trDay, useLang } from '../i18n';
 
 const DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 export default function Setup() {
+  const lang = useLang();
   const [s, setS] = useState<SchoolSettings>(DEFAULT_SETTINGS);
   const [busy, setBusy] = useState(true);
   const [saved, setSaved] = useState('');
@@ -52,7 +54,7 @@ export default function Setup() {
   useEffect(() => {
     getSettings()
       .then((got) => { if (got) setS({ ...DEFAULT_SETTINGS, ...got }); })
-      .catch(() => setProblem('Could not read the settings.'))
+      .catch(() => setProblem(bi('Could not read the settings.', 'সেটিংস পড়া যায়নি।', lang)))
       .finally(() => setBusy(false));
     listAllClasses().then(setAllClasses).catch(() => {});
     getIntegrations().then((i) => {
@@ -72,7 +74,13 @@ export default function Setup() {
     setKeyBusy(true); setKeyNote(''); setKeyProblem('');
     try {
       const ranked = rankVisionModels(await listModels(key));
-      if (!ranked.length) throw new Error('That key works, but has no model on it that can read a picture.');
+      if (!ranked.length) {
+        throw new Error(bi(
+          'That key works, but has no model on it that can read a picture.',
+          'এই কী-টি কাজ করছে, কিন্তু এতে ছবি পড়ার উপযোগী কোনো মডেল নেই।',
+          lang,
+        ));
+      }
       const picked = ranked[0];
       await saveIntegrations({ geminiApiKey: key, geminiModel: picked, geminiModels: ranked });
       setKeyOnFile(key);
@@ -82,14 +90,19 @@ export default function Setup() {
       // busiest, and knowing there is somewhere to fall back to is the
       // difference between "come back later" and "it sorted itself out".
       const spare = ranked.length - 1;
-      setKeyNote(
+      setKeyNote(bi(
         `Saved, and checked against Google. Sheets will be read by ${picked}`
         + (spare > 0
           ? `, falling back to ${ranked.slice(1).join(', ')} if it is busy.`
           : '. It is the only model on this key that can read a picture.'),
-      );
+        `সংরক্ষিত এবং গুগলের সাথে যাচাইকৃত। নম্বরপত্র পড়বে ${picked}`
+        + (spare > 0
+          ? `, ব্যস্ত থাকলে বিকল্প হিসেবে ${ranked.slice(1).join(', ')} ব্যবহার হবে।`
+          : '। এই কী-তে ছবি পড়ার এটিই একমাত্র মডেল।'),
+        lang,
+      ));
     } catch (err) {
-      setKeyProblem(err instanceof Error ? err.message : 'That key could not be checked.');
+      setKeyProblem(err instanceof Error ? err.message : bi('That key could not be checked.', 'কী-টি যাচাই করা যায়নি।', lang));
     }
     setKeyBusy(false);
   }
@@ -99,9 +112,9 @@ export default function Setup() {
     try {
       await saveIntegrations({ geminiApiKey: '', geminiModel: '' });
       setKeyOnFile(''); setModel(''); setNewKey('');
-      setKeyNote('Removed. Mark sheets can no longer be scanned.');
+      setKeyNote(bi('Removed. Mark sheets can no longer be scanned.', 'মুছে ফেলা হয়েছে। এখন আর নম্বরপত্র স্ক্যান করা যাবে না।', lang));
     } catch {
-      setKeyProblem('That was refused. Only an administrator may change this.');
+      setKeyProblem(bi('That was refused. Only an administrator may change this.', 'অনুমতি মেলেনি। কেবল অ্যাডমিন এটি পরিবর্তন করতে পারেন।', lang));
     }
     setKeyBusy(false);
   }
@@ -125,36 +138,46 @@ export default function Setup() {
     setProblem('');
     try {
       await saveSettings(s);
-      setSaved('Saved.');
+      setSaved(bi('Saved.', 'সংরক্ষিত হয়েছে।', lang));
     } catch {
-      setProblem('That save was refused. Only an administrator may change the settings.');
+      setProblem(bi(
+        'That save was refused. Only an administrator may change the settings.',
+        'সংরক্ষণ সম্ভব হয়নি। কেবল অ্যাডমিন সেটিংস পরিবর্তন করতে পারেন।',
+        lang,
+      ));
     }
     setBusy(false);
   }
 
+  const classLabel = (c: ClassRow) => {
+    if (lang === 'en') return c.displayName;
+    const base = trClassName(c.className, 'bn');
+    return c.section ? `${base} - ${c.section}` : base;
+  };
+
   return (
     <div className="wrap">
       <div className="card">
-        <h1>School setup</h1>
-        <h2>The name and session used on every screen, card and report</h2>
+        <h1>{tr('School setup', lang)}</h1>
+        <h2>{bi('The name and session used on every screen, card and report', 'প্রতিটি পাতা, আইডি কার্ড ও প্রতিবেদনে ব্যবহৃত নাম ও শিক্ষাবর্ষ', lang)}</h2>
 
-        <label htmlFor="n">School name</label>
+        <label htmlFor="n">{bi('School name', 'বিদ্যালয়ের নাম (ইংরেজি)', lang)}</label>
         <input id="n" {...field('instituteName')} />
 
-        <label htmlFor="nbn">School name (Bangla / বাংলা)</label>
+        <label htmlFor="nbn">{bi('School name (Bangla)', 'বিদ্যালয়ের নাম (বাংলা)', lang)}</label>
         <input
           id="nbn"
           placeholder="মঠখোলা বহুমুখী উচ্চ বিদ্যালয়"
           {...field('instituteNameBn')}
         />
 
-        <label htmlFor="sess">Session</label>
-        <input id="sess" placeholder="2026" {...field('sessionLabel')} />
+        <label htmlFor="sess">{tr('Session', lang)}</label>
+        <input id="sess" placeholder={fmtNum('2026', lang)} {...field('sessionLabel')} />
 
-        <label htmlFor="addr">Address</label>
+        <label htmlFor="addr">{bi('Address', 'ঠিকানা (ইংরেজি)', lang)}</label>
         <input id="addr" {...field('address')} />
 
-        <label htmlFor="addrbn">Address (Bangla / বাংলা)</label>
+        <label htmlFor="addrbn">{bi('Address (Bangla)', 'ঠিকানা (বাংলা)', lang)}</label>
         <input
           id="addrbn"
           placeholder="মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ"
@@ -167,12 +190,12 @@ export default function Setup() {
             <input id="eiin" {...field('eiin')} />
           </div>
           <div style={{ flex: '2 1 240px' }}>
-            <label htmlFor="head">Head teacher</label>
+            <label htmlFor="head">{bi('Head teacher', 'প্রধান শিক্ষক', lang)}</label>
             <input id="head" {...field('headTeacher')} />
           </div>
         </div>
 
-        <label>Weekend days</label>
+        <label>{bi('Weekend days', 'সাপ্তাহিক ছুটির দিন', lang)}</label>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           {DAYS.map((d) => (
             <label key={d} style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
@@ -182,18 +205,22 @@ export default function Setup() {
                 checked={s.weekendDays.includes(d)}
                 onChange={() => toggleDay(d)}
               />
-              {d}
+              {trDay(d, lang)}
             </label>
           ))}
         </div>
 
         <hr style={{ margin: '16px 0', border: 'none', borderTop: '1px solid var(--border, #e2e8f0)' }} />
 
-        <h3 style={{ margin: '0 0 6px' }}>Government female tuition scholarship</h3>
+        <h3 style={{ margin: '0 0 6px' }}>{bi('Government female tuition scholarship', 'সরকারি ছাত্রী উপবৃত্তি / বেতন মওকুফ', lang)}</h3>
         <p className="muted small" style={{ marginTop: 0 }}>
-          Automatically applies <strong>Scholarship</strong> (100% monthly tuition waiver)
-          to every female student across Collect Fee, Dues, Fee Statements, and Reports,
-          while keeping Exam, Session, Lab, and Fine fees intact.
+          {lang === 'bn' ? (
+            <>ফি আদায়, বকেয়া, শিক্ষার্থী প্রতিবেদন ও খাতভিত্তিক প্রতিবেদনে সব ছাত্রীর জন্য স্বয়ংক্রিয়ভাবে <strong>বৃত্তিপ্রাপ্ত</strong> (১০০% মাসিক বেতন মওকুফ) প্রযোজ্য হবে; পরীক্ষার ফি, সেশন ফি, ল্যাব বা জরিমানা অপরিবর্তিত থাকবে।</>
+          ) : (
+            <>Automatically applies <strong>Scholarship</strong> (100% monthly tuition waiver)
+              to every female student across Collect Fee, Dues, Fee Statements, and Reports,
+              while keeping Exam, Session, Lab, and Fine fees intact.</>
+          )}
         </p>
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}>
           <input
@@ -212,11 +239,17 @@ export default function Setup() {
               });
             }}
           />
-          Waive monthly tuition fee for all female students
+          {bi('Waive monthly tuition fee for all female students', 'সকল ছাত্রীর মাসিক বেতন (টিউশন ফি) মওকুফ করুন', lang)}
         </label>
         {s.femaleScholarshipEnabled && (
           <div>
-            <label htmlFor="fsch-from">Apply from session (optional, e.g. 2027 — leave blank for all sessions)</label>
+            <label htmlFor="fsch-from">
+              {bi(
+                'Apply from session (optional, e.g. 2027 — leave blank for all sessions)',
+                'কোন শিক্ষাবর্ষ থেকে প্রযোজ্য (ঐচ্ছিক, যেমন ২০২৭ — সব শিক্ষাবর্ষের জন্য খালি রাখুন)',
+                lang,
+              )}
+            </label>
             <input
               id="fsch-from"
               placeholder="2027"
@@ -226,18 +259,21 @@ export default function Setup() {
           </div>
         )}
 
-        <button onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save settings'}</button>
+        <button onClick={save} disabled={busy}>
+          {busy ? tr('Saving…', lang) : bi('Save settings', 'সেটিংস সংরক্ষণ করুন', lang)}
+        </button>
         {saved && <span style={{ marginLeft: 12, color: 'var(--accent)' }}>{saved}</span>}
         {problem && <div className="err">{problem}</div>}
       </div>
 
       <div className="card">
-        <h2>Attendance year &amp; reset</h2>
+        <h2>{bi('Attendance year & reset', 'উপস্থিতির বছর ও রিসেট', lang)}</h2>
         <p className="muted small">
-          When auto-reset is on, attendance summaries start fresh every 1 January
-          (and on 1 January of the active session if a future session is selected
-          early, e.g. Session 2027 starting 2027-01-01). Set an optional start
-          date if classes open later than 1 January.
+          {bi(
+            'When auto-reset is on, attendance summaries start fresh every 1 January (and on 1 January of the active session if a future session is selected early, e.g. Session 2027 starting 2027-01-01). Set an optional start date if classes open later than 1 January.',
+            'স্বয়ংক্রিয় রিসেট চালু থাকলে প্রতি ১ জানুয়ারি থেকে উপস্থিতির হিসাব নতুন করে শুরু হয় (ভবিষ্যৎ শিক্ষাবর্ষ আগেভাগে নির্বাচন করা হলে ওই শিক্ষাবর্ষের ১ জানুয়ারি থেকে)। ১ জানুয়ারির পরে ক্লাস শুরু হলে নিচে শুরুর তারিখ দিন।',
+            lang,
+          )}
         </p>
 
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '10px 0' }}>
@@ -247,10 +283,10 @@ export default function Setup() {
             checked={s.attendanceAutoResetJan1 !== false}
             onChange={(e) => setS({ ...s, attendanceAutoResetJan1: e.target.checked })}
           />
-          Auto-reset attendance summaries every 1 January
+          {bi('Auto-reset attendance summaries every 1 January', 'প্রতি ১ জানুয়ারি উপস্থিতির সারসংক্ষেপ স্বয়ংক্রিয়ভাবে রিসেট করুন', lang)}
         </label>
 
-        <label htmlFor="att-start">Attendance start date (optional, YYYY-MM-DD)</label>
+        <label htmlFor="att-start">{bi('Attendance start date (optional, YYYY-MM-DD)', 'উপস্থিতি শুরুর তারিখ (ঐচ্ছিক, YYYY-MM-DD)', lang)}</label>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <input
             id="att-start"
@@ -265,40 +301,42 @@ export default function Setup() {
               className="ghost"
               onClick={() => setS({ ...s, attendanceStartDate: '' })}
             >
-              Clear date
+              {bi('Clear date', 'তারিখ মুছুন', lang)}
             </button>
           )}
         </div>
 
         <button onClick={save} disabled={busy} style={{ marginTop: 10 }}>
-          {busy ? 'Saving…' : 'Save settings'}
+          {busy ? tr('Saving…', lang) : bi('Save settings', 'সেটিংস সংরক্ষণ করুন', lang)}
         </button>
 
         <hr style={{ margin: '18px 0', border: 'none', borderTop: '1px solid var(--border, #e2e8f0)' }} />
 
-        <h3 style={{ margin: '0 0 6px' }}>Reset recorded attendance (demo / year start)</h3>
+        <h3 style={{ margin: '0 0 6px' }}>{bi('Reset recorded attendance (demo / year start)', 'সংরক্ষিত উপস্থিতি মুছুন (ডেমো / বছরের শুরু)', lang)}</h3>
         <p className="muted small" style={{ marginTop: 0 }}>
-          Deletes recorded attendance marks and day registers in the chosen range
-          so students no longer show as absent from earlier demo or trial entries.
-          Leave dates empty to delete all recorded marks for the chosen scope.
+          {bi(
+            'Deletes recorded attendance marks and day registers in the chosen range so students no longer show as absent from earlier demo or trial entries. Leave dates empty to delete all recorded marks for the chosen scope.',
+            'নির্ধারিত পরিসরের সংরক্ষিত উপস্থিতি ও দৈনিক হাজিরা মুছে ফেলে, যাতে আগের পরীক্ষামূলক বা ডেমো এন্ট্রির কারণে শিক্ষার্থীরা অনুপস্থিত না দেখায়। নির্বাচিত শাখার সব উপস্থিতি মুছতে তারিখ খালি রাখুন।',
+            lang,
+          )}
         </p>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 180px' }}>
-            <label htmlFor="rst-cls">Section</label>
+            <label htmlFor="rst-cls">{tr('Section', lang)}</label>
             <select
               id="rst-cls"
               value={resetClassId}
               onChange={(e) => { setResetClassId(e.target.value); setConfirmResetAtt(false); }}
             >
-              <option value="">All sections</option>
+              <option value="">{bi('All sections', 'সকল শাখা', lang)}</option>
               {allClasses.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{classLabel(c)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '1 1 150px' }}>
-            <label htmlFor="rst-from">From date (optional)</label>
+            <label htmlFor="rst-from">{bi('From date (optional)', 'শুরুর তারিখ (ঐচ্ছিক)', lang)}</label>
             <input
               id="rst-from"
               type="date"
@@ -307,7 +345,7 @@ export default function Setup() {
             />
           </div>
           <div style={{ flex: '1 1 150px' }}>
-            <label htmlFor="rst-to">To date (optional)</label>
+            <label htmlFor="rst-to">{bi('To date (optional)', 'শেষ তারিখ (ঐচ্ছিক)', lang)}</label>
             <input
               id="rst-to"
               type="date"
@@ -341,25 +379,33 @@ export default function Setup() {
                 setConfirmResetAtt(false);
                 setResetAttMsg(
                   deletedMarks > 0 || deletedSessions > 0
-                    ? `Cleared ${deletedMarks} mark(s) and ${deletedSessions} day register(s).`
-                    : 'No matching attendance marks were found.',
+                    ? bi(
+                      `Cleared ${deletedMarks} mark(s) and ${deletedSessions} day register(s).`,
+                      `${fmtNum(deletedMarks, lang)}টি উপস্থিতি এবং ${fmtNum(deletedSessions, lang)}টি দৈনিক হাজিরা মুছে ফেলা হয়েছে।`,
+                      lang,
+                    )
+                    : bi('No matching attendance marks were found.', 'কোনো মিল থাকা উপস্থিতির তথ্য পাওয়া যায়নি।', lang),
                 );
               } catch {
-                setResetAttErr('Could not reset attendance. Only an administrator can delete marks.');
+                setResetAttErr(bi(
+                  'Could not reset attendance. Only an administrator can delete marks.',
+                  'উপস্থিতি রিসেট করা যায়নি। কেবল অ্যাডমিন হাজিরার তথ্য মুছতে পারেন।',
+                  lang,
+                ));
               } finally {
                 setResetAttBusy(false);
               }
             }}
           >
             {resetAttBusy
-              ? 'Resetting…'
+              ? bi('Resetting…', 'রিসেট হচ্ছে…', lang)
               : confirmResetAtt
-                ? 'Confirm reset — delete matching marks'
-                : 'Reset attendance'}
+                ? bi('Confirm reset — delete matching marks', 'নিশ্চিত করুন — মিল থাকা উপস্থিতি মুছে ফেলুন', lang)
+                : bi('Reset attendance', 'উপস্থিতি রিসেট করুন', lang)}
           </button>
           {confirmResetAtt && !resetAttBusy && (
             <button type="button" className="ghost" onClick={() => setConfirmResetAtt(false)}>
-              Cancel
+              {tr('Cancel', lang)}
             </button>
           )}
         </div>
@@ -368,30 +414,39 @@ export default function Setup() {
       </div>
 
       <div className="card">
-        <h2>Reading mark sheets</h2>
+        <h2>{bi('Reading mark sheets', 'নম্বরপত্র স্ক্যান (জেমিনি)', lang)}</h2>
         <p className="muted small">
-          A Gemini key lets the app read a photographed mark sheet. Without one,
-          marks are typed in as before and nothing else changes. Make a key at{' '}
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-            aistudio.google.com/apikey
-          </a>.
+          {lang === 'bn' ? (
+            <>একটি Gemini কী ব্যবহার করলে অ্যাপটি নম্বরপত্রের ছবি পড়ে নম্বর এন্ট্রি করতে পারে। এটি না থাকলে আগের মতোই হাতে নম্বর টাইপ করা যাবে, আর কোনো পরিবর্তন হবে না। কী তৈরি করুন:{' '}
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+                aistudio.google.com/apikey
+              </a>।</>
+          ) : (
+            <>A Gemini key lets the app read a photographed mark sheet. Without one,
+              marks are typed in as before and nothing else changes. Make a key at{' '}
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+                aistudio.google.com/apikey
+              </a>.</>
+          )}
         </p>
         <p className="muted small">
-          The key is stored in this school's own database, where only an
-          administrator or a teacher can reach it — never in the app's code,
-          which is public. A photographed sheet is sent to Google to be read.
+          {bi(
+            "The key is stored in this school's own database, where only an administrator or a teacher can reach it — never in the app's code, which is public. A photographed sheet is sent to Google to be read.",
+            'এই কী-টি বিদ্যালয়ের নিজস্ব ডাটাবেসে সংরক্ষিত থাকে, যা কেবল অ্যাডমিন ও শিক্ষকরা ব্যবহার করতে পারেন — অ্যাপের পাবলিক কোডে নয়। নম্বরপত্রের ছবি পড়ার জন্য গুগলের সার্ভারে পাঠানো হয়।',
+            lang,
+          )}
         </p>
 
         {keyOnFile ? (
           <p>
-            Key on file: <code>{maskKey(keyOnFile)}</code>
-            {model && <> · sheets are read by <code>{model}</code></>}
+            {bi('Key on file:', 'সংরক্ষিত কী:', lang)} <code>{maskKey(keyOnFile)}</code>
+            {model && <> · {bi('sheets are read by', 'ব্যবহৃত মডেল:', lang)} <code>{model}</code></>}
           </p>
         ) : (
-          <p className="muted">No key yet. Mark sheets cannot be scanned.</p>
+          <p className="muted">{bi('No key yet. Mark sheets cannot be scanned.', 'এখনো কোনো কী নেই। নম্বরপত্র স্ক্যান করা যাবে না।', lang)}</p>
         )}
 
-        <label htmlFor="gkey">{keyOnFile ? 'Replace the key' : 'Paste the key'}</label>
+        <label htmlFor="gkey">{keyOnFile ? bi('Replace the key', 'কী পরিবর্তন করুন', lang) : bi('Paste the key', 'কী পেস্ট করুন', lang)}</label>
         <input
           id="gkey"
           type="password"
@@ -404,11 +459,11 @@ export default function Setup() {
 
         <div className="btn-row" style={{ marginTop: 10 }}>
           <button onClick={saveKey} disabled={keyBusy || newKey.trim() === ''}>
-            {keyBusy ? 'Checking…' : 'Save and check the key'}
+            {keyBusy ? bi('Checking…', 'যাচাই হচ্ছে…', lang) : bi('Save and check the key', 'সংরক্ষণ ও যাচাই করুন', lang)}
           </button>
           {keyOnFile && (
             <button className="ghost" onClick={forgetKey} disabled={keyBusy}>
-              Remove the key
+              {bi('Remove the key', 'কী মুছে ফেলুন', lang)}
             </button>
           )}
         </div>
@@ -418,15 +473,17 @@ export default function Setup() {
       </div>
 
       <div className="card">
-        <h1>Start a new session</h1>
-        <h2>Roll over to next academic year without wiping past records</h2>
+        <h1>{bi('Start a new session', 'নতুন শিক্ষাবর্ষ শুরু করুন', lang)}</h1>
+        <h2>{bi('Roll over to next academic year without wiping past records', 'পুরোনো তথ্য অক্ষুণ্ণ রেখে পরবর্তী শিক্ষাবর্ষে উত্তীর্ণ হোন', lang)}</h2>
         <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 0 }}>
-          Keeps every past fee ledger, receipt, attendance log, exam mark, and
-          tabulation sheet intact, while copying fee rates, creating next
-          year&rsquo;s exams, and moving active classes up top-down.
+          {bi(
+            'Keeps every past fee ledger, receipt, attendance log, exam mark, and tabulation sheet intact, while copying fee rates, creating next year’s exams, and moving active classes up top-down.',
+            'আগের সব ফি খাতা, রসিদ, উপস্থিতির হিসাব, পরীক্ষার নম্বর ও ট্যাবুলেশন শিট অক্ষত রেখে ফি হার কপি, নতুন বছরের পরীক্ষা তৈরি এবং সক্রিয় শ্রেণিগুলোকে ওপর থেকে নিচে পরবর্তী শ্রেণিতে উন্নীত করে।',
+            lang,
+          )}
         </p>
         <Link to="/setup/new-session">
-          <button className="ghost">Start a new session…</button>
+          <button className="ghost">{bi('Start a new session…', 'নতুন শিক্ষাবর্ষ শুরু করুন…', lang)}</button>
         </Link>
       </div>
 
@@ -436,17 +493,22 @@ export default function Setup() {
         the school's name be typed. Nothing here deletes anything.
       */}
       <div className="card">
-        <h1>Start a new school</h1>
-        <h2>Empties this school so another can be set up in it</h2>
+        <h1>{bi('Start a new school', 'নতুন বিদ্যালয় শুরু করুন', lang)}</h1>
+        <h2>{bi('Empties this school so another can be set up in it', 'এই বিদ্যালয়ের তথ্য খালি করে নতুন বিদ্যালয় সেটআপের জন্য প্রস্তুত করে', lang)}</h2>
         <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 0 }}>
-          Clears the students, marks, attendance and money — everything, or just the
-          records, keeping the classes and subjects. Your sign-in, the school&rsquo;s
-          name and the Gemini key are kept either way, so you are not locked out.
-          The next screen counts what would go and takes a backup first;{' '}
-          <strong>nothing is deleted until you type the school&rsquo;s name</strong>.
+          {lang === 'bn' ? (
+            <>শিক্ষার্থী, নম্বর, উপস্থিতি ও টাকার হিসাব মুছে দেয় — সব কিছু অথবা শ্রেণি ও বিষয় রেখে শুধু রেকর্ডসমূহ। আপনার লগইন, বিদ্যালয়ের নাম ও জেমিনি কী অক্ষত থাকবে, যাতে আপনি লক হয়ে না যান। পরের পাতায় কী কী মুছবে তা দেখানো হবে এবং আগে ব্যাকআপ নেওয়া হবে;{' '}
+              <strong>বিদ্যালয়ের নাম টাইপ না করা পর্যন্ত কিছুই মুছবে না</strong>।</>
+          ) : (
+            <>Clears the students, marks, attendance and money — everything, or just the
+              records, keeping the classes and subjects. Your sign-in, the school&rsquo;s
+              name and the Gemini key are kept either way, so you are not locked out.
+              The next screen counts what would go and takes a backup first;{' '}
+              <strong>nothing is deleted until you type the school&rsquo;s name</strong>.</>
+          )}
         </p>
         <Link to="/setup/reset">
-          <button className="ghost">Start a new school…</button>
+          <button className="ghost">{bi('Start a new school…', 'নতুন বিদ্যালয় শুরু করুন…', lang)}</button>
         </Link>
       </div>
 
@@ -454,25 +516,25 @@ export default function Setup() {
           change you deployed" has no answer without it — the page and the
           server can now be compared instead of guessed at. */}
       <div className="card">
-        <h1>This version</h1>
+        <h1>{bi('This version', 'এই সংস্করণ', lang)}</h1>
         <div className="row">
-          <span>Running on this screen</span>
+          <span>{bi('Running on this screen', 'বর্তমান পাতায় চালু আছে', lang)}</span>
           <span style={{ fontFamily: 'monospace' }}>{BUILD}</span>
         </div>
         <div className="row">
-          <span>Published on the server</span>
+          <span>{bi('Published on the server', 'সার্ভারে প্রকাশিত', lang)}</span>
           <span style={{ fontFamily: 'monospace' }}>
-            {!checked ? 'checking…' : live ?? 'could not be read'}
+            {!checked ? bi('checking…', 'যাচাই হচ্ছে…', lang) : live ?? bi('could not be read', 'পড়া যায়নি', lang)}
           </span>
         </div>
         {isStale(BUILD, live) ? (
           <p style={{ marginBottom: 0 }}>
-            <strong>This page is running an older version.</strong>{' '}
-            <button onClick={() => window.location.reload()}>Reload now</button>
+            <strong>{bi('This page is running an older version.', 'এই পাতায় পুরোনো সংস্করণ চলছে।', lang)}</strong>{' '}
+            <button onClick={() => window.location.reload()}>{tr('Reload now', lang)}</button>
           </p>
         ) : checked && live !== null ? (
           <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 0 }}>
-            Up to date — this page is the version on the server.
+            {bi('Up to date — this page is the version on the server.', 'হালনাগাদ — এই পাতাটি সার্ভারের সর্বশেষ সংস্করণে চলছে।', lang)}
           </p>
         ) : null}
       </div>

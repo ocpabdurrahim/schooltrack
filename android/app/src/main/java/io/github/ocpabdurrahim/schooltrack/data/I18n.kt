@@ -275,6 +275,7 @@ object AppI18n {
         "Add a student" to "নতুন শিক্ষার্থী",
         "Add student" to "নতুন শিক্ষার্থী",
         "Add many students" to "একসাথে অনেক শিক্ষার্থী",
+        "a form like a spreadsheet, a row each" to "স্প্রেডশিটের মতো ফর্ম, প্রতি সারিতে একজন",
         "My profile" to "আমার প্রোফাইল",
         "App update" to "অ্যাপ আপডেট",
         "My children" to "আমার সন্তানেরা",
@@ -282,47 +283,77 @@ object AppI18n {
         "GO STRAIGHT TO" to "সরাসরি যান",
         "Mark attendance" to "উপস্থিতি নিন",
         "Certificates" to "সনদপত্র",
+        "testimonial, transfer, character" to "প্রশংসাপত্র, টিসি, চারিত্রিক সনদ",
         "Subjects" to "বিষয়সমূহ",
+        "syllabus, codes, mark parts and teachers" to "পাঠ্যসূচি, কোড, নম্বর বিভাজন ও শিক্ষক",
         "Class routine" to "ক্লাস রুটিন",
+        "weekly period timetable by section and teacher" to "শাখা ও শিক্ষকভিত্তিক সাপ্তাহিক রুটিন",
         "Today's register" to "আজকের হাজিরা",
         "Scan ID cards" to "আইডি কার্ড স্ক্যান",
+        "at the gate" to "গেটে স্ক্যান",
         "Monthly sheet" to "মাসিক হাজিরা শিট",
         "Low attendance" to "কম উপস্থিতি",
         "Holidays" to "ছুটির দিন",
+        "the calendar every percentage counts from" to "ছুটির তালিকা যার ভিত্তিতে উপস্থিতির হার গণনা হয়",
         "Enter marks" to "নম্বর এন্ট্রি",
+        "one subject, whole section" to "এক বিষয়, সম্পূর্ণ শাখা",
         "Quick entry" to "দ্রুত নম্বর এন্ট্রি",
+        "roll after roll, or one whole marksheet" to "রোল ধরে দ্রুত বা পুরো নম্বরপত্র",
         "Scan a mark sheet" to "নম্বরপত্র স্ক্যান",
+        "photograph the filled-in paper form" to "পূরণকৃত কাগজের ছবি তুলুন",
         "Seat plan" to "আসন বিন্যাস",
         "Admit cards" to "প্রবেশপত্র",
         "Exam routine" to "পরীক্ষার রুটিন",
         "Exams and subjects" to "পরীক্ষা ও বিষয় সেটআপ",
+        "the papers, their parts and pass marks" to "বিষয়, অংশ ও পাস নম্বর",
         "Result sheets" to "ফলাফল শিট",
+        "Tabulation sheet" to "ট্যাবুলেশন শিট",
+        "Result sheet" to "ফলাফল শিট",
+        "Merit list" to "মেধাতালিকা",
+        "tabulation, merit list, noticeboard" to "ট্যাবুলেশন, মেধাতালিকা, নোটিশবোর্ড",
         "Mark sheets" to "নম্বরপত্র",
         "Progress report" to "প্রগতিপত্র",
         "Progress Report" to "প্রগতিপত্র",
+        "two exams side by side, one per student" to "পাশাপাশি দুই পরীক্ষার তুলনা",
         "Move a class up" to "পরবর্তী শ্রেণিতে উত্তীর্ণ",
+        "merit list becomes next year's roll numbers" to "মেধাক্রম অনুযায়ী পরবর্তী শ্রেণির রোল",
         "Students info" to "শিক্ষার্থীর তথ্য",
+        "rosters, rolls and status for that session only" to "শুধু নির্ধারিত শিক্ষাবর্ষের তালিকা, রোল ও অবস্থা",
         "Results info" to "ফলাফলের তথ্য",
+        "tabulation, merit list and result sheets for that session" to "উক্ত শিক্ষাবর্ষের ট্যাবুলেশন, মেধাতালিকা ও ফলাফল শিট",
         "Attendance info" to "উপস্থিতির তথ্য",
+        "presence and absence for that session year" to "উক্ত শিক্ষাবর্ষের উপস্থিতি ও অনুপস্থিতি",
         "Fee info" to "ফি ও বেতনের তথ্য",
+        "collection, categories, dues and receipts for that session" to "উক্ত শিক্ষাবর্ষের আদায়, খাত, বকেয়া ও রসিদ",
         "Collect a fee" to "ফি আদায়",
         "Collect fee" to "ফি আদায়",
         "Receipts" to "রসিদসমূহ",
+        "a day's collection" to "দৈনিক আদায়",
         "Dues" to "বকেয়া",
         "Fee setup" to "ফি সেটআপ",
+        "heads and what each class pays" to "ফি খাত ও শ্রেণিভিত্তিক নির্ধারিত হার",
         "Expenses" to "ব্যয়",
         "Income and expense" to "আয় ও ব্যয়",
+        "month by month" to "মাসভিত্তিক হিসাব",
         "Pay salary" to "বেতন প্রদান",
         "Salary register" to "বেতন রেজিস্টার",
         "Salary structure" to "বেতন কাঠামো",
+        "scale, increments, deductions" to "স্কেল, ইনক্রিমেন্ট ও কর্তন",
         "Classes and sections" to "শ্রেণি ও শাখা",
         "Staff" to "শিক্ষক ও কর্মচারী",
         "Who can sign in" to "ব্যবহারকারী ও অ্যাক্সেস",
+        "staff roles and guardians" to "শিক্ষক-কর্মচারী ও অভিভাবকের অ্যাক্সেস",
         "School setup" to "বিদ্যালয় সেটআপ",
+        "name, session, weekend" to "নাম, শিক্ষাবর্ষ, সাপ্তাহিক ছুটি",
         "New session" to "নতুন শিক্ষাবর্ষ",
+        "start next year, copy rates, move classes up" to "নতুন বছর শুরু, ফি হার কপি ও শ্রেণি উত্তীর্ণ",
         "Backup" to "ব্যাকআপ",
+        "the whole school as one Excel file" to "সম্পূর্ণ বিদ্যালয়ের তথ্য একটি এক্সেল ফাইলে",
         "Courses" to "কোর্সসমূহ",
+        "what the public page offers" to "পাবলিক পেজের কোর্সসমূহ",
         "Course signups" to "কোর্স আবেদন",
+        "people who asked for a place" to "যারা কোর্সে ভর্তির আবেদন করেছেন",
+        "search by name, roll or class" to "নাম, রোল বা শ্রেণি অনুযায়ী খুঁজুন",
         "Back" to "ফিরে যান",
         "Save" to "সংরক্ষণ করুন",
         "Saving…" to "সংরক্ষণ হচ্ছে…",
@@ -401,18 +432,110 @@ object AppI18n {
         "Irregular" to "অনিয়মিত",
         "Left on TC" to "টিসি নিয়ে চলে গেছে",
         "Running" to "নিয়মিত",
+        "Loading…" to "লোড হচ্ছে…",
+        "Working…" to "কাজ চলছে…",
+        "Add" to "যোগ করুন",
+        "Filter" to "ফিল্টার",
+        "Search" to "খুঁজুন",
+        "bKash" to "বিকাশ",
+        "Nagad" to "নগদ",
+        "Bank" to "ব্যাংক",
+        "Card" to "কার্ড",
+        "Cash" to "নগদ",
+        "Pending" to "অপেক্ষমাণ",
+        "Actions" to "কার্যক্রম",
+        "Status" to "অবস্থা",
+        "Date" to "তারিখ",
+        "Method" to "মাধ্যম",
+        "Remarks" to "মন্তব্য",
+        "Summary" to "সারসংক্ষেপ",
+        "Archive · Previous session" to "আর্কাইভ · পূর্ববর্তী শিক্ষাবর্ষ",
+        "Result / Tabulation / Merit" to "ফলাফল / ট্যাবুলেশন / মেধাতালিকা",
+        "Category summary" to "খাতভিত্তিক সারসংক্ষেপ",
+        "Fee summary" to "ফি সারসংক্ষেপ",
+        "What is still owed for the session" to "এই শিক্ষাবর্ষের বকেয়া হিসাব",
+        "What each class is charged, and how often" to "প্রতি শ্রেণির নির্ধারিত ফি ও মেয়াদ",
         "Offline mode — changes save locally" to "অফলাইন মোড — তথ্য ফোনে সংরক্ষিত হচ্ছে",
         "Sync error" to "সিঙ্ক ত্রুটি",
     )
+
+    private val FEE_HEAD_BN = mapOf(
+        "tuition" to "বেতন (টিউশন ফি)",
+        "monthly tuition" to "মাসিক বেতন",
+        "tuition fee" to "বেতন (টিউশন ফি)",
+        "admission" to "ভর্তি ফি",
+        "admission fee" to "ভর্তি ফি",
+        "exam" to "পরীক্ষার ফি",
+        "exam fee" to "পরীক্ষার ফি",
+        "session" to "সেশন ফি",
+        "session fee" to "সেশন ফি",
+        "fine" to "জরিমানা",
+        "absence fine" to "অনুপস্থিতি জরিমানা",
+        "coaching" to "কোচিং ফি",
+        "scout" to "স্কাউট ফি",
+        "red crescent" to "রেড ক্রিসেন্ট ফি",
+        "library" to "লাইব্রেরি ফি",
+        "sports" to "ক্রীড়া ফি",
+        "science" to "বিজ্ঞান ফি",
+        "it fee" to "আইটি ফি",
+        "ict" to "আইসিটি ফি",
+        "id card" to "আইডি কার্ড ফি",
+        "testimonial" to "প্রশংসাপত্র ফি",
+        "certificate" to "সনদপত্র ফি",
+        "development" to "উন্নয়ন ফি",
+        "magazine" to "ম্যাগাজিন ফি",
+        "electricity" to "বিদ্যুৎ ফি",
+    )
+
+    fun trFeeHead(name: String, language: AppLang = _lang.value): String {
+        if (language == AppLang.EN) return name
+        return FEE_HEAD_BN[name.trim().lowercase()] ?: tr(name, AppLang.BN)
+    }
+
+    private val WEEKDAY_BN = mapOf(
+        "SUN" to "রবি", "MON" to "সোম", "TUE" to "মঙ্গল", "WED" to "বুধ",
+        "THU" to "বৃহঃ", "FRI" to "শুক্র", "SAT" to "শনি",
+        "SUNDAY" to "রবিবার", "MONDAY" to "সোমবার", "TUESDAY" to "মঙ্গলবার",
+        "WEDNESDAY" to "বুধবার", "THURSDAY" to "বৃহস্পতিবার",
+        "FRIDAY" to "শুক্রবার", "SATURDAY" to "শনিবার",
+    )
+
+    fun trDay(day: String, language: AppLang = _lang.value): String {
+        if (language == AppLang.EN) return day
+        return WEEKDAY_BN[day.trim().uppercase()] ?: day
+    }
 
     fun tr(en: String, language: AppLang = _lang.value): String {
         if (language == AppLang.EN) return en
         PHRASES[en]?.let { return it }
         if (en == "Mark cannot be negative") return "নম্বর ঋণাত্মক হতে পারবে না"
+        if (en.startsWith("Session ")) {
+            val rest = en.removePrefix("Session ").trim()
+            return "শিক্ষাবর্ষ ${toBanglaDigits(rest)}"
+        }
+        if (en.startsWith("Showing Session ") && en.endsWith(" data only")) {
+            val yr = en.removePrefix("Showing Session ").removeSuffix(" data only").trim()
+            return "শুধু শিক্ষাবর্ষ ${toBanglaDigits(yr)}-এর তথ্য"
+        }
+        if (en.startsWith("Collection on ")) {
+            val d = en.removePrefix("Collection on ").trim()
+            return "${toBanglaDigits(d)} তারিখের আদায়"
+        }
+        if (en.startsWith("Collection from ") && " to " in en) {
+            val inner = en.removePrefix("Collection from ")
+            val parts = inner.split(" to ", limit = 2)
+            if (parts.size == 2) return "${toBanglaDigits(parts[0])} থেকে ${toBanglaDigits(parts[1])} পর্যন্ত আদায়"
+        }
         if (en.startsWith("Max ")) return "সর্বোচ্চ ${toBanglaDigits(en.removePrefix("Max "))}"
         if (en.startsWith("Enter a valid mark (")) {
             val inner = en.removePrefix("Enter a valid mark (").removeSuffix(")")
             return "সঠিক নম্বর লিখুন (${toBanglaDigits(inner)})"
+        }
+        if (" · " in en && en.startsWith("Session ")) {
+            val idx = en.indexOf(" · ")
+            val left = tr(en.substring(0, idx), AppLang.BN)
+            val right = tr(en.substring(idx + 3), AppLang.BN)
+            return "$left · $right"
         }
         return en
     }

@@ -24,7 +24,21 @@ import { normalStudentStatus } from '../data/studentstatus';
 import { type Exam, listExams, listSubjects, resultsForStudent } from '../data/exams';
 import { type IssuedDocument, documentsFor, typeLabel } from '../data/documents';
 import { type Tabulation, gpaText } from '../data/grading';
-import { bi, studentDisplayName, transliterateNameToBn, useLang } from '../i18n';
+import { bi, fmtNum, studentDisplayName, subjectDisplayName, transliterateNameToBn, tr, trClassName, trExamName, useLang } from '../i18n';
+
+const EXPLAIN_PRIVILEGE_BN: Record<string, string> = {
+  General: 'কোনো ছাড় নেই — পূর্ণ হার',
+  Scholarship: 'মাসিক বেতন মওকুফ',
+  'Donor family': 'মাসিক বেতন মওকুফ',
+  'Half fee': 'মাসিক বেতনে ৫০% ছাড়',
+};
+
+const STATUS_BN: Record<Status, string> = {
+  P: 'উপস্থিত',
+  A: 'অনুপস্থিত',
+  L: 'বিলম্বে',
+  E: 'ছুটি',
+};
 
 /**
  * One student, everything SchoolTrack knows.
@@ -114,25 +128,28 @@ export default function Student() {
     })();
   }, [studentId, mine]);
 
-  if (state === 'loading') return <div className="wrap"><div className="card">Loading…</div></div>;
+  if (state === 'loading') return <div className="wrap"><div className="card">{tr('Loading…', lang)}</div></div>;
   if (state === 'forbidden') return (
     <div className="wrap"><div className="card">
-      <h1>Not your student</h1>
+      <h1>{bi('Not your student', 'আপনার শিক্ষার্থী নয়', lang)}</h1>
       <p style={{ margin: 0 }}>
         {access.kind === 'staff' && access.role === 'CLASS_TEACHER'
-          ? 'As a Class Teacher, you only have access to students in your assigned class.'
-          : 'This account is linked only to its own children. If that is wrong, the school office can correct it.'}{' '}
-        <Link to="/students">Back</Link>
+          ? bi('As a Class Teacher, you only have access to students in your assigned class.', 'শ্রেণি শিক্ষক হিসেবে আপনি কেবল আপনার নির্ধারিত শ্রেণির শিক্ষার্থীদের তথ্য দেখতে পারবেন।', lang)
+          : bi('This account is linked only to its own children. If that is wrong, the school office can correct it.', 'এই অ্যাকাউন্টটি কেবল নিজের সন্তানের সাথে যুক্ত। তথ্য ভুল হলে বিদ্যালয় অফিস থেকে সংশোধন করা যাবে।', lang)}{' '}
+        <Link to="/students">{tr('Back', lang)}</Link>
       </p>
     </div></div>
   );
   if (state === 'missing') return (
     <div className="wrap"><div className="card">
-      <p style={{ margin: 0 }}>No student with id {studentId}. <Link to="/students">Back to the list</Link></p>
+      <p style={{ margin: 0 }}>
+        {bi(`No student with id ${studentId}.`, `${studentId} আইডির কোনো শিক্ষার্থী নেই।`, lang)}{' '}
+        <Link to="/students">{bi('Back to the list', 'তালিকায় ফিরে যান', lang)}</Link>
+      </p>
     </div></div>
   );
   if (state === 'error' || !student) return (
-    <div className="wrap"><div className="card"><div className="err">Could not load this student.</div></div></div>
+    <div className="wrap"><div className="card"><div className="err">{bi('Could not load this student.', 'শিক্ষার্থীর তথ্য লোড করা যায়নি।', lang)}</div></div></div>
   );
 
   const privilege = normalPrivilege(student.privilege);
@@ -165,7 +182,7 @@ export default function Student() {
         setTargetRoll('');
       }
     } catch {
-      setDemoteErr('Could not load classes.');
+      setDemoteErr(bi('Could not load classes.', 'শ্রেণি তালিকা লোড করা যায়নি।', lang));
     } finally {
       setDemoteBusy(false);
     }
@@ -181,7 +198,7 @@ export default function Student() {
       setTargetRoster(roster);
       setTargetRoll(String(nextFreeRoll(roster)));
     } catch {
-      setDemoteErr('Could not read the destination class.');
+      setDemoteErr(bi('Could not read the destination class.', 'গন্তব্য শ্রেণির তথ্য পড়া যায়নি।', lang));
     } finally {
       setDemoteBusy(false);
     }
@@ -206,11 +223,17 @@ export default function Student() {
         setFees(await studentFees(fresh, currentYear()).catch(() => null));
       }
       setDemoteOpen(false);
-      setDemoteNote(
+      setDemoteNote(bi(
         `Moved ${student.fullName} to ${into.displayName}, Roll ${parsedTargetRoll}. Past marks and receipts stay intact.`,
-      );
+        `${studentDisplayName(student, lang)}-কে ${trClassName(into.displayName, lang)}, রোল ${fmtNum(parsedTargetRoll, lang)}-এ স্থানান্তর করা হয়েছে। পূর্বের নম্বর ও রসিদ অপরিবর্তিত রয়েছে।`,
+        lang,
+      ));
     } catch {
-      setDemoteErr('That move was refused. Only the head or office may change a student’s class.');
+      setDemoteErr(bi(
+        'That move was refused. Only the head or office may change a student’s class.',
+        'স্থানান্তর প্রত্যাখ্যাত হয়েছে। শুধু প্রধান শিক্ষক বা অফিস শিক্ষার্থীর শ্রেণি পরিবর্তন করতে পারেন।',
+        lang,
+      ));
     } finally {
       setDemoteBusy(false);
     }
@@ -218,24 +241,24 @@ export default function Student() {
 
   const bio: [string, string | undefined][] = [
     [bi('Bangla name', 'বাংলা নাম', lang), student.fullNameBn?.trim() || transliterateNameToBn(student.fullName)],
-    ['Roll', String(student.rollNo)],
-    ['Class', formatClassLabel(student.className, student.section)],
-    ['Session', student.session?.trim() ?? ''],
-    ['Registration', student.regNo],
-    ['Group', student.groupName],
-    ['Religion', student.religion],
+    [tr('Roll', lang), fmtNum(student.rollNo, lang)],
+    [tr('Class', lang), trClassName(formatClassLabel(student.className, student.section), lang)],
+    [tr('Session', lang), student.session?.trim() ? fmtNum(student.session.trim(), lang) : ''],
+    [bi('Registration', 'রেজিস্ট্রেশন নং', lang), student.regNo],
+    [tr('Group', lang), student.groupName ? tr(student.groupName, lang) : undefined],
+    [tr('Religion', lang), student.religion ? tr(student.religion, lang) : undefined],
     // Always shown, never filtered out as blank: an office that cannot see
     // the category on the record cannot be expected to keep it right.
-    ['Category', privilege === 'General'
-      ? 'General'
-      : `${privilege} — ${explainPrivilege(privilege)}`],
-    ['Status', enrollmentStatus],
-    ['Father', student.fatherName],
-    ['Mother', student.motherName],
-    ['Date of birth', student.dob],
-    ['Blood group', student.bloodGroup],
-    ['Mobile', student.mobileNo],
-    ['Card', `SMS-STU-${student.studentId}`],
+    [tr('Category', lang), privilege === 'General'
+      ? tr('General', lang)
+      : `${tr(privilege, lang)} — ${lang === 'bn' ? (EXPLAIN_PRIVILEGE_BN[privilege] ?? explainPrivilege(privilege)) : explainPrivilege(privilege)}`],
+    [tr('Status', lang), tr(enrollmentStatus, lang)],
+    [tr('Father', lang), student.fatherName],
+    [tr('Mother', lang), student.motherName],
+    [bi('Date of birth', 'জন্ম তারিখ', lang), student.dob ? fmtNum(student.dob, lang) : undefined],
+    [tr('Blood Group', lang), student.bloodGroup],
+    [tr('Mobile', lang), student.mobileNo ? fmtNum(student.mobileNo, lang) : undefined],
+    [tr('Card', lang), `SMS-STU-${student.studentId}`],
   ];
 
   return (
@@ -243,20 +266,22 @@ export default function Student() {
       <div className="card">
         <h1>{studentDisplayName(student, lang)}</h1>
         <h2>
-          {student.className} - {student.section} · Roll {student.rollNo}
-          {enrollmentStatus === 'Left on TC' && <> · <span className="pill none">Left on TC</span></>}
-          {enrollmentStatus === 'Pending' && <> · <span className="pill warn">Pending</span></>}
-          {enrollmentStatus === 'Irregular' && <> · <span className="pill warn">Irregular</span></>}
-          {' · '}<Link to="/students">all students</Link>
+          {trClassName(formatClassLabel(student.className, student.section), lang)} · {tr('Roll', lang)} {fmtNum(student.rollNo, lang)}
+          {enrollmentStatus === 'Left on TC' && <> · <span className="pill none">{tr('Left on TC', lang)}</span></>}
+          {enrollmentStatus === 'Pending' && <> · <span className="pill warn">{tr('Pending', lang)}</span></>}
+          {enrollmentStatus === 'Irregular' && <> · <span className="pill warn">{tr('Irregular', lang)}</span></>}
+          {' · '}<Link to="/students">{bi('all students', 'সকল শিক্ষার্থী', lang)}</Link>
           {canEdit && (
             <>
-              {' · '}<Link to={`/students/${student.studentId}/edit`}>edit</Link>
-              {' · '}<Link to="/students/new">add another</Link>
+              {' · '}<Link to={`/students/${student.studentId}/edit`}>{tr('edit', lang)}</Link>
+              {' · '}<Link to="/students/new">{bi('add another', 'নতুন যোগ করুন', lang)}</Link>
               {canMoveAny && student.status === 'A' && (
                 <>
                   {' · '}
                   <button type="button" className="link" onClick={openDemote}>
-                    {demoteOpen ? 'cancel class change' : 'demote / change class'}
+                    {demoteOpen
+                      ? bi('cancel class change', 'শ্রেণি পরিবর্তন বাতিল', lang)
+                      : bi('demote / change class', 'নিচের শ্রেণিতে / শ্রেণি পরিবর্তন', lang)}
                   </button>
                 </>
               )}
@@ -271,28 +296,31 @@ export default function Student() {
 
       {demoteOpen && canMoveAny && student.status === 'A' && (
         <div className="card">
-          <h2>Demote or change class</h2>
+          <h2>{bi('Demote or change class', 'নিচের শ্রেণিতে স্থানান্তর বা শ্রেণি পরিবর্তন', lang)}</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
-            Move {student.fullName} back to a lower class (or another section) anytime in the year
-            while keeping past exam marks and fee receipts untouched. Marked as continuing (not new admission).
+            {bi(
+              `Move ${student.fullName} back to a lower class (or another section) anytime in the year while keeping past exam marks and fee receipts untouched. Marked as continuing (not new admission).`,
+              `বছরের যেকোনো সময় ${studentDisplayName(student, lang)}-কে নিচের শ্রেণিতে (বা অন্য শাখায়) স্থানান্তর করুন — পূর্বের পরীক্ষার নম্বর ও ফি রসিদ অপরিবর্তিত থাকবে। পুরনো শিক্ষার্থী হিসেবে গণ্য হবে।`,
+              lang,
+            )}
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '2 1 200px' }}>
-              <label htmlFor="demote-cls">Move to class</label>
+              <label htmlFor="demote-cls">{bi('Move to class', 'কোন শ্রেণিতে যাবে', lang)}</label>
               <select
                 id="demote-cls"
                 value={targetClassId}
                 disabled={demoteBusy}
                 onChange={(e) => void pickTargetClass(e.target.value)}
               >
-                <option value="">— pick a class —</option>
+                <option value="">{bi('— pick a class —', '— শ্রেণি নির্বাচন করুন —', lang)}</option>
                 {demoteClasses.map((c) => (
-                  <option key={c.classId} value={c.classId}>{c.displayName}</option>
+                  <option key={c.classId} value={c.classId}>{trClassName(c.displayName, lang)}</option>
                 ))}
               </select>
             </div>
             <div style={{ flex: '1 1 120px' }}>
-              <label htmlFor="demote-roll">New roll</label>
+              <label htmlFor="demote-roll">{tr('New Roll', lang)}</label>
               <input
                 id="demote-roll"
                 type="number"
@@ -305,12 +333,20 @@ export default function Student() {
           </div>
           {targetClassId && !demoteBusy && (
             <p className="muted small" style={{ margin: '8px 0 0' }}>
-              {targetRoster.length} active student(s) in destination class (next free roll: {nextFreeRoll(targetRoster)}).
+              {bi(
+                `${targetRoster.length} active student(s) in destination class (next free roll: ${nextFreeRoll(targetRoster)}).`,
+                `গন্তব্য শ্রেণিতে ${fmtNum(targetRoster.length, lang)} জন সক্রিয় শিক্ষার্থী আছে (পরবর্তী খালি রোল: ${fmtNum(nextFreeRoll(targetRoster), lang)})।`,
+                lang,
+              )}
             </p>
           )}
           {rollConflict && (
             <p className="err" style={{ marginTop: 8 }}>
-              Roll {parsedTargetRoll} is already taken by {rollConflict.fullName} in that class.
+              {bi(
+                `Roll ${parsedTargetRoll} is already taken by ${rollConflict.fullName} in that class.`,
+                `উক্ত শ্রেণিতে রোল ${fmtNum(parsedTargetRoll, lang)} ইতোমধ্যে ${studentDisplayName(rollConflict, lang)}-এর জন্য বরাদ্দ আছে।`,
+                lang,
+              )}
             </p>
           )}
           {demoteErr && <p className="err" style={{ marginTop: 8 }}>{demoteErr}</p>}
@@ -320,45 +356,47 @@ export default function Student() {
               disabled={demoteBusy || !targetClassId || parsedTargetRoll < 1 || Boolean(rollConflict)}
               onClick={() => void confirmDemote()}
             >
-              {demoteBusy ? 'Moving…' : 'Confirm move / demote'}
+              {demoteBusy ? bi('Moving…', 'স্থানান্তর হচ্ছে…', lang) : bi('Confirm move / demote', 'স্থানান্তর নিশ্চিত করুন', lang)}
             </button>
             <button type="button" className="ghost" onClick={() => setDemoteOpen(false)}>
-              Cancel
+              {tr('Cancel', lang)}
             </button>
           </div>
         </div>
       )}
 
       <div className="card">
-        <h2>Attendance</h2>
+        <h2>{tr('Attendance', lang)}</h2>
         <div className="row">
-          <span>This month</span>
-          <span>{summarise(month)}</span>
+          <span>{bi('This month', 'এই মাস', lang)}</span>
+          <span>{summarise(month, lang)}</span>
         </div>
         <div className="row">
-          <span>Month by month</span>
-          <span><Link to={`/students/${studentId}/attendance`}>Attendance report →</Link></span>
+          <span>{bi('Month by month', 'মাসভিত্তিক হিসাব', lang)}</span>
+          <span><Link to={`/students/${studentId}/attendance`}>{bi('Attendance report →', 'উপস্থিতি প্রতিবেদন →', lang)}</Link></span>
         </div>
         <div className="row">
-          <span>This year</span>
-          <span>{summarise(year)}</span>
+          <span>{bi('This year', 'এই বছর', lang)}</span>
+          <span>{summarise(year, lang)}</span>
         </div>
         <p style={{ fontSize: 13, color: 'var(--muted)', margin: '12px 0 0' }}>
-          The percentage is of days actually marked, not of every school day —
-          a section that started marking late would otherwise look like poor
-          attendance rather than a thin register.
+          {bi(
+            'The percentage is of days actually marked, not of every school day — a section that started marking late would otherwise look like poor attendance rather than a thin register.',
+            'শতকরা হার কেবল যেসব দিনে হাজিরা নেওয়া হয়েছে তার ওপর গণনা করা হয়, বছরের সব কার্যদিবসের ওপর নয়।',
+            lang,
+          )}
         </p>
       </div>
 
       {year && year.recent.length > 0 && (
         <div className="card">
-          <h2>Recent days</h2>
+          <h2>{bi('Recent days', 'সাম্প্রতিক দিনসমূহ', lang)}</h2>
           {year.recent.map((d) => (
             <div className="row" key={d.date}>
-              <span>{d.date}</span>
+              <span>{fmtNum(d.date, lang)}</span>
               <span style={{ color: colour(d.status), fontWeight: 600 }}>
-                {STATUS_LABEL[d.status]}
-                {d.markedVia === 'SCAN' && <span className="pill" style={{ marginLeft: 8 }}>scanned</span>}
+                {lang === 'bn' ? STATUS_BN[d.status] : STATUS_LABEL[d.status]}
+                {d.markedVia === 'SCAN' && <span className="pill" style={{ marginLeft: 8 }}>{bi('scanned', 'স্ক্যানকৃত', lang)}</span>}
               </span>
             </div>
           ))}
@@ -367,79 +405,81 @@ export default function Student() {
 
       {fees && (fees.receipts !== null || fees.expected !== null) && (
         <div className="card">
-          <h2>Fees · {currentYear()}</h2>
+          <h2>{tr('Fees', lang)} · {fmtNum(currentYear(), lang)}</h2>
           <div className="row">
-            <span>Head by head</span>
-            <span><Link to={`/students/${studentId}/fees`}>Fees report →</Link></span>
+            <span>{bi('Head by head', 'খাতভিত্তিক হিসাব', lang)}</span>
+            <span><Link to={`/students/${studentId}/fees`}>{bi('Fees report →', 'ফি প্রতিবেদন →', lang)}</Link></span>
           </div>
           <div className="tiles">
             {fees.expected !== null && (
               <div className="tile">
-                <div className="tile-value">{money(fees.expected)}</div>
-                <div className="tile-label">charged so far</div>
+                <div className="tile-value">{fmtNum(money(fees.expected), lang)}</div>
+                <div className="tile-label">{bi('charged so far', 'এ পর্যন্ত ধার্য', lang)}</div>
               </div>
             )}
             <div className="tile">
-              <div className="tile-value">{money(fees.paid)}</div>
-              <div className="tile-label">paid</div>
+              <div className="tile-value">{fmtNum(money(fees.paid), lang)}</div>
+              <div className="tile-label">{bi('paid', 'পরিশোধিত', lang)}</div>
             </div>
             {fees.discount > 0 && (
               <div className="tile">
-                <div className="tile-value">{money(fees.discount)}</div>
-                <div className="tile-label">discount</div>
+                <div className="tile-value">{fmtNum(money(fees.discount), lang)}</div>
+                <div className="tile-label">{bi('discount', 'ছাড়', lang)}</div>
               </div>
             )}
             {fees.due !== null && (
               <div className="tile">
                 <div className="tile-value" style={{ color: fees.due > 0 ? 'var(--bad)' : 'var(--accent)' }}>
-                  {fees.due > 0 ? money(fees.due) : 'clear'}
+                  {fees.due > 0 ? fmtNum(money(fees.due), lang) : bi('clear', 'পরিশোধিত', lang)}
                 </div>
-                <div className="tile-label">due</div>
+                <div className="tile-label">{bi('due', 'বকেয়া', lang)}</div>
               </div>
             )}
           </div>
 
           {(fees.receipts ?? []).length > 0 && (
             <>
-              <h2 style={{ marginTop: 18 }}>Receipts</h2>
+              <h2 style={{ marginTop: 18 }}>{tr('Receipts', lang)}</h2>
               {fees.receipts!.map((p) => (
                 <div className="row" key={p.receiptNo}>
                   <span style={{ color: 'var(--ink)' }}>
                     {access.kind === 'staff'
                       ? <Link to={`/fees/receipts/${p.receiptNo}`}>{p.receiptNo}</Link>
                       : p.receiptNo}
-                    <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{p.paymentDate}</span>
+                    <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{fmtNum(p.paymentDate, lang)}</span>
                   </span>
-                  <span>{money(p.totalAmount)}</span>
+                  <span>{fmtNum(money(p.totalAmount), lang)}</span>
                 </div>
               ))}
             </>
           )}
 
           {(fees.receipts ?? []).length === 0 && (
-            <p style={{ color: 'var(--muted)', margin: 0 }}>Nothing has been collected yet.</p>
+            <p style={{ color: 'var(--muted)', margin: 0 }}>{bi('Nothing has been collected yet.', 'এখনো কোনো ফি আদায় হয়নি।', lang)}</p>
           )}
         </div>
       )}
 
       {results !== null && results.length > 0 && (
         <div className="card">
-          <h2>Results</h2>
+          <h2>{tr('Results', lang)}</h2>
           <div className="row">
-            <span>Every exam</span>
-            <span><Link to={`/students/${studentId}/results`}>Results report →</Link></span>
+            <span>{bi('Every exam', 'সকল পরীক্ষা', lang)}</span>
+            <span><Link to={`/students/${studentId}/results`}>{bi('Results report →', 'ফলাফল প্রতিবেদন →', lang)}</Link></span>
           </div>
           {results.map(({ exam, tabulation }) => (
             <div className="row" key={exam.examId}>
               <span style={{ color: 'var(--ink)' }}>
-                <Link to={`/report/${exam.examId}/${studentId}`}>{exam.examName} {exam.examYear}</Link>
+                <Link to={`/report/${exam.examId}/${studentId}`}>
+                  {trExamName(exam.examName, lang)} {fmtNum(exam.examYear, lang)}
+                </Link>
                 {!exam.published && (
-                  <span className="pill none" style={{ marginLeft: 8 }}>not published</span>
+                  <span className="pill none" style={{ marginLeft: 8 }}>{bi('not published', 'অপ্রকাশিত', lang)}</span>
                 )}
               </span>
               <span>
                 {tabulation.incomplete
-                  ? <span style={{ color: 'var(--muted)' }}>marks not all in</span>
+                  ? <span style={{ color: 'var(--muted)' }}>{bi('marks not all in', 'সব নম্বর এখনো এন্ট্রি হয়নি', lang)}</span>
                   : <>
                       <strong style={{
                         color: tabulation.letter === 'F' ? 'var(--bad)' : 'var(--accent)',
@@ -448,7 +488,9 @@ export default function Student() {
                       </strong>
                       <span style={{ color: 'var(--muted)' }}> · {tabulation.letter}</span>
                       {tabulation.failed.length > 0 && (
-                        <span style={{ color: 'var(--bad)' }}> · failed {tabulation.failed.join(', ')}</span>
+                        <span style={{ color: 'var(--bad)' }}>
+                          {' · '}{bi('failed', 'অকৃতকার্য:', lang)} {tabulation.failed.map((s) => subjectDisplayName(s, lang)).join(', ')}
+                        </span>
                       )}
                     </>}
               </span>
@@ -459,25 +501,25 @@ export default function Student() {
 
       {docs !== null && (
         <div className="card">
-          <h2>Documents</h2>
+          <h2>{bi('Documents', 'সনদপত্র ও নথিপত্র', lang)}</h2>
           {docs.length === 0 && (
             <p style={{ color: 'var(--muted)', margin: 0 }}>
-              Nothing has been issued to this student.
+              {bi('Nothing has been issued to this student.', 'এই শিক্ষার্থীর নামে এখনো কোনো সনদপত্র ইস্যু হয়নি।', lang)}
             </p>
           )}
           {docs.map((d) => (
             <div className="row" key={d.serialNo}>
               <span style={{ color: 'var(--ink)' }}>
                 <Link to={`/certificates/${d.serialNo}`}>{d.serialNo}</Link>
-                <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{typeLabel(d.type)}</span>
+                <span style={{ color: 'var(--muted)', marginLeft: 10 }}>{typeLabel(d.type, lang)}</span>
               </span>
-              <span>{d.issueDate}</span>
+              <span>{fmtNum(d.issueDate, lang)}</span>
             </div>
           ))}
           <p style={{ marginTop: 12, marginBottom: 0 }}>
-            <Link to="/certificates">Issue a certificate</Link>
+            <Link to="/certificates">{bi('Issue a certificate', 'সনদপত্র ইস্যু করুন', lang)}</Link>
             {' · '}
-            <Link to="/id-cards">ID cards for this section</Link>
+            <Link to="/id-cards">{bi('ID cards for this section', 'এই শাখার আইডি কার্ড', lang)}</Link>
           </p>
         </div>
       )}
@@ -485,13 +527,15 @@ export default function Student() {
   );
 }
 
-function summarise(a: AttendanceSummary | null) {
-  if (!a || a.marked === 0) return <span style={{ color: 'var(--muted)' }}>no days marked</span>;
+function summarise(a: AttendanceSummary | null, lang: ReturnType<typeof useLang>) {
+  if (!a || a.marked === 0) return <span style={{ color: 'var(--muted)' }}>{bi('no days marked', 'কোনো দিন হাজিরা নেওয়া হয়নি', lang)}</span>;
   const good = (a.percent ?? 0) >= 75;
   return (
     <span>
-      <strong style={{ color: good ? 'var(--accent)' : 'var(--bad)' }}>{a.percent}%</strong>
-      {' '}<span style={{ color: 'var(--muted)' }}>({a.present} of {a.marked} days)</span>
+      <strong style={{ color: good ? 'var(--accent)' : 'var(--bad)' }}>{fmtNum(a.percent, lang)}%</strong>
+      {' '}<span style={{ color: 'var(--muted)' }}>
+        ({bi(`${a.present} of ${a.marked} days`, `${fmtNum(a.marked, lang)} দিনের মধ্যে ${fmtNum(a.present, lang)} দিন`, lang)})
+      </span>
     </span>
   );
 }
