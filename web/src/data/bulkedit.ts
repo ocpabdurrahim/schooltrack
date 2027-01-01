@@ -150,6 +150,30 @@ export const rowFor = (s: StudentDetail): string[] => COLUMNS.map((c) => shownVa
 
 export const cellsFor = (students: StudentDetail[]): Cells => students.map(rowFor);
 
+/**
+ * Fills blank `bangla name` cells using [transliterate], keeping any already
+ * entered or saved Bangla name untouched.
+ */
+export function fillMissingBanglaCells(
+  cells: Cells,
+  students: readonly StudentDetail[],
+  transliterate: (englishName?: string | null) => string,
+): { cells: Cells; filled: number } {
+  const bnAt = COLUMNS.findIndex((c) => c.field === 'fullNameBn');
+  if (bnAt < 0) return { cells, filled: 0 };
+  let filled = 0;
+  const next = cells.map((row, idx) => {
+    if ((row[bnAt] ?? '').trim() !== '') return row;
+    const auto = transliterate(students[idx]?.fullName);
+    if (!auto) return row;
+    filled += 1;
+    const copy = [...row];
+    copy[bnAt] = auto;
+    return copy;
+  });
+  return { cells: next, filled };
+}
+
 // ---------------------------------------------------------------------------
 // which students to pull up
 

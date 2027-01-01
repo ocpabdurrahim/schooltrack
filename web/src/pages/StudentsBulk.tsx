@@ -5,7 +5,7 @@ import {
 } from '../data/admin';
 import {
   type Choices, type Plan, type RowFilter,
-  COLUMNS, COLUMN_KEYS, cellsFor, countOf, describe, isNarrowed, mergePlans, mergeView,
+  COLUMNS, COLUMN_KEYS, cellsFor, countOf, describe, fillMissingBanglaCells, isNarrowed, mergePlans, mergeView,
   optionsFor, parseRolls, pickedColumns, planFor, rowsKept, shownColumns, storeColumns,
   valuesIn, viewOf,
 } from '../data/bulkedit';
@@ -146,8 +146,9 @@ export default function StudentsBulk() {
       // check needs the students it is not showing. See planFor.
       const lots = await Promise.all(targets.map((c) => findStudents(c.classId, '', includeLeft)));
       const all = lots.flat();
+      const { cells: prefilled } = fillMissingBanglaCells(cellsFor(all), all, transliterateNameToBn);
       setLoaded(all);
-      setCells(cellsFor(all));
+      setCells(prefilled);
       if (all.length === 0) {
         setProblem(targets.length > 1
           ? 'There are no students in this class yet.'
@@ -255,23 +256,13 @@ export default function StudentsBulk() {
   }
 
   function fillEmptyBanglaNames() {
-    const bnAt = COLUMNS.findIndex((c) => c.field === 'fullNameBn');
-    if (bnAt < 0) return;
     if (!picked.has('bangla name')) {
       choose(new Set([...picked, 'bangla name']));
     }
-    let filled = 0;
-    setCells((now) => now.map((row, idx) => {
-      if ((row[bnAt] ?? '').trim() !== '') return row;
-      const auto = transliterateNameToBn(loaded[idx]?.fullName);
-      if (!auto) return row;
-      filled += 1;
-      const copy = [...row];
-      copy[bnAt] = auto;
-      return copy;
-    }));
-    setNote(filled > 0
-      ? `Pre-filled ${filled} Bangla name${filled === 1 ? '' : 's'} — edit any issues below and press Save.`
+    const res = fillMissingBanglaCells(cells, loaded, transliterateNameToBn);
+    setCells(res.cells);
+    setNote(res.filled > 0
+      ? `Pre-filled ${res.filled} Bangla name${res.filled === 1 ? '' : 's'} — edit any issues below and press Save.`
       : 'All loaded students already have Bangla names in the grid.');
   }
 

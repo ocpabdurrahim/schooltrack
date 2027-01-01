@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type Choices, type RowFilter,
   COLUMNS, COLUMN_KEYS, NO_CHOICES, NO_FILTER, cellsFor, changesIn, describe as describeEdit,
-  isNarrowed, mergePlans, mergeView, optionsFor, parseRolls, planFor, rowFor, rowsKept,
+  fillMissingBanglaCells, isNarrowed, mergePlans, mergeView, optionsFor, parseRolls, planFor, rowFor, rowsKept,
   shownColumns, valuesIn, viewOf, wantedColumns, wantedRoll,
 } from './bulkedit';
 import type { StudentDetail } from './people';
@@ -59,6 +59,20 @@ describe('rowFor', () => {
   it('gives one row per student, in the order handed to it', () => {
     const got = cellsFor([student({ rollNo: 1 }), student({ studentId: 's2', rollNo: 2 })]);
     expect(got.map((r) => r[0])).toEqual(['1', '2']);
+  });
+
+  it('fills blank bangla name cells while preserving saved bangla names', () => {
+    const bnAt = COLUMNS.findIndex((c) => c.field === 'fullNameBn');
+    const s1 = student({ studentId: 's1', rollNo: 1, fullName: 'Hasan Ali' });
+    const s2 = student({ studentId: 's2', rollNo: 2, fullName: 'Ishrat Jahan', fullNameBn: 'ইশরাত জাহান (সংরক্ষিত)' });
+    const { cells, filled } = fillMissingBanglaCells(
+      cellsFor([s1, s2]),
+      [s1, s2],
+      (n) => `BN:${n ?? ''}`,
+    );
+    expect(filled).toBe(1);
+    expect(cells[0][bnAt]).toBe('BN:Hasan Ali');
+    expect(cells[1][bnAt]).toBe('ইশরাত জাহান (সংরক্ষিত)');
   });
 });
 
