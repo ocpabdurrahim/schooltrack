@@ -49,6 +49,9 @@ export default function Exams() {
 
   const load = async () => {
     const [e, s, c] = await Promise.all([listExams(), listSubjects(), listAllClasses()]);
+    // Heal stale public copies: if an exam was renamed before renames synced
+    // to the public page, opening this page now pushes the current name out.
+    e.forEach((x) => { syncPublicExamMeta(x).catch(() => {}); });
     setExams(e);
     setSubjects(s);
     setClasses(c.filter((x) => x.active !== false));
@@ -65,6 +68,9 @@ export default function Exams() {
     if (!exam.examName.trim()) { setProblem(bi('An exam needs a name.', 'পরীক্ষার নাম লিখুন।', lang)); return; }
     setBusy(true); setProblem('');
     try {
+      // "Half Year Exam" is a typo that keeps resurfacing on the public page;
+      // store the proper name so English mode reads correctly too.
+      exam.examName = exam.examName.replace(/\bHalf Year\b(?!ly)/i, 'Half Yearly');
       await saveExam(exam);
       // The public page keeps its own copy of the exam name; a rename here
       // must reach it or Find my result keeps showing the old name.
