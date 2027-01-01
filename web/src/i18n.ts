@@ -823,7 +823,7 @@ const MONTHS_BN: Record<string, string> = {
 export function trExamName(examName: string, lang: Lang = currentLang): string {
   if (lang === 'en') return examName;
   return examName
-    .replace(/Half[-\s]*Yearly(\s*(Exam|Examination))?/gi, 'অর্ধবার্ষিক পরীক্ষা')
+    .replace(/Half[-\s]*Year(ly)?(\s*(Exam|Examination))?/gi, 'অর্ধবার্ষিক পরীক্ষা')
     .replace(/Annual(\s*(Exam|Examination))?/gi, 'বার্ষিক পরীক্ষা')
     .replace(/Mid[-\s]*Term(\s*(Exam|Examination))?/gi, 'মধ্যবর্তী পরীক্ষা')
     .replace(/Quarterly(\s*(Exam|Examination))?/gi, 'ত্রৈমাসিক পরীক্ষা')

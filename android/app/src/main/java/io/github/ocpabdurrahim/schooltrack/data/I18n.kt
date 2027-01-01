@@ -245,7 +245,7 @@ object AppI18n {
     fun trExamName(examName: String, language: AppLang = _lang.value): String {
         if (language == AppLang.EN) return examName
         var s = examName
-            .replace(Regex("Half[-\\s]*Yearly(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "অর্ধবার্ষিক পরীক্ষা")
+            .replace(Regex("Half[-\\s]*Year(ly)?(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "অর্ধবার্ষিক পরীক্ষা")
             .replace(Regex("Annual(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "বার্ষিক পরীক্ষা")
             .replace(Regex("Mid[-\\s]*Term(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "মধ্যবর্তী পরীক্ষা")
             .replace(Regex("Quarterly(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "ত্রৈমাসিক পরীক্ষা")
