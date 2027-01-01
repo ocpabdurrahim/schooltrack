@@ -246,7 +246,7 @@ export default function StudentResults() {
                   </p>
                 )}
                 <p className="panel-note no-print" style={{ marginTop: 8 }}>
-                  <Link to={`/report/${line.examId}/${studentId}`}>{bi('Full progress report →', 'পূর্ণাঙ্গ অগ্রগতি প্রতিবেদন →', lang)}</Link>
+                  <Link to={`/report/${line.examId}/${studentId}`}>{bi('Full progress report →', 'পূর্ণাঙ্গ প্রগতিপত্র →', lang)}</Link>
                 </p>
               </div>
             );

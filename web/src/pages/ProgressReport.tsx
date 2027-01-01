@@ -480,7 +480,7 @@ function Report({
           <div style={{
             fontSize: 16, fontWeight: 700, letterSpacing: 1, marginTop: 6,
           }}>
-            {bi('PROGRESS REPORT', 'অগ্রগতি প্রতিবেদন', lang)}
+            {bi('PROGRESS REPORT', 'প্রগতিপত্র', lang)}
           </div>
           <div style={{ fontSize: 12.5, marginTop: 2 }}>
             {earlierTitle} &nbsp;{bi('vs', 'বনাম', lang)}&nbsp; {laterTitle}

@@ -665,7 +665,7 @@ fun progressReportsPrintHtml(
             append(
                 schoolHeaderHtml(
                     settings = settings,
-                    title = "Progress Report",
+                    title = AppI18n.tr("Progress Report", AppI18n.current()),
                     subtitle = "${beforeExam.examName} ${beforeExam.examYear} vs ${afterExam.examName} ${afterExam.examYear}",
                     meta = listOfNotNull(
                         "Student" to AppI18n.studentDisplayName(row.student.fullName, row.student.fullNameBn),
