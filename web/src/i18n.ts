@@ -573,6 +573,13 @@ const PHRASES: Record<string, string> = {
   'Monthly attendance': 'মাসিক উপস্থিতি',
   'Category summary': 'খাতভিত্তিক সারসংক্ষেপ',
   'Fee summary': 'ফি সারসংক্ষেপ',
+  'Collected Fees by Category': 'খাত অনুযায়ী আদায়কৃত ফি',
+  'Annual / One-Time': 'বার্ষিক / এককালীন',
+  'Per Absence Day': 'প্রতি অনুপস্থিতির দিন',
+  Settled: 'পরিশোধিত',
+  Unpaid: 'অপরিশোধিত',
+  Partial: 'আংশিক',
+  Left: 'ত্যাগী',
 };
 
 const FEE_HEAD_BN: Record<string, string> = {
@@ -581,6 +588,14 @@ const FEE_HEAD_BN: Record<string, string> = {
   'tuition fee': 'বেতন (টিউশন ফি)',
   admission: 'ভর্তি ফি',
   'admission fee': 'ভর্তি ফি',
+  registration: 'নিবন্ধন ফি',
+  'registration fee': 'নিবন্ধন ফি',
+  'receipt book': 'রসিদ বইয়ের মূল্য',
+  'receipt book price': 'রসিদ বইয়ের মূল্য',
+  'receipt book fee': 'রসিদ বইয়ের মূল্য',
+  lab: 'ল্যাব ফি',
+  'lab fee': 'ল্যাব ফি',
+  'laboratory fee': 'ল্যাব ফি',
   exam: 'পরীক্ষার ফি',
   'exam fee': 'পরীক্ষার ফি',
   session: 'সেশন ফি',
@@ -690,10 +705,25 @@ export function trExamName(examName: string, lang: Lang = currentLang): string {
     .replace(/\b(\d{4})\b/g, (y) => toBanglaDigits(y));
 }
 
+// Oracle period prefixes (JAN-2027, SESSION-2027, ABS-2027-01-05), mirroring
+// PERIOD_PREFIX_BN in the Android Collect screen so both clients agree.
+const PERIOD_PREFIX_BN: Record<string, string> = {
+  JAN: 'জানু', FEB: 'ফেব্রু', MAR: 'মার্চ', APR: 'এপ্রিল',
+  MAY: 'মে', JUN: 'জুন', JUL: 'জুলাই', AUG: 'আগস্ট',
+  SEP: 'সেপ্টে', OCT: 'অক্টো', NOV: 'নভে', DEC: 'ডিসে',
+  SESSION: 'সেশন', EXTRA: 'অতিরিক্ত', ABSENCE: 'অনুপস্থিতি', ABS: 'অনু.',
+};
+
 export function trPeriodLabel(label: string, lang: Lang = currentLang): string {
   if (lang === 'en') return label;
-  const month = MONTHS_BN[label.trim().toLowerCase()];
+  const trimmed = label.trim();
+  const month = MONTHS_BN[trimmed.toLowerCase()];
   if (month) return month;
+  const dash = trimmed.indexOf('-');
+  if (dash > 0) {
+    const prefixBn = PERIOD_PREFIX_BN[trimmed.slice(0, dash).toUpperCase()];
+    if (prefixBn) return `${prefixBn}-${toBanglaDigits(trimmed.slice(dash + 1))}`;
+  }
   return toBanglaDigits(trExamName(label, 'bn'));
 }
 
@@ -712,6 +742,15 @@ export function tr(en: string, lang: Lang = currentLang): string {
 
   // Parameterized dynamic messages
   let m: RegExpMatchArray | null;
+  if ((m = en.match(/^SESSION-(.+)$/i))) {
+    return `সেশন-${toBanglaDigits(m[1])}`;
+  }
+  if ((m = en.match(/^Monthly\s*\((\d+)x\/year\)$/i))) {
+    return `মাসিক (বছরে ${toBanglaDigits(m[1])} বার)`;
+  }
+  if ((m = en.match(/^Per Term\s*\((\d+)x\/year\)$/i))) {
+    return `প্রতি পর্বে (বছরে ${toBanglaDigits(m[1])} বার)`;
+  }
   if ((m = en.match(/^Session\s+(.+)$/))) {
     return `শিক্ষাবর্ষ ${toBanglaDigits(m[1])}`;
   }

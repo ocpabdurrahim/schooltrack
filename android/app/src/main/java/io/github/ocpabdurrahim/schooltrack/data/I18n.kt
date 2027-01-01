@@ -453,6 +453,9 @@ object AppI18n {
         "Result / Tabulation / Merit" to "ফলাফল / ট্যাবুলেশন / মেধাতালিকা",
         "Category summary" to "খাতভিত্তিক সারসংক্ষেপ",
         "Fee summary" to "ফি সারসংক্ষেপ",
+        "Collected Fees by Category" to "খাত অনুযায়ী আদায়কৃত ফি",
+        "Annual / One-Time" to "বার্ষিক / এককালীন",
+        "Per Absence Day" to "প্রতি অনুপস্থিতির দিন",
         "What is still owed for the session" to "এই শিক্ষাবর্ষের বকেয়া হিসাব",
         "What each class is charged, and how often" to "প্রতি শ্রেণির নির্ধারিত ফি ও মেয়াদ",
         "Offline mode — changes save locally" to "অফলাইন মোড — তথ্য ফোনে সংরক্ষিত হচ্ছে",
@@ -465,6 +468,14 @@ object AppI18n {
         "tuition fee" to "বেতন (টিউশন ফি)",
         "admission" to "ভর্তি ফি",
         "admission fee" to "ভর্তি ফি",
+        "registration" to "নিবন্ধন ফি",
+        "registration fee" to "নিবন্ধন ফি",
+        "receipt book" to "রসিদ বইয়ের মূল্য",
+        "receipt book price" to "রসিদ বইয়ের মূল্য",
+        "receipt book fee" to "রসিদ বইয়ের মূল্য",
+        "lab" to "ল্যাব ফি",
+        "lab fee" to "ল্যাব ফি",
+        "laboratory fee" to "ল্যাব ফি",
         "exam" to "পরীক্ষার ফি",
         "exam fee" to "পরীক্ষার ফি",
         "session" to "সেশন ফি",
@@ -509,6 +520,15 @@ object AppI18n {
         if (language == AppLang.EN) return en
         PHRASES[en]?.let { return it }
         if (en == "Mark cannot be negative") return "নম্বর ঋণাত্মক হতে পারবে না"
+        if (en.startsWith("SESSION-", ignoreCase = true)) {
+            return "সেশন-${toBanglaDigits(en.substringAfter('-'))}"
+        }
+        Regex("^Monthly\\s*\\((\\d+)x/year\\)$", RegexOption.IGNORE_CASE).matchEntire(en)?.let {
+            return "মাসিক (বছরে ${toBanglaDigits(it.groupValues[1])} বার)"
+        }
+        Regex("^Per Term\\s*\\((\\d+)x/year\\)$", RegexOption.IGNORE_CASE).matchEntire(en)?.let {
+            return "প্রতি পর্বে (বছরে ${toBanglaDigits(it.groupValues[1])} বার)"
+        }
         if (en.startsWith("Session ")) {
             val rest = en.removePrefix("Session ").trim()
             return "শিক্ষাবর্ষ ${toBanglaDigits(rest)}"

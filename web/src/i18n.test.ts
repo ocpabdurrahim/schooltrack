@@ -12,6 +12,8 @@ import {
   tr,
   trClassName,
   trExamName,
+  trFeeHead,
+  trPeriodLabel,
   transliterateNameToBn,
 } from './i18n';
 import { shortReligionBn } from './data/shortnames';
@@ -55,6 +57,22 @@ describe('bilingual i18n helpers', () => {
     expect(trClassName('Class 8', 'bn')).toBe('৮ম শ্রেণি');
     expect(trExamName('Annual Exam 2027', 'bn')).toBe('বার্ষিক পরীক্ষা ২০২৭');
     expect(tr('Enter marks', 'bn')).toBe('নম্বর এন্ট্রি');
+  });
+
+  it('translates receipt-book and registration fee heads and session periods', () => {
+    expect(trFeeHead('RECEIPT BOOK PRICE', 'bn')).toBe('রসিদ বইয়ের মূল্য');
+    expect(trFeeHead('Registration Fee', 'bn')).toBe('নিবন্ধন ফি');
+    expect(trPeriodLabel('SESSION-2027', 'bn')).toBe('সেশন-২০২৭');
+    expect(trPeriodLabel('JAN-2027', 'bn')).toBe('জানু-২০২৭');
+    expect(tr('SESSION-2027', 'bn')).toBe('সেশন-২০২৭');
+    expect(trFeeHead('Registration Fee', 'en')).toBe('Registration Fee');
+    expect(trPeriodLabel('SESSION-2027', 'en')).toBe('SESSION-2027');
+    expect(trFeeHead('Lab Fee', 'bn')).toBe('ল্যাব ফি');
+    expect(tr('Annual / One-Time', 'bn')).toBe('বার্ষিক / এককালীন');
+    expect(tr('Monthly (12x/year)', 'bn')).toBe('মাসিক (বছরে ১২ বার)');
+    expect(tr('Per Term (2x/year)', 'bn')).toBe('প্রতি পর্বে (বছরে ২ বার)');
+    expect(tr('Per Absence Day', 'bn')).toBe('প্রতি অনুপস্থিতির দিন');
+    expect(tr('Collected Fees by Category', 'bn')).toBe('খাত অনুযায়ী আদায়কৃত ফি');
   });
 
   it('resolves Matkhola school name and address in Bangla', () => {

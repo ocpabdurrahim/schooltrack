@@ -47,6 +47,14 @@ class I18nTest {
     }
 
     @Test
+    fun `receipt-book and registration fee heads and session periods translate`() {
+        assertEquals("রসিদ বইয়ের মূল্য", AppI18n.trFeeHead("RECEIPT BOOK PRICE", AppLang.BN))
+        assertEquals("নিবন্ধন ফি", AppI18n.trFeeHead("Registration Fee", AppLang.BN))
+        assertEquals("সেশন-২০২৭", AppI18n.tr("SESSION-2027", AppLang.BN))
+        assertEquals("Registration Fee", AppI18n.trFeeHead("Registration Fee", AppLang.EN))
+    }
+
+    @Test
     fun `schoolNameFor and schoolAddressFor translate Matkhola school and address into Bangla`() {
         assertEquals(
             "মঠখোলা বহুমুখী উচ্চ বিদ্যালয়",
