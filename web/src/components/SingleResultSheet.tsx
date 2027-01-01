@@ -103,7 +103,6 @@ export default function SingleResultSheet({
   schoolAddress,
   schoolAddressBn,
   schoolEiin,
-  headTeacher,
   sessionLabel,
   title,
   examLabel,
@@ -660,7 +659,7 @@ export default function SingleResultSheet({
         {[
           tr('Guardian', lang),
           tr('Class Teacher', lang),
-          headTeacher || bi('Head Teacher', 'প্রধান শিক্ষক', lang),
+          bi('Head Teacher', 'প্রধান শিক্ষক', lang),
         ].map((who) => (
           <div key={who} style={{
             borderTop: '1px solid #000', paddingTop: 4, width: 180, textAlign: 'center',

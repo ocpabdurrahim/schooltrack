@@ -225,10 +225,10 @@ private fun trimNum(n: Double?): String {
     else String.format(Locale.UK, "%.1f", n)
 }
 
-private fun headTeacherLabel(settings: SchoolSettings?): String =
-    settings?.headTeacher?.takeIf { it.isNotBlank() }
-        ?.let { "Head of the institute ($it)" }
-        ?: "Head of the institute"
+private fun headTeacherLabel(
+    @Suppress("UNUSED_PARAMETER") settings: SchoolSettings?,
+    lang: AppLang = AppI18n.current(),
+): String = AppI18n.bi("Head Teacher", "প্রধান শিক্ষক", lang)
 
 // ---------------------------------------------------------------------------
 // 1. Tabulation sheet (A4 Landscape + Subject Summary page + Grade Summary page)
@@ -345,9 +345,9 @@ fun tabulationPrintHtml(
             if (relAt >= layout.common.size && relHeader != null) {
                 append(tabCellHtml(sl.religion, layout.religion.size > 1))
             }
-            for (i in layout.groupSlots.indices) {
-                val g = sl.group.getOrNull(i)
-                append(tabCellHtml(g, layout.groupSlots[i].size > 1))
+            for (slotNames in layout.groupSlots) {
+                val g = groupCellForSlot(sl.group, slotNames)
+                append(tabCellHtml(g, slotNames.size > 1))
             }
             if (optHeader != null) append(tabCellHtml(sl.optional, layout.optional.size > 1))
             append("<td class=\"num bold\">").append(if (tot != null) fmtMark(tot) else "—").append("</td>")
@@ -829,7 +829,14 @@ fun progressReportsPrintHtml(
             append("</tbody></table>")
             append(attendanceSummaryTableHtml(row.attendance))
 
-            append(signatureStripHtml("Guardian", "Class teacher", headTeacherLabel(settings)))
+            val lang = AppI18n.current()
+            append(
+                signatureStripHtml(
+                    AppI18n.tr("Guardian", lang),
+                    AppI18n.tr("Class Teacher", lang),
+                    headTeacherLabel(settings, lang),
+                ),
+            )
             append("</div>")
         }
     }

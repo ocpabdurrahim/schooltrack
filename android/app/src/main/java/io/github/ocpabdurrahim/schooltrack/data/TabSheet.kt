@@ -143,10 +143,28 @@ fun layout(results: List<Tabulation>): Layout {
         note(optional, s.optional?.mark?.subjectName)
     }
 
-    for (t in setsTheWidth) {
-        slot(t).group.forEachIndexed { i, c ->
-            while (groupSlots.size <= i) groupSlots.add(mutableListOf())
-            note(groupSlots[i], c.mark.subjectName)
+    if (streamed.isNotEmpty()) {
+        for (t in setsTheWidth) {
+            slot(t).group.forEachIndexed { i, c ->
+                while (groupSlots.size <= i) groupSlots.add(mutableListOf())
+                note(groupSlots[i], c.mark.subjectName)
+            }
+        }
+    } else {
+        val byStream = LinkedHashMap<String, MutableList<String>>()
+        for (t in results) {
+            for (c in slot(t).group) {
+                for (g in c.mark.groupNames) {
+                    val list = byStream.getOrPut(g) { mutableListOf() }
+                    if (c.mark.subjectName !in list) list.add(c.mark.subjectName)
+                }
+            }
+        }
+        for (papers in byStream.values) {
+            papers.forEachIndexed { i, name ->
+                while (groupSlots.size <= i) groupSlots.add(mutableListOf())
+                note(groupSlots[i], name)
+            }
         }
     }
 
@@ -160,6 +178,18 @@ fun layout(results: List<Tabulation>): Layout {
     }
 
     return Layout(common, groupSlots.map { it.toList() }, religion, optional, religionAt)
+}
+
+/** Picks the student's cell for a combined group slot column. */
+fun groupCellForSlot(group: List<GradedSubject>, slotNames: List<String>): GradedSubject? {
+    val candidates = group.filter { it.mark.subjectName in slotNames }
+    if (candidates.isEmpty()) return null
+    if (candidates.size == 1) return candidates[0]
+    return candidates.firstOrNull {
+        it.grade.total != null ||
+            it.mark.absent ||
+            it.mark.parts.values.any { v -> v != null && !v.isNaN() }
+    }
 }
 
 /**

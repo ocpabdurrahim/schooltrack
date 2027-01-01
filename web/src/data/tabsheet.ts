@@ -153,10 +153,32 @@ export function layout(results: Tabulation[]): Layout {
   }
 
   for (const t of setsTheWidth) {
-    slot(t).group.forEach((c, i) => {
-      while (groupSlots.length <= i) groupSlots.push([]);
-      note(groupSlots[i], c.subjectName);
-    });
+    if (streamed.length) {
+      slot(t).group.forEach((c, i) => {
+        while (groupSlots.length <= i) groupSlots.push([]);
+        note(groupSlots[i], c.subjectName);
+      });
+    }
+  }
+
+  if (streamed.length === 0) {
+    const byStream = new Map<string, string[]>();
+    for (const t of results) {
+      for (const c of slot(t).group) {
+        const groups = c.groupNames ?? [];
+        for (const g of groups) {
+          const list = byStream.get(g) ?? [];
+          if (!list.includes(c.subjectName)) list.push(c.subjectName);
+          byStream.set(g, list);
+        }
+      }
+    }
+    for (const papers of byStream.values()) {
+      papers.forEach((name, i) => {
+        while (groupSlots.length <= i) groupSlots.push([]);
+        note(groupSlots[i], name);
+      });
+    }
   }
 
   // A common subject the order has never heard of counts as coming after the
@@ -165,6 +187,26 @@ export function layout(results: Tabulation[]): Layout {
   const religionAt = common.filter((c) => subjectRank(c) < relRank).length;
 
   return { common, groupSlots, religion, optional, religionAt };
+}
+
+/**
+ * Picks the student's cell for a group slot column by matching against the
+ * slot's subject names (preferring a marked/absent paper when an unstreamed
+ * student sits papers from multiple streams).
+ */
+export function groupCellForSlot(
+  group: readonly Cell[],
+  slotNames: readonly string[],
+): Cell | undefined {
+  const candidates = group.filter((c) => slotNames.includes(c.subjectName));
+  if (candidates.length === 0) return undefined;
+  if (candidates.length === 1) return candidates[0];
+  return candidates.find(
+    (c) =>
+      c.total !== null ||
+      c.absent ||
+      (c.parts != null && Object.values(c.parts).some((v) => v !== null)),
+  );
 }
 
 export type TabulationSort = 'roll' | 'merit';

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Subject } from './exams';
 import { subjectMarkFor } from './exams';
 import { tabulate } from './grading';
-import { filterAndSortTabulation, hasAnySubjectMarked, isAbsentFromExam, layout, slot, streamOf } from './tabsheet';
+import { filterAndSortTabulation, groupCellForSlot, hasAnySubjectMarked, isAbsentFromExam, layout, slot, streamOf } from './tabsheet';
 
 /**
  * The SAME cases exist in android/.../data/TabSheetTest.kt, and the subjects
@@ -183,10 +183,22 @@ describe('a student with no stream recorded', () => {
     expect(withThem.groupSlots).toEqual(without.groupSlots);
   });
 
-  it('still shows the group columns when NOBODY has a stream', () => {
-    // A class that has not been streamed sits its group papers all the same,
-    // and they still need somewhere to appear.
-    expect(layout([nobody]).groupSlots.length).toBeGreaterThan(0);
+  it('still combines the group columns by stream when NOBODY has a stream yet', () => {
+    // A freshly promoted class in a new session may not have student groups
+    // recorded yet, and still gets the same compact paired columns.
+    expect(layout([nobody]).groupSlots).toEqual([
+      ['PHYSICS', 'HISTORY'],
+      ['CHEMISTRY', 'GEOGRAPHY'],
+      ['BIOLOGY'],
+      ['BGS'],
+    ]);
+  });
+
+  it('picks a student’s matching paper for each combined group slot', () => {
+    const slots = layout([science, humanities]).groupSlots;
+    expect(groupCellForSlot(slot(science).group, slots[0])?.subjectId).toBe('PHYSICS');
+    expect(groupCellForSlot(slot(humanities).group, slots[0])?.subjectId).toBe('HISTORY');
+    expect(groupCellForSlot(slot(humanities).group, slots[2])).toBeUndefined();
   });
 
   it('leaves the common, religion and 4th subject columns to everyone', () => {

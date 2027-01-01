@@ -377,10 +377,10 @@ function Sheet({
 
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 38 }}>
           <div style={{ borderTop: '1px solid #000', paddingTop: 4, fontSize: 12.5 }}>
-            Class teacher
+            {bi('Class Teacher', 'শ্রেণি শিক্ষক', lang)}
           </div>
           <div style={{ borderTop: '1px solid #000', paddingTop: 4, fontSize: 12.5 }}>
-            {school?.headTeacher ?? 'Head teacher'}
+            {bi('Head Teacher', 'প্রধান শিক্ষক', lang)}
           </div>
         </div>
       </div>

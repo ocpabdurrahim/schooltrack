@@ -303,10 +303,27 @@ class TabSheetTest {
     }
 
     @Test
-    fun stillShowsTheGroupColumnsWhenNobodyHasAStream() {
-        // A class that has not been streamed sits its group papers all the
-        // same, and they still need somewhere to appear.
-        assertTrue(layout(listOf(unstreamedTabulation("Islam"))).groupSlots.isNotEmpty())
+    fun stillCombinesGroupColumnsByStreamWhenNobodyHasAStreamYet() {
+        val science = tabulationFor("Science", "Islam")
+        val humanities = tabulationFor("Humanities", "Hindu")
+        assertEquals(
+            listOf(
+                listOf("PHYSICS", "HISTORY"),
+                listOf("CHEMISTRY", "GEOGRAPHY"),
+                listOf("BIOLOGY"),
+                listOf("BGS"),
+            ),
+            layout(listOf(unstreamedTabulation("Islam"))).groupSlots,
+        )
+        assertEquals(
+            "PHYSICS",
+            groupCellForSlot(slot(science).group, listOf("PHYSICS", "HISTORY"))?.mark?.subjectId,
+        )
+        assertEquals(
+            "HISTORY",
+            groupCellForSlot(slot(humanities).group, listOf("PHYSICS", "HISTORY"))?.mark?.subjectId,
+        )
+        assertNull(groupCellForSlot(slot(humanities).group, listOf("BIOLOGY")))
     }
 
     @Test

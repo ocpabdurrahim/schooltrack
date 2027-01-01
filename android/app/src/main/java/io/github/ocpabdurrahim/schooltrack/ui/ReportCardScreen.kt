@@ -386,19 +386,12 @@ fun ReportCardScreen(
                             modifier = Modifier.padding(top = 12.dp),
                         )
                     }
-                    if (headTeacher.isNotEmpty()) {
-                        Text(
-                            headTeacher,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 24.dp),
-                        )
-                        Text(
-                            "Head teacher",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        AppI18n.bi("Head Teacher", "প্রধান শিক্ষক", lang),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
                 }
             }
         }

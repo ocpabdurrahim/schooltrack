@@ -34,7 +34,7 @@ import { type SubjectGrade, type SubjectMark, gpaText } from '../data/grading';
 import { cellText, partsTitle } from '../data/cellparts';
 import { shortName, shortNames } from '../data/shortnames';
 import { findStudents } from '../data/people';
-import { type TabulationSort, filterAndSortTabulation, isAbsentFromExam, layout, slot } from '../data/tabsheet';
+import { type TabulationSort, filterAndSortTabulation, groupCellForSlot, isAbsentFromExam, layout, slot } from '../data/tabsheet';
 import { subjectRank } from '../data/subjectorder';
 import {
   bi,
@@ -675,8 +675,8 @@ export default function Results() {
                             lang={lang}
                           />
                         ))}
-                        {shape.groupSlots.map((_, i) => (
-                          <Mark key={`grp${i}`} cell={mine.group[i]} lang={lang} />
+                        {shape.groupSlots.map((names, i) => (
+                          <Mark key={`grp${i}`} cell={groupCellForSlot(mine.group, names)} lang={lang} />
                         ))}
                         {shape.optional.length > 0 && <Mark cell={mine.optional ?? undefined} lang={lang} />}
 
@@ -927,10 +927,10 @@ export default function Results() {
           {rows.length > 0 && (
             <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 48 }}>
               <div style={{ borderTop: '1px solid #000', paddingTop: 4, fontSize: 13 }}>
-                Class teacher
+                {bi('Class Teacher', 'শ্রেণি শিক্ষক', lang)}
               </div>
               <div style={{ borderTop: '1px solid #000', paddingTop: 4, fontSize: 13 }}>
-                {school?.headTeacher ?? 'Head teacher'}
+                {bi('Head Teacher', 'প্রধান শিক্ষক', lang)}
               </div>
             </div>
           )}

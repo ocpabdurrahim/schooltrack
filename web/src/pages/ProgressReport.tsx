@@ -773,7 +773,7 @@ function Report({
         <div className="pr-sign" style={{
           display: 'flex', justifyContent: 'space-between', marginTop: 32, fontSize: 13, fontWeight: 700,
         }}>
-          {[tr('Guardian', lang), tr('Class Teacher', lang), school?.headTeacher ?? bi('Head Teacher', 'প্রধান শিক্ষক', lang)].map((who) => (
+          {[tr('Guardian', lang), tr('Class Teacher', lang), bi('Head Teacher', 'প্রধান শিক্ষক', lang)].map((who) => (
             <div key={who} style={{
               borderTop: '1px solid #000', paddingTop: 4, width: 180, textAlign: 'center',
             }}>
