@@ -390,11 +390,75 @@ export default function NewSession() {
     }
   }
 
+  const stepHead = (n: number, title: string, hint?: string) => (
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, margin: '26px 0 12px' }}>
+      <span style={{
+        flex: '0 0 auto', width: 26, height: 26, borderRadius: '50%',
+        background: 'var(--accent)', color: '#fff', fontWeight: 700, fontSize: 14,
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        transform: 'translateY(5px)',
+      }}>{fmtNum(n, lang)}</span>
+      <div>
+        <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
+        {hint && <p className="muted small" style={{ margin: '2px 0 0' }}>{hint}</p>}
+      </div>
+    </div>
+  );
+
+  const optionCard = (
+    checked: boolean,
+    onChange: (v: boolean) => void,
+    title: string,
+    desc: string,
+    badge?: string,
+  ) => (
+    <label style={{
+      display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer',
+      border: `1.5px solid ${checked ? 'var(--accent)' : 'var(--line)'}`,
+      background: checked ? 'var(--accent-soft)' : '#fff',
+      borderRadius: 'var(--radius-sm)', padding: '14px 16px',
+    }}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ width: 19, height: 19, marginTop: 2, accentColor: 'var(--accent)', flex: '0 0 auto' }}
+      />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <strong style={{ fontSize: 15.5 }}>{title}</strong>
+          {badge && <span className="pill">{badge}</span>}
+        </span>
+        <span className="muted small" style={{ display: 'block', marginTop: 3, lineHeight: 1.55 }}>{desc}</span>
+      </span>
+    </label>
+  );
+
+  const subOption = (
+    checked: boolean,
+    onChange: (v: boolean) => void,
+    text: string,
+  ) => (
+    <label style={{
+      display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer',
+      marginLeft: 31, padding: '10px 14px', borderLeft: '3px solid var(--line)',
+      background: 'var(--line-soft)', borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
+    }}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        style={{ width: 17, height: 17, marginTop: 2, accentColor: 'var(--accent)', flex: '0 0 auto' }}
+      />
+      <span className="small" style={{ lineHeight: 1.55 }}>{text}</span>
+    </label>
+  );
+
   return (
     <div className="page">
       <div className="card">
-        <h1>{bi('Start a new session', 'নতুন শিক্ষাবর্ষ শুরু করুন', lang)}</h1>
-        <p className="muted small">
+        <h1 style={{ marginBottom: 6 }}>{bi('Start a new session', 'নতুন শিক্ষাবর্ষ শুরু করুন', lang)}</h1>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.65, maxWidth: 760 }}>
           {lang === 'bn' ? (
             <>
               পুরো বিদ্যালয়কে নতুন শিক্ষাবর্ষে নিয়ে যায়,{' '}
@@ -413,177 +477,126 @@ export default function NewSession() {
         </p>
 
         {busy ? (
-          <p className="muted">{bi('Loading school setup…', 'বিদ্যালয়ের সেটআপ লোড হচ্ছে…', lang)}</p>
+          <p className="muted" style={{ marginTop: 18 }}>{bi('Loading school setup…', 'বিদ্যালয়ের সেটআপ লোড হচ্ছে…', lang)}</p>
         ) : (
           <>
-            <div className="grid">
+            {stepHead(1, bi('Choose the sessions', 'শিক্ষাবর্ষ বেছে নিন', lang),
+              bi('Fee rates are copied from the old session; everything else moves into the new one.', 'ফি হার পুরনো শিক্ষাবর্ষ থেকে অনুলিপি হবে; বাকি সব নতুন শিক্ষাবর্ষে যাবে।', lang))}
+            <div style={{
+              display: 'grid', gap: 14, alignItems: 'end',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+              background: 'var(--line-soft)', border: '1px solid var(--line)',
+              borderRadius: 'var(--radius-sm)', padding: 16,
+            }}>
               <div>
                 <label htmlFor="ns-src">{bi('Copy rates from session', 'যে শিক্ষাবর্ষ থেকে হার অনুলিপি হবে', lang)}</label>
                 <input
                   id="ns-src"
                   value={sourceSession}
                   onChange={(e) => setSourceSession(e.target.value)}
+                  style={{ fontSize: 19, fontWeight: 600, textAlign: 'center' }}
                 />
               </div>
+              <div aria-hidden="true" style={{ textAlign: 'center', fontSize: 24, color: 'var(--accent)', paddingBottom: 8 }}>→</div>
               <div>
                 <label htmlFor="ns-dst">{tr('New session', lang)}</label>
                 <input
                   id="ns-dst"
                   value={targetSession}
                   onChange={(e) => setTargetSession(e.target.value)}
+                  style={{ fontSize: 19, fontWeight: 700, textAlign: 'center', borderColor: 'var(--accent)' }}
                 />
               </div>
             </div>
 
-            <div style={{ marginTop: 12 }}>
-              <label htmlFor="ns-exam">{bi('Exam deciding new roll numbers (merit order)', 'নতুন রোল নির্ধারণকারী পরীক্ষা (মেধাক্রম)', lang)}</label>
-              <select
-                id="ns-exam"
-                value={promoExamId}
-                onChange={(e) => setPromoExamId(e.target.value)}
-              >
-                <option value="">{bi('Keep current roll numbers (no exam merit)', 'বর্তমান রোলই থাকুক (পরীক্ষার মেধাক্রম নয়)', lang)}</option>
-                {exams.map((e) => (
-                  <option key={e.examId} value={e.examId}>
-                    {trExamName(e.examName, lang)} {fmtNum(e.examYear, lang)}
-                    {e.isFinal ? bi(' · Final', ' · চূড়ান্ত', lang) : ''}
-                    {e.published ? '' : bi(' (unpublished)', ' (অপ্রকাশিত)', lang)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {stepHead(2, bi('What should happen?', 'কী কী করা হবে?', lang),
+              bi('Tick only what you want — anything unticked is left exactly as it is.', 'শুধু যা চান তাতে টিক দিন — টিক না দেওয়া কাজ যেমন আছে তেমনই থাকবে।', lang))}
+            <div style={{ display: 'grid', gap: 10 }}>
+              {optionCard(doUpdateSetup, setDoUpdateSetup,
+                bi(`Set the school session to ${targetSession || '—'}`, `বিদ্যালয়ের শিক্ষাবর্ষ ${targetSession ? fmtNum(targetSession, lang) : '—'} করুন`, lang),
+                bi('The session shown across the school (setup, receipts, reports) becomes the new year.', 'বিদ্যালয়জুড়ে দেখানো শিক্ষাবর্ষ (সেটআপ, রসিদ, প্রতিবেদন) নতুন বছর হয়ে যাবে।', lang))}
 
-            <div style={{ marginTop: 14, display: 'grid', gap: 8 }}>
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 500 }}>
-                <input
-                  type="checkbox"
-                  checked={doUpdateSetup}
-                  onChange={(e) => setDoUpdateSetup(e.target.checked)}
-                />
-                <span>
-                  {bi('Update School setup session to', 'বিদ্যালয় সেটআপের শিক্ষাবর্ষ করুন', lang)}{' '}
-                  <strong>{targetSession ? fmtNum(targetSession, lang) : '—'}</strong>
-                </span>
-              </label>
+              {optionCard(doCopyRates, setDoCopyRates,
+                bi('Copy fee rates', 'ফি হার অনুলিপি করুন', lang),
+                bi(
+                  `Rates from ${sourceYear} are copied to ${targetYear}. Rates already set for ${targetYear} are kept, never overwritten.`,
+                  `${fmtNum(sourceYear, lang)} শিক্ষাবর্ষের হার ${fmtNum(targetYear, lang)} শিক্ষাবর্ষে অনুলিপি হবে। ${fmtNum(targetYear, lang)} শিক্ষাবর্ষের বিদ্যমান হার অপরিবর্তিত থাকবে, কখনো মুছে যাবে না।`,
+                  lang,
+                ),
+                bi(`${plannedRates.length} rate(s)`, `${fmtNum(plannedRates.length, lang)}টি হার`, lang))}
 
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 500 }}>
-                <input
-                  type="checkbox"
-                  checked={doCopyRates}
-                  onChange={(e) => setDoCopyRates(e.target.checked)}
-                />
-                <span>
-                  {bi(
-                    `Copy ${plannedRates.length} fee rate(s) from ${sourceYear} to ${targetYear}`,
-                    `${fmtNum(sourceYear, lang)} থেকে ${fmtNum(targetYear, lang)} শিক্ষাবর্ষে ${fmtNum(plannedRates.length, lang)}টি ফি হার অনুলিপি করুন`,
-                    lang,
-                  )}{' '}
-                  <span className="muted small">
-                    {bi(`(existing ${targetYear} rates kept)`, `(${fmtNum(targetYear, lang)} শিক্ষাবর্ষের বিদ্যমান হার অপরিবর্তিত থাকবে)`, lang)}
-                  </span>
-                </span>
-              </label>
+              {optionCard(doCreateExams, setDoCreateExams,
+                plannedExams.length
+                  ? bi('Create the default exams', 'নির্ধারিত পরীক্ষা তৈরি করুন', lang)
+                  : bi('Default exams already exist', 'নির্ধারিত পরীক্ষা ইতিমধ্যে আছে', lang),
+                plannedExams.length
+                  ? bi(
+                      `Creates: ${plannedExams.map((e) => e.examName).join(' & ')} for ${targetYear}, unpublished until you publish them.`,
+                      `${fmtNum(targetYear, lang)} শিক্ষাবর্ষের জন্য তৈরি হবে: ${plannedExams.map((e) => trExamName(e.examName, lang)).join(' ও ')} — আপনি প্রকাশ না করা পর্যন্ত অপ্রকাশিত থাকবে।`,
+                      lang,
+                    )
+                  : bi(`Nothing to create for ${targetYear}.`, `${fmtNum(targetYear, lang)} শিক্ষাবর্ষের জন্য নতুন কিছু তৈরি করার নেই।`, lang),
+                plannedExams.length
+                  ? bi(`${plannedExams.length} exam(s)`, `${fmtNum(plannedExams.length, lang)}টি পরীক্ষা`, lang)
+                  : undefined)}
 
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 500 }}>
-                <input
-                  type="checkbox"
-                  checked={doCreateExams}
-                  onChange={(e) => setDoCreateExams(e.target.checked)}
-                />
-                <span>
-                  {plannedExams.length
-                    ? bi(
-                        `Create exams: ${plannedExams.map((e) => e.examName).join(' & ')}`,
-                        `পরীক্ষা তৈরি করুন: ${plannedExams.map((e) => trExamName(e.examName, lang)).join(' ও ')}`,
-                        lang,
-                      )
-                    : bi(
-                        `Default exams for ${targetYear} already exist`,
-                        `${fmtNum(targetYear, lang)} শিক্ষাবর্ষের নির্ধারিত পরীক্ষাগুলো ইতিমধ্যে আছে`,
-                        lang,
-                      )}
-                </span>
-              </label>
-
-              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 500 }}>
-                <input
-                  type="checkbox"
-                  checked={doPromote}
-                  onChange={(e) => setDoPromote(e.target.checked)}
-                />
-                <span>
-                  {bi(
-                    `Move active classes up top-down: ${totals.up} moving up`
-                      + (totals.appended > 0 ? `, ${totals.appended} remaining appended` : '')
-                      + `, ${totals.archived} archiving, ${totals.stays} staying down`,
-                    `চলমান শ্রেণিগুলো উপর থেকে নিচে উত্তীর্ণ করুন: ${fmtNum(totals.up, lang)} জন উঠবে`
-                      + (totals.appended > 0 ? `, অবশিষ্ট ${fmtNum(totals.appended, lang)} জন পরে যোগ হবে` : '')
-                      + `, ${fmtNum(totals.archived, lang)} জন আর্কাইভ হবে, ${fmtNum(totals.stays, lang)} জন একই শ্রেণিতে থাকবে`,
-                    lang,
-                  )}
-                </span>
-              </label>
+              {optionCard(doPromote, setDoPromote,
+                bi('Move every class up', 'সব শ্রেণিকে পরবর্তী শ্রেণিতে তুলুন', lang),
+                bi(
+                  'Classes move top-down (highest class first) so each cohort enters an emptied class. Students are marked continuing, not new admission; the leaving class is archived.',
+                  'শ্রেণিগুলো উপর থেকে নিচে উঠবে (সবার উপরের শ্রেণি আগে), যাতে প্রতিটি দল খালি শ্রেণিতে ঢোকে। শিক্ষার্থীরা নতুন ভর্তি নয়, চলমান হিসেবে চিহ্নিত হবে; বিদায়ী শ্রেণি আর্কাইভ হবে।',
+                  lang,
+                ),
+                bi(`${totals.up} moving up`, `${fmtNum(totals.up, lang)} জন উঠবে`, lang))}
 
               {doPromote && (
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 24 }}>
-                  <input
-                    type="checkbox"
-                    checked={appendRemaining}
-                    onChange={(e) => setAppendRemaining(e.target.checked)}
-                  />
-                  <span className="small">
-                    {bi('Append remaining (staying) students in a class after the newly promoted students (new merit rolls 1..K first, remaining K+1 onward)', 'শ্রেণিতে থেকে যাওয়া অবশিষ্ট শিক্ষার্থীদের নতুন উত্তীর্ণদের পরে যোগ করুন (আগে নতুন মেধা রোল ১..K, অবশিষ্টরা K+১ থেকে)', lang)}
-                  </span>
-                </label>
+                <div style={{ marginLeft: 31 }}>
+                  <label htmlFor="ns-exam">{bi('Exam deciding new roll numbers (merit order)', 'নতুন রোল নির্ধারণকারী পরীক্ষা (মেধাক্রম)', lang)}</label>
+                  <select
+                    id="ns-exam"
+                    value={promoExamId}
+                    onChange={(e) => setPromoExamId(e.target.value)}
+                  >
+                    <option value="">{bi('Keep current roll numbers (no exam merit)', 'বর্তমান রোলই থাকুক (পরীক্ষার মেধাক্রম নয়)', lang)}</option>
+                    {exams.map((e) => (
+                      <option key={e.examId} value={e.examId}>
+                        {trExamName(e.examName, lang)} {fmtNum(e.examYear, lang)}
+                        {e.isFinal ? bi(' · Final', ' · চূড়ান্ত', lang) : ''}
+                        {e.published ? '' : bi(' (unpublished)', ' (অপ্রকাশিত)', lang)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
 
-              {doPromote && promoExamId && (
-                <>
-                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 24 }}>
-                    <input
-                      type="checkbox"
-                      checked={takeNonPassing}
-                      onChange={(e) => {
-                        setTakeNonPassing(e.target.checked);
-                        if (e.target.checked) setArchivePending(false);
-                      }}
-                    />
-                    <span className="small">
-                      {bi('Take non-passing / incomplete students up too (otherwise they stay down unless set to Pending)', 'অকৃতকার্য / অসম্পূর্ণ শিক্ষার্থীদেরও উপরে তুলুন (নইলে পেন্ডিং না করলে তারা একই শ্রেণিতে থেকে যাবে)', lang)}
-                    </span>
-                  </label>
-                  {!takeNonPassing && (
-                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginLeft: 24 }}>
-                      <input
-                        type="checkbox"
-                        checked={archivePending}
-                        onChange={(e) => setArchivePending(e.target.checked)}
-                      />
-                      <span className="small">
-                        {bi('Set non-moving / undecided students to Pending (archived off active registers and fees, keeping past records — unblocks classes below)', 'না-ওঠা / অনির্ধারিত শিক্ষার্থীদের পেন্ডিং করুন (চলমান হাজিরা ও ফি থেকে আর্কাইভ হবে, আগের তথ্য থাকবে — নিচের শ্রেণিগুলোর বাধা দূর হবে)', lang)}
-                      </span>
-                    </label>
-                  )}
-                </>
-              )}
+              {doPromote && subOption(appendRemaining, setAppendRemaining,
+                bi('Append remaining (staying) students after the newly promoted ones — merit rolls 1..K first, remaining students K+1 onward.', 'থেকে যাওয়া অবশিষ্ট শিক্ষার্থীদের নতুন উত্তীর্ণদের পরে যোগ করুন — আগে মেধা রোল ১..K, অবশিষ্টরা K+১ থেকে।', lang))}
+
+              {doPromote && promoExamId && subOption(takeNonPassing, (v) => {
+                setTakeNonPassing(v);
+                if (v) setArchivePending(false);
+              }, bi('Take non-passing / incomplete students up too (otherwise they stay down unless set to Pending).', 'অকৃতকার্য / অসম্পূর্ণ শিক্ষার্থীদেরও উপরে তুলুন (নইলে পেন্ডিং না করলে তারা একই শ্রেণিতে থেকে যাবে)।', lang))}
+
+              {doPromote && promoExamId && !takeNonPassing && subOption(archivePending, setArchivePending,
+                bi('Set non-moving / undecided students to Pending — archived off active registers and fees, past records kept. This unblocks the classes below.', 'না-ওঠা / অনির্ধারিত শিক্ষার্থীদের পেন্ডিং করুন — চলমান হাজিরা ও ফি থেকে আর্কাইভ হবে, আগের তথ্য থাকবে। এতে নিচের শ্রেণিগুলোর বাধা দূর হবে।', lang))}
             </div>
           </>
         )}
 
-        {problem && <p className="err" style={{ marginTop: 12 }}>{problem}</p>}
+        {problem && (
+          <p style={{
+            marginTop: 16, padding: '12px 14px', borderRadius: 'var(--radius-sm)',
+            background: 'var(--bad-soft)', color: 'var(--bad)', fontWeight: 600,
+          }}>{problem}</p>
+        )}
 
         {log.length > 0 && (
-          <div
-            style={{
-              marginTop: 12,
-              padding: 12,
-              borderRadius: 8,
-              background: '#eef7f1',
-              border: '1px solid #b7dec4',
-            }}
-          >
-            <strong>{bi('Completed', 'সম্পন্ন হয়েছে', lang)}</strong>
-            <ul style={{ margin: '6px 0 0 18px' }}>
+          <div style={{
+            marginTop: 16, padding: '14px 16px', borderRadius: 'var(--radius-sm)',
+            background: 'var(--accent-soft)', border: '1px solid var(--accent)',
+          }}>
+            <strong style={{ color: 'var(--accent-ink)' }}>✓ {bi('Completed', 'সম্পন্ন হয়েছে', lang)}</strong>
+            <ul style={{ margin: '8px 0 0 18px', lineHeight: 1.65 }}>
               {log.map((item, i) => (
                 <li key={i}>{item}</li>
               ))}
@@ -591,19 +604,28 @@ export default function NewSession() {
           </div>
         )}
 
-        <div className="btn-row" style={{ marginTop: 14 }}>
+        <div style={{
+          marginTop: 22, paddingTop: 16, borderTop: '1px solid var(--line)',
+          display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center',
+        }}>
           <button
             onClick={runRollover}
-            disabled={
-              busy
-              || working
-              || loadingMarks
-              || !anythingSelected
-              || (doPromote && blocked.length > 0)
-            }
+            disabled={busy || working || loadingMarks || !anythingSelected || (doPromote && blocked.length > 0)}
+            style={{ fontSize: 16, padding: '12px 22px' }}
           >
-            {working ? bi('Starting new session…', 'নতুন শিক্ষাবর্ষ শুরু হচ্ছে…', lang) : bi('Start new session & move up', 'নতুন শিক্ষাবর্ষ শুরু করে উত্তীর্ণ করুন', lang)}
+            {working
+              ? bi('Starting new session…', 'নতুন শিক্ষাবর্ষ শুরু হচ্ছে…', lang)
+              : bi(`Start session ${targetSession || ''} & move up`, `${targetSession ? fmtNum(targetSession, lang) : ''} শিক্ষাবর্ষ শুরু করে উত্তীর্ণ করুন`, lang)}
           </button>
+          {!anythingSelected && !busy && (
+            <span className="muted small">{bi('Tick at least one thing above first.', 'আগে উপরে অন্তত একটিতে টিক দিন।', lang)}</span>
+          )}
+          {doPromote && blocked.length > 0 && !busy && (
+            <span className="small" style={{ color: 'var(--bad)', fontWeight: 600 }}>
+              {bi(`${blocked.length} class(es) blocked — see the preview below.`, `${fmtNum(blocked.length, lang)}টি শ্রেণি আটকে আছে — নিচের পূর্বরূপ দেখুন।`, lang)}
+            </span>
+          )}
+          <span style={{ flex: 1 }} />
           <Link to="/promote"><button className="ghost">{bi('Move one class manually…', 'একটি শ্রেণি নিজে উত্তীর্ণ করুন…', lang)}</button></Link>
           <Link to="/fees/setup"><button className="ghost">{tr('Fee setup', lang)}</button></Link>
           <Link to="/exams"><button className="ghost">{tr('Exams', lang)}</button></Link>
@@ -612,12 +634,34 @@ export default function NewSession() {
 
       {doPromote && !busy && (
         <div className="card">
-          <h2>
-            {bi('Promotion preview (executed top-down)', 'উত্তীর্ণের পূর্বরূপ (উপর থেকে নিচে কার্যকর হবে)', lang)}
-            {loadingMarks && <span className="muted small">{bi(' · reading marks…', ' · নম্বর পড়া হচ্ছে…', lang)}</span>}
-          </h2>
+          {stepHead(3, bi('Promotion preview', 'উত্তীর্ণের পূর্বরূপ', lang),
+            bi('Exactly what will happen, class by class, executed top-down.', 'শ্রেণি ধরে ধরে ঠিক যা হবে, উপর থেকে নিচে কার্যকর হবে।', lang))}
+          {loadingMarks && <p className="muted small">{bi('Reading marks…', 'নম্বর পড়া হচ্ছে…', lang)}</p>}
+
+          <div className="tiles" style={{ marginBottom: 16 }}>
+            <div className="tile">
+              <div className="tile-value">{fmtNum(totals.up, lang)}</div>
+              <div className="tile-label">{bi('moving up', 'উঠবে', lang)}</div>
+            </div>
+            <div className="tile">
+              <div className="tile-value">{fmtNum(totals.appended, lang)}</div>
+              <div className="tile-label">{bi('appended after', 'পরে যোগ হবে', lang)}</div>
+            </div>
+            <div className="tile">
+              <div className="tile-value">{fmtNum(totals.archived, lang)}</div>
+              <div className="tile-label">{bi('archiving (leaving)', 'আর্কাইভ হবে (বিদায়ী)', lang)}</div>
+            </div>
+            <div className="tile">
+              <div className="tile-value">{fmtNum(totals.stays, lang)}</div>
+              <div className="tile-label">{bi('staying down', 'একই শ্রেণিতে থাকবে', lang)}</div>
+            </div>
+          </div>
+
           {blocked.length > 0 && (
-            <p className="warn">
+            <p style={{
+              padding: '12px 14px', borderRadius: 'var(--radius-sm)', lineHeight: 1.65,
+              background: 'var(--warn-soft)', color: 'var(--warn)',
+            }}>
               {lang === 'bn' ? (
                 <>
                   {fmtNum(blocked.length, lang)}টি শ্রেণি এখনো স্বয়ংক্রিয়ভাবে উঠতে পারছে না, কারণ গন্তব্য শ্রেণিতে কেউ থেকে যাচ্ছে বা সেখানে ইতিমধ্যে শিক্ষার্থী আছে। হয় উপরে{' '}
@@ -633,44 +677,45 @@ export default function NewSession() {
               )}
             </p>
           )}
+
           <div className="table-scroll">
-            <table>
+            <table className="sheet">
               <thead>
                 <tr>
                   <th>{tr('Class', lang)}</th>
                   <th>{bi('Destination', 'গন্তব্য', lang)}</th>
-                  <th>{bi('Active', 'চলমান', lang)}</th>
-                  <th>{bi('Moving up', 'উঠবে', lang)}</th>
-                  <th>{bi('Appended', 'পরে যোগ হবে', lang)}</th>
-                  <th>{bi('Archived', 'আর্কাইভ হবে', lang)}</th>
-                  <th>{bi('Staying', 'থেকে যাবে', lang)}</th>
-                  <th>{bi('Note', 'মন্তব্য', lang)}</th>
+                  <th style={{ textAlign: 'right' }}>{bi('Active', 'চলমান', lang)}</th>
+                  <th style={{ textAlign: 'right' }}>{bi('Moving up', 'উঠবে', lang)}</th>
+                  <th style={{ textAlign: 'right' }}>{bi('Appended', 'পরে যোগ হবে', lang)}</th>
+                  <th style={{ textAlign: 'right' }}>{bi('Archived', 'আর্কাইভ হবে', lang)}</th>
+                  <th style={{ textAlign: 'right' }}>{bi('Staying', 'থেকে যাবে', lang)}</th>
+                  <th>{bi('Status', 'অবস্থা', lang)}</th>
                 </tr>
               </thead>
               <tbody>
                 {classPlans.map((p) => (
-                  <tr key={p.cls.classId}>
-                    <td>{classLabel(p.cls)}</td>
+                  <tr key={p.cls.classId} style={p.problem ? { background: 'var(--bad-soft)' } : undefined}>
+                    <td><strong>{classLabel(p.cls)}</strong></td>
                     <td>
                       {p.above
-                        ? bi(
+                        ? <>→ {bi(
                             formatClassLabel(p.above.className, p.above.section),
                             `${trClassName(p.above.className, lang)}${p.above.section ? ` - ${fmtNum(p.above.section, lang)}` : ''}`,
                             lang,
-                          )
-                        : bi('Archive (leaving)', 'আর্কাইভ (বিদায়ী)', lang)}
+                          )}</>
+                        : <span className="muted">{bi('Archive (leaving)', 'আর্কাইভ (বিদায়ী)', lang)}</span>}
                     </td>
-                    <td>{fmtNum(p.total, lang)}</td>
-                    <td>{fmtNum(p.upCount, lang)}</td>
-                    <td>{fmtNum(p.appendedCount, lang)}</td>
-                    <td>{fmtNum(p.archivedCount, lang)}</td>
-                    <td>{fmtNum(p.staysCount, lang)}</td>
+                    <td style={{ textAlign: 'right' }}>{fmtNum(p.total, lang)}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 600 }}>{fmtNum(p.upCount, lang)}</td>
+                    <td style={{ textAlign: 'right' }}>{fmtNum(p.appendedCount, lang)}</td>
+                    <td style={{ textAlign: 'right' }}>{fmtNum(p.archivedCount, lang)}</td>
+                    <td style={{ textAlign: 'right' }}>{fmtNum(p.staysCount, lang)}</td>
                     <td className="small">
                       {p.problem
-                        ? <span style={{ color: '#b42318' }}>{fmtNum(p.problem, lang)}</span>
+                        ? <span style={{ color: 'var(--bad)', fontWeight: 600 }}>{fmtNum(p.problem, lang)}</span>
                         : p.total === 0
-                          ? <span className="muted">{bi('Empty — skipped', 'খালি — বাদ দেওয়া হয়েছে', lang)}</span>
-                          : <span className="muted">{bi('Ready', 'প্রস্তুত', lang)}</span>}
+                          ? <span className="pill none">{bi('Empty — skipped', 'খালি — বাদ', lang)}</span>
+                          : <span className="pill">✓ {bi('Ready', 'প্রস্তুত', lang)}</span>}
                     </td>
                   </tr>
                 ))}
