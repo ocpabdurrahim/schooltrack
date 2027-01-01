@@ -41,6 +41,9 @@ class I18nTest {
     fun `trClassName and trExamName translate into Bangla`() {
         assertEquals("৮ম শ্রেণি", AppI18n.trClassName("Class 8", AppLang.BN))
         assertEquals("বার্ষিক পরীক্ষা ২০২৭", AppI18n.trExamName("Annual Exam 2027", AppLang.BN))
+        assertEquals("সরাসরি যান", AppI18n.tr("GO STRAIGHT TO", AppLang.BN))
+        assertEquals("উপস্থিতি নিন", AppI18n.tr("Mark attendance", AppLang.BN))
+        assertEquals("ফি আদায়", AppI18n.tr("Collect fee", AppLang.BN))
     }
 
     @Test

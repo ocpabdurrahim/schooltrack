@@ -420,26 +420,26 @@ fun HomeScreen(
             trend?.let { TrendCard(it, today) }
             cash?.let { MoneyCard(it, onOpen) }
 
-            SectionCard("GO STRAIGHT TO") {
+            SectionCard(AppI18n.bi("GO STRAIGHT TO", "সরাসরি যান", lang)) {
                 ButtonGrid(
                     buildList {
-                        add("My profile" to { onOpen(Screen.Profile) })
-                        add("App update" to { onOpen(Screen.Updates) })
+                        add(AppI18n.tr("My profile", lang) to { onOpen(Screen.Profile) })
+                        add(AppI18n.tr("App update", lang) to { onOpen(Screen.Updates) })
                         if (records || access.isClassTeacherRole) {
-                            add("Add student" to { onOpen(Screen.StudentEdit) })
+                            add(AppI18n.tr("Add student", lang) to { onOpen(Screen.StudentEdit) })
                         }
-                        add("Mark attendance" to onOpenRegister)
-                        add("Scan ID cards" to onOpenScan)
-                        add("Monthly sheet" to { onOpen(Screen.MonthlySheet) })
-                        if (canCollect) add("Collect fee" to { onOpen(Screen.Collect) })
-                        if (canCollect) add("Dues" to { onOpen(Screen.Dues) })
-                        add("Enter marks" to { onOpen(Screen.MarkEntry) })
-                        add("Subjects" to { onOpen(Screen.Subjects) })
-                        add("Class routine" to { onOpen(Screen.ClassRoutine) })
-                        add("Results" to { onOpen(Screen.Results) })
-                        if (records) add("Certificates" to { onOpen(Screen.Certificates) })
-                        if (admins) add("Pay salary" to { onOpen(Screen.PaySalary) })
-                        if (admins) add("Setup" to { onOpen(Screen.Setup) })
+                        add(AppI18n.tr("Mark attendance", lang) to onOpenRegister)
+                        add(AppI18n.tr("Scan ID cards", lang) to onOpenScan)
+                        add(AppI18n.tr("Monthly sheet", lang) to { onOpen(Screen.MonthlySheet) })
+                        if (canCollect) add(AppI18n.tr("Collect fee", lang) to { onOpen(Screen.Collect) })
+                        if (canCollect) add(AppI18n.tr("Dues", lang) to { onOpen(Screen.Dues) })
+                        add(AppI18n.tr("Enter marks", lang) to { onOpen(Screen.MarkEntry) })
+                        add(AppI18n.tr("Subjects", lang) to { onOpen(Screen.Subjects) })
+                        add(AppI18n.tr("Class routine", lang) to { onOpen(Screen.ClassRoutine) })
+                        add(AppI18n.tr("Results", lang) to { onOpen(Screen.Results) })
+                        if (records) add(AppI18n.tr("Certificates", lang) to { onOpen(Screen.Certificates) })
+                        if (admins) add(AppI18n.tr("Pay salary", lang) to { onOpen(Screen.PaySalary) })
+                        if (admins) add(AppI18n.tr("Setup", lang) to { onOpen(Screen.Setup) })
                     },
                     filled = true,
                 )
@@ -515,8 +515,8 @@ fun HomeScreen(
                     )
                 }
             }
-            SectionCard("GO STRAIGHT TO") {
-                ButtonGrid(listOf("My children" to onOpenChildren), filled = true)
+            SectionCard(AppI18n.bi("GO STRAIGHT TO", "সরাসরি যান", lang)) {
+                ButtonGrid(listOf(AppI18n.tr("My children", lang) to onOpenChildren), filled = true)
             }
         }
 
