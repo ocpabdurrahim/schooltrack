@@ -8,12 +8,14 @@ import { getSettings } from '../data/admin';
 import { todayInDhaka } from '../data/attendance';
 import {
   type MoneySnapshot,
+  type StudentBreakdown,
   type TrendDay,
   attendanceTrend,
   longDate,
   longMonth,
   moneySnapshot,
   percentOf,
+  studentBreakdown,
   trendSummary,
 } from '../data/dashboard';
 import { money } from '../data/fees';
@@ -47,6 +49,7 @@ export default function Home() {
   const [schoolBn, setSchoolBn] = useState('');
   const [session, setSession] = useState('');
   const [stats, setStats] = useState<SchoolStats | null>(null);
+  const [breakdown, setBreakdown] = useState<StudentBreakdown | null>(null);
   const [trend, setTrend] = useState<TrendDay[] | null>(null);
   const [cash, setCash] = useState<MoneySnapshot | null>(null);
   const [children, setChildren] = useState<Child[] | null>(null);
@@ -74,6 +77,7 @@ export default function Home() {
         // Started together: the counts answer in one round of aggregation
         // queries while the month's payments are still being read.
         try { setStats(await schoolStats()); } catch { /* panel simply absent */ }
+        void studentBreakdown().then(setBreakdown).catch(() => setBreakdown(null));
         void attendanceTrend(7).then(setTrend).catch(() => setTrend(null));
         void moneySnapshot().then(setCash).catch(() => setCash(null));
       }
@@ -176,6 +180,8 @@ export default function Home() {
                 </div>
               </section>
             </div>
+
+            <StudentDetailsPanel breakdown={breakdown} loading={loading && !breakdown} />
 
             <Trend days={trend} today={today} loading={loading && !trend} />
 
@@ -381,6 +387,121 @@ function AskForAccess({ email }: { email: string }) {
           )}
         </>
       )}
+    </section>
+  );
+}
+
+function StudentDetailsPanel({
+  breakdown,
+  loading,
+}: {
+  breakdown: StudentBreakdown | null;
+  loading: boolean;
+}) {
+  const lang = useLang();
+  if (loading) {
+    return (
+      <section className="panel">
+        <div className="panel-head"><h2>{bi('Student details', 'শিক্ষার্থীদের বিবরণ', lang)}</h2></div>
+        <div className="skeleton" style={{ height: 120 }} />
+      </section>
+    );
+  }
+  if (!breakdown || breakdown.classes.length === 0) return null;
+
+  const pct = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
+  const groupLabel = (name: string) =>
+    name === 'Unassigned' ? bi('Unassigned', 'বিভাগহীন', lang) : tr(name, lang);
+
+  return (
+    <section className="panel">
+      <div className="panel-head">
+        <h2>{bi('Student details · class, gender & group', 'শিক্ষার্থীদের বিবরণ · শ্রেণি, ছাত্র-ছাত্রী ও বিভাগ', lang)}</h2>
+        <Link className="panel-link" to="/students">
+          {bi('All students →', 'সকল শিক্ষার্থী →', lang)}
+        </Link>
+      </div>
+
+      <div className="stats">
+        <Stat
+          label={bi('Total students', 'মোট শিক্ষার্থী', lang)}
+          value={breakdown.overall.total}
+          display={fmtNum(breakdown.overall.total, lang)}
+          icon={<IconStudents />}
+          to="/students"
+          foot={bi('active on roll', 'তালিকাভুক্ত সক্রিয়', lang)}
+        />
+        <Stat
+          label={bi('Boys', 'ছাত্র', lang)}
+          value={breakdown.overall.boys}
+          display={fmtNum(breakdown.overall.boys, lang)}
+          icon={<IconStaff />}
+          tone="blue"
+          to="/students"
+          foot={`${fmtNum(pct(breakdown.overall.boys, breakdown.overall.total), lang)}% ${bi('of students', 'মোটের মধ্যে', lang)}`}
+        />
+        <Stat
+          label={bi('Girls', 'ছাত্রী', lang)}
+          value={breakdown.overall.girls}
+          display={fmtNum(breakdown.overall.girls, lang)}
+          icon={<IconStaff />}
+          tone="amber"
+          to="/students"
+          foot={`${fmtNum(pct(breakdown.overall.girls, breakdown.overall.total), lang)}% ${bi('of students', 'মোটের মধ্যে', lang)}`}
+        />
+        {breakdown.overall.other > 0 && (
+          <Stat
+            label={bi('Not specified', 'অনির্ধারিত', lang)}
+            value={breakdown.overall.other}
+            display={fmtNum(breakdown.overall.other, lang)}
+            icon={<IconStaff />}
+            to="/students"
+            foot={bi('gender missing', 'লিঙ্গ উল্লেখ নেই', lang)}
+          />
+        )}
+      </div>
+
+      <div className="dash-class-grid">
+        {breakdown.classes.map((cls) => (
+          <Link className="stat dash-class-card" key={cls.className} to="/students">
+            <div className="dash-class-head">
+              <span className="dash-class-name">{trClassName(cls.className, lang)}</span>
+              <span className="dash-class-total">{fmtNum(cls.counts.total, lang)}</span>
+            </div>
+
+            <div className="dash-gender-pills">
+              <span className="dash-pill dash-pill-boy">
+                {bi('Boys', 'ছাত্র', lang)}: {fmtNum(cls.counts.boys, lang)}
+              </span>
+              <span className="dash-pill dash-pill-girl">
+                {bi('Girls', 'ছাত্রী', lang)}: {fmtNum(cls.counts.girls, lang)}
+              </span>
+              {cls.counts.other > 0 && (
+                <span className="dash-pill dash-pill-other">
+                  {bi('Other', 'অন্যান্য', lang)}: {fmtNum(cls.counts.other, lang)}
+                </span>
+              )}
+            </div>
+
+            {cls.hasGroups && cls.groups.length > 0 && (
+              <div className="dash-group-list">
+                <div className="dash-group-title">{bi('By group', 'বিভাগভিত্তিক', lang)}</div>
+                {cls.groups.map((grp) => (
+                  <div className="dash-group-row" key={grp.groupName}>
+                    <span className="dash-group-name">{groupLabel(grp.groupName)}</span>
+                    <span className="dash-group-nums">
+                      <b>{fmtNum(grp.counts.total, lang)}</b>
+                      {' '}
+                      ({fmtNum(grp.counts.boys, lang)}{bi('B', ' ছাত্র', lang)} · {fmtNum(grp.counts.girls, lang)}{bi('G', ' ছাত্রী', lang)}
+                      {grp.counts.other > 0 ? ` · ${fmtNum(grp.counts.other, lang)}` : ''})
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Link>
+        ))}
+      </div>
     </section>
   );
 }

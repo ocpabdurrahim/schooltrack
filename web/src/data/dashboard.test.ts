@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   type TrendDay,
+  buildStudentBreakdown,
   lastDays,
   longDate,
   longMonth,
@@ -135,5 +136,45 @@ describe('effectiveAttendanceStartDate', () => {
         attendanceStartDate: '2027-01-10',
       }),
     ).toBe('2027-01-10');
+  });
+});
+
+describe('buildStudentBreakdown', () => {
+  it('counts active students classwise, genderwise, and groupwise for grades 9 and 10', () => {
+    const got = buildStudentBreakdown([
+      { className: 'Class 10', gender: 'M', groupName: 'Science', status: 'A' },
+      { className: 'Class 10', gender: 'Female', groupName: 'Humanities', status: 'A' },
+      { className: 'Class 6', gender: 'boy', groupName: 'Science', status: 'A' },
+      { className: 'Class 6', gender: 'F', status: 'A' },
+      { className: 'Class 9', gender: 'Male', groupName: 'Science', status: 'A' },
+      { className: 'Class 9', gender: 'Girl', groupName: 'Science', status: 'A' },
+      { className: 'Class 9', gender: 'F', groupName: 'Commerce', status: 'A' },
+      { className: 'Class 9', gender: '', groupName: '', status: 'A' },
+      // Inactive/Pending/Left on TC should be excluded
+      { className: 'Class 6', gender: 'M', status: 'I' },
+    ]);
+
+    expect(got.overall).toEqual({ total: 8, boys: 3, girls: 4, other: 1 });
+    // Natural grade order: Class 6 before Class 9 before Class 10
+    expect(got.classes.map((c) => c.className)).toEqual(['Class 6', 'Class 9', 'Class 10']);
+
+    const c6 = got.classes[0];
+    expect(c6.counts).toEqual({ total: 2, boys: 1, girls: 1, other: 0 });
+    expect(c6.hasGroups).toBe(false);
+    expect(c6.groups).toEqual([]);
+
+    const c9 = got.classes[1];
+    expect(c9.counts).toEqual({ total: 4, boys: 1, girls: 2, other: 1 });
+    expect(c9.hasGroups).toBe(true);
+    expect(c9.groups).toEqual([
+      { groupName: 'Science', counts: { total: 2, boys: 1, girls: 1, other: 0 } },
+      { groupName: 'Business Studies', counts: { total: 1, boys: 0, girls: 1, other: 0 } },
+      { groupName: 'Unassigned', counts: { total: 1, boys: 0, girls: 0, other: 1 } },
+    ]);
+
+    const c10 = got.classes[2];
+    expect(c10.counts).toEqual({ total: 2, boys: 1, girls: 1, other: 0 });
+    expect(c10.hasGroups).toBe(true);
+    expect(c10.groups.map((g) => g.groupName)).toEqual(['Science', 'Humanities']);
   });
 });

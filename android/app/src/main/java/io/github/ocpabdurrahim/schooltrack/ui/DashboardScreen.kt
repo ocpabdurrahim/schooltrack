@@ -83,6 +83,7 @@ import io.github.ocpabdurrahim.schooltrack.data.DayKind
 import io.github.ocpabdurrahim.schooltrack.data.MoneySnapshot
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolStats
+import io.github.ocpabdurrahim.schooltrack.data.StudentBreakdown
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.TrendDay
 import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
@@ -133,6 +134,7 @@ fun HomeScreen(
     var session by remember { mutableStateOf("") }
     var today by remember { mutableStateOf("") }
     var stats by remember { mutableStateOf<SchoolStats?>(null) }
+    var breakdown by remember { mutableStateOf<StudentBreakdown?>(null) }
     var trend by remember { mutableStateOf<List<TrendDay>?>(null) }
     var cash by remember { mutableStateOf<MoneySnapshot?>(null) }
     var children by remember { mutableStateOf<List<Pair<StudentDetail, AttendanceSummary>>?>(null) }
@@ -151,6 +153,7 @@ fun HomeScreen(
 
         if (access is Access.Staff) {
             stats = try { people.schoolStats() } catch (_: Exception) { null }
+            breakdown = try { dash.studentBreakdown() } catch (_: Exception) { null }
             trend = try { dash.attendanceTrend() } catch (_: Exception) { null }
             cash = if (access.canSeeFinance) {
                 try { dash.moneySnapshot() } catch (_: Exception) { null }
@@ -406,6 +409,12 @@ fun HomeScreen(
                 onOpenStaff = if (admins) { { onOpen(Screen.StaffAdmin) } } else null,
                 onOpenClasses = if (admins) { { onOpen(Screen.Classes) } } else null,
                 onOpenReceipts = if (canCollect) { { onOpen(Screen.Receipts) } } else null,
+            )
+
+            StudentDetailsCard(
+                breakdown = breakdown,
+                loading = loading && breakdown == null,
+                onOpenStudents = onOpenStudents,
             )
 
             trend?.let { TrendCard(it, today) }
@@ -795,6 +804,205 @@ private fun SchoolFigures(
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StudentDetailsCard(
+    breakdown: StudentBreakdown?,
+    loading: Boolean,
+    onOpenStudents: () -> Unit,
+) {
+    val lang = AppI18n.current()
+    if (loading) {
+        SectionCard(AppI18n.bi("STUDENT DETAILS", "শিক্ষার্থীদের বিবরণ", lang)) {
+            Text(AppI18n.tr("Loading…", lang), style = MaterialTheme.typography.bodyMedium, color = Muted)
+        }
+        return
+    }
+    if (breakdown == null || breakdown.classes.isEmpty()) return
+
+    val total = breakdown.overall.total
+    val pct: (Int) -> Int = { part -> if (total > 0) (part * 100.0 / total).roundToInt() else 0 }
+
+    SectionCard(
+        title = AppI18n.bi("STUDENT DETAILS", "শিক্ষার্থীদের বিবরণ", lang),
+        action = {
+            TextButton(onClick = onOpenStudents) {
+                Text(AppI18n.bi("Students", "শিক্ষার্থী", lang))
+            }
+        },
+    ) {
+        val summaryFigures = buildList {
+            add(
+                Figure(
+                    AppI18n.bi("TOTAL", "মোট", lang),
+                    AppI18n.fmtNum(breakdown.overall.total, lang),
+                    AppI18n.bi("active on roll", "সক্রিয় শিক্ষার্থী", lang),
+                    onOpenStudents,
+                ),
+            )
+            add(
+                Figure(
+                    AppI18n.bi("BOYS", "ছাত্র", lang),
+                    AppI18n.fmtNum(breakdown.overall.boys, lang),
+                    "${AppI18n.fmtNum(pct(breakdown.overall.boys), lang)}%",
+                    onOpenStudents,
+                ),
+            )
+            add(
+                Figure(
+                    AppI18n.bi("GIRLS", "ছাত্রী", lang),
+                    AppI18n.fmtNum(breakdown.overall.girls, lang),
+                    "${AppI18n.fmtNum(pct(breakdown.overall.girls), lang)}%",
+                    onOpenStudents,
+                ),
+            )
+            if (breakdown.overall.other > 0) {
+                add(
+                    Figure(
+                        AppI18n.bi("UNSPECIFIED", "অনির্ধারিত", lang),
+                        AppI18n.fmtNum(breakdown.overall.other, lang),
+                        AppI18n.bi("gender missing", "লিঙ্গ নেই", lang),
+                        onOpenStudents,
+                    ),
+                )
+            }
+        }
+        summaryFigures.chunked(2).forEach { row ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                row.forEach { FigureCard(it, Modifier.weight(1f)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val cardShape = RoundedCornerShape(12.dp)
+            breakdown.classes.forEach { cls ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(cardShape)
+                        .background(Color.White)
+                        .border(BorderStroke(1.dp, Line), cardShape)
+                        .clickable(onClick = onOpenStudents)
+                        .padding(14.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            AppI18n.trClassName(cls.className, lang),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            AppI18n.fmtNum(cls.counts.total, lang),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Green,
+                        )
+                    }
+
+                    FlowRow(
+                        Modifier.fillMaxWidth().padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        GenderBadge(
+                            "${AppI18n.bi("Boys", "ছাত্র", lang)}: ${AppI18n.fmtNum(cls.counts.boys, lang)}",
+                            Color(0xFFEBF5FF),
+                            Color(0xFF175CD3),
+                        )
+                        GenderBadge(
+                            "${AppI18n.bi("Girls", "ছাত্রী", lang)}: ${AppI18n.fmtNum(cls.counts.girls, lang)}",
+                            Color(0xFFFCE7F3),
+                            Color(0xFFBE185D),
+                        )
+                        if (cls.counts.other > 0) {
+                            GenderBadge(
+                                "${AppI18n.bi("Other", "অন্যান্য", lang)}: ${AppI18n.fmtNum(cls.counts.other, lang)}",
+                                LineSoft,
+                                InkSoft,
+                            )
+                        }
+                    }
+
+                    if (cls.hasGroups && cls.groups.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = LineSoft)
+                        Text(
+                            AppI18n.bi("BY GROUP", "বিভাগভিত্তিক", lang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Muted,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            cls.groups.forEach { grp ->
+                                val gName = if (grp.groupName == "Unassigned") {
+                                    AppI18n.bi("Unassigned", "বিভাগহীন", lang)
+                                } else {
+                                    AppI18n.tr(grp.groupName, lang)
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        gName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InkSoft,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    val split = buildString {
+                                        append(AppI18n.fmtNum(grp.counts.total, lang))
+                                        append(" (")
+                                        append(AppI18n.fmtNum(grp.counts.boys, lang))
+                                        append(AppI18n.bi("B", " ছাত্র", lang))
+                                        append(" · ")
+                                        append(AppI18n.fmtNum(grp.counts.girls, lang))
+                                        append(AppI18n.bi("G", " ছাত্রী", lang))
+                                        if (grp.counts.other > 0) {
+                                            append(" · ")
+                                            append(AppI18n.fmtNum(grp.counts.other, lang))
+                                        }
+                                        append(")")
+                                    }
+                                    Text(
+                                        split,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Muted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenderBadge(text: String, bg: Color, fg: Color) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .padding(horizontal = 10.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+        )
     }
 }
 

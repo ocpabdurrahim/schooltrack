@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.ocpabdurrahim.schooltrack"
         minSdk = 24
         targetSdk = 35
-        versionCode = (project.findProperty("versionCodeOverride") as String?)?.toInt() ?: 114
-        versionName = (project.findProperty("versionNameOverride") as String?) ?: "1.10.34"
+        versionCode = (project.findProperty("versionCodeOverride") as String?)?.toInt() ?: 115
+        versionName = (project.findProperty("versionNameOverride") as String?) ?: "1.10.35"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // ./gradlew assembleDebug -PuseEmulators=true  points the app at the

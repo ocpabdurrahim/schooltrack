@@ -78,11 +78,58 @@ fun shortGroup(stored: String?): String {
 }
 
 private const val BN_DIGITS = "০১২৩৪৫৬৭৮৯"
-private val JUNIOR_BN_RE = Regex("ষষ্ঠ|সপ্তম|অষ্টম|পঞ্চম|চতুর্থ|তৃতীয়|দ্বিতীয়|প্রথম")
-private val SENIOR_BN_RE = Regex("নবম|দশম")
-private val JUNIOR_ROMAN_RE = Regex("\\b(VIII|VII|VI|IV|V|III|II|I)\\b", RegexOption.IGNORE_CASE)
-private val SENIOR_ROMAN_RE = Regex("\\b(IX|X|XI|XII)\\b", RegexOption.IGNORE_CASE)
+private val BN_ORDINALS = listOf(
+    Regex("প্রথম") to 1,
+    Regex("দ্বিতীয়") to 2,
+    Regex("তৃতীয়") to 3,
+    Regex("চতুর্থ") to 4,
+    Regex("পঞ্চম") to 5,
+    Regex("ষষ্ঠ") to 6,
+    Regex("সপ্তম") to 7,
+    Regex("অষ্টম") to 8,
+    Regex("নবম") to 9,
+    Regex("দশম") to 10,
+    Regex("একাদশ") to 11,
+    Regex("দ্বাদশ") to 12,
+)
+private val ROMAN_LEVELS = listOf(
+    Regex("\\bXII\\b", RegexOption.IGNORE_CASE) to 12,
+    Regex("\\bXI\\b", RegexOption.IGNORE_CASE) to 11,
+    Regex("\\bIX\\b", RegexOption.IGNORE_CASE) to 9,
+    Regex("\\bX\\b", RegexOption.IGNORE_CASE) to 10,
+    Regex("\\bVIII\\b", RegexOption.IGNORE_CASE) to 8,
+    Regex("\\bVII\\b", RegexOption.IGNORE_CASE) to 7,
+    Regex("\\bVI\\b", RegexOption.IGNORE_CASE) to 6,
+    Regex("\\bIV\\b", RegexOption.IGNORE_CASE) to 4,
+    Regex("\\bV\\b", RegexOption.IGNORE_CASE) to 5,
+    Regex("\\bIII\\b", RegexOption.IGNORE_CASE) to 3,
+    Regex("\\bII\\b", RegexOption.IGNORE_CASE) to 2,
+    Regex("\\bI\\b", RegexOption.IGNORE_CASE) to 1,
+)
 private val CLASS_NUM_RE = Regex("\\b(\\d{1,2})\\b")
+
+/** Extracts the numeric grade level (1..12) from a class label, or null if unknown. */
+fun classGradeLevel(className: String?): Int? {
+    val raw = className.orEmpty().trim()
+    if (raw.isEmpty()) return null
+    val ascii = buildString(raw.length) {
+        for (ch in raw) {
+            val idx = BN_DIGITS.indexOf(ch)
+            append(if (idx >= 0) ('0' + idx) else ch)
+        }
+    }
+    CLASS_NUM_RE.find(ascii)?.let { match ->
+        val level = match.groupValues[1].toIntOrNull()
+        if (level != null && level in 1..12) return level
+    }
+    for ((pattern, level) in BN_ORDINALS) {
+        if (pattern.containsMatchIn(raw)) return level
+    }
+    for ((pattern, level) in ROMAN_LEVELS) {
+        if (pattern.containsMatchIn(raw)) return level
+    }
+    return null
+}
 
 /**
  * Whether a class streams into groups (Science, Humanities, Business Studies).
@@ -95,22 +142,6 @@ private val CLASS_NUM_RE = Regex("\\b(\\d{1,2})\\b")
  * The twin of classUsesStreams() in web/src/data/groups.ts.
  */
 fun classUsesStreams(className: String?): Boolean {
-    val raw = className.orEmpty().trim()
-    if (raw.isEmpty()) return true
-    val ascii = buildString(raw.length) {
-        for (ch in raw) {
-            val idx = BN_DIGITS.indexOf(ch)
-            append(if (idx >= 0) ('0' + idx) else ch)
-        }
-    }
-    CLASS_NUM_RE.find(ascii)?.let { match ->
-        val level = match.groupValues[1].toIntOrNull()
-        if (level != null) {
-            if (level in 1..8) return false
-            if (level >= 9) return true
-        }
-    }
-    if (JUNIOR_BN_RE.containsMatchIn(raw) || JUNIOR_ROMAN_RE.containsMatchIn(raw)) return false
-    if (SENIOR_BN_RE.containsMatchIn(raw) || SENIOR_ROMAN_RE.containsMatchIn(raw)) return true
-    return true
+    val level = classGradeLevel(className)
+    return if (level == null) true else level >= 9
 }

@@ -92,6 +92,104 @@ fun trendSummary(days: List<TrendDay>): TrendSummary {
 }
 
 // ---------------------------------------------------------------------------
+// student breakdown (classwise, genderwise, and groupwise for classes 9-10)
+
+data class GenderCounts(
+    val total: Int = 0,
+    val boys: Int = 0,
+    val girls: Int = 0,
+    val other: Int = 0,
+)
+
+data class GroupBreakdown(
+    val groupName: String,
+    val counts: GenderCounts,
+)
+
+data class ClassBreakdown(
+    val className: String,
+    val counts: GenderCounts,
+    val hasGroups: Boolean,
+    val groups: List<GroupBreakdown>,
+)
+
+data class StudentBreakdown(
+    val overall: GenderCounts,
+    val classes: List<ClassBreakdown>,
+)
+
+data class BreakdownStudent(
+    val className: String? = null,
+    val gender: String? = null,
+    val groupName: String? = null,
+    val status: String? = "A",
+)
+
+private fun GenderCounts.plusGender(rawGender: String?): GenderCounts {
+    val sex = normalSex(rawGender)
+    return GenderCounts(
+        total = total + 1,
+        boys = boys + if (sex == "M") 1 else 0,
+        girls = girls + if (sex == "F") 1 else 0,
+        other = other + if (sex != "M" && sex != "F") 1 else 0,
+    )
+}
+
+private fun groupSortRank(name: String): Int {
+    val idx = GROUPS.indexOf(name)
+    return when {
+        idx >= 0 -> idx
+        name == "Unassigned" -> 999
+        else -> 100
+    }
+}
+
+/**
+ * Computes active-student totals by class, gender, and (for grades 9 and 10)
+ * academic group. The twin of buildStudentBreakdown() in web/src/data/dashboard.ts.
+ */
+fun buildStudentBreakdown(students: List<BreakdownStudent>): StudentBreakdown {
+    var overall = GenderCounts()
+    val classCounts = LinkedHashMap<String, GenderCounts>()
+    val groupCounts = LinkedHashMap<String, MutableMap<String, GenderCounts>>()
+
+    for (s in students) {
+        if (s.status == "I") continue
+        val className = s.className.orEmpty().trim().ifEmpty { "Unassigned" }
+        overall = overall.plusGender(s.gender)
+        classCounts[className] = (classCounts[className] ?: GenderCounts()).plusGender(s.gender)
+
+        val level = classGradeLevel(className)
+        if (level != null && level >= 9) {
+            val grp = normalGroup(s.groupName).ifEmpty { "Unassigned" }
+            val byGroup = groupCounts.getOrPut(className) { LinkedHashMap() }
+            byGroup[grp] = (byGroup[grp] ?: GenderCounts()).plusGender(s.gender)
+        }
+    }
+
+    val classes = classCounts.entries
+        .sortedWith(compareBy<Map.Entry<String, GenderCounts>> { classGradeLevel(it.key) ?: 999 }.thenBy { it.key })
+        .map { (className, counts) ->
+            val hasGroups = (classGradeLevel(className) ?: 0) >= 9
+            val groups = if (hasGroups) {
+                groupCounts[className].orEmpty().entries
+                    .sortedWith(compareBy<Map.Entry<String, GenderCounts>> { groupSortRank(it.key) }.thenBy { it.key })
+                    .map { (grp, gc) -> GroupBreakdown(grp, gc) }
+            } else {
+                emptyList()
+            }
+            ClassBreakdown(
+                className = className,
+                counts = counts,
+                hasGroups = hasGroups,
+                groups = groups,
+            )
+        }
+
+    return StudentBreakdown(overall = overall, classes = classes)
+}
+
+// ---------------------------------------------------------------------------
 // money this month
 
 data class MoneySnapshot(
@@ -119,6 +217,21 @@ class DashboardRepository(
     fun today(): String = attendance.todayInDhaka()
 
     private suspend fun count(q: Query): Int = q.count().get(AggregateSource.SERVER).await().count.toInt()
+
+    suspend fun studentBreakdown(): StudentBreakdown? = try {
+        val snap = school().collection("students").whereEqualTo("status", "A").get().await()
+        val rows = snap.documents.map { d ->
+            BreakdownStudent(
+                className = d.getString("className"),
+                gender = d.getString("gender"),
+                groupName = d.getString("groupName"),
+                status = d.getString("status") ?: "A",
+            )
+        }
+        buildStudentBreakdown(rows)
+    } catch (_: Exception) {
+        null
+    }
 
     suspend fun attendanceTrend(days: Int = 7): List<TrendDay>? {
         val today = attendance.todayInDhaka()

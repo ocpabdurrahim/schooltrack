@@ -75,6 +75,55 @@ export function shortGroup(stored: string | null | undefined): string {
 
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 
+const BN_ORDINALS: [RegExp, number][] = [
+  [/প্রথম/, 1],
+  [/দ্বিতীয়/, 2],
+  [/তৃতীয়/, 3],
+  [/চতুর্থ/, 4],
+  [/পঞ্চম/, 5],
+  [/ষষ্ঠ/, 6],
+  [/সপ্তম/, 7],
+  [/অষ্টম/, 8],
+  [/নবম/, 9],
+  [/দশম/, 10],
+  [/একাদশ/, 11],
+  [/দ্বাদশ/, 12],
+];
+
+const ROMAN_LEVELS: [RegExp, number][] = [
+  [/\bXII\b/i, 12],
+  [/\bXI\b/i, 11],
+  [/\bIX\b/i, 9],
+  [/\bX\b/i, 10],
+  [/\bVIII\b/i, 8],
+  [/\bVII\b/i, 7],
+  [/\bVI\b/i, 6],
+  [/\bIV\b/i, 4],
+  [/\bV\b/i, 5],
+  [/\bIII\b/i, 3],
+  [/\bII\b/i, 2],
+  [/\bI\b/i, 1],
+];
+
+/** Extracts the numeric grade level (1..12) from a class label, or null if unknown. */
+export function classGradeLevel(className?: string | null): number | null {
+  const raw = (className ?? '').trim();
+  if (!raw) return null;
+  const ascii = raw.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
+  const numMatch = ascii.match(/\b(\d{1,2})\b/);
+  if (numMatch) {
+    const level = Number(numMatch[1]);
+    if (level >= 1 && level <= 12) return level;
+  }
+  for (const [pattern, level] of BN_ORDINALS) {
+    if (pattern.test(raw)) return level;
+  }
+  for (const [pattern, level] of ROMAN_LEVELS) {
+    if (pattern.test(raw)) return level;
+  }
+  return null;
+}
+
 /**
  * Whether a class streams into groups (Science, Humanities, Business Studies).
  *
@@ -84,20 +133,6 @@ const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
  * not pass a class keep the existing streamed behavior.
  */
 export function classUsesStreams(className?: string | null): boolean {
-  const raw = (className ?? '').trim();
-  if (!raw) return true;
-  const ascii = raw.replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
-  const numMatch = ascii.match(/\b(\d{1,2})\b/);
-  if (numMatch) {
-    const level = Number(numMatch[1]);
-    if (level >= 1 && level <= 8) return false;
-    if (level >= 9) return true;
-  }
-  if (/ষষ্ঠ|সপ্তম|অষ্টম|পঞ্চম|চতুর্থ|তৃতীয়|দ্বিতীয়|প্রথম/.test(raw) || /\b(VIII|VII|VI|IV|V|III|II|I)\b/i.test(raw)) {
-    return false;
-  }
-  if (/নবম|দশম/.test(raw) || /\b(IX|X|XI|XII)\b/i.test(raw)) {
-    return true;
-  }
-  return true;
+  const level = classGradeLevel(className);
+  return level === null ? true : level >= 9;
 }

@@ -133,4 +133,47 @@ class DashboardTest {
             ),
         )
     }
+
+    @Test
+    fun `buildStudentBreakdown counts active students classwise, genderwise, and groupwise for grades 9 and 10`() {
+        val got = buildStudentBreakdown(
+            listOf(
+                BreakdownStudent("Class 10", "M", "Science", "A"),
+                BreakdownStudent("Class 10", "Female", "Humanities", "A"),
+                BreakdownStudent("Class 6", "boy", "Science", "A"),
+                BreakdownStudent("Class 6", "F", null, "A"),
+                BreakdownStudent("Class 9", "Male", "Science", "A"),
+                BreakdownStudent("Class 9", "Girl", "Science", "A"),
+                BreakdownStudent("Class 9", "F", "Commerce", "A"),
+                BreakdownStudent("Class 9", "", "", "A"),
+                // Inactive/Pending/Left on TC should be excluded
+                BreakdownStudent("Class 6", "M", null, "I"),
+            ),
+        )
+
+        assertEquals(GenderCounts(total = 8, boys = 3, girls = 4, other = 1), got.overall)
+        assertEquals(listOf("Class 6", "Class 9", "Class 10"), got.classes.map { it.className })
+
+        val c6 = got.classes[0]
+        assertEquals(GenderCounts(total = 2, boys = 1, girls = 1, other = 0), c6.counts)
+        assertEquals(false, c6.hasGroups)
+        assertEquals(emptyList<GroupBreakdown>(), c6.groups)
+
+        val c9 = got.classes[1]
+        assertEquals(GenderCounts(total = 4, boys = 1, girls = 2, other = 1), c9.counts)
+        assertEquals(true, c9.hasGroups)
+        assertEquals(
+            listOf(
+                GroupBreakdown("Science", GenderCounts(total = 2, boys = 1, girls = 1, other = 0)),
+                GroupBreakdown("Business Studies", GenderCounts(total = 1, boys = 0, girls = 1, other = 0)),
+                GroupBreakdown("Unassigned", GenderCounts(total = 1, boys = 0, girls = 0, other = 1)),
+            ),
+            c9.groups,
+        )
+
+        val c10 = got.classes[2]
+        assertEquals(GenderCounts(total = 2, boys = 1, girls = 1, other = 0), c10.counts)
+        assertEquals(true, c10.hasGroups)
+        assertEquals(listOf("Science", "Humanities"), c10.groups.map { it.groupName })
+    }
 }

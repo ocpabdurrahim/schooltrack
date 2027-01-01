@@ -1,10 +1,12 @@
-import { collection, doc, getCountFromServer, query, where } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, getDocs, query, where } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
 import { getSettings } from './admin';
 import { effectiveAttendanceStartDate, todayInDhaka } from './attendance';
 import { type DayKind, holidayMap, kindOf, listHolidays } from './attendanceReports';
 import { type Expense, expensesBetween, monthRange } from './expenses';
 import { type Payment, paymentsBetween } from './fees';
+import { GROUPS, classGradeLevel, normalGroup } from './groups';
+import { normalSex } from './studentsearch';
 
 /**
  * The figures behind the dashboard.
@@ -189,4 +191,124 @@ export async function moneySnapshot(): Promise<MoneySnapshot | null> {
         b.paymentDate.localeCompare(a.paymentDate) || b.receiptNo.localeCompare(a.receiptNo))
       .slice(0, 5),
   };
+}
+
+// ---------------------------------------------------------------------------
+// student breakdown (classwise, genderwise, and groupwise for classes 9-10)
+
+export type GenderCounts = {
+  total: number;
+  boys: number;
+  girls: number;
+  other: number;
+};
+
+export type GroupBreakdown = {
+  groupName: string;
+  counts: GenderCounts;
+};
+
+export type ClassBreakdown = {
+  className: string;
+  counts: GenderCounts;
+  hasGroups: boolean;
+  groups: GroupBreakdown[];
+};
+
+export type StudentBreakdown = {
+  overall: GenderCounts;
+  classes: ClassBreakdown[];
+};
+
+export type BreakdownStudent = {
+  className?: string | null;
+  gender?: string | null;
+  groupName?: string | null;
+  status?: string | null;
+};
+
+const emptyCounts = (): GenderCounts => ({ total: 0, boys: 0, girls: 0, other: 0 });
+
+function tallyGender(counts: GenderCounts, rawGender?: string | null) {
+  counts.total += 1;
+  const sex = normalSex(rawGender);
+  if (sex === 'M') counts.boys += 1;
+  else if (sex === 'F') counts.girls += 1;
+  else counts.other += 1;
+}
+
+function groupSortRank(name: string): number {
+  const idx = GROUPS.indexOf(name);
+  if (idx >= 0) return idx;
+  return name === 'Unassigned' ? 999 : 100;
+}
+
+/**
+ * Computes active-student totals by class, gender, and (for grades 9 and 10)
+ * academic group.
+ */
+export function buildStudentBreakdown(students: readonly BreakdownStudent[]): StudentBreakdown {
+  const overall = emptyCounts();
+  const byClass = new Map<string, { counts: GenderCounts; byGroup: Map<string, GenderCounts> }>();
+
+  for (const s of students) {
+    if (s.status === 'I') continue;
+    const className = (s.className ?? '').trim() || 'Unassigned';
+    tallyGender(overall, s.gender);
+
+    let bucket = byClass.get(className);
+    if (!bucket) {
+      bucket = { counts: emptyCounts(), byGroup: new Map() };
+      byClass.set(className, bucket);
+    }
+    tallyGender(bucket.counts, s.gender);
+
+    const level = classGradeLevel(className);
+    if (level !== null && level >= 9) {
+      const grp = normalGroup(s.groupName) || 'Unassigned';
+      let gCounts = bucket.byGroup.get(grp);
+      if (!gCounts) {
+        gCounts = emptyCounts();
+        bucket.byGroup.set(grp, gCounts);
+      }
+      tallyGender(gCounts, s.gender);
+    }
+  }
+
+  const classes: ClassBreakdown[] = [...byClass.entries()]
+    .sort(([a], [b]) => {
+      const la = classGradeLevel(a) ?? 999;
+      const lb = classGradeLevel(b) ?? 999;
+      return la - lb || a.localeCompare(b);
+    })
+    .map(([className, bucket]) => {
+      const level = classGradeLevel(className);
+      const hasGroups = level !== null ? level >= 9 : false;
+      const groups: GroupBreakdown[] = hasGroups
+        ? [...bucket.byGroup.entries()]
+          .sort(([a], [b]) => groupSortRank(a) - groupSortRank(b) || a.localeCompare(b))
+          .map(([groupName, counts]) => ({ groupName, counts }))
+        : [];
+      return { className, counts: bucket.counts, hasGroups, groups };
+    });
+
+  return { overall, classes };
+}
+
+export async function studentBreakdown(): Promise<StudentBreakdown | null> {
+  try {
+    const snap = await getDocs(query(collection(school(), 'students'), where('status', '==', 'A')));
+    const rows: BreakdownStudent[] = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        className: data.className as string | undefined,
+        gender: data.gender as string | undefined,
+        groupName: data.groupName as string | undefined,
+        status: (data.status as string | undefined) ?? 'A',
+      };
+    });
+    return buildStudentBreakdown(rows);
+  } catch {
+    return null;
+  }
 }
