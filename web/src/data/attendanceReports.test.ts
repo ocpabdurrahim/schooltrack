@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { studentDisplayName } from '../i18n';
-import type { Status } from './attendance';
+import { type Status, formatClassLabel } from './attendance';
 import {
   belowThreshold,
   datesInRange,
@@ -292,5 +292,14 @@ describe('datesInRange', () => {
     expect(datesInRange('2027-06-10', '2027-06-05')).toEqual([]);
     expect(datesInRange('2027-02-30', '2027-03-02')).toEqual([]);
     expect(datesInRange('2027-01-01', '2028-01-03')).toEqual([]);
+  });
+});
+
+describe('formatClassLabel', () => {
+  it('omits the hyphen when section is empty and joins with hyphen when present', () => {
+    expect(formatClassLabel('Class 6', '')).toBe('Class 6');
+    expect(formatClassLabel('Class 6', '  ')).toBe('Class 6');
+    expect(formatClassLabel('Class 6', undefined)).toBe('Class 6');
+    expect(formatClassLabel('Class 6', 'A')).toBe('Class 6 - A');
   });
 });

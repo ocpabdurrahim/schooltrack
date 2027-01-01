@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { studentDisplayName, useLang } from '../i18n';
 import { type SchoolSettings, getSettings } from '../data/admin';
-import { type SchoolClass, listClasses, todayInDhaka } from '../data/attendance';
+import { type SchoolClass, formatClassLabel, listClasses, todayInDhaka } from '../data/attendance';
 import { visibleClassesFor } from '../data/classteacher';
 import {
   type MonthlyRow,
@@ -184,7 +184,7 @@ export default function LowAttendance() {
                         <Link to={`/students/${r.studentId}`}>{studentDisplayName(s ?? r, lang)}</Link>
                       </td>
                       <td style={{ padding: '5px 4px' }}>
-                        {s ? `${s.className} - ${s.section}` : '—'}
+                        {s ? formatClassLabel(s.className, s.section) : '—'}
                       </td>
                       <td style={{ padding: '5px 4px' }}>{r.rollNo}</td>
                       <td style={{ padding: '5px 4px', textAlign: 'right' }}>

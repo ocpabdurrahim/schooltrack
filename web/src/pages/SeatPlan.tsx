@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatClassLabel } from '../data/attendance';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { type Exam, listExams } from '../data/exams';
 import {
@@ -87,7 +88,7 @@ export default function SeatPlan() {
   const papers = useMemo(() => {
     const label = (classId: string) => {
       const s = students.find((st) => st.classId === classId);
-      return s ? `${s.className} - ${s.section}` : classId;
+      return s ? formatClassLabel(s.className, s.section) : classId;
     };
     const bySubject = new Map<string, string[]>();
     for (const r of routine.filter((x) => x.date === date)) {
@@ -135,7 +136,7 @@ export default function SeatPlan() {
         {unseated.length > 0 && (
           <div className="err">
             {unseated.length} student{unseated.length === 1 ? '' : 's'} did not fit
-            in the rooms: {unseated.map((s) => `${s.className}-${s.section} roll ${s.rollNo}`).join(', ')}.
+            in the rooms: {unseated.map((s) => `${formatClassLabel(s.className, s.section)} roll ${s.rollNo}`).join(', ')}.
             Add a room or more seats.
           </div>
         )}

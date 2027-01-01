@@ -26,6 +26,16 @@ val Status.label: String
  * apart — and because a subject is set up against the CLASS, not the section.
  * Both default to empty so a section saved before they existed still reads.
  */
+fun formatClassLabel(className: String?, section: String?): String {
+    val c = className?.trim().orEmpty()
+    val s = section?.trim().orEmpty()
+    return when {
+        c.isEmpty() -> s
+        s.isEmpty() -> c
+        else -> "$c - $s"
+    }
+}
+
 data class SchoolClass(
     override val classId: String,
     val displayName: String,

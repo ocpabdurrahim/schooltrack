@@ -33,6 +33,7 @@ import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.Tabulation
 import io.github.ocpabdurrahim.schooltrack.data.UnitLine
 import io.github.ocpabdurrahim.schooltrack.data.asSitter
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.markSheet
 import io.github.ocpabdurrahim.schooltrack.data.percentText
@@ -210,7 +211,7 @@ fun ReportCardScreen(
                         // here, which is the right marks under the wrong
                         // heading.
                         Text(
-                            (sittingName(sat, classes, s.className + " - " + s.section)
+                            (sittingName(sat, classes, formatClassLabel(s.className, s.section))
                                 .ifBlank { "—" }) +
                                 " · Roll " + (sat?.rollNo ?: s.rollNo),
                         )
@@ -242,7 +243,7 @@ fun ReportCardScreen(
                         ) {
                             val e = exam ?: return@PrintPdfButton
                             val satNow = sat
-                            val satLabel = sittingName(satNow, classes, "${s.className} - ${s.section}")
+                            val satLabel = sittingName(satNow, classes, formatClassLabel(s.className, s.section))
                             val printStudent = if (satNow != null) {
                                 s.copy(
                                     className = satLabel.ifBlank { s.className },

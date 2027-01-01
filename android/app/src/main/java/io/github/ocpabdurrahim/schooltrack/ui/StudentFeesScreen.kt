@@ -40,6 +40,7 @@ import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.effectivePrivilege
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.money
 import io.github.ocpabdurrahim.schooltrack.data.sessionPickYears
 import io.github.ocpabdurrahim.schooltrack.data.studentFeesPrintHtml
@@ -99,7 +100,7 @@ fun StudentFeesScreen(
 
     AdminScaffold(
         title = "Fees report",
-        subtitle = student?.let { "${it.fullName} · ${it.className} - ${it.section} · Roll ${it.rollNo}" },
+        subtitle = student?.let { "${it.fullName} · ${formatClassLabel(it.className, it.section)} · Roll ${it.rollNo}" },
         onBack = onBack,
     ) {
         Problem(problem)

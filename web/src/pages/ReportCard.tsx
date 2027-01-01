@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { formatClassLabel } from '../data/attendance';
 import SingleResultSheet from '../components/SingleResultSheet';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import {
@@ -130,7 +131,7 @@ export default function ReportCard() {
   );
 
   const slip = buildPublicResult(exam, { ...resultRow, position }, outOf, highest, highestPapers);
-  const classLabel = sittingName(sat, classes, `${student.className} - ${student.section}`) || '—';
+  const classLabel = sittingName(sat, classes, formatClassLabel(student.className, student.section)) || '—';
 
   return (
     <div className="wrap">

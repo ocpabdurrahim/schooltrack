@@ -28,6 +28,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import { formatClassLabel } from './attendance';
 import {
   awaitQueuedWrite,
   currentlyOnline,
@@ -746,7 +747,7 @@ export async function collectPaymentOnServer(input: {
       receiptNo,
       studentId: input.student.studentId,
       studentName: input.student.fullName,
-      classLabel: `${input.student.className} - ${input.student.section}`,
+      classLabel: formatClassLabel(input.student.className, input.student.section),
       rollNo: input.student.rollNo,
       paymentDate: input.paymentDate,
       totalAmount: status === 'UNPAID' ? 0 : billed,

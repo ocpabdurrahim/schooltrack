@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { listClasses, todayInDhaka } from '../data/attendance';
+import { formatClassLabel, listClasses, todayInDhaka } from '../data/attendance';
 import { feeClassesFor } from '../data/classteacher';
 import { type Payment, breakdown, deletePayment, isPaymentUnpaid, money, paymentsBetween, receiptBilledTotal } from '../data/fees';
 
@@ -48,7 +48,7 @@ export default function Receipts() {
         if (!live) return;
         if (isClassTeacher) {
           const mine = feeClassesFor(access, cls);
-          const labels = new Set(mine.map((c) => `${c.className} - ${c.section}`));
+          const labels = new Set(mine.map((c) => formatClassLabel(c.className, c.section)));
           setRows(r.filter((p) => labels.has(p.classLabel) || p.createdBy.trim().toLowerCase() === myEmail));
         } else {
           setRows(r);

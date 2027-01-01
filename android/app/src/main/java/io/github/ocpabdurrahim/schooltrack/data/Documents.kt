@@ -143,7 +143,7 @@ class DocumentsRepository(
                 "studentName" to student.fullName,
                 "studentNameBn" to student.fullNameBn,
                 "gender" to student.gender,
-                "classLabel" to (student.className + " - " + student.section),
+                "classLabel" to formatClassLabel(student.className, student.section),
                 "rollNo" to student.rollNo,
                 "regNo" to student.regNo,
                 "fatherName" to student.fatherName,

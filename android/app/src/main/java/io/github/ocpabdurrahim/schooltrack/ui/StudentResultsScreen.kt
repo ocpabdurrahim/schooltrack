@@ -42,6 +42,7 @@ import io.github.ocpabdurrahim.schooltrack.data.SatExam
 import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.Tabulation
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.resultLines
 import io.github.ocpabdurrahim.schooltrack.data.satAs
@@ -128,7 +129,7 @@ fun StudentResultsScreen(
     // Where each exam was SAT, named. The student's current class is the
     // fallback and nothing more — it is used only for marks that never
     // recorded a class, which is data stored before the field existed.
-    val now = student?.let { "${it.className} - ${it.section}" } ?: ""
+    val now = student?.let { formatClassLabel(it.className, it.section) } ?: ""
     fun satName(line: ResultLine) = sittingName(line.sat, classes, now)
     fun satRoll(line: ResultLine) = line.sat?.rollNo ?: student?.rollNo
 
@@ -137,7 +138,7 @@ fun StudentResultsScreen(
         // "now in", because each row below is headed with the class that
         // exam was SAT in, and the two differ once a student is moved up.
         subtitle = student?.let {
-            "${it.fullName} · now in ${it.className} - ${it.section} · Roll ${it.rollNo}"
+            "${it.fullName} · now in ${formatClassLabel(it.className, it.section)} · Roll ${it.rollNo}"
         },
         onBack = onBack,
     ) {

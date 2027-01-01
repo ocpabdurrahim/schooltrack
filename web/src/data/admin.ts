@@ -25,6 +25,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { SCHOOL_ID, auth, db } from '../firebase';
+import { formatClassLabel } from './attendance';
 import type { StudentDetail } from './people';
 import { normalPrivilege } from './privileges';
 import { legacyStatusFor, normalStudentStatus, parseStudentStatus } from './studentstatus';
@@ -147,21 +148,30 @@ export type ClassRow = {
 
 export async function listAllClasses(): Promise<ClassRow[]> {
   const snap = await getDocs(query(collection(school(), 'classes'), orderBy('sortOrder')));
-  return snap.docs.map((d) => ({ classId: d.id, ...(d.data() as Omit<ClassRow, 'classId'>) }));
+  return snap.docs.map((d) => {
+    const raw = d.data() as Omit<ClassRow, 'classId'>;
+    return {
+      classId: d.id,
+      ...raw,
+      section: (raw.section ?? '').trim(),
+    };
+  });
 }
 
 export async function saveClass(c: Omit<ClassRow, 'displayName'> & { displayName?: string }) {
-  const displayName = c.displayName?.trim() || `${c.className} - ${c.section}`;
+  const cleanClass = c.className.trim();
+  const cleanSection = (c.section ?? '').trim();
+  const displayName = c.displayName?.trim() || formatClassLabel(cleanClass, cleanSection);
   await setDoc(
     doc(school(), 'classes', c.classId),
     {
       ...stamp(clean({
-        className: c.className.trim(),
-        section: c.section.trim(),
+        className: cleanClass,
         displayName,
         sortOrder: c.sortOrder,
         active: c.active,
       })),
+      section: cleanSection,
       // Written EXPLICITLY rather than through clean(), which drops empty
       // strings: clearing the class teacher has to reach Firestore as '', or
       // merge would leave the old name in place and the register would stay
@@ -366,7 +376,7 @@ export async function saveStudentOnServer(input: StudentInput, classes: ClassRow
       regNo: input.regNo,
       classId: input.classId,
       className: cls?.className ?? input.className,
-      section: cls?.section ?? input.section,
+      section: cls?.section ?? input.section ?? '',
       groupName: input.groupName,
       religion: input.religion,
       privilege: normalPrivilege(input.privilege),

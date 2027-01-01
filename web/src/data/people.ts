@@ -89,7 +89,8 @@ const school = () => doc(db, 'schools', SCHOOL_ID);
 export async function getStudent(studentId: string): Promise<StudentDetail | null> {
   const snap = await getDoc(doc(school(), 'students', studentId));
   if (!snap.exists()) return null;
-  return { studentId, ...(snap.data() as Omit<StudentDetail, 'studentId'>) };
+  const raw = snap.data() as Omit<StudentDetail, 'studentId'>;
+  return { studentId, ...raw, section: (raw.section ?? '').trim() };
 }
 
 /**
@@ -113,7 +114,10 @@ export async function findStudents(classId: string | null, text: string, include
   const needle = searchNeedle(text);
 
   return snap.docs
-    .map((d) => ({ studentId: d.id, ...(d.data() as Omit<StudentDetail, 'studentId'>) }))
+    .map((d) => {
+      const raw = d.data() as Omit<StudentDetail, 'studentId'>;
+      return { studentId: d.id, ...raw, section: (raw.section ?? '').trim() };
+    })
     .filter((s) => includeLeft || s.status === 'A')
     .filter((s) => matchesStudent(s, needle));
 }

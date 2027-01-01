@@ -5,6 +5,7 @@ import {
   type SchoolClass,
   effectiveAttendanceMonthStart,
   effectiveAttendanceStartDate,
+  formatClassLabel,
   listClasses,
   todayInDhaka,
 } from '../data/attendance';
@@ -624,7 +625,7 @@ export default function Students() {
                         <Link to={`/students/${s.studentId}`}>{banglaName || '—'}</Link>
                       )}
                     </td>
-                    <td data-label="Class" className="muted">{trClassName(`${s.className} - ${s.section}`, lang)}</td>
+                    <td data-label="Class" className="muted">{trClassName(formatClassLabel(s.className, s.section), lang)}</td>
                     <td data-label="Session">{s.session?.trim() || <span className="muted">—</span>}</td>
                     <td data-label="Group">
                       {grp

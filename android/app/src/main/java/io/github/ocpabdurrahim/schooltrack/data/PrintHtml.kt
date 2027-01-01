@@ -318,7 +318,11 @@ fun tabulationPrintHtml(
             schoolHeaderHtml(
                 settings = settings,
                 title = "Tabulation Sheet — ${exam.examName} ${exam.examYear}",
-                subtitle = "$className · Section $section · ${ordered.size} students",
+                subtitle = listOfNotNull(
+                    className,
+                    section.takeIf { it.isNotBlank() }?.let { "Section $it" },
+                    "${ordered.size} students",
+                ).joinToString(" · "),
             ),
         )
 
@@ -394,7 +398,7 @@ fun tabulationPrintHtml(
                 schoolHeaderHtml(
                     settings = settings,
                     title = "Subject-Wise Summary — ${exam.examName} ${exam.examYear}",
-                    subtitle = "$className · Section $section",
+                    subtitle = if (section.isNotBlank()) "$className · Section $section" else className,
                 ),
             )
             append("<table><thead><tr>")
@@ -426,7 +430,7 @@ fun tabulationPrintHtml(
                 schoolHeaderHtml(
                     settings = settings,
                     title = "Subject-Wise Grading Summary — ${exam.examName} ${exam.examYear}",
-                    subtitle = "$className · Section $section",
+                    subtitle = if (section.isNotBlank()) "$className · Section $section" else className,
                 ),
             )
             append("<table><thead><tr><th class=\"lft\">Subject</th>")
@@ -494,7 +498,7 @@ fun resultSheetPrintHtml(
             schoolHeaderHtml(
                 settings = settings,
                 title = "Result Sheet — ${exam.examName} ${exam.examYear}",
-                subtitle = "$className · Section $section",
+                subtitle = if (section.isNotBlank()) "$className · Section $section" else className,
                 meta = listOf(
                     "Students" to ordered.size.toString(),
                     "Passed" to passed.toString(),
@@ -561,7 +565,11 @@ fun meritListPrintHtml(
             schoolHeaderHtml(
                 settings = settings,
                 title = "${AppI18n.tr("Merit List", lang)} — ${AppI18n.trExamName("${exam.examName} ${exam.examYear}", lang)}",
-                subtitle = "${AppI18n.trClassName(className, lang)} · ${AppI18n.tr("Section", lang)} $section · ${AppI18n.fmtNum(ordered.size, lang)} ${AppI18n.tr("Students", lang)}",
+                subtitle = listOfNotNull(
+                    AppI18n.trClassName(className, lang),
+                    section.takeIf { it.isNotBlank() }?.let { "${AppI18n.tr("Section", lang)} $it" },
+                    "${AppI18n.fmtNum(ordered.size, lang)} ${AppI18n.tr("Students", lang)}",
+                ).joinToString(" · "),
             ),
         )
         append("<table><thead><tr>")
@@ -690,7 +698,7 @@ fun progressReportsPrintHtml(
                     subtitle = "${beforeExam.examName} ${beforeExam.examYear} vs ${afterExam.examName} ${afterExam.examYear}",
                     meta = listOfNotNull(
                         "Student" to AppI18n.studentDisplayName(row.student.fullName, row.student.fullNameBn),
-                        "Class" to "$className · $section",
+                        "Class" to formatClassLabel(className, section),
                         "Roll" to row.student.rollNo.toString(),
                         row.student.groupName?.takeIf { it.isNotBlank() }?.let { "Group" to it },
                     ),
@@ -967,7 +975,7 @@ fun studentResultsPrintHtml(
     byExam: Map<String, Tabulation>,
     classes: List<ClassRow>,
 ): String {
-    val now = "${student.className} - ${student.section}"
+    val now = formatClassLabel(student.className, student.section)
     val body = buildString {
         append(
             schoolHeaderHtml(
@@ -1277,7 +1285,7 @@ fun studentFeesPrintHtml(
             schoolHeaderHtml(
                 settings = settings,
                 title = "Student Fees Statement — $sessionYear",
-                subtitle = "${AppI18n.studentDisplayName(student.fullName, student.fullNameBn)} · ${student.className} - ${student.section} · Roll ${student.rollNo}",
+                subtitle = "${AppI18n.studentDisplayName(student.fullName, student.fullNameBn)} · ${formatClassLabel(student.className, student.section)} · Roll ${student.rollNo}",
                 meta = listOf(
                     "Charged" to money(statement.charged),
                     "Paid" to money(statement.paid),
@@ -1459,7 +1467,7 @@ fun admitCardsPrintHtml(
                 ),
             )
             append("<div style=\"font-size:10px;margin-bottom:6px\">")
-            append("Class: <b>").append(esc("${st.className} - ${st.section}")).append("</b>")
+            append("Class: <b>").append(esc(formatClassLabel(st.className, st.section))).append("</b>")
             seat?.let {
                 append(" · Room: <b>").append(esc(it.first)).append("</b> · Seat: <b>").append(it.second).append("</b>")
             }

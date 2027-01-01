@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { formatClassLabel } from '../data/attendance';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses, saveStudentEdits } from '../data/admin';
 import { type AttendanceStats, attendanceBreakdown, marksBetween } from '../data/attendanceReports';
 import { canEditStudentInClass, managedClassesFor } from '../data/classteacher';
@@ -397,7 +398,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
       ...filteredStudents.map((s) => [
         s.rollNo,
         s.fullName,
-        `${s.className} - ${s.section}`,
+        formatClassLabel(s.className, s.section),
         s.session || sessionYear,
         normalGroup(s.groupName) || '',
         normalPrivilege(s.privilege),
@@ -422,7 +423,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
         return [
           s.rollNo,
           s.fullName,
-          `${s.className} - ${s.section}`,
+          formatClassLabel(s.className, s.section),
           normalStudentStatus(s),
           st?.marked ?? 0,
           st?.present ?? 0,
@@ -446,7 +447,7 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
       ...sessionFeeReport.rows.map((r) => [
         r.rollNo,
         r.fullName,
-        `${r.className} - ${r.section}`,
+        formatClassLabel(r.className, r.section),
         r.privilege,
         r.enrollmentStatus,
         r.expected,

@@ -301,7 +301,7 @@ object OfflineOutboxCodec {
             receiptNo = id,
             studentId = p.studentId,
             studentName = p.studentName,
-            classLabel = "${p.className} - ${p.section}",
+            classLabel = formatClassLabel(p.className, p.section),
             rollNo = p.rollNo,
             paymentDate = p.paymentDate,
             totalAmount = if (isUnpaid) 0.0 else billed,

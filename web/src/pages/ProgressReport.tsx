@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useAuth } from '../auth';
-import { todayInDhaka } from '../data/attendance';
+import { formatClassLabel, todayInDhaka } from '../data/attendance';
 import { type AttendanceStats, attendanceBreakdown, marksBetween } from '../data/attendanceReports';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import { visibleClassesFor } from '../data/classteacher';
@@ -497,7 +497,7 @@ function Report({
           <tbody>
             <tr>{bio(tr('Name', lang), studentDisplayName(student, lang))}{bio(tr('Roll', lang), fmtNum(student.rollNo, lang))}</tr>
             <tr>
-              {bio(tr('Class', lang), `${trClassName(student.className, lang)} - ${student.section}`)}
+              {bio(tr('Class', lang), formatClassLabel(trClassName(student.className, lang), student.section))}
               {bio(tr('Reg No', lang), fmtNum(student.regNo, lang))}
             </tr>
             <tr>{bio(tr('Group', lang), student.groupName ? tr(student.groupName, lang) : student.groupName)}{bio(tr('Father', lang), student.fatherName)}</tr>

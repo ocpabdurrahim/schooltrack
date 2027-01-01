@@ -24,6 +24,7 @@ import {
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
 import { type Lang, toBanglaDigits, trClassName } from '../i18n';
+import { formatClassLabel } from './attendance';
 import type { StudentDetail } from './people';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
@@ -127,7 +128,7 @@ export async function issueDocument(input: {
       studentName: input.student.fullName,
       studentNameBn: input.student.fullNameBn,
       gender: input.student.gender,
-      classLabel: `${input.student.className} - ${input.student.section}`,
+      classLabel: formatClassLabel(input.student.className, input.student.section),
       rollNo: input.student.rollNo,
       regNo: input.student.regNo,
       fatherName: input.student.fatherName,

@@ -313,4 +313,12 @@ class AttendanceReportsTest {
         assertTrue(datesInRange("2027-02-30", "2027-03-02").isEmpty())
         assertTrue(datesInRange("2027-01-01", "2028-01-03").isEmpty())
     }
+
+    @Test
+    fun `formatClassLabel omits hyphen when section is blank`() {
+        assertEquals("Class 6", formatClassLabel("Class 6", ""))
+        assertEquals("Class 6", formatClassLabel("Class 6", "  "))
+        assertEquals("Class 6", formatClassLabel("Class 6", null))
+        assertEquals("Class 6 - A", formatClassLabel("Class 6", "A"))
+    }
 }

@@ -692,7 +692,7 @@ class FeesRepository(
                 "receiptNo" to receiptNo,
                 "studentId" to student.studentId,
                 "studentName" to student.fullName,
-                "classLabel" to (student.className + " - " + student.section),
+                "classLabel" to formatClassLabel(student.className, student.section),
                 "rollNo" to student.rollNo,
                 "paymentDate" to paymentDate,
                 "totalAmount" to (if (cleanStatus == "UNPAID") 0.0 else billed),

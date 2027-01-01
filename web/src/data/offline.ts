@@ -1,6 +1,7 @@
 import type { FirebaseError } from 'firebase/app';
 import type { StudentDetail } from './people';
 import type { ClassRow, StudentInput } from './admin';
+import { formatClassLabel } from './attendance';
 import type { Payment, PaymentLine, PaymentStatus } from './fees';
 import { SCHOOL_ID } from '../firebase';
 
@@ -248,7 +249,7 @@ export function toPreviewPayment(id: string, p: CollectPaymentPayload): Payment 
     receiptNo: id,
     studentId: p.studentId,
     studentName: p.studentName,
-    classLabel: `${p.className} - ${p.section}`,
+    classLabel: formatClassLabel(p.className, p.section),
     rollNo: p.rollNo,
     paymentDate: p.paymentDate,
     totalAmount: isUnpaid ? 0 : billed,

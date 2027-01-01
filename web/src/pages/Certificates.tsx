@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
-import { todayInDhaka } from '../data/attendance';
+import { formatClassLabel, todayInDhaka } from '../data/attendance';
 import {
   CONDUCTS,
   DOCUMENT_TYPES,
@@ -87,7 +87,7 @@ export default function Certificates() {
         <h1>{tr('Certificates', lang)}</h1>
         <h2>
           {student
-            ? `${studentDisplayName(student, lang)} · ${trClassName(student.className, lang)} - ${student.section} · ${tr('Roll', lang)} ${fmtNum(student.rollNo, lang)}`
+            ? `${studentDisplayName(student, lang)} · ${formatClassLabel(trClassName(student.className, lang), student.section)} · ${tr('Roll', lang)} ${fmtNum(student.rollNo, lang)}`
             : bi('Find the student first', 'প্রথমে শিক্ষার্থী খুঁজুন', lang)}
         </h2>
 
@@ -107,7 +107,7 @@ export default function Certificates() {
             <span style={{ color: 'var(--ink)' }}>
               {studentDisplayName(s, lang)}
               <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {trClassName(s.className, lang)} {s.section} · {tr('Roll', lang)} {fmtNum(s.rollNo, lang)}
+                {formatClassLabel(trClassName(s.className, lang), s.section)} · {tr('Roll', lang)} {fmtNum(s.rollNo, lang)}
               </span>
               {s.status === 'I' && <span className="pill none" style={{ marginLeft: 8 }}>{bi('left', 'ত্যাগ করেছে', lang)}</span>}
             </span>

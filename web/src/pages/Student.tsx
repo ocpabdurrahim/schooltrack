@@ -8,6 +8,7 @@ import {
   type Status,
   effectiveAttendanceMonthStart,
   effectiveAttendanceStartDate,
+  formatClassLabel,
   listClasses,
   todayInDhaka,
 } from '../data/attendance';
@@ -218,7 +219,7 @@ export default function Student() {
   const bio: [string, string | undefined][] = [
     [bi('Bangla name', 'বাংলা নাম', lang), student.fullNameBn?.trim() || transliterateNameToBn(student.fullName)],
     ['Roll', String(student.rollNo)],
-    ['Class', `${student.className} - ${student.section}`],
+    ['Class', formatClassLabel(student.className, student.section)],
     ['Session', student.session?.trim() ?? ''],
     ['Registration', student.regNo],
     ['Group', student.groupName],

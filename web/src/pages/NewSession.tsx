@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatClassLabel } from '../data/attendance';
 import { Link } from 'react-router-dom';
 import {
   type ClassRow,
@@ -599,7 +600,7 @@ export default function NewSession() {
                     <td>{p.cls.displayName}</td>
                     <td>
                       {p.above
-                        ? `${p.above.className} - ${p.above.section}`
+                        ? formatClassLabel(p.above.className, p.above.section)
                         : 'Archive (leaving)'}
                     </td>
                     <td>{p.total}</td>

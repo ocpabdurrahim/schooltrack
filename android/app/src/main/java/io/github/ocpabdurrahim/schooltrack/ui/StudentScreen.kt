@@ -50,6 +50,7 @@ import io.github.ocpabdurrahim.schooltrack.data.Tabulation
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudentInClass
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.explainPrivilege
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.nextClassBelow
 import io.github.ocpabdurrahim.schooltrack.data.nextFreeRoll
@@ -334,7 +335,7 @@ fun StudentScreen(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(
-                        s.className + " " + s.section + "  ·  Roll " + s.rollNo +
+                        formatClassLabel(s.className, s.section) + "  ·  Roll " + s.rollNo +
                             (s.groupName?.let { "  ·  " + it } ?: ""),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

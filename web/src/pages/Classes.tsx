@@ -113,13 +113,13 @@ export default function Classes() {
   }
 
   async function save() {
-    if (!form.className.trim() || !form.section.trim()) {
-      setProblem('A class needs both a name and a section.');
+    if (!form.className.trim()) {
+      setProblem('A class needs a name.');
       return;
     }
     const classId = editing?.classId ?? newId;
     if (!editing && rows.some((r) => r.classId === classId)) {
-      setProblem(`There is already a section with the id ${classId}.`);
+      setProblem(`There is already a class/section with the id ${classId}.`);
       return;
     }
 
@@ -219,8 +219,8 @@ export default function Classes() {
                    onChange={(e) => setForm({ ...form, className: e.target.value })} />
           </div>
           <div style={{ flex: '1 1 120px' }}>
-            <label htmlFor="sec">Section</label>
-            <input id="sec" placeholder="A" value={form.section}
+            <label htmlFor="sec">Section (optional)</label>
+            <input id="sec" placeholder="A (leave blank if none)" value={form.section}
                    onChange={(e) => setForm({ ...form, section: e.target.value })} />
           </div>
           <div style={{ flex: '1 1 120px' }}>

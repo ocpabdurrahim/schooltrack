@@ -361,23 +361,25 @@ class AdminRepository(
         }
 
     suspend fun saveClass(c: ClassRow) {
-        val displayName = c.displayName.ifBlank { c.className + " - " + c.section }
+        val cleanClass = c.className.trim()
+        val cleanSection = c.section.trim()
+        val displayName = c.displayName.ifBlank { formatClassLabel(cleanClass, cleanSection) }
         school().collection("classes").document(c.classId).set(
             stamp(
                 mapOf(
-                    "className" to c.className.trim(),
-                    "section" to c.section.trim(),
+                    "className" to cleanClass,
                     "displayName" to displayName,
                     "sortOrder" to c.sortOrder,
                     "active" to c.active,
                 ),
-            ) + (
+            ) + mapOf(
+                "section" to cleanSection,
                 // Appended AFTER stamp(), which drops empty strings: clearing
                 // the class teacher has to reach Firestore as "", or merge()
                 // would leave the old name in place and the register would
                 // stay with somebody who no longer takes it. Folded, because
                 // the rule compares it with the signed-in address.
-                "classTeacher" to c.classTeacher.trim().lowercase()
+                "classTeacher" to c.classTeacher.trim().lowercase(),
             ),
             SetOptions.merge(),
         ).awaitWrite()

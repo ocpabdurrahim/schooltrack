@@ -58,6 +58,7 @@ import io.github.ocpabdurrahim.schooltrack.data.cardCode
 import io.github.ocpabdurrahim.schooltrack.data.classLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.conductLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.decodePhoto
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.qrBitmap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -118,8 +119,8 @@ fun CertificatesScreen(
     AdminScaffold(
         AppI18n.tr("Certificates", lang),
         student?.let {
-            AppI18n.studentDisplayName(it.fullName, it.fullNameBn, lang) + " · " +
-                AppI18n.trClassName(it.className, lang) + " " + it.section
+            formatClassLabel(AppI18n.trClassName(it.className, lang), it.section)
+                .let { cls -> "${AppI18n.studentDisplayName(it.fullName, it.fullNameBn, lang)} · $cls" }
         } ?: AppI18n.bi("Find the student first", "প্রথমে শিক্ষার্থী খুঁজুন", lang),
         onBack,
     ) {
@@ -138,7 +139,7 @@ fun CertificatesScreen(
                     ) {
                         Text(
                             AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang) +
-                                "  ·  " + AppI18n.trClassName(s.className, lang) + " " + s.section +
+                                "  ·  " + formatClassLabel(AppI18n.trClassName(s.className, lang), s.section) +
                                 if (s.status != "A") AppI18n.bi("  ·  left", "  ·  ত্যাগ করেছে", lang) else "",
                             style = MaterialTheme.typography.bodyMedium,
                         )

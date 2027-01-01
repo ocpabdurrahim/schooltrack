@@ -51,6 +51,7 @@ import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.ScanOutcome
 import io.github.ocpabdurrahim.schooltrack.data.ScanRepository
 import io.github.ocpabdurrahim.schooltrack.data.Status
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.playError
 import io.github.ocpabdurrahim.schooltrack.data.playSuccess
 import io.github.ocpabdurrahim.schooltrack.data.registersFor
@@ -230,8 +231,8 @@ private fun MessageCard(outcome: ScanOutcome?, lang: AppLang) {
         null -> "Hold a card up to the camera." to Color(0xFFEEF0F4)
         is ScanOutcome.Marked -> {
             val who = AppI18n.studentDisplayName(outcome.student.fullName, outcome.student.fullNameBn, lang) +
-                " (" + outcome.student.className + " - " +
-                outcome.student.section + ", Roll " + outcome.student.rollNo + ")"
+                " (" + formatClassLabel(outcome.student.className, outcome.student.section) +
+                ", Roll " + outcome.student.rollNo + ")"
             val what = if (outcome.status == Status.L) " — LATE" else " — Present"
             val queued = if (outcome.queued) "  ·  saved, will sync" else ""
             (who + what + queued) to Color(0xFFE6F4EA)

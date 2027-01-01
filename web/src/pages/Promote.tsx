@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { formatClassLabel } from '../data/attendance';
 import { Link } from 'react-router-dom';
 import {
   type Exam,
@@ -942,7 +943,7 @@ export default function Promote() {
           <h2>Pending students in {here?.displayName ?? 'this class'} ({pendingList.length})</h2>
           <p className="muted small" style={{ marginTop: 0 }}>
             Decide whether each <strong>Pending</strong> student is promoted to{' '}
-            <strong>{above ? `${above.className} - ${above.section}` : 'next class (none)'}</strong>{' '}
+            <strong>{above ? formatClassLabel(above.className, above.section) : 'next class (none)'}</strong>{' '}
             or restored as <strong>Regular (Running)</strong> in{' '}
             <strong>{here?.displayName}</strong>, and enter their <strong>New roll</strong> number
             (auto-filled with the next free roll if left blank).

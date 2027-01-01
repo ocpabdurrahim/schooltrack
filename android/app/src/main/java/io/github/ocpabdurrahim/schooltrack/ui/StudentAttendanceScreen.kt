@@ -42,6 +42,7 @@ import io.github.ocpabdurrahim.schooltrack.data.Status
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.StudentMonthReport
 import io.github.ocpabdurrahim.schooltrack.data.WEEKDAY_CODES
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.holidayMap
 import io.github.ocpabdurrahim.schooltrack.data.longMonth
 import io.github.ocpabdurrahim.schooltrack.data.percentText
@@ -103,7 +104,7 @@ fun StudentAttendanceScreen(
 
     AdminScaffold(
         title = "Attendance report",
-        subtitle = student?.let { "${it.fullName} · ${it.className} - ${it.section} · Roll ${it.rollNo}" },
+        subtitle = student?.let { "${it.fullName} · ${formatClassLabel(it.className, it.section)} · Roll ${it.rollNo}" },
         onBack = onBack,
     ) {
         Problem(problem)

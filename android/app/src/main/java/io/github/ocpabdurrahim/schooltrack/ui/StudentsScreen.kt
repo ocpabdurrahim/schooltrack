@@ -70,6 +70,7 @@ import io.github.ocpabdurrahim.schooltrack.data.attendanceTotals
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudentInClass
 import io.github.ocpabdurrahim.schooltrack.data.filterOptionsFor
 import io.github.ocpabdurrahim.schooltrack.data.filterStudents
+import io.github.ocpabdurrahim.schooltrack.data.formatClassLabel
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
 import io.github.ocpabdurrahim.schooltrack.data.managedClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.money
@@ -595,7 +596,7 @@ fun StudentsScreen(
                         val bg = s.bloodGroup?.trim()?.uppercase().orEmpty()
                         val sess = s.session?.trim().orEmpty()
                         val meta = listOfNotNull(
-                            s.className + " " + s.section,
+                            formatClassLabel(s.className, s.section),
                             sess.ifEmpty { null }?.let { "Session $it" },
                             grp.ifEmpty { null },
                             sex.ifEmpty { null }?.let { sexLabel(it) },
@@ -724,7 +725,7 @@ fun ChildrenScreen(
                     Column {
                         Text(s.fullName, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            s.className + " " + s.section + "  ·  Roll " + s.rollNo,
+                            formatClassLabel(s.className, s.section) + "  ·  Roll " + s.rollNo,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

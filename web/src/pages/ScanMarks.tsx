@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type SchoolClass, listClasses } from '../data/attendance';
+import { type SchoolClass, formatClassLabel, listClasses } from '../data/attendance';
 import { getSettings } from '../data/admin';
 import { useAuth } from '../auth';
 import { currentYear } from '../data/fees';
@@ -156,7 +156,7 @@ export default function ScanMarks() {
 
   const chosen: Chosen | null = subject && section
     ? {
-      sectionName: section.displayName ?? `${section.className} - ${section.section}`,
+      sectionName: section.displayName ?? formatClassLabel(section.className, section.section),
       className: section.className,
       subjectName: subject.subjectName,
       examName: exam?.examName ?? '',
@@ -366,7 +366,7 @@ export default function ScanMarks() {
             <select value={classId} onChange={(e) => setClassId(e.target.value)}>
               {myClasses.map((c) => (
                 <option key={c.classId} value={c.classId}>
-                  {c.displayName ?? `${c.className} - ${c.section}`}
+                  {c.displayName ?? formatClassLabel(c.className, c.section)}
                 </option>
               ))}
             </select>

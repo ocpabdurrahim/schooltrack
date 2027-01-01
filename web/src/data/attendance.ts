@@ -21,6 +21,17 @@ export const STATUS_LABEL: Record<Status, string> = {
   P: 'Present', A: 'Absent', L: 'Late', E: 'Leave',
 };
 
+/** Formats "ClassName - Section" cleanly, omitting the hyphen when section is blank. */
+export function formatClassLabel(
+  className?: string | null,
+  section?: string | null,
+): string {
+  const c = (className ?? '').trim();
+  const s = (section ?? '').trim();
+  if (!c) return s;
+  return s ? `${c} - ${s}` : c;
+}
+
 export type Student = {
   studentId: string;
   fullName: string;
@@ -179,10 +190,14 @@ export type SchoolClass = {
 
 export async function listClasses(): Promise<SchoolClass[]> {
   const snap = await getDocs(query(collection(schoolRef(), 'classes'), orderBy('sortOrder')));
-  return snap.docs.map((d) => ({
-    ...(d.data() as Omit<SchoolClass, 'classId'>),
-    classId: d.id,   // the document id wins: it is the Oracle CLASS_ID
-  }));
+  return snap.docs.map((d) => {
+    const raw = d.data() as Omit<SchoolClass, 'classId'>;
+    return {
+      ...raw,
+      section: (raw.section ?? '').trim(),
+      classId: d.id,   // the document id wins: it is the Oracle CLASS_ID
+    };
+  });
 }
 
 export async function listStudents(classId: string | null): Promise<Student[]> {
@@ -191,7 +206,10 @@ export async function listStudents(classId: string | null): Promise<Student[]> {
     ? query(base, where('status', '==', 'A'), where('classId', '==', classId), orderBy('rollNo'))
     : query(base, where('status', '==', 'A'), orderBy('rollNo'));
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ studentId: d.id, ...(d.data() as Omit<Student, 'studentId'>) }));
+  return snap.docs.map((d) => {
+    const raw = d.data() as Omit<Student, 'studentId'>;
+    return { studentId: d.id, ...raw, section: (raw.section ?? '').trim() };
+  });
 }
 
 /**
@@ -292,12 +310,12 @@ export async function scan(raw: string, classId: string | null, date: string,
   if (classId && student.classId !== classId) {
     return {
       ok: false,
-      message: `${student.fullName} is in ${student.className} - ${student.section}, not this section.`,
+      message: `${student.fullName} is in ${formatClassLabel(student.className, student.section)}, not this section.`,
     };
   }
 
   const existing = await getDoc(doc(marksRef(), markId(date, studentId)));
-  const who = `${student.fullName} (${classId ? '' : `${student.className} - ${student.section}, `}Roll ${student.rollNo})`;
+  const who = `${student.fullName} (${classId ? '' : `${formatClassLabel(student.className, student.section)}, `}Roll ${student.rollNo})`;
 
   if (existing.exists() && ['P', 'L'].includes(existing.data().status)) {
     return {

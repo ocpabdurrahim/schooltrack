@@ -953,7 +953,7 @@ fun ClassesScreen(
                 )
 
                 Field("Class name", className) { className = it }
-                Field("Section", section) { section = it }
+                Field("Section (optional)", section) { section = it }
                 Field("Order", order, numeric = true) { order = it }
 
                 // Whoever takes this section's first period, and so its
@@ -988,13 +988,13 @@ fun ClassesScreen(
                 Button(
                     enabled = !busy,
                     onClick = {
-                        if (className.isBlank() || section.isBlank()) {
-                            problem = "A class needs both a name and a section."
+                        if (className.isBlank()) {
+                            problem = "A class needs a name."
                             return@Button
                         }
                         val id = editingId ?: classIdFor(className, section)
                         if (editingId == null && rows.any { it.classId == id }) {
-                            problem = "There is already a section with the id $id."
+                            problem = "There is already a class/section with the id $id."
                             return@Button
                         }
                         busy = true; problem = ""
