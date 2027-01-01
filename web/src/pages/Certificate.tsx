@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { type SchoolSettings, getSettings } from '../data/admin';
+import { type SchoolClass, listClasses } from '../data/attendance';
 import {
   type IssuedDocument,
   classLabelFor,
@@ -26,6 +27,7 @@ export default function Certificate() {
   const { serialNo = '' } = useParams();
   const [d, setD] = useState<IssuedDocument | null>(null);
   const [fallbackBnName, setFallbackBnName] = useState<string | undefined>(undefined);
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -35,8 +37,13 @@ export default function Certificate() {
   useEffect(() => {
     (async () => {
       try {
-        const [got, s] = await Promise.all([getDocument(serialNo), getSettings()]);
+        const [got, s, cls] = await Promise.all([
+          getDocument(serialNo),
+          getSettings(),
+          listClasses().catch(() => [] as SchoolClass[]),
+        ]);
         setSchool(s);
+        setClasses(cls);
         if (!got) { setState('missing'); return; }
         setD(got);
         setState('ready');
@@ -77,7 +84,7 @@ export default function Certificate() {
   const displayMother = d.motherName
     ? studentDisplayName(d.motherName, undefined, lang)
     : '—';
-  const displayClass = classLabelFor(d.classLabel, lang);
+  const displayClass = classLabelFor(d.classLabel, lang, classes, d.type === 'TESTIMONIAL');
   const displayRoll = fmtNum(d.rollNo, lang);
   const displayReg = d.regNo ? fmtNum(d.regNo, lang) : '';
   const displayDob = d.dob ? fmtNum(d.dob, lang) : '';

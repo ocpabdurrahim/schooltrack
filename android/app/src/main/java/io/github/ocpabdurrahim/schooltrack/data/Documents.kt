@@ -49,13 +49,24 @@ fun conductLabelFor(conduct: String?, language: AppLang = AppI18n.current()): St
     return CONDUCT_BN[raw.lowercase()] ?: raw
 }
 
-fun classLabelFor(classLabel: String?, language: AppLang = AppI18n.current()): String {
+fun classLabelFor(
+    classLabel: String?,
+    language: AppLang = AppI18n.current(),
+    classes: List<SchoolClass> = emptyList(),
+    omitDeletedSection: Boolean = false,
+): String {
     val raw = classLabel?.trim().orEmpty()
     if (raw.isEmpty()) return "—"
     val sep = raw.indexOf(" - ")
     val cls = (if (sep > 0) raw.substring(0, sep) else raw).replace(Regex("\\s*-\\s*$"), "").trim()
     val secRaw = if (sep > 0) raw.substring(sep + 3).trim() else ""
-    val sec = if (secRaw == "-" || secRaw == "—") "" else secRaw
+    var sec = if (secRaw == "-" || secRaw == "—") "" else secRaw
+    if (sec.isNotEmpty() && omitDeletedSection && classes.isNotEmpty()) {
+        val matching = classes.filter { it.className.trim().equals(cls, ignoreCase = true) }
+        if (matching.isNotEmpty() && matching.all { it.section.isBlank() }) {
+            sec = ""
+        }
+    }
     if (language == AppLang.EN) return if (sec.isNotEmpty()) "$cls - $sec" else cls
     val clsBn = AppI18n.trClassName(cls, AppLang.BN)
     return if (sec.isNotEmpty()) "$clsBn - ${AppI18n.toBanglaDigits(sec)}" else clsBn

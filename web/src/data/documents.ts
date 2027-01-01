@@ -60,15 +60,30 @@ export function conductLabelFor(conduct?: string | null, lang: Lang = 'en'): str
 
 /**
  * Strips empty section placeholders ("Class 8 - ", "Class 8 - -") and localizes
- * a snapshotted classLabel such as "Class 8 - A" for [lang].
+ * a snapshotted classLabel such as "Class 8 - A" for [lang]. When `classes` is
+ * supplied and `omitDeletedSection` is true, any class whose entries currently
+ * have no sections drops its old section suffix too.
  */
-export function classLabelFor(classLabel?: string | null, lang: Lang = 'en'): string {
+export function classLabelFor(
+  classLabel?: string | null,
+  lang: Lang = 'en',
+  classes?: readonly { className: string; section: string }[],
+  omitDeletedSection = false,
+): string {
   const raw = (classLabel ?? '').trim();
   if (!raw) return '—';
   const sep = raw.indexOf(' - ');
   const cls = (sep > 0 ? raw.slice(0, sep) : raw).replace(/\s*-\s*$/, '').trim();
   const secRaw = sep > 0 ? raw.slice(sep + 3).trim() : '';
-  const sec = secRaw === '-' || secRaw === '—' ? '' : secRaw;
+  let sec = secRaw === '-' || secRaw === '—' ? '' : secRaw;
+  if (sec && omitDeletedSection && classes && classes.length > 0) {
+    const matching = classes.filter(
+      (c) => c.className.trim().toLowerCase() === cls.toLowerCase(),
+    );
+    if (matching.length > 0 && matching.every((c) => !c.section.trim())) {
+      sec = '';
+    }
+  }
   if (lang === 'en') return sec ? `${cls} - ${sec}` : cls;
   const clsBn = trClassName(cls, 'bn');
   return sec ? `${clsBn} - ${toBanglaDigits(sec)}` : clsBn;

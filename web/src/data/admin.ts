@@ -181,6 +181,25 @@ export async function saveClass(c: Omit<ClassRow, 'displayName'> & { displayName
     },
     { merge: true },
   );
+
+  // Keep existing students in this classId aligned if className or section changed
+  // (e.g. clearing a section on an existing class).
+  const stuSnap = await getDocs(query(collection(school(), 'students'), where('classId', '==', c.classId)));
+  const stale = stuSnap.docs.filter((d) => {
+    const data = d.data() as { className?: string; section?: string };
+    return (data.className ?? '') !== cleanClass || (data.section ?? '') !== cleanSection;
+  });
+  for (let i = 0; i < stale.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const d of stale.slice(i, i + 400)) {
+      batch.set(
+        d.ref,
+        { className: cleanClass, section: cleanSection, updatedAt: serverTimestamp() },
+        { merge: true },
+      );
+    }
+    await batch.commit();
+  }
 }
 
 /**
@@ -368,7 +387,8 @@ export async function saveStudentOnServer(input: StudentInput, classes: ClassRow
 
   await awaitQueuedWrite(setDoc(
     doc(school(), 'students', studentId),
-    stamp(clean({
+    {
+      ...stamp(clean({
       fullName: input.fullName.trim(),
       fullNameBn: input.fullNameBn,
       ...(input.studentId && (input.fullNameBn ?? '').trim() === '' ? { fullNameBn: deleteField() } : {}),
@@ -376,7 +396,6 @@ export async function saveStudentOnServer(input: StudentInput, classes: ClassRow
       regNo: input.regNo,
       classId: input.classId,
       className: cls?.className ?? input.className,
-      section: cls?.section ?? input.section ?? '',
       groupName: input.groupName,
       religion: input.religion,
       privilege: normalPrivilege(input.privilege),
@@ -395,6 +414,8 @@ export async function saveStudentOnServer(input: StudentInput, classes: ClassRow
       studentStatus: normalStudentStatus({ status: input.status, studentStatus: input.studentStatus }),
       status: legacyStatusFor(normalStudentStatus({ status: input.status, studentStatus: input.studentStatus })),
     })),
+    section: (cls?.section ?? input.section ?? '').trim(),
+    },
     { merge: true },
   ));
 

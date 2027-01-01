@@ -68,6 +68,19 @@ export default function Certificates() {
     [classes],
   );
 
+  const classById = useMemo(
+    () => new Map(classes.map((c) => [c.classId, c])),
+    [classes],
+  );
+
+  const effectiveClass = (s: StudentDetail) => {
+    const cls = classById.get(s.classId);
+    return {
+      className: cls?.className || s.className,
+      section: cls ? cls.section : s.section,
+    };
+  };
+
   const sectionOptions = useMemo(
     () => (className ? classes.filter((c) => c.className === className) : classes),
     [classes, className],
@@ -79,11 +92,11 @@ export default function Certificates() {
   );
 
   const scopeByClassSection = useMemo(
-    () => students.filter((s) =>
-      (!className || s.className === className) &&
-      (!classId || s.classId === classId),
-    ),
-    [students, className, classId],
+    () => students.filter((s) => {
+      const eff = effectiveClass(s);
+      return (!className || eff.className === className) && (!classId || s.classId === classId);
+    }),
+    [students, className, classId, classById],
   );
 
   const rollOptions = useMemo(() => {
@@ -162,12 +175,13 @@ export default function Certificates() {
       setProblem('A transfer certificate needs the date the student left.');
       return;
     }
+    const eff = effectiveClass(student);
     setBusy(true);
     setProblem('');
     try {
       const serialNo = await issueDocument({
         type,
-        student,
+        student: { ...student, className: eff.className, section: eff.section },
         issueDate,
         issuedBy: access.kind === 'staff' ? access.email : '',
         dateOfLeaving: type === 'TRANSFER' ? dateOfLeaving : undefined,
@@ -209,7 +223,10 @@ export default function Certificates() {
             <h1 style={{ marginBottom: 4 }}>{tr('Certificates', lang)}</h1>
             <h2 style={{ margin: 0 }}>
               {student
-                ? `${studentDisplayName(student, lang)} · ${formatClassLabel(trClassName(student.className, lang), student.section)} · ${tr('Roll', lang)} ${fmtNum(student.rollNo, lang)}`
+                ? (() => {
+                  const eff = effectiveClass(student);
+                  return `${studentDisplayName(student, lang)} · ${formatClassLabel(trClassName(eff.className, lang), eff.section)} · ${tr('Roll', lang)} ${fmtNum(student.rollNo, lang)}`;
+                })()
                 : bi('Find the student first', 'প্রথমে শিক্ষার্থী খুঁজুন', lang)}
             </h2>
           </div>
@@ -228,22 +245,23 @@ export default function Certificates() {
               ))}
             </select>
           </div>
-          <div className="collect-field">
-            <label htmlFor="cc-sec">{tr('Section', lang)}</label>
-            <select
-              id="cc-sec"
-              value={classId}
-              disabled={!hasAnySection && sectionOptions.length <= 1}
-              onChange={(e) => pickSection(e.target.value)}
-            >
-              <option value="">{bi('All Sections', 'সব শাখা', lang)}</option>
-              {sectionOptions.map((c) => (
-                <option key={c.classId} value={c.classId}>
-                  {className ? (c.section || bi('No section', 'শাখা নেই', lang)) : c.displayName}
-                </option>
-              ))}
-            </select>
-          </div>
+          {(hasAnySection || sectionOptions.length > 1) && (
+            <div className="collect-field">
+              <label htmlFor="cc-sec">{tr('Section', lang)}</label>
+              <select
+                id="cc-sec"
+                value={classId}
+                onChange={(e) => pickSection(e.target.value)}
+              >
+                <option value="">{bi('All Sections', 'সব শাখা', lang)}</option>
+                {sectionOptions.map((c) => (
+                  <option key={c.classId} value={c.classId}>
+                    {className ? (c.section || bi('No section', 'শাখা নেই', lang)) : c.displayName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="collect-field">
             <label htmlFor="cc-rol">{tr('Roll No', lang)}</label>
             <select id="cc-rol" value={rollFilter} onChange={(e) => pickRoll(e.target.value)}>
@@ -289,12 +307,15 @@ export default function Certificates() {
                   ? bi('--------- Select Student ---------', '--------- শিক্ষার্থী নির্বাচন করুন ---------', lang)
                   : bi('No matching students found', 'কোনো শিক্ষার্থী পাওয়া যায়নি', lang)}
             </option>
-            {matchingStudents.map((s) => (
-              <option key={s.studentId} value={s.studentId}>
-                {tr('Roll', lang)} #{fmtNum(s.rollNo, lang)} — {studentDisplayName(s, lang)} ({formatClassLabel(trClassName(s.className, lang), s.section)}
-                {s.status === 'I' ? ` · ${bi('left', 'ত্যাগ করেছে', lang)}` : ''})
-              </option>
-            ))}
+            {matchingStudents.map((s) => {
+              const eff = effectiveClass(s);
+              return (
+                <option key={s.studentId} value={s.studentId}>
+                  {tr('Roll', lang)} #{fmtNum(s.rollNo, lang)} — {studentDisplayName(s, lang)} ({formatClassLabel(trClassName(eff.className, lang), eff.section)}
+                  {s.status === 'I' ? ` · ${bi('left', 'ত্যাগ করেছে', lang)}` : ''})
+                </option>
+              );
+            })}
           </select>
         </div>
 
@@ -381,7 +402,7 @@ export default function Certificates() {
             <span style={{ color: 'var(--ink)' }}>
               <Link to={`/certificates/${d.serialNo}`}>{d.serialNo}</Link>
               <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {studentDisplayName(d.studentName, d.studentNameBn, lang)} · {classLabelFor(d.classLabel, lang)}
+                {studentDisplayName(d.studentName, d.studentNameBn, lang)} · {classLabelFor(d.classLabel, lang, classes, d.type === 'TESTIMONIAL')}
               </span>
             </span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

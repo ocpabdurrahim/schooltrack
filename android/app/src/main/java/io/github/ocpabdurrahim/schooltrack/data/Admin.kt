@@ -383,6 +383,27 @@ class AdminRepository(
             ),
             SetOptions.merge(),
         ).awaitWrite()
+
+        val stale = school().collection("students").whereEqualTo("classId", c.classId).get().await()
+            .documents.filter { d ->
+                (d.getString("className") ?: "") != cleanClass ||
+                    (d.getString("section") ?: "") != cleanSection
+            }
+        for (chunk in stale.chunked(400)) {
+            val batch = db.batch()
+            for (d in chunk) {
+                batch.set(
+                    d.reference,
+                    mapOf(
+                        "className" to cleanClass,
+                        "section" to cleanSection,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                    SetOptions.merge(),
+                )
+            }
+            batch.commit().awaitWrite()
+        }
     }
 
     /**
@@ -584,7 +605,6 @@ class AdminRepository(
                     "regNo" to s.regNo,
                     "classId" to s.classId,
                     "className" to (cls?.className ?: s.className),
-                    "section" to (cls?.section ?: s.section),
                     "groupName" to s.groupName,
                     "religion" to s.religion,
                     "privilege" to normalPrivilege(s.privilege),
@@ -602,7 +622,7 @@ class AdminRepository(
                     "studentStatus" to resolvedStatus,
                     "status" to legacyStatusFor(resolvedStatus),
                 ),
-            ),
+            ) + mapOf("section" to (cls?.section ?: s.section).trim()),
             SetOptions.merge(),
         ).awaitWrite()
 

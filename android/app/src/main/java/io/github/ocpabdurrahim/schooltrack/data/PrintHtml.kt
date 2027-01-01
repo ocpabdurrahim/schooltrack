@@ -1334,6 +1334,7 @@ fun certificatePrintHtml(
     settings: SchoolSettings?,
     doc: IssuedDocument,
     lang: AppLang = AppI18n.current(),
+    classes: List<SchoolClass> = emptyList(),
 ): String {
     val displayTitle = doc.type.labelFor(lang)
     val displayName = AppI18n.studentDisplayName(doc.studentName, doc.studentNameBn, lang)
@@ -1341,7 +1342,12 @@ fun certificatePrintHtml(
         ?.let { AppI18n.studentDisplayName(it, null, lang) }
     val displayMother = doc.motherName?.takeIf { it.isNotBlank() }
         ?.let { AppI18n.studentDisplayName(it, null, lang) }
-    val displayClass = classLabelFor(doc.classLabel, lang)
+    val displayClass = classLabelFor(
+        doc.classLabel,
+        lang,
+        classes,
+        omitDeletedSection = doc.type == DocumentType.TESTIMONIAL,
+    )
     val displayRoll = AppI18n.fmtNum(doc.rollNo, lang)
     val displayConduct = conductLabelFor(doc.conduct, lang)
     val body = buildString {

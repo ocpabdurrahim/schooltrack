@@ -364,5 +364,14 @@ class PrintHtmlTest {
         val bnHtml = certificatePrintHtml(settings, noSectionDoc, AppLang.BN)
         assertTrue(bnHtml.contains("<b>৮ম শ্রেণি</b>-এর"))
         assertFalse(bnHtml.contains("৮ম শ্রেণি -"))
+
+        val legacyDocWithDeletedSection = noSectionDoc.copy(classLabel = "Class 8 - A")
+        val noSectionClasses = listOf(SchoolClass(classId = "c8", displayName = "Class 8", className = "Class 8", section = ""))
+        val strippedEn = certificatePrintHtml(settings, legacyDocWithDeletedSection, AppLang.EN, noSectionClasses)
+        assertTrue(strippedEn.contains("in <b>Class 8</b>"))
+        assertFalse(strippedEn.contains("Class 8 - A"))
+        val strippedBn = certificatePrintHtml(settings, legacyDocWithDeletedSection, AppLang.BN, noSectionClasses)
+        assertTrue(strippedBn.contains("<b>৮ম শ্রেণি</b>-এর"))
+        assertFalse(strippedBn.contains("৮ম শ্রেণি - A"))
     }
 }

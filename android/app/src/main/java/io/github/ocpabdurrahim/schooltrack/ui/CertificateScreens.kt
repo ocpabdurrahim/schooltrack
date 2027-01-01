@@ -127,16 +127,20 @@ fun CertificatesScreen(
     }
 
     val classNames = remember(classes) { classes.map { it.className }.distinct() }
+    val classById = remember(classes) { classes.associateBy { it.classId } }
+    fun effectiveClassName(s: StudentDetail) = classById[s.classId]?.className?.ifBlank { null } ?: s.className
+    fun effectiveSection(s: StudentDetail) = classById[s.classId]?.section ?: s.section
     val sectionOptions = remember(classes, className) {
         if (className.isEmpty()) classes else classes.filter { it.className == className }
     }
     val hasAnySection = remember(sectionOptions) {
         sectionOptions.any { it.section.isNotBlank() }
     }
-    val scopeByClassSection = remember(students, className, classId) {
-        students.filter {
-            (className.isEmpty() || it.className == className) &&
-                (classId.isEmpty() || it.classId == classId)
+    val scopeByClassSection = remember(students, className, classId, classById) {
+        students.filter { s ->
+            val effCls = effectiveClassName(s)
+            (className.isEmpty() || effCls == className) &&
+                (classId.isEmpty() || s.classId == classId)
         }
     }
     val rollOptions = remember(scopeByClassSection) {
@@ -208,7 +212,7 @@ fun CertificatesScreen(
     AdminScaffold(
         AppI18n.tr("Certificates", lang),
         student?.let {
-            formatClassLabel(AppI18n.trClassName(it.className, lang), it.section)
+            formatClassLabel(AppI18n.trClassName(effectiveClassName(it), lang), effectiveSection(it))
                 .let { cls -> "${AppI18n.studentDisplayName(it.fullName, it.fullNameBn, lang)} · $cls" }
         } ?: AppI18n.bi("Find the student first", "প্রথমে শিক্ষার্থী খুঁজুন", lang),
         onBack,
@@ -278,7 +282,10 @@ fun CertificatesScreen(
                             else -> AppI18n.bi("No matching students", "কোনো শিক্ষার্থী পাওয়া যায়নি", lang)
                         },
                     ) + matchingStudents.map { s ->
-                        val cls = formatClassLabel(AppI18n.trClassName(s.className, lang), s.section)
+                        val cls = formatClassLabel(
+                            AppI18n.trClassName(effectiveClassName(s), lang),
+                            effectiveSection(s),
+                        )
                         val left = if (s.status != "A") AppI18n.bi(" · left", " · ত্যাগ করেছে", lang) else ""
                         s.studentId to "${AppI18n.tr("Roll", lang)} #${AppI18n.fmtNum(s.rollNo, lang)} — ${AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang)} ($cls$left)"
                     },
@@ -335,7 +342,10 @@ fun CertificatesScreen(
                                     onOpen(
                                         docs.issue(
                                             type = type,
-                                            student = s,
+                                            student = s.copy(
+                                                className = effectiveClassName(s),
+                                                section = effectiveSection(s),
+                                            ),
                                             issueDate = issueDate,
                                             issuedBy = email,
                                             dateOfLeaving = dateOfLeaving.ifBlank { null }
@@ -408,7 +418,7 @@ fun CertificatesScreen(
                             Text(d.serialNo, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 AppI18n.studentDisplayName(d.studentName, d.studentNameBn, lang) +
-                                    "  ·  " + classLabelFor(d.classLabel, lang) +
+                                    "  ·  " + classLabelFor(d.classLabel, lang, classes, omitDeletedSection = d.type == DocumentType.TESTIMONIAL) +
                                     "  ·  " + d.type.labelFor(lang) +
                                     "  ·  " + AppI18n.fmtNum(d.issueDate, lang),
                                 style = MaterialTheme.typography.bodySmall,
@@ -485,11 +495,13 @@ fun CertificateScreen(
     docs: DocumentsRepository = remember { DocumentsRepository() },
     admin: AdminRepository = remember { AdminRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
+    attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     val scope = rememberCoroutineScope()
     val lang by AppI18n.lang.collectAsState()
     var d by remember { mutableStateOf<IssuedDocument?>(null) }
     var fallbackBnName by remember { mutableStateOf<String?>(null) }
+    var classes by remember { mutableStateOf<List<SchoolClass>>(emptyList()) }
     var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var schoolName by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -502,6 +514,7 @@ fun CertificateScreen(
             settings = it
             schoolName = it.instituteName
         }
+        classes = runCatching { attendance.listClasses() }.getOrDefault(emptyList())
         d = try {
             val loaded = docs.get(serialNo) ?: run { problem = "No certificate $serialNo."; null }
             if (loaded != null && loaded.studentNameBn.isNullOrBlank() && loaded.studentId.isNotBlank()) {
@@ -556,7 +569,12 @@ fun CertificateScreen(
                         ?.let { AppI18n.studentDisplayName(it, null, lang) } ?: "—"
                     val displayMother = doc.motherName?.takeIf { it.isNotBlank() }
                         ?.let { AppI18n.studentDisplayName(it, null, lang) } ?: "—"
-                    val displayClass = classLabelFor(doc.classLabel, lang)
+                    val displayClass = classLabelFor(
+                        doc.classLabel,
+                        lang,
+                        classes,
+                        omitDeletedSection = doc.type == DocumentType.TESTIMONIAL,
+                    )
                     val displayRoll = AppI18n.fmtNum(doc.rollNo, lang)
                     val displayConduct = conductLabelFor(doc.conduct, lang)
 
@@ -626,7 +644,7 @@ fun CertificateScreen(
                         }
                         printHtml(
                             "Certificate - ${doc.serialNo}",
-                            io.github.ocpabdurrahim.schooltrack.data.certificatePrintHtml(settings, effectiveDoc, lang),
+                            io.github.ocpabdurrahim.schooltrack.data.certificatePrintHtml(settings, effectiveDoc, lang, classes),
                             false,
                         )
                     }
