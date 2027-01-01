@@ -681,6 +681,30 @@ const PHRASES: Record<string, string> = {
   'Meeting': 'সভা',
   'Travel': 'ভ্রমণ',
   'Miscellaneous': 'বিবিধ',
+  'Assistant Head Teacher': 'সহকারী প্রধান শিক্ষক',
+  'Assistant Librarian': 'সহকারী গ্রন্থাগারিক',
+  'Librarian': 'গ্রন্থাগারিক',
+  'Office Assistant': 'অফিস সহকারী',
+  'Peon': 'অফিস সহায়ক',
+  'Night Guard': 'নৈশ প্রহরী',
+  'Cleaner': 'পরিচ্ছন্নতাকর্মী',
+  'President': 'সভাপতি',
+  'Vice President': 'সহ-সভাপতি',
+  'Member': 'সদস্য',
+  'Secretary': 'সম্পাদক',
+  'Guardian Member': 'অভিভাবক সদস্য',
+  'Teacher Representative': 'শিক্ষক প্রতিনিধি',
+  'Book Distribution Festival': 'বই বিতরণ উৎসব',
+  'Annual Sports': 'বার্ষিক ক্রীড়া প্রতিযোগিতা',
+  'Sports Day': 'ক্রীড়া দিবস',
+  'Cultural Programme': 'সাংস্কৃতিক অনুষ্ঠান',
+  'Prize Giving Ceremony': 'পুরস্কার বিতরণী অনুষ্ঠান',
+  'Parents Meeting': 'অভিভাবক সভা',
+  'Farewell': 'বিদায় অনুষ্ঠান',
+  'Freshers Reception': 'নবীনবরণ',
+  'Science Fair': 'বিজ্ঞান মেলা',
+  'Half Yearly': 'অর্ধবার্ষিক পরীক্ষা',
+  'Annual': 'বার্ষিক পরীক্ষা',
   Settled: 'পরিশোধিত',
   Unpaid: 'অপরিশোধিত',
   Partial: 'আংশিক',
@@ -799,14 +823,19 @@ const MONTHS_BN: Record<string, string> = {
 export function trExamName(examName: string, lang: Lang = currentLang): string {
   if (lang === 'en') return examName;
   return examName
-    .replace(/Half\s*Yearly\s*Exam/gi, 'অর্ধবার্ষিক পরীক্ষা')
-    .replace(/Annual\s*Exam/gi, 'বার্ষিক পরীক্ষা')
+    .replace(/Half[-\s]*Yearly(\s*(Exam|Examination))?/gi, 'অর্ধবার্ষিক পরীক্ষা')
+    .replace(/Annual(\s*(Exam|Examination))?/gi, 'বার্ষিক পরীক্ষা')
+    .replace(/Mid[-\s]*Term(\s*(Exam|Examination))?/gi, 'মধ্যবর্তী পরীক্ষা')
+    .replace(/Quarterly(\s*(Exam|Examination))?/gi, 'ত্রৈমাসিক পরীক্ষা')
+    .replace(/Semester(\s*(Exam|Examination))?/gi, 'সেমিস্টার পরীক্ষা')
+    .replace(/Class\s*Test/gi, 'শ্রেণি পরীক্ষা')
+    .replace(/Monthly(\s*(Exam|Examination|Test))?/gi, 'মাসিক পরীক্ষা')
     .replace(/Pre[-\s]*Test(\s*Exam)?/gi, 'প্রাক-নির্বাচনী পরীক্ষা')
     .replace(/Test\s*Exam/gi, 'নির্বাচনী পরীক্ষা')
     .replace(/Model\s*Test/gi, 'মডেল টেস্ট')
     .replace(/First\s*Terminal(\s*Exam)?/gi, '১ম সাময়িক পরীক্ষা')
     .replace(/Second\s*Terminal(\s*Exam)?/gi, '২য় সাময়িক পরীক্ষা')
-    .replace(/Final\s*Exam/gi, 'চূড়ান্ত পরীক্ষা')
+    .replace(/Final(\s*(Exam|Examination))?/gi, 'চূড়ান্ত পরীক্ষা')
     .replace(/\b(\d{4})\b/g, (y) => toBanglaDigits(y));
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LanguageToggle from '../components/LanguageToggle';
-import { bi, fmtNum, schoolAddressFor, schoolNameFor, subjectDisplayName, tr, trClassName, trExamName, useLang, type Lang } from '../i18n';
+import { bi, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayName, subjectDisplayName, tr, trClassName, trExamName, useLang, type Lang } from '../i18n';
 import PublicCarousel from './PublicCarousel';
 import PublicCourses from './PublicCourses';
 import PublicSignupForm from './PublicSignupForm';
@@ -134,7 +134,7 @@ function StaffCard({ m }: { m: PublicStaffMember }) {
         {m.nameBn ? (
           <div className="pub-staff-name-bn" lang="bn">{m.nameBn}</div>
         ) : null}
-        {m.designation ? <div className="pub-staff-role">{m.designation}</div> : null}
+        {m.designation ? <div className="pub-staff-role">{tr(m.designation, lang)}</div> : null}
         {m.subject ? <div className="pub-staff-subject">{subjectDisplayName(m.subject, lang)}</div> : null}
       </div>
     </div>
@@ -281,7 +281,7 @@ export default function PublicHome() {
               <DayBox iso={n.date} accent={n.pinned} />
               <div>
                 <div className="pub-item-top">
-                  <span className="pub-item-title">{n.title}</span>
+                  <span className="pub-item-title">{fmtNum(tr(n.title, lang), lang)}</span>
                   {n.pinned ? <span className="pub-tag">{bi('pinned', 'গুরুত্বপূর্ণ', lang)}</span> : null}
                 </div>
                 <div className="pub-item-sub">{longDate(n.date, lang)}</div>
@@ -333,7 +333,7 @@ export default function PublicHome() {
             <article className="pub-item" key={e.eventId}>
               <DayBox iso={e.date} accent />
               <div>
-                <div className="pub-item-title">{e.title}</div>
+                <div className="pub-item-title">{fmtNum(tr(e.title, lang), lang)}</div>
                 <div className="pub-item-sub">
                   {longDate(e.date, lang)}
                   {e.endDate && e.endDate !== e.date ? ` – ${longDate(e.endDate, lang)}` : ''}
@@ -351,7 +351,7 @@ export default function PublicHome() {
           <h2 className="pub-h2" id="pub-earlier">{bi('Earlier', 'পূর্বের অনুষ্ঠান', lang)}</h2>
           {past.map((e) => (
             <div className="pub-past" key={e.eventId}>
-              <span>{e.title}</span>
+              <span>{fmtNum(tr(e.title, lang), lang)}</span>
               <span>{longDate(e.date, lang)}</span>
             </div>
           ))}
@@ -519,8 +519,8 @@ export default function PublicHome() {
                 <div className="pub-person" key={`${m.name}-${i}`}>
                   <div className="pub-person-mark" aria-hidden="true">{initials(m.name)}</div>
                   <div>
-                    <div className="pub-person-name">{m.name}</div>
-                    {m.role ? <div className="pub-person-role">{m.role}</div> : null}
+                    <div className="pub-person-name">{studentDisplayName(m.name, lang)}</div>
+                    {m.role ? <div className="pub-person-role">{tr(m.role, lang)}</div> : null}
                   </div>
                 </div>
               ))}

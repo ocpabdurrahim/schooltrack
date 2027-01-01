@@ -245,14 +245,19 @@ object AppI18n {
     fun trExamName(examName: String, language: AppLang = _lang.value): String {
         if (language == AppLang.EN) return examName
         var s = examName
-            .replace(Regex("Half\\s*Yearly\\s*Exam", RegexOption.IGNORE_CASE), "অর্ধবার্ষিক পরীক্ষা")
-            .replace(Regex("Annual\\s*Exam", RegexOption.IGNORE_CASE), "বার্ষিক পরীক্ষা")
+            .replace(Regex("Half[-\\s]*Yearly(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "অর্ধবার্ষিক পরীক্ষা")
+            .replace(Regex("Annual(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "বার্ষিক পরীক্ষা")
+            .replace(Regex("Mid[-\\s]*Term(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "মধ্যবর্তী পরীক্ষা")
+            .replace(Regex("Quarterly(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "ত্রৈমাসিক পরীক্ষা")
+            .replace(Regex("Semester(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "সেমিস্টার পরীক্ষা")
+            .replace(Regex("Class\\s*Test", RegexOption.IGNORE_CASE), "শ্রেণি পরীক্ষা")
+            .replace(Regex("Monthly(\\s*(Exam|Examination|Test))?", RegexOption.IGNORE_CASE), "মাসিক পরীক্ষা")
             .replace(Regex("Pre[-\\s]*Test(?:\\s*Exam)?", RegexOption.IGNORE_CASE), "প্রাক-নির্বাচনী পরীক্ষা")
             .replace(Regex("Test\\s*Exam", RegexOption.IGNORE_CASE), "নির্বাচনী পরীক্ষা")
             .replace(Regex("Model\\s*Test", RegexOption.IGNORE_CASE), "মডেল টেস্ট")
             .replace(Regex("First\\s*Terminal(?:\\s*Exam)?", RegexOption.IGNORE_CASE), "১ম সাময়িক পরীক্ষা")
             .replace(Regex("Second\\s*Terminal(?:\\s*Exam)?", RegexOption.IGNORE_CASE), "২য় সাময়িক পরীক্ষা")
-            .replace(Regex("Final\\s*Exam", RegexOption.IGNORE_CASE), "চূড়ান্ত পরীক্ষা")
+            .replace(Regex("Final(\\s*(Exam|Examination))?", RegexOption.IGNORE_CASE), "চূড়ান্ত পরীক্ষা")
         s = s.replace(Regex("\\b(\\d{4})\\b")) { m -> toBanglaDigits(m.value) }
         return s
     }
@@ -561,6 +566,30 @@ object AppI18n {
         "Meeting" to "সভা",
         "Travel" to "ভ্রমণ",
         "Miscellaneous" to "বিবিধ",
+        "Assistant Head Teacher" to "সহকারী প্রধান শিক্ষক",
+        "Assistant Librarian" to "সহকারী গ্রন্থাগারিক",
+        "Librarian" to "গ্রন্থাগারিক",
+        "Office Assistant" to "অফিস সহকারী",
+        "Peon" to "অফিস সহায়ক",
+        "Night Guard" to "নৈশ প্রহরী",
+        "Cleaner" to "পরিচ্ছন্নতাকর্মী",
+        "President" to "সভাপতি",
+        "Vice President" to "সহ-সভাপতি",
+        "Member" to "সদস্য",
+        "Secretary" to "সম্পাদক",
+        "Guardian Member" to "অভিভাবক সদস্য",
+        "Teacher Representative" to "শিক্ষক প্রতিনিধি",
+        "Book Distribution Festival" to "বই বিতরণ উৎসব",
+        "Annual Sports" to "বার্ষিক ক্রীড়া প্রতিযোগিতা",
+        "Sports Day" to "ক্রীড়া দিবস",
+        "Cultural Programme" to "সাংস্কৃতিক অনুষ্ঠান",
+        "Prize Giving Ceremony" to "পুরস্কার বিতরণী অনুষ্ঠান",
+        "Parents Meeting" to "অভিভাবক সভা",
+        "Farewell" to "বিদায় অনুষ্ঠান",
+        "Freshers Reception" to "নবীনবরণ",
+        "Science Fair" to "বিজ্ঞান মেলা",
+        "Half Yearly" to "অর্ধবার্ষিক পরীক্ষা",
+        "Annual" to "বার্ষিক পরীক্ষা",
         "What is still owed for the session" to "এই শিক্ষাবর্ষের বকেয়া হিসাব",
         "What each class is charged, and how often" to "প্রতি শ্রেণির নির্ধারিত ফি ও মেয়াদ",
         "Offline mode — changes save locally" to "অফলাইন মোড — তথ্য ফোনে সংরক্ষিত হচ্ছে",
