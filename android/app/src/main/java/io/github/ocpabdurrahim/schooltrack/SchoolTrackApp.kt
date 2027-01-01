@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.OfflineSync
 import io.github.ocpabdurrahim.schooltrack.update.AppUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +27,7 @@ class SchoolTrackApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppI18n.init(this)
         OfflineSync.init(this, scope)
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {

@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.SchoolTrackApp
 import io.github.ocpabdurrahim.schooltrack.data.Access
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.update.UpdateState
 import io.github.ocpabdurrahim.schooltrack.data.Schools
 import io.github.ocpabdurrahim.schooltrack.data.JoinRequest
@@ -174,6 +175,7 @@ fun HomeScreen(
     val staff = access is Access.Staff
 
     val groups = menuFor(access)
+    val lang by AppI18n.lang.collectAsState()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -234,7 +236,7 @@ fun HomeScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val sub = listOfNotNull(
-                            session.trim().takeIf { it.isNotEmpty() }?.let { "Session $it" },
+                            session.trim().takeIf { it.isNotEmpty() }?.let { AppI18n.tr("Session $it", lang) },
                             who.takeIf { it.isNotEmpty() },
                         ).joinToString(" · ")
                         if (sub.isNotEmpty()) {
@@ -283,16 +285,16 @@ fun HomeScreen(
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         if (staff) {
                             DropdownMenuItem(
-                                text = { Text("My profile") },
+                                text = { Text(AppI18n.bi("My profile", "আমার প্রোফাইল", lang)) },
                                 onClick = { menuOpen = false; onOpen(Screen.Profile) },
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("App update") },
+                            text = { Text(AppI18n.bi("App update", "অ্যাপ আপডেট", lang)) },
                             onClick = { menuOpen = false; onOpen(Screen.Updates) },
                         )
                         DropdownMenuItem(
-                            text = { Text("Sign out") },
+                            text = { Text(AppI18n.tr("Sign out", lang)) },
                             onClick = { menuOpen = false; onSignOut() },
                         )
                     }
@@ -755,15 +757,20 @@ private fun SchoolFigures(
 ) {
     // A refused count is left out of the row completely; it is not a zero.
     val figures = buildList {
-        stats?.students?.let { add(Figure("STUDENTS", it.toString(), "on the roll", onOpenStudents)) }
-        stats?.staff?.let { add(Figure("STAFF", it.toString(), "teaching and office", onOpenStaff)) }
-        stats?.classes?.let { add(Figure("SECTIONS", it.toString(), "classes and sections", onOpenClasses)) }
+        val figLang = AppI18n.current()
+        stats?.students?.let { add(Figure(AppI18n.tr("Students", figLang).uppercase(), AppI18n.fmtNum(it, figLang), AppI18n.bi("on the roll", "তালিকাভুক্ত", figLang), onOpenStudents)) }
+        stats?.staff?.let { add(Figure(AppI18n.tr("Staff", figLang).uppercase(), AppI18n.fmtNum(it, figLang), AppI18n.bi("teaching and office", "শিক্ষক ও কর্মচারী", figLang), onOpenStaff)) }
+        stats?.classes?.let { add(Figure(AppI18n.bi("SECTIONS", "শাখা", figLang), AppI18n.fmtNum(it, figLang), AppI18n.tr("Classes and sections", figLang), onOpenClasses)) }
         cash?.let {
             add(
                 Figure(
-                    "TODAY'S FEES",
-                    money(it.collectedToday),
-                    "${it.receipts} receipt${if (it.receipts == 1) "" else "s"} this month",
+                    AppI18n.bi("TODAY'S FEES", "আজকের আদায়", figLang),
+                    AppI18n.fmtNum(money(it.collectedToday), figLang),
+                    AppI18n.bi(
+                        "${it.receipts} receipt${if (it.receipts == 1) "" else "s"} this month",
+                        "এই মাসে ${AppI18n.fmtNum(it.receipts, figLang)}টি রসিদ",
+                        figLang,
+                    ),
                     onOpenReceipts,
                 ),
             )
@@ -771,7 +778,7 @@ private fun SchoolFigures(
     }
     if (figures.isEmpty()) return
 
-    SectionCard("THE SCHOOL") {
+    SectionCard(AppI18n.bi("THE SCHOOL", "বিদ্যালয়", AppI18n.current())) {
         figures.chunked(2).forEach { row ->
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -1033,6 +1040,7 @@ private fun MenuSheet(
     onPick: (Screen) -> Unit,
 ) {
     var open by remember { mutableStateOf<String?>(null) }
+    val lang by AppI18n.lang.collectAsState()
 
     ModalDrawerSheet(drawerContainerColor = Color.White) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 14.dp)) {
@@ -1055,7 +1063,7 @@ private fun MenuSheet(
                     )
                     val meta = listOfNotNull(
                         school.takeIf { it.isNotEmpty() },
-                        session.trim().takeIf { it.isNotEmpty() }?.let { "Session $it" },
+                        session.trim().takeIf { it.isNotEmpty() }?.let { AppI18n.tr("Session $it", lang) },
                     ).joinToString(" · ")
                     if (meta.isNotEmpty()) {
                         Text(meta, style = MaterialTheme.typography.bodySmall, color = Muted)
@@ -1075,7 +1083,7 @@ private fun MenuSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        group.label,
+                        AppI18n.tr(group.label, lang),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isOpen) GreenDeep else Ink,
@@ -1092,9 +1100,9 @@ private fun MenuSheet(
                                 .clickable { onPick(item.screen) }
                                 .padding(start = 34.dp, end = 20.dp, top = 9.dp, bottom = 9.dp),
                         ) {
-                            Text(item.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(AppI18n.tr(item.label, lang), style = MaterialTheme.typography.bodyMedium)
                             item.hint?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = Muted)
+                                Text(AppI18n.tr(it, lang), style = MaterialTheme.typography.bodySmall, color = Muted)
                             }
                         }
                     }

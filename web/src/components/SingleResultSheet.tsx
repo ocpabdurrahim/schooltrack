@@ -2,6 +2,17 @@ import { Fragment } from 'react';
 import { shortPart, signed } from '../data/progress';
 import { gpaText } from '../data/grading';
 import type { PublicPaper, PublicResult, PublicSubject } from '../data/publicsite';
+import {
+  bi,
+  fmtNum,
+  subjectDisplayName,
+  tr,
+  trClassName,
+  trExamName,
+  trPart,
+  useLang,
+  type Lang,
+} from '../i18n';
 
 export type SingleResultSheetProps = {
   schoolName?: string;
@@ -45,8 +56,8 @@ const bdC = { ...bd, textAlign: 'center' } as const;
 const bdExamL = { ...bdC, borderLeft: '2.5px solid #000' } as const;
 const bdExamR = { ...bdC, borderRight: '2.5px solid #000' } as const;
 
-const num = (n: number | null | undefined) =>
-  n === null || n === undefined ? '—' : String(n);
+const num = (n: number | null | undefined, lang: Lang) =>
+  n === null || n === undefined ? '—' : fmtNum(n, lang);
 
 const PART_ORDER = ['MCQ', 'CQ', 'PRACTICAL', 'WRITTEN'];
 const partRank = (label: string): number => {
@@ -59,11 +70,11 @@ function mergeLabels(a: readonly string[], b: readonly string[]): string[] {
   return [...seen].sort((x, y) => partRank(x) - partRank(y) || x.localeCompare(y));
 }
 
-function changeNode(n: number | null) {
+function changeNode(n: number | null, lang: Lang) {
   if (n === null) return <span style={{ color: 'var(--muted)' }}>—</span>;
-  if (n > 0) return <span style={{ color: '#0a730a', fontWeight: 700 }}>&#9650; +{n}</span>;
-  if (n < 0) return <span style={{ color: '#c00000', fontWeight: 700 }}>&#9660; {n}</span>;
-  return <span style={{ color: '#666' }}>0</span>;
+  if (n > 0) return <span style={{ color: '#0a730a', fontWeight: 700 }}>&#9650; +{fmtNum(n, lang)}</span>;
+  if (n < 0) return <span style={{ color: '#c00000', fontWeight: 700 }}>&#9660; {fmtNum(n, lang)}</span>;
+  return <span style={{ color: '#666' }}>{fmtNum(0, lang)}</span>;
 }
 
 const subjectKey = (s: PublicSubject) => s.subjectId || s.name.trim().toLowerCase();
@@ -96,6 +107,7 @@ export default function SingleResultSheet({
   failed,
   earlier,
 }: SingleResultSheetProps) {
+  const lang = useLang();
   const showGroup = Boolean(student.groupName);
   const showReg = Boolean(student.regNo);
   const showFather = Boolean(student.fatherName);
@@ -109,21 +121,40 @@ export default function SingleResultSheet({
     </>
   );
 
+  const classLabelText = student.classLabel.includes(' - ')
+    ? student.classLabel
+        .split(' - ')
+        .map((part, i) => (i === 0 ? trClassName(part, lang) : part))
+        .join(' - ')
+    : trClassName(student.classLabel, lang);
+
   const bioRows: [string, string | number | undefined, string, string | number | undefined][] = [
-    ['Name', student.fullName, 'Roll', student.rollNo],
-    ['Class', student.classLabel, showGroup ? 'Group' : 'Reg No', showGroup ? student.groupName : (showReg ? student.regNo : '—')],
+    [tr('Name', lang), student.fullName, tr('Roll', lang), fmtNum(student.rollNo, lang)],
+    [
+      tr('Class', lang),
+      classLabelText,
+      showGroup ? tr('Group', lang) : tr('Reg No', lang),
+      showGroup ? (student.groupName ? tr(student.groupName, lang) : '—') : (showReg ? fmtNum(student.regNo, lang) : '—'),
+    ],
   ];
   if (showGroup && (showReg || showFather)) {
-    bioRows.push(['Reg No', student.regNo, 'Father', student.fatherName]);
+    bioRows.push([tr('Reg No', lang), fmtNum(student.regNo, lang), tr('Father', lang), student.fatherName]);
   } else if (!showGroup && showFather) {
-    bioRows.push(['Father', student.fatherName, '', '']);
+    bioRows.push([tr('Father', lang), student.fatherName, '', '']);
   }
 
   const posText = summary.position !== null
-    ? (summary.outOf && summary.outOf > 0 ? `${summary.position} of ${summary.outOf}` : String(summary.position))
+    ? (summary.outOf && summary.outOf > 0
+      ? bi(`${summary.position} of ${summary.outOf}`, `${fmtNum(summary.outOf, lang)} জনের মধ্যে ${fmtNum(summary.position, lang)}`, lang)
+      : fmtNum(summary.position, lang))
     : '—';
-  const resultText = summary.resultLabel
+  const rawResultText = summary.resultLabel
     ?? (incomplete ? '—' : failed.length ? 'Failed' : 'Passed');
+  const isFailed = rawResultText === 'Failed' || rawResultText === 'FAIL';
+  const isPassed = rawResultText === 'Passed' || rawResultText === 'PASS';
+  const resultText = rawResultText === '—'
+    ? '—'
+    : (isFailed ? bi('Failed', 'অকৃতকার্য', lang) : isPassed ? bi('Passed', 'উত্তীর্ণ', lang) : tr(rawResultText, lang));
 
   const labels = earlier
     ? mergeLabels(earlier.partLabels ?? [], partLabels)
@@ -160,18 +191,27 @@ export default function SingleResultSheet({
     ? hasHigh(earlier.subjects) || hasHigh(subjects)
     : hasHigh(subjects);
 
-  const earlierLabel = earlier ? `${earlier.examName} ${earlier.examYear}` : '';
+  const earlierLabel = earlier ? trExamName(`${earlier.examName} ${earlier.examYear}`, lang) : '';
+  const displayExamLabel = trExamName(examLabel, lang);
   const earlierPosText = earlier && earlier.position !== null
-    ? (earlier.outOf > 0 ? `${earlier.position} of ${earlier.outOf}` : String(earlier.position))
+    ? (earlier.outOf > 0
+      ? bi(`${earlier.position} of ${earlier.outOf}`, `${fmtNum(earlier.outOf, lang)} জনের মধ্যে ${fmtNum(earlier.position, lang)}`, lang)
+      : fmtNum(earlier.position, lang))
     : '—';
-  const earlierResultText = earlier
+  const rawEarlierResult = earlier
     ? (earlier.resultLabel ?? (earlier.incomplete ? '—' : earlier.failed.length ? 'Failed' : 'Passed'))
     : '—';
+  const earlierFailed = rawEarlierResult === 'Failed' || rawEarlierResult === 'FAIL';
+  const earlierPassed = rawEarlierResult === 'Passed' || rawEarlierResult === 'PASS';
+  const earlierResultText = rawEarlierResult === '—'
+    ? '—'
+    : (earlierFailed ? bi('Failed', 'অকৃতকার্য', lang) : earlierPassed ? bi('Passed', 'উত্তীর্ণ', lang) : tr(rawEarlierResult, lang));
   const gpaChange = earlier && earlier.gpa !== null && summary.gpa !== null && !earlier.incomplete && !incomplete
     ? summary.gpa - earlier.gpa
     : null;
 
   const sideSpan = (showHigh ? 1 : 0) + labels.length + 2;
+  const displayTitle = earlier ? tr('Progress Report', lang) : tr(title, lang);
 
   return (
     <div className="print-sheet prog-box">
@@ -179,21 +219,21 @@ export default function SingleResultSheet({
         textAlign: 'center', borderBottom: '1px solid #000', paddingBottom: 8,
       }}>
         <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.25 }}>
-          {schoolName || 'School'}
+          {schoolName || tr('School', lang)}
         </div>
         {(schoolAddress || schoolEiin) && (
           <div style={{ fontSize: 12.5, marginTop: 2 }}>
-            {[schoolAddress, schoolEiin ? `EIIN: ${schoolEiin}` : ''].filter(Boolean).join(' · ')}
+            {[schoolAddress, schoolEiin ? `EIIN: ${fmtNum(schoolEiin, lang)}` : ''].filter(Boolean).join(' · ')}
           </div>
         )}
         {sessionLabel && (
-          <div style={{ fontSize: 12.5, marginTop: 2 }}>Session: {sessionLabel}</div>
+          <div style={{ fontSize: 12.5, marginTop: 2 }}>{tr(`Session ${sessionLabel}`, lang)}</div>
         )}
         <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: 1, marginTop: 6 }}>
-          {earlier ? 'PROGRESS REPORT' : title}
+          {displayTitle}
         </div>
         <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>
-          {earlier ? `${earlierLabel} vs ${examLabel}` : examLabel}
+          {earlier ? `${earlierLabel} ${bi('vs', 'বনাম', lang)} ${displayExamLabel}` : displayExamLabel}
         </div>
       </div>
 
@@ -214,28 +254,28 @@ export default function SingleResultSheet({
         }}>
           <thead>
             <tr>
-              <th rowSpan={2} style={bd}>Subject</th>
-              {showFull && <th rowSpan={2} style={bdC}>Full</th>}
+              <th rowSpan={2} style={bd}>{tr('Subject', lang)}</th>
+              {showFull && <th rowSpan={2} style={bdC}>{bi('Full', 'পূর্ণমান', lang)}</th>}
               <th colSpan={sideSpan} style={bdExamR}>{earlierLabel}</th>
-              <th colSpan={sideSpan} style={bdExamL}>{examLabel}</th>
-              <th rowSpan={2} style={bdC}>Change</th>
+              <th colSpan={sideSpan} style={bdExamL}>{displayExamLabel}</th>
+              <th rowSpan={2} style={bdC}>{tr('Change', lang)}</th>
             </tr>
             <tr>
               {[0, 1].map((side) => (
                 <Fragment key={side}>
                   {showHigh && (
-                    <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">High</th>
+                    <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">{tr('Highest', lang)}</th>
                   )}
                   {labels.map((l, i) => (
                     <th
                       key={`${side}-${l}`}
                       style={!showHigh && i === 0 && side === 1 ? bdExamL : bdC}
                     >
-                      {shortPart(l)}
+                      {lang === 'bn' ? trPart(l, lang) : shortPart(l)}
                     </th>
                   ))}
-                  <th style={!showHigh && labels.length === 0 && side === 1 ? bdExamL : bdC}>Total</th>
-                  <th style={side === 0 ? bdExamR : bdC}>Grade</th>
+                  <th style={!showHigh && labels.length === 0 && side === 1 ? bdExamL : bdC}>{tr('Total', lang)}</th>
+                  <th style={side === 0 ? bdExamR : bdC}>{tr('Grade', lang)}</th>
                 </Fragment>
               ))}
             </tr>
@@ -243,7 +283,8 @@ export default function SingleResultSheet({
           <tbody>
             {pairedSubjects.map(({ key, before, after }) => {
               const rep = after ?? before!;
-              const nameLabel = `${rep.name}${rep.isOptional ? ' (4th)' : ''}`;
+              const optTag = rep.isOptional ? ` (${bi('4th', '৪র্থ', lang)})` : '';
+              const nameLabel = `${subjectDisplayName(rep.name, lang)}${optTag}`;
               const bPapers = before?.papers ?? [];
               const aPapers = after?.papers ?? [];
               const paperNames: string[] = [];
@@ -256,15 +297,15 @@ export default function SingleResultSheet({
 
               const renderSideTotal = (sub: PublicSubject | undefined, tot: number | null) => {
                 if (!sub) return '—';
-                if (sub.absent) return <span style={{ color: 'var(--bad)' }}>Absent</span>;
+                if (sub.absent) return <span style={{ color: 'var(--bad)' }}>{tr('Absent', lang)}</span>;
                 return (
                   <>
                     {!labels.length && sub.paperMarks && sub.paperMarks.length > 1 && (
                       <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                        {sub.paperMarks.map((m) => (m === null ? '—' : m)).join(' + ')}
+                        {sub.paperMarks.map((m) => (m === null ? '—' : fmtNum(m, lang))).join(' + ')}
                       </div>
                     )}
-                    <div>{num(tot)}</div>
+                    <div>{num(tot, lang)}</div>
                   </>
                 );
               };
@@ -279,15 +320,15 @@ export default function SingleResultSheet({
                   const full = pa?.fullMarks ?? pb?.fullMarks;
                   return (
                     <tr key={`${key}-${pName}`}>
-                      <td style={bd}>{pName}</td>
-                      {showFull && <td style={bdC}>{num(full)}</td>}
+                      <td style={bd}>{subjectDisplayName(pName, lang)}</td>
+                      {showFull && <td style={bdC}>{num(full, lang)}</td>}
 
-                      {showHigh && <td style={bdC}>{num(pb?.highest)}</td>}
+                      {showHigh && <td style={bdC}>{num(pb?.highest, lang)}</td>}
                       {labels.length > 0 && (
                         pb?.hasParts ? (
-                          labels.map((l) => <td key={`b-${l}`} style={bdC}>{num(pb.parts?.[l])}</td>)
+                          labels.map((l) => <td key={`b-${l}`} style={bdC}>{num(pb.parts?.[l], lang)}</td>)
                         ) : (
-                          <td colSpan={labels.length} style={bdC}>{num(pb?.marks)}</td>
+                          <td colSpan={labels.length} style={bdC}>{num(pb?.marks, lang)}</td>
                         )
                       )}
                       {pIdx === 0 && (
@@ -302,17 +343,17 @@ export default function SingleResultSheet({
                         </>
                       )}
 
-                      {showHigh && <td style={bdExamL}>{num(pa?.highest)}</td>}
+                      {showHigh && <td style={bdExamL}>{num(pa?.highest, lang)}</td>}
                       {labels.length > 0 && (
                         pa?.hasParts ? (
                           labels.map((l, i) => (
                             <td key={`a-${l}`} style={!showHigh && i === 0 ? bdExamL : bdC}>
-                              {num(pa.parts?.[l])}
+                              {num(pa.parts?.[l], lang)}
                             </td>
                           ))
                         ) : (
                           <td colSpan={labels.length} style={!showHigh ? bdExamL : bdC}>
-                            {num(pa?.marks)}
+                            {num(pa?.marks, lang)}
                           </td>
                         )
                       )}
@@ -330,7 +371,7 @@ export default function SingleResultSheet({
                           >
                             {after?.letter || '—'}
                           </td>
-                          <td rowSpan={rowSpan} style={bdC}>{changeNode(diffVal)}</td>
+                          <td rowSpan={rowSpan} style={bdC}>{changeNode(diffVal, lang)}</td>
                         </>
                       )}
                     </tr>
@@ -341,21 +382,21 @@ export default function SingleResultSheet({
               return (
                 <tr key={key}>
                   <td style={bd}>{nameLabel}</td>
-                  {showFull && <td style={bdC}>{num(after?.fullMarks ?? before?.fullMarks)}</td>}
+                  {showFull && <td style={bdC}>{num(after?.fullMarks ?? before?.fullMarks, lang)}</td>}
 
-                  {showHigh && <td style={bdC}>{num(before?.highest)}</td>}
+                  {showHigh && <td style={bdC}>{num(before?.highest, lang)}</td>}
                   {labels.map((l) => (
-                    <td key={`b-${l}`} style={bdC}>{num(before?.parts?.[l])}</td>
+                    <td key={`b-${l}`} style={bdC}>{num(before?.parts?.[l], lang)}</td>
                   ))}
                   <td style={bdC}>{renderSideTotal(before, bTot)}</td>
                   <td style={{ ...bdExamR, color: before?.letter === 'F' ? 'var(--bad)' : undefined }}>
                     {before?.letter || '—'}
                   </td>
 
-                  {showHigh && <td style={bdExamL}>{num(after?.highest)}</td>}
+                  {showHigh && <td style={bdExamL}>{num(after?.highest, lang)}</td>}
                   {labels.map((l, i) => (
                     <td key={`a-${l}`} style={!showHigh && i === 0 ? bdExamL : bdC}>
-                      {num(after?.parts?.[l])}
+                      {num(after?.parts?.[l], lang)}
                     </td>
                   ))}
                   <td style={!showHigh && labels.length === 0 ? bdExamL : bdC}>
@@ -364,7 +405,7 @@ export default function SingleResultSheet({
                   <td style={{ ...bdC, color: after?.letter === 'F' ? 'var(--bad)' : undefined }}>
                     {after?.letter || '—'}
                   </td>
-                  <td style={bdC}>{changeNode(diffVal)}</td>
+                  <td style={bdC}>{changeNode(diffVal, lang)}</td>
                 </tr>
               );
             })}
@@ -376,22 +417,22 @@ export default function SingleResultSheet({
         }}>
           <thead>
             <tr>
-              <th style={bd}>Subject</th>
-              {showFull && <th style={bdC}>Full</th>}
-              {showHigh && <th style={bdC} title="Highest marks in section">High</th>}
+              <th style={bd}>{tr('Subject', lang)}</th>
+              {showFull && <th style={bdC}>{bi('Full', 'পূর্ণমান', lang)}</th>}
+              {showHigh && <th style={bdC} title="Highest marks in section">{tr('Highest', lang)}</th>}
               {labels.map((l) => (
-                <th key={l} style={bdC}>{shortPart(l)}</th>
+                <th key={l} style={bdC}>{lang === 'bn' ? trPart(l, lang) : shortPart(l)}</th>
               ))}
-              <th style={bdC}>Total</th>
-              <th style={bdC}>Grade</th>
+              <th style={bdC}>{tr('Total', lang)}</th>
+              <th style={bdC}>{tr('Grade', lang)}</th>
             </tr>
           </thead>
           <tbody>
             {subjects.map((s, idx) => {
-              const nameLabel = `${s.name}${s.isOptional ? ' (4th)' : ''}`;
+              const nameLabel = `${subjectDisplayName(s.name, lang)}${s.isOptional ? ` (${bi('4th', '৪র্থ', lang)})` : ''}`;
               const totalCell = s.absent
-                ? <span style={{ color: 'var(--bad)' }}>Absent</span>
-                : num(s.marks);
+                ? <span style={{ color: 'var(--bad)' }}>{tr('Absent', lang)}</span>
+                : num(s.marks, lang);
               const gradeStyle = {
                 ...bdC,
                 color: s.letter === 'F' ? 'var(--bad)' : undefined,
@@ -401,16 +442,16 @@ export default function SingleResultSheet({
                 const rowSpan = s.papers.length;
                 return s.papers.map((paper, pIdx) => (
                   <tr key={`${idx}-${paper.paperName}`}>
-                    <td style={bd}>{paper.paperName}</td>
-                    {showFull && <td style={bdC}>{paper.fullMarks}</td>}
-                    {showHigh && <td style={bdC}>{num(paper.highest)}</td>}
+                    <td style={bd}>{subjectDisplayName(paper.paperName, lang)}</td>
+                    {showFull && <td style={bdC}>{num(paper.fullMarks, lang)}</td>}
+                    {showHigh && <td style={bdC}>{num(paper.highest, lang)}</td>}
                     {labels.length > 0 && (
                       paper.hasParts ? (
                         labels.map((l) => (
-                          <td key={l} style={bdC}>{num(paper.parts?.[l])}</td>
+                          <td key={l} style={bdC}>{num(paper.parts?.[l], lang)}</td>
                         ))
                       ) : (
-                        <td colSpan={labels.length} style={bdC}>{num(paper.marks)}</td>
+                        <td colSpan={labels.length} style={bdC}>{num(paper.marks, lang)}</td>
                       )
                     )}
                     {pIdx === 0 && (
@@ -418,7 +459,7 @@ export default function SingleResultSheet({
                         <td rowSpan={rowSpan} style={bdC}>
                           {!labels.length && s.paperMarks && s.paperMarks.length > 1 && (
                             <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                              {s.paperMarks.map((m) => (m === null ? '—' : m)).join(' + ')}
+                              {s.paperMarks.map((m) => (m === null ? '—' : fmtNum(m, lang))).join(' + ')}
                             </div>
                           )}
                           <div>{totalCell}</div>
@@ -433,15 +474,15 @@ export default function SingleResultSheet({
               return (
                 <tr key={idx}>
                   <td style={bd}>{nameLabel}</td>
-                  {showFull && <td style={bdC}>{num(s.fullMarks)}</td>}
-                  {showHigh && <td style={bdC}>{num(s.highest)}</td>}
+                  {showFull && <td style={bdC}>{num(s.fullMarks, lang)}</td>}
+                  {showHigh && <td style={bdC}>{num(s.highest, lang)}</td>}
                   {labels.map((l) => (
-                    <td key={l} style={bdC}>{num(s.parts?.[l])}</td>
+                    <td key={l} style={bdC}>{num(s.parts?.[l], lang)}</td>
                   ))}
                   <td style={bdC}>
                     {s.paperMarks && s.paperMarks.length > 1 && (
                       <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                        {s.paperMarks.map((m) => (m === null ? '—' : m)).join(' + ')}
+                        {s.paperMarks.map((m) => (m === null ? '—' : fmtNum(m, lang))).join(' + ')}
                       </div>
                     )}
                     <div>{totalCell}</div>
@@ -453,7 +494,7 @@ export default function SingleResultSheet({
             {subjects.length === 0 && (
               <tr>
                 <td colSpan={3 + (showFull ? 1 : 0) + (showHigh ? 1 : 0) + labels.length} style={{ ...bdC, color: 'var(--muted)' }}>
-                  No subject marks recorded yet.
+                  {bi('No subject marks recorded yet.', 'এখনো কোনো বিষয়ের নম্বর এন্ট্রি করা হয়নি।', lang)}
                 </td>
               </tr>
             )}
@@ -466,14 +507,14 @@ export default function SingleResultSheet({
       }}>
         <thead>
           <tr>
-            <th style={bd}>Exam</th>
-            <th style={bdC}>Total Marks</th>
-            <th style={bdC}>GPA</th>
-            <th style={bdC}>Grade</th>
-            <th style={bdC}>Position</th>
-            <th style={bdC}>Result</th>
+            <th style={bd}>{tr('Exam', lang)}</th>
+            <th style={bdC}>{tr('Total Marks', lang)}</th>
+            <th style={bdC}>{tr('GPA', lang)}</th>
+            <th style={bdC}>{tr('Grade', lang)}</th>
+            <th style={bdC}>{tr('Position', lang)}</th>
+            <th style={bdC}>{tr('Result', lang)}</th>
             {summary.attendancePercent !== undefined && summary.attendancePercent !== null && (
-              <th style={bdC}>Attendance</th>
+              <th style={bdC}>{tr('Attendance', lang)}</th>
             )}
           </tr>
         </thead>
@@ -483,7 +524,9 @@ export default function SingleResultSheet({
               <td style={bd}>{earlierLabel}</td>
               <td style={bdC}>
                 {earlier.total !== null
-                  ? (earlier.fullMarks ? `${earlier.total} / ${earlier.fullMarks}` : earlier.total)
+                  ? (earlier.fullMarks
+                    ? `${fmtNum(earlier.total, lang)} / ${fmtNum(earlier.fullMarks, lang)}`
+                    : fmtNum(earlier.total, lang))
                   : '—'}
               </td>
               <td style={bdC}>{gpaText(earlier.gpa)}</td>
@@ -493,9 +536,9 @@ export default function SingleResultSheet({
               <td style={bdC}>{earlierPosText}</td>
               <td style={{
                 ...bdC,
-                color: earlierResultText === 'Failed'
+                color: earlierFailed
                   ? 'var(--bad)'
-                  : earlierResultText === 'Passed' ? 'var(--accent)' : undefined,
+                  : earlierPassed ? 'var(--accent)' : undefined,
               }}>
                 {earlierResultText}
               </td>
@@ -505,10 +548,12 @@ export default function SingleResultSheet({
             </tr>
           )}
           <tr>
-            <td style={bd}>{examLabel}</td>
+            <td style={bd}>{displayExamLabel}</td>
             <td style={bdC}>
               {summary.total !== null
-                ? (summary.fullMarks ? `${summary.total} / ${summary.fullMarks}` : summary.total)
+                ? (summary.fullMarks
+                  ? `${fmtNum(summary.total, lang)} / ${fmtNum(summary.fullMarks, lang)}`
+                  : fmtNum(summary.total, lang))
                 : '—'}
             </td>
             <td style={bdC}>{gpaText(summary.gpa)}</td>
@@ -518,12 +563,12 @@ export default function SingleResultSheet({
             <td style={bdC}>{posText}</td>
             <td style={{
               ...bdC,
-              color: resultText === 'Failed' ? 'var(--bad)' : resultText === 'Passed' ? 'var(--accent)' : undefined,
+              color: isFailed ? 'var(--bad)' : isPassed ? 'var(--accent)' : undefined,
             }}>
               {resultText}
             </td>
             {summary.attendancePercent !== undefined && summary.attendancePercent !== null && (
-              <td style={bdC}>{summary.attendancePercent}%</td>
+              <td style={bdC}>{fmtNum(summary.attendancePercent, lang)}%</td>
             )}
           </tr>
         </tbody>
@@ -535,28 +580,28 @@ export default function SingleResultSheet({
         }}>
           <thead>
             <tr>
-              <th style={bdC}>Total Marked Days</th>
-              <th style={bdC}>Total Present</th>
-              <th style={bdC}>Presence %</th>
-              <th style={bdC}>Total Absent</th>
-              <th style={bdC}>Absence %</th>
+              <th style={bdC}>{tr('Total Days', lang)}</th>
+              <th style={bdC}>{tr('Present', lang)}</th>
+              <th style={bdC}>{tr('Presence %', lang)}</th>
+              <th style={bdC}>{tr('Absent', lang)}</th>
+              <th style={bdC}>{tr('Absence %', lang)}</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td style={bdC}>{summary.attendanceMarked}</td>
-              <td style={{ ...bdC, color: '#0a730a' }}>{summary.attendancePresent ?? 0}</td>
+              <td style={bdC}>{fmtNum(summary.attendanceMarked, lang)}</td>
+              <td style={{ ...bdC, color: '#0a730a' }}>{fmtNum(summary.attendancePresent ?? 0, lang)}</td>
               <td style={{ ...bdC, color: '#0a730a' }}>
                 {summary.attendancePercent !== undefined && summary.attendancePercent !== null
-                  ? `${summary.attendancePercent}%`
+                  ? `${fmtNum(summary.attendancePercent, lang)}%`
                   : '—'}
               </td>
               <td style={{ ...bdC, color: (summary.attendanceAbsent ?? 0) > 0 ? '#c00000' : undefined }}>
-                {summary.attendanceAbsent ?? 0}
+                {fmtNum(summary.attendanceAbsent ?? 0, lang)}
               </td>
               <td style={{ ...bdC, color: (summary.attendanceAbsent ?? 0) > 0 ? '#c00000' : undefined }}>
                 {summary.attendanceAbsentPercent !== undefined && summary.attendanceAbsentPercent !== null
-                  ? `${summary.attendanceAbsentPercent}%`
+                  ? `${fmtNum(summary.attendanceAbsentPercent, lang)}%`
                   : '—'}
               </td>
             </tr>
@@ -585,19 +630,27 @@ export default function SingleResultSheet({
 
       {incomplete && (
         <p className="pr-foot" style={{ color: 'var(--muted)', marginBottom: 0, marginTop: 10, fontSize: 12.5 }}>
-          Not every mark for this exam has been entered yet, so the total and the grade are not final.
+          {bi(
+            'Not every mark for this exam has been entered yet, so the total and the grade are not final.',
+            'এই পরীক্ষার সব বিষয়ের নম্বর এখনো এন্ট্রি হয়নি, তাই মোট নম্বর ও গ্রেড চূড়ান্ত নয়।',
+            lang,
+          )}
         </p>
       )}
       {failed.length > 0 && (
         <p className="pr-foot" style={{ color: 'var(--bad)', marginBottom: 0, marginTop: 8, fontSize: 12.5 }}>
-          Did not pass: {failed.join(', ')}
+          {bi('Did not pass:', 'অকৃতকার্য বিষয়:', lang)} {failed.map((f) => subjectDisplayName(f, lang)).join(', ')}
         </p>
       )}
 
       <div className="pr-sign" style={{
         display: 'flex', justifyContent: 'space-between', marginTop: 32, fontSize: 13, fontWeight: 700,
       }}>
-        {['Guardian', 'Class Teacher', headTeacher || 'Head Teacher'].map((who) => (
+        {[
+          tr('Guardian', lang),
+          tr('Class Teacher', lang),
+          headTeacher || bi('Head Teacher', 'প্রধান শিক্ষক', lang),
+        ].map((who) => (
           <div key={who} style={{
             borderTop: '1px solid #000', paddingTop: 4, width: 180, textAlign: 'center',
           }}>

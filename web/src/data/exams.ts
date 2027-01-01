@@ -72,6 +72,7 @@ export type Exam = {
 export type Subject = {
   subjectId: string;
   subjectName: string;
+  subjectNameBn?: string;
   subjectCode?: string;
   classNames: string[];    // which classes sit this subject
   fullMarks: number;
@@ -237,6 +238,7 @@ export async function saveSubject(s: Omit<Subject, 'subjectId'> & { subjectId?: 
     doc(school(), 'subjects', subjectId),
     stamp({
       subjectName: s.subjectName.trim(),
+      subjectNameBn: s.subjectNameBn?.trim() || null,
       subjectCode: s.subjectCode?.trim() || null,
       classNames: s.classNames,
       fullMarks: Number(s.fullMarks) || 100,

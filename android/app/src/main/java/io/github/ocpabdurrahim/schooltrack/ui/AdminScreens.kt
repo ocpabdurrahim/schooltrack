@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.classTeacherName
 import io.github.ocpabdurrahim.schooltrack.data.MemberRow
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
@@ -93,14 +94,15 @@ fun AdminScaffold(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val lang by AppI18n.lang.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(AppI18n.tr(title, lang), style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.weight(1f))
             // Here, and so on every screen, because the sounds are not all on
             // one screen: the bell is the gate's and the buzz is mark entry's.
             SoundSwitch()
-            TextButton(onClick = onBack) { Text("Back") }
+            TextButton(onClick = onBack) { Text(AppI18n.tr("Back", lang)) }
         }
         if (subtitle != null) {
             Text(

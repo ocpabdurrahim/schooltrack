@@ -3,6 +3,7 @@
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.NoSchoolForAccount
 import io.github.ocpabdurrahim.schooltrack.data.lastEmail
 import io.github.ocpabdurrahim.schooltrack.data.rememberEmail
@@ -49,6 +52,7 @@ fun SignInScreen(
 ) {
     val context = LocalContext.current
     val commitAutofill = rememberCommitAutofill()
+    val lang by AppI18n.lang.collectAsState()
     // Whoever signed in on this phone last. The password box stays empty --
     // that one is the phone's password manager to fill, not ours to keep.
     var email by remember { mutableStateOf(lastEmail(context)) }
@@ -62,18 +66,23 @@ fun SignInScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("SchoolTrack", style = MaterialTheme.typography.headlineMedium)
-        // NO SCHOOL NAME HERE ANY MORE, and nothing to choose. The name used
-        // to sit here because a password was checked against one school and
-        // the wrong school rejected a good one; the address and password now
-        // decide the school themselves, so there is nothing to get wrong and
-        // nothing to ask. Whose school it is appears once you are inside it.
-        Text("Sign in to continue", style = MaterialTheme.typography.bodyMedium)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("SchoolTrack", style = MaterialTheme.typography.headlineMedium)
+            LanguageToggle()
+        }
+        Text(
+            AppI18n.bi("Sign in to continue", "চালিয়ে যেতে সাইন ইন করুন", lang),
+            style = MaterialTheme.typography.bodyMedium,
+        )
 
         OutlinedTextField(
             value = email,
             onValueChange = { email = it },
-            label = { Text("Email") },
+            label = { Text(AppI18n.bi("Email", "ইমেইল", lang)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
@@ -88,7 +97,7 @@ fun SignInScreen(
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
+            label = { Text(AppI18n.bi("Password", "পাসওয়ার্ড", lang)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(
@@ -135,7 +144,7 @@ fun SignInScreen(
             },
             modifier = Modifier.padding(top = 16.dp),
         ) {
-            Text(if (busy) "Signing in\u2026" else "Sign in")
+            Text(if (busy) AppI18n.tr("Signing in…", lang) else AppI18n.tr("Sign in", lang))
         }
 
         TextButton(
@@ -143,7 +152,11 @@ fun SignInScreen(
             onClick = {
                 val address = email.trim()
                 if (address.isEmpty()) {
-                    error = "Type your email address in the box first, then ask for the link."
+                    error = AppI18n.bi(
+                        "Type your email address in the box first, then ask for the link.",
+                        "আগে বক্সে আপনার ইমেইল লিখুন, তারপর রিসেট লিংক চান।",
+                        lang,
+                    )
                 } else {
                     busy = true
                     error = ""
@@ -157,16 +170,20 @@ fun SignInScreen(
                             onForgot(address)
                         } catch (_: Exception) {
                         }
-                        note = "If $address has an account, a link to choose a new " +
-                            "password is on its way. It expires in an hour, and it may " +
-                            "land in the spam folder."
+                        note = AppI18n.bi(
+                            "If $address has an account, a link to choose a new " +
+                                "password is on its way. It expires in an hour, and it may " +
+                                "land in the spam folder.",
+                            "$address নামে অ্যাকাউন্ট থাকলে নতুন পাসওয়ার্ড সেট করার লিংক পাঠানো হয়েছে।",
+                            lang,
+                        )
                         busy = false
                     }
                 }
             },
             modifier = Modifier.padding(top = 4.dp),
         ) {
-            Text("Forgot your password?")
+            Text(AppI18n.tr("Forgot your password?", lang))
         }
 
         Text(

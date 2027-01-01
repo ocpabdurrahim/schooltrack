@@ -154,6 +154,15 @@ class QuickEntryTest {
     }
 
     @Test
+    fun acceptsBanglaMarksAndRolls() {
+        assertEquals("৮৫.৫", cleanMark("৮৫.৫"))
+        assertEquals("৭৫", cleanMark("৭ক৫"))
+        val got = lookupRoll(buildRoster(roster, maths, emptyList()), "২")
+        assertTrue(got is Lookup.Found)
+        assertEquals("Bashir Ahmed", (got as Lookup.Found).row.fullName)
+    }
+
+    @Test
     fun tellsAMistypedRollApartFromOneThatDoesNotSitTheSubject() {
         val r = buildRoster(roster, maths, emptyList())
         assertTrue(lookupRoll(r, "99") is Lookup.NotFound)

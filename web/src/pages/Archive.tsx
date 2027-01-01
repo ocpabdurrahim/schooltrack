@@ -40,6 +40,7 @@ import {
   sessionReceiptsForYear,
 } from '../data/archive';
 import { safeFileName, save as saveFile, workbookOf } from '../data/xlsx';
+import { bi, fmtMark, fmtNum, subjectDisplayName, tr, useLang } from '../i18n';
 
 export type ArchiveTab = 'students' | 'results' | 'attendance' | 'fees';
 
@@ -48,6 +49,7 @@ export type ArchiveTab = 'students' | 'results' | 'attendance' | 'fees';
  * and Fee info strictly for the chosen academic session year.
  */
 export default function Archive({ initialTab = 'students' }: { initialTab?: ArchiveTab }) {
+  const lang = useLang();
   const { access } = useAuth();
   const maySeeMoney = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
@@ -731,30 +733,34 @@ export default function Archive({ initialTab = 'students' }: { initialTab?: Arch
                   <table className="grid">
                     <thead>
                       <tr>
-                        <th>Pos</th>
-                        <th>Roll</th>
-                        <th>Name</th>
-                        <th>GPA</th>
-                        <th>Grade</th>
-                        <th style={{ textAlign: 'right' }}>Total</th>
-                        <th>Status</th>
-                        <th className="no-print">Card</th>
+                        <th>{tr('Position', lang)}</th>
+                        <th>{tr('Roll', lang)}</th>
+                        <th>{tr('Name', lang)}</th>
+                        <th>{tr('GPA', lang)}</th>
+                        <th>{tr('Grade', lang)}</th>
+                        <th style={{ textAlign: 'right' }}>{tr('Total', lang)}</th>
+                        <th>{tr('Status', lang)}</th>
+                        <th className="no-print">{tr('Report Card', lang)}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {shownResults.map((r) => (
                         <tr key={r.student.studentId}>
-                          <td><strong>{r.position ?? '—'}</strong></td>
-                          <td>{r.student.rollNo}</td>
+                          <td><strong>{fmtNum(r.position, lang)}</strong></td>
+                          <td>{fmtNum(r.student.rollNo, lang)}</td>
                           <td><Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link></td>
                           <td>{gpaText(r.tabulation.gpa)}</td>
                           <td>{r.tabulation.letter}</td>
-                          <td style={{ textAlign: 'right' }}>{totalMarks(r.tabulation) ?? '—'}</td>
+                          <td style={{ textAlign: 'right' }}>{fmtMark(totalMarks(r.tabulation), lang)}</td>
                           <td className={r.tabulation.failed.length ? 'bad' : ''}>
-                            {r.tabulation.incomplete ? 'Incomplete' : r.tabulation.failed.length ? `Failed ${r.tabulation.failed.join(', ')}` : 'Passed'}
+                            {r.tabulation.incomplete
+                              ? bi('Incomplete', 'অসম্পূর্ণ', lang)
+                              : r.tabulation.failed.length
+                                ? `${tr('Failed', lang)} ${r.tabulation.failed.map((f) => subjectDisplayName(f, lang)).join(', ')}`
+                                : tr('Passed', lang)}
                           </td>
                           <td className="no-print">
-                            <Link to={`/report/${selectedExamId}/${r.student.studentId}`}>Report card</Link>
+                            <Link to={`/report/${selectedExamId}/${r.student.studentId}`}>{tr('Report Card', lang)}</Link>
                           </td>
                         </tr>
                       ))}

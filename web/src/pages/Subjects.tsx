@@ -14,9 +14,19 @@ import {
   filterSubjects,
   subjectSummaryCounts,
 } from '../data/subjectcatalog';
+import {
+  autoBanglaSubjectName,
+  bi,
+  fmtNum,
+  subjectDisplayName,
+  tr,
+  trClassName,
+  useLang,
+} from '../i18n';
 
 const blankForm = {
   subjectName: '',
+  subjectNameBn: '',
   subjectCode: '',
   classNames: [] as string[],
   fullMarks: 100,
@@ -30,6 +40,7 @@ const blankForm = {
 
 export default function Subjects() {
   const { access } = useAuth();
+  const lang = useLang();
   const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
   const isClassTeacherOnly = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
 
@@ -128,6 +139,7 @@ export default function Subjects() {
     setForm({
       subjectId: s.subjectId,
       subjectName: s.subjectName,
+      subjectNameBn: s.subjectNameBn ?? '',
       subjectCode: s.subjectCode ?? '',
       classNames: [...(s.classNames ?? [])],
       fullMarks: s.fullMarks,
@@ -216,50 +228,50 @@ export default function Subjects() {
       <div className="card">
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
-            <h1 style={{ marginBottom: 4 }}>Subjects</h1>
+            <h1 style={{ marginBottom: 4 }}>{tr('Subjects', lang)}</h1>
             <h2 style={{ margin: 0 }}>
-              Curriculum, subject codes, mark distribution, and assigned teachers
-              {' · '}<Link to="/routine">Class routine</Link>
-              {isAdmin && <>{' · '}<Link to="/exams">Exams setup</Link></>}
+              {tr('Curriculum, subject codes, mark distribution, and assigned teachers', lang)}
+              {' · '}<Link to="/routine">{tr('Class routine', lang)}</Link>
+              {isAdmin && <>{' · '}<Link to="/exams">{tr('Exams and subjects', lang)}</Link></>}
             </h2>
           </div>
           {isAdmin && !editorOpen && (
             <button type="button" style={{ marginTop: 0 }} onClick={startNew}>
-              + Add subject
+              {tr('+ Add subject', lang)}
             </button>
           )}
         </div>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 14 }}>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="sub-cls">Class</label>
+            <label htmlFor="sub-cls">{tr('Class', lang)}</label>
             <select
               id="sub-cls"
               value={filter.className}
               onChange={(e) => setFilter((f) => ({ ...f, className: e.target.value }))}
             >
               {(!isClassTeacherOnly || classNames.length > 1) && (
-                <option value="">{isClassTeacherOnly ? 'All my classes' : 'All classes'}</option>
+                <option value="">{tr(isClassTeacherOnly ? 'All my classes' : 'All classes', lang)}</option>
               )}
-              {classNames.map((n) => <option key={n} value={n}>{n}</option>)}
+              {classNames.map((n) => <option key={n} value={n}>{trClassName(n, lang)}</option>)}
             </select>
           </div>
           <div style={{ flex: '1 1 160px' }}>
-            <label htmlFor="sub-grp">Group</label>
+            <label htmlFor="sub-grp">{tr('Group', lang)}</label>
             <select
               id="sub-grp"
               value={filter.groupName}
               onChange={(e) => setFilter((f) => ({ ...f, groupName: e.target.value }))}
             >
-              <option value="">All groups</option>
-              {GROUPS.map((g) => <option key={g} value={g}>{g}</option>)}
+              <option value="">{tr('All groups', lang)}</option>
+              {GROUPS.map((g) => <option key={g} value={g}>{tr(g, lang)}</option>)}
             </select>
           </div>
           <div style={{ flex: '2 1 220px' }}>
-            <label htmlFor="sub-q">Search subject or code</label>
+            <label htmlFor="sub-q">{tr('Search subject or code', lang)}</label>
             <input
               id="sub-q"
-              placeholder="Bangla, 101, BAN…"
+              placeholder={bi('Bangla, 101, BAN…', 'বাংলা, গণিত, ১০১…', lang)}
               value={filter.query}
               onChange={(e) => setFilter((f) => ({ ...f, query: e.target.value }))}
             />
@@ -272,27 +284,27 @@ export default function Subjects() {
                 checked={filter.optionalOnly}
                 onChange={(e) => setFilter((f) => ({ ...f, optionalOnly: e.target.checked }))}
               />
-              4th subject only
+              {tr('4th subject only', lang)}
             </label>
           </div>
         </div>
 
         <div className="tiles" style={{ marginTop: 12 }}>
           <div className="tile">
-            <div className="tile-value">{summary.total}</div>
-            <div className="tile-label">subjects shown</div>
+            <div className="tile-value">{fmtNum(summary.total, lang)}</div>
+            <div className="tile-label">{tr('subjects shown', lang)}</div>
           </div>
           <div className="tile">
-            <div className="tile-value">{summary.compulsory}</div>
-            <div className="tile-label">compulsory</div>
+            <div className="tile-value">{fmtNum(summary.compulsory, lang)}</div>
+            <div className="tile-label">{tr('compulsory', lang)}</div>
           </div>
           <div className="tile">
-            <div className="tile-value">{summary.optional}</div>
-            <div className="tile-label">4th / optional</div>
+            <div className="tile-value">{fmtNum(summary.optional, lang)}</div>
+            <div className="tile-label">{tr('4th / optional', lang)}</div>
           </div>
           <div className="tile">
-            <div className="tile-value">{summary.combined}</div>
-            <div className="tile-label">combined papers</div>
+            <div className="tile-value">{fmtNum(summary.combined, lang)}</div>
+            <div className="tile-label">{tr('combined papers', lang)}</div>
           </div>
         </div>
 
@@ -302,10 +314,10 @@ export default function Subjects() {
 
       {isAdmin && editorOpen && (
         <div className="card">
-          <h2>{form.subjectId ? `Edit ${form.subjectName}` : 'Add a new subject'}</h2>
+          <h2>{form.subjectId ? `${tr('Edit', lang)} ${subjectDisplayName(form, lang)}` : tr('Add a new subject', lang)}</h2>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <div style={{ flex: '2 1 220px' }}>
-              <label htmlFor="s-name">Subject name</label>
+            <div style={{ flex: '2 1 200px' }}>
+              <label htmlFor="s-name">{tr('Subject name', lang)}</label>
               <input
                 id="s-name"
                 placeholder="Mathematics"
@@ -313,8 +325,17 @@ export default function Subjects() {
                 onChange={(e) => setForm({ ...form, subjectName: e.target.value })}
               />
             </div>
-            <div style={{ flex: '1 1 120px' }}>
-              <label htmlFor="s-code">Subject code</label>
+            <div style={{ flex: '2 1 200px' }}>
+              <label htmlFor="s-name-bn">{bi('Bangla name (বাংলা নাম)', 'বাংলা নাম', lang)}</label>
+              <input
+                id="s-name-bn"
+                placeholder={autoBanglaSubjectName(form.subjectName) || 'গণিত'}
+                value={form.subjectNameBn}
+                onChange={(e) => setForm({ ...form, subjectNameBn: e.target.value })}
+              />
+            </div>
+            <div style={{ flex: '1 1 110px' }}>
+              <label htmlFor="s-code">{tr('Subject code', lang)}</label>
               <input
                 id="s-code"
                 placeholder="109"
@@ -322,8 +343,8 @@ export default function Subjects() {
                 onChange={(e) => setForm({ ...form, subjectCode: e.target.value })}
               />
             </div>
-            <div style={{ flex: '1 1 120px' }}>
-              <label htmlFor="s-fm">Full marks</label>
+            <div style={{ flex: '1 1 110px' }}>
+              <label htmlFor="s-fm">{tr('Full marks', lang)}</label>
               <input
                 id="s-fm"
                 type="number"
@@ -487,36 +508,38 @@ export default function Subjects() {
 
       <div className="card">
         {busy ? (
-          <p className="muted" style={{ margin: 0 }}>Loading subjects…</p>
+          <p className="muted" style={{ margin: 0 }}>{tr('Loading subjects…', lang)}</p>
         ) : filtered.length === 0 ? (
-          <p className="muted" style={{ margin: 0 }}>No subjects match these filters.</p>
+          <p className="muted" style={{ margin: 0 }}>{tr('No subjects match these filters.', lang)}</p>
         ) : (
           <div className="scroll-x">
             <table className="grid">
               <thead>
                 <tr>
-                  <th>Subject</th>
-                  <th>Code</th>
-                  <th>Classes</th>
-                  <th>Stream / Religion</th>
-                  <th className="num">Marks</th>
-                  <th>Parts &amp; Tag</th>
-                  <th>Teachers assigned</th>
-                  {isAdmin && <th>Actions</th>}
+                  <th>{tr('Subject', lang)}</th>
+                  <th>{bi('Bangla (বাংলা)', 'বাংলা নাম', lang)}</th>
+                  <th>{tr('Code', lang)}</th>
+                  <th>{tr('Classes', lang)}</th>
+                  <th>{tr('Stream / Religion', lang)}</th>
+                  <th className="num">{tr('Marks', lang)}</th>
+                  <th>{tr('Parts & Tag', lang)}</th>
+                  <th>{tr('Teachers assigned', lang)}</th>
+                  {isAdmin && <th>{tr('Actions', lang)}</th>}
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((s) => {
                   const teachers = teachersBySubject.get(s.subjectId) ?? [];
+                  const bnName = s.subjectNameBn?.trim() || autoBanglaSubjectName(s.subjectName);
                   const partsText = s.components?.length
-                    ? s.components.map((c) => `${c.name} ${c.max} (pass ${c.pass})`).join(' + ')
-                    : 'Single mark';
+                    ? s.components.map((c) => `${c.name} ${fmtNum(c.max, lang)} (${bi('pass', 'পাস', lang)} ${fmtNum(c.pass, lang)})`).join(' + ')
+                    : tr('Single mark', lang);
                   const streamBits = [
                     s.groupNames?.length && s.groupNames.length < GROUPS.length
-                      ? s.groupNames.join(', ')
+                      ? s.groupNames.map((g) => tr(g, lang)).join(', ')
                       : '',
                     s.religions?.length && s.religions.length < RELIGIONS.length
-                      ? s.religions.join(', ')
+                      ? s.religions.map((r) => tr(r, lang)).join(', ')
                       : '',
                   ].filter(Boolean).join(' · ');
 
@@ -525,13 +548,14 @@ export default function Subjects() {
                       <td>
                         <strong>{s.subjectName}</strong>
                         {s.isOptional && (
-                          <span className="pill warn" style={{ marginLeft: 8 }}>4th subject</span>
+                          <span className="pill warn" style={{ marginLeft: 8 }}>{tr('4th subject', lang)}</span>
                         )}
                       </td>
-                      <td>{s.subjectCode || <span className="muted">—</span>}</td>
-                      <td>{(s.classNames ?? []).join(', ') || <span className="muted">None</span>}</td>
-                      <td>{streamBits || <span className="muted">All students</span>}</td>
-                      <td className="num">{s.fullMarks}</td>
+                      <td>{bnName || <span className="muted">—</span>}</td>
+                      <td>{s.subjectCode ? fmtNum(s.subjectCode, lang) : <span className="muted">—</span>}</td>
+                      <td>{(s.classNames ?? []).map((n) => trClassName(n, lang)).join(', ') || <span className="muted">—</span>}</td>
+                      <td>{streamBits || <span className="muted">{tr('All students', lang)}</span>}</td>
+                      <td className="num">{fmtNum(s.fullMarks, lang)}</td>
                       <td className="small">
                         {partsText}
                         {s.combineGroup && (
@@ -541,13 +565,13 @@ export default function Subjects() {
                       <td className="small">
                         {teachers.length
                           ? teachers.join('; ')
-                          : <span className="muted">Not assigned yet</span>}
+                          : <span className="muted">{tr('Not assigned yet', lang)}</span>}
                       </td>
                       {isAdmin && (
                         <td>
                           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                             <button type="button" className="link" onClick={() => startEdit(s)}>
-                              edit
+                              {tr('edit', lang)}
                             </button>
                             {confirmDeleteId === s.subjectId ? (
                               <>
@@ -558,14 +582,14 @@ export default function Subjects() {
                                   disabled={saving}
                                   onClick={() => void removeSubject(s)}
                                 >
-                                  confirm remove
+                                  {tr('confirm remove', lang)}
                                 </button>
                                 <button
                                   type="button"
                                   className="link"
                                   onClick={() => setConfirmDeleteId('')}
                                 >
-                                  no
+                                  {tr('no', lang)}
                                 </button>
                               </>
                             ) : (
@@ -575,7 +599,7 @@ export default function Subjects() {
                                 style={{ color: 'var(--bad)' }}
                                 onClick={() => setConfirmDeleteId(s.subjectId)}
                               >
-                                remove
+                                {tr('remove', lang)}
                               </button>
                             )}
                           </div>

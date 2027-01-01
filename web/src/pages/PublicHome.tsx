@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import LanguageToggle from '../components/LanguageToggle';
+import { bi, fmtNum, subjectDisplayName, tr, trClassName, trExamName, useLang } from '../i18n';
 import PublicCarousel from './PublicCarousel';
 import PublicCourses from './PublicCourses';
 import PublicSignupForm from './PublicSignupForm';
@@ -148,6 +150,7 @@ function Stat({ n, label }: { n: number; label: string }) {
 }
 
 export default function PublicHome() {
+  const lang = useLang();
   const [school, setSchool] = useState<PublicSchool | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [events, setEvents] = useState<SchoolEvent[]>([]);
@@ -265,14 +268,14 @@ export default function PublicHome() {
     <>
       {notices.length ? (
         <section className="pub-card" aria-labelledby="pub-notices">
-          <h2 className="pub-h2" id="pub-notices">Notices</h2>
+          <h2 className="pub-h2" id="pub-notices">{bi('Notices', 'নোটিশসমূহ', lang)}</h2>
           {notices.map((n) => (
             <article className="pub-item" key={n.noticeId}>
               <DayBox iso={n.date} accent={n.pinned} />
               <div>
                 <div className="pub-item-top">
                   <span className="pub-item-title">{n.title}</span>
-                  {n.pinned ? <span className="pub-tag">pinned</span> : null}
+                  {n.pinned ? <span className="pub-tag">{bi('pinned', 'গুরুত্বপূর্ণ', lang)}</span> : null}
                 </div>
                 <div className="pub-item-sub">{longDate(n.date)}</div>
                 <div className="pub-item-body">{n.body}</div>
@@ -284,15 +287,15 @@ export default function PublicHome() {
 
       {routines.map((exam) => (
         <section className="pub-card" key={exam.examId}>
-          <h2 className="pub-h2">{exam.examName} {exam.examYear} — routine</h2>
+          <h2 className="pub-h2">{trExamName(`${exam.examName} ${exam.examYear}`, lang)} — {tr('Exam routine', lang)}</h2>
           <div className="pub-table-scroll">
             <table className="pub-table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Time</th>
-                  <th>Class</th>
-                  <th>Subject</th>
+                  <th>{tr('Date', lang)}</th>
+                  <th>{bi('Time', 'সময়', lang)}</th>
+                  <th>{tr('Class', lang)}</th>
+                  <th>{tr('Subject', lang)}</th>
                 </tr>
               </thead>
               <tbody>
@@ -300,10 +303,10 @@ export default function PublicHome() {
                   .sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime))
                   .map((r, i) => (
                     <tr key={i}>
-                      <td>{longDate(r.date)}</td>
-                      <td>{r.startTime}–{r.endTime}</td>
-                      <td>{exam.classNames?.[r.classId] ?? r.classId}</td>
-                      <td>{r.subjectName}</td>
+                      <td>{fmtNum(longDate(r.date), lang)}</td>
+                      <td>{fmtNum(`${r.startTime}–${r.endTime}`, lang)}</td>
+                      <td>{trClassName(exam.classNames?.[r.classId] ?? r.classId, lang)}</td>
+                      <td>{subjectDisplayName(r.subjectName, lang)}</td>
                     </tr>
                   ))}
               </tbody>
@@ -356,28 +359,29 @@ export default function PublicHome() {
         <div className="pub-in">
           <div className="pub-bar">
             <div className="pub-mark" aria-hidden="true">{initials(name)}</div>
-            <span className="pub-bar-name">Noticeboard</span>
-            <span className="pub-bar-right">
-              <Link className="pub-btn ghost small" to="/login">Sign in</Link>
+            <span className="pub-bar-name">{bi('Noticeboard', 'নোটিশবোর্ড', lang)}</span>
+            <span className="pub-bar-right" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <LanguageToggle />
+              <Link className="pub-btn ghost small" to="/login">{tr('Sign in', lang)}</Link>
             </span>
           </div>
 
           <div className="pub-head">
             <div className="pub-head-text">
-              <h1>{name}</h1>
+              <h1>{lang === 'bn' && school?.schoolNameBn ? school.schoolNameBn : name}</h1>
               {/* lang="bn" so the browser picks a Bengali face and a screen
                   reader switches language, rather than reading Bangla as
                   though it were English. */}
-              {school?.schoolNameBn ? (
+              {lang === 'en' && school?.schoolNameBn ? (
                 <p className="pub-name-bn" lang="bn">{school.schoolNameBn}</p>
               ) : null}
               {address ? <p className="pub-addr">{address}</p> : null}
               {school?.sessionLabel || school?.eiin ? (
                 <div className="pub-chips">
                   {school?.sessionLabel ? (
-                    <span className="pub-chip">Session {school.sessionLabel}</span>
+                    <span className="pub-chip">{tr(`Session ${school.sessionLabel}`, lang)}</span>
                   ) : null}
-                  {school?.eiin ? <span className="pub-chip">EIIN {school.eiin}</span> : null}
+                  {school?.eiin ? <span className="pub-chip">EIIN {fmtNum(school.eiin, lang)}</span> : null}
                 </div>
               ) : null}
             </div>
@@ -385,14 +389,14 @@ export default function PublicHome() {
             {canLookUp || courses.length ? (
               <div className="pub-head-cta">
                 {canLookUp ? (
-                  <Link className="pub-btn" to="/p/result">Find my result</Link>
+                  <Link className="pub-btn" to="/p/result">{bi('Find my result', 'ফলাফল দেখুন', lang)}</Link>
                 ) : null}
                 {courses.some((c) => c.open) ? (
                   <a
                     className={canLookUp ? 'pub-btn ghost' : 'pub-btn'}
                     href="#signup"
                   >
-                    Sign up for a course
+                    {bi('Sign up for a course', 'কোর্সে আবেদন করুন', lang)}
                   </a>
                 ) : null}
               </div>

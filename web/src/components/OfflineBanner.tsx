@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { bi, fmtNum, useLang } from '../i18n';
 import {
   clearOfflineError,
   getOfflineSnapshot,
@@ -9,6 +10,7 @@ import {
 
 export default function OfflineBanner() {
   const snap = useSyncExternalStore(subscribeOfflineState, getOfflineSnapshot);
+  const lang = useLang();
   const [expanded, setExpanded] = useState(false);
 
   const totalPending = snap.pendingOps.length + snap.firestorePending;
@@ -22,16 +24,34 @@ export default function OfflineBanner() {
       : 'offline-bar syncing';
 
   let headline = '';
+  const nStr = fmtNum(totalPending, lang);
   if (snap.lastError) {
-    headline = `Sync error: ${snap.lastError}`;
+    headline = `${bi('Sync error', 'সিঙ্ক ত্রুটি', lang)}: ${snap.lastError}`;
   } else if (!snap.isOnline && totalPending === 0) {
-    headline = 'Offline mode — changes save locally and sync automatically when online.';
+    headline = bi(
+      'Offline mode — changes save locally and sync automatically when online.',
+      'অফলাইন মোড — তথ্য ফোনে সংরক্ষিত থাকবে এবং অনলাইনে এলে স্বয়ংক্রিয়ভাবে সার্ভারে যাবে।',
+      lang,
+    );
   } else if (!snap.isOnline) {
-    headline = `Offline • ${totalPending} change(s) saved locally`;
+    headline = bi(
+      `Offline • ${nStr} change(s) saved locally`,
+      `অফলাইন • ${nStr}টি পরিবর্তন স্থানীয়ভাবে সংরক্ষিত আছে`,
+      lang,
+    );
   } else if (snap.isSyncing) {
-    headline = `Back online • Syncing ${Math.max(totalPending, 1)} change(s)…`;
+    const syncCount = fmtNum(Math.max(totalPending, 1), lang);
+    headline = bi(
+      `Back online • Syncing ${syncCount} change(s)…`,
+      `অনলাইনে ফিরেছেন • ${syncCount}টি পরিবর্তন সিঙ্ক হচ্ছে…`,
+      lang,
+    );
   } else {
-    headline = `Back online • ${totalPending} change(s) waiting to sync`;
+    headline = bi(
+      `Back online • ${nStr} change(s) waiting to sync`,
+      `অনলাইনে ফিরেছেন • ${nStr}টি পরিবর্তন সিঙ্কের অপেক্ষায়`,
+      lang,
+    );
   }
 
   return (
@@ -44,17 +64,19 @@ export default function OfflineBanner() {
             className="ghost"
             onClick={() => setExpanded((v) => !v)}
           >
-            {expanded ? `Hide (${snap.pendingOps.length})` : `Queue (${snap.pendingOps.length})`}
+            {expanded
+              ? `${bi('Hide', 'লুকান', lang)} (${fmtNum(snap.pendingOps.length, lang)})`
+              : `${bi('Queue', 'অপেক্ষমাণ', lang)} (${fmtNum(snap.pendingOps.length, lang)})`}
           </button>
         )}
         {snap.isOnline && !snap.isSyncing && snap.pendingOps.length > 0 && (
           <button type="button" onClick={() => void syncOfflineQueue()}>
-            Sync now
+            {bi('Sync now', 'সিঙ্ক করুন', lang)}
           </button>
         )}
         {snap.lastError && (
           <button type="button" className="ghost" onClick={() => clearOfflineError()}>
-            Dismiss
+            {bi('Dismiss', 'বন্ধ', lang)}
           </button>
         )}
       </div>
@@ -68,7 +90,7 @@ export default function OfflineBanner() {
                 className="ghost"
                 onClick={() => removeOfflineOp(op.id)}
               >
-                Remove
+                {bi('Remove', 'মুছুন', lang)}
               </button>
             </li>
           ))}

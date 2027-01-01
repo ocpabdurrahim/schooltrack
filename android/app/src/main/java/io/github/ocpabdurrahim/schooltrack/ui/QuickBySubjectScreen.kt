@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock
@@ -387,15 +390,16 @@ fun QuickBySubjectBody(
         }
 
         if (subject != null && lockReason == null) {
+            val lang by AppI18n.lang.collectAsState()
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     OutlinedTextField(
                         value = roll,
                         onValueChange = { roll = cleanMark(it) },
-                        label = { Text("Roll") },
+                        label = { Text(AppI18n.tr("Roll", lang)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Number,
+                            keyboardType = if (lang == AppLang.BN) KeyboardType.Text else KeyboardType.Number,
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(onDone = { commitRoll() }),
@@ -412,14 +416,14 @@ fun QuickBySubjectBody(
                     val peek = lookupRoll(roster, roll)
                     Text(
                         when {
-                            who != null -> who.rollNo.toString() + " · " + who.fullName
+                            who != null -> "${AppI18n.fmtNum(who.rollNo, lang)} · ${who.fullName}"
                             peek is Lookup.Found ->
-                                peek.row.rollNo.toString() + " · " + peek.row.fullName +
-                                    " — press the keyboard's done key"
+                                "${AppI18n.fmtNum(peek.row.rollNo, lang)} · ${peek.row.fullName}" +
+                                    AppI18n.bi(" — press the keyboard's done key", " — কীবোর্ডের Done চাপুন", lang)
                             peek is Lookup.NotTaken ->
-                                peek.row.rollNo.toString() + " · " + peek.row.fullName
-                            roll.isNotBlank() -> "press the keyboard's done key to look it up"
-                            else -> "type a roll"
+                                "${AppI18n.fmtNum(peek.row.rollNo, lang)} · ${peek.row.fullName}"
+                            roll.isNotBlank() -> AppI18n.bi("press the keyboard's done key to look it up", "খুঁজতে Done চাপুন", lang)
+                            else -> AppI18n.bi("type a roll", "রোল লিখুন", lang)
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = if (who != null) MaterialTheme.colorScheme.primary
@@ -433,10 +437,10 @@ fun QuickBySubjectBody(
                             MarkNumberField(
                                 fieldKey = "${who.studentId}:$name",
                                 label = if (c != null) {
-                                    c.name + " /" + c.max.toInt() +
-                                        " · pass " + c.pass.toInt()
+                                    "${AppI18n.trPart(c.name, lang)} /${AppI18n.fmtNum(c.max.toInt(), lang)}" +
+                                        " · ${AppI18n.bi("pass", "পাস", lang)} ${AppI18n.fmtNum(c.pass.toInt(), lang)}"
                                 } else {
-                                    "Out of " + subject.fullMarks.toInt()
+                                    "${AppI18n.bi("Out of", "পূর্ণমান", lang)} ${AppI18n.fmtNum(subject.fullMarks.toInt(), lang)}"
                                 },
                                 value = rawOf(name),
                                 max = c?.max ?: subject.fullMarks,

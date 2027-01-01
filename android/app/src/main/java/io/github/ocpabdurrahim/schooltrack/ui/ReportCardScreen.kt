@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceSummary
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
@@ -271,19 +273,17 @@ fun ReportCardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
+                                val lang = AppI18n.current()
                                 Text(
-                                    u.unitName + if (u.isOptional) " (optional)" else "",
+                                    AppI18n.subjectDisplayName(u.unitName, null, lang) +
+                                        if (u.isOptional) " (${AppI18n.bi("optional", "ঐচ্ছিক", lang)})" else "",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Text(
-                                    // A 4th subject with no mark is one the
-                                    // student did not take — nobody sits two —
-                                    // so it counts towards neither the total
-                                    // nor what the total is out of.
                                     if (u.isOptional && u.marks == null && !u.absent) {
-                                        "4th subject — not sat"
+                                        AppI18n.bi("4th subject — not sat", "৪র্থ বিষয় — নেয়নি", lang)
                                     } else {
-                                        "out of " + u.fullMarks.toInt()
+                                        "${AppI18n.bi("out of", "পূর্ণমান", lang)} ${AppI18n.fmtNum(u.fullMarks.toInt(), lang)}"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -291,9 +291,9 @@ fun ReportCardScreen(
                             }
                             Text(
                                 when {
-                                    u.absent -> "absent"
-                                    u.marks != null -> u.marks.toInt().toString()
-                                    u.soFar != null -> "(" + u.soFar.toInt() + ")"
+                                    u.absent -> AppI18n.tr("Absent", AppI18n.current())
+                                    u.marks != null -> AppI18n.fmtNum(u.marks.toInt(), AppI18n.current())
+                                    u.soFar != null -> "(" + AppI18n.fmtNum(u.soFar.toInt(), AppI18n.current()) + ")"
                                     else -> "—"
                                 },
                                 modifier = Modifier.padding(end = 16.dp),
@@ -307,15 +307,16 @@ fun ReportCardScreen(
                         }
 
                         if (detailed) {
+                            val detLang = AppI18n.current()
                             u.papers.forEach { p ->
                                 val parts = p.parts.entries.joinToString("  ") { (name, v) ->
-                                    name + " " + (v?.toInt()?.toString() ?: "—")
+                                    AppI18n.trPart(name, detLang) + " " + (v?.let { AppI18n.fmtNum(it.toInt(), detLang) } ?: "—")
                                 }
                                 Text(
-                                    (if (u.papers.size > 1) p.subjectName + " — " else "") +
-                                        (if (parts.isEmpty()) "one mark" else parts) +
-                                        "   = " + (p.marks?.toInt()?.toString() ?: "—") +
-                                        "/" + p.fullMarks.toInt(),
+                                    (if (u.papers.size > 1) AppI18n.subjectDisplayName(p.subjectName, null, detLang) + " — " else "") +
+                                        (if (parts.isEmpty()) AppI18n.bi("one mark", "একক নম্বর", detLang) else parts) +
+                                        "   = " + (p.marks?.let { AppI18n.fmtNum(it.toInt(), detLang) } ?: "—") +
+                                        "/" + AppI18n.fmtNum(p.fullMarks.toInt(), detLang),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
@@ -323,8 +324,12 @@ fun ReportCardScreen(
                             }
                             if (u.failedParts.isNotEmpty()) {
                                 Text(
-                                    u.failedParts.joinToString(" and ") +
-                                        " below the pass mark — this subject is F.",
+                                    u.failedParts.joinToString(" & ") { AppI18n.trPart(it, detLang) } +
+                                        AppI18n.bi(
+                                            " below the pass mark — this subject is F.",
+                                            " পাস নম্বরের নিচে — বিষয়টি F।",
+                                            detLang,
+                                        ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
@@ -338,18 +343,27 @@ fun ReportCardScreen(
                         Modifier.fillMaxWidth().padding(top = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val sumLang = AppI18n.current()
                         Stat2(gpaText(t.gpa), "GPA")
-                        Stat2(t.letter, "grade")
-                        if (position != null) Stat2(position.toString(), "of $outOf")
+                        Stat2(t.letter, AppI18n.tr("Grade", sumLang))
+                        if (position != null) {
+                            Stat2(
+                                AppI18n.fmtNum(position, sumLang),
+                                AppI18n.bi("of $outOf", "মোট ${AppI18n.fmtNum(outOf, sumLang)}", sumLang),
+                            )
+                        }
                         attendance?.takeIf { it.marked > 0 }?.let {
-                            Stat2("${it.present} (${percentText(it.percent)})", "present")
-                            Stat2("${it.absent} (${percentText(it.absentPercent)})", "absent")
+                            Stat2("${AppI18n.fmtNum(it.present, sumLang)} (${AppI18n.fmtNum(percentText(it.percent), sumLang)})", AppI18n.tr("Present", sumLang))
+                            Stat2("${AppI18n.fmtNum(it.absent, sumLang)} (${AppI18n.fmtNum(percentText(it.absentPercent), sumLang)})", AppI18n.tr("Absent", sumLang))
                         }
                     }
 
                     if (t.failed.isNotEmpty()) {
+                        val fLang = AppI18n.current()
                         Text(
-                            "Failed: " + t.failed.joinToString(", "),
+                            "${AppI18n.tr("Failed", fLang)}: " + t.failed.joinToString(", ") {
+                                AppI18n.subjectDisplayName(it, null, fLang)
+                            },
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(top = 12.dp),
                         )

@@ -36,6 +36,17 @@ import { shortName, shortNames } from '../data/shortnames';
 import { findStudents } from '../data/people';
 import { type TabulationSort, filterAndSortTabulation, isAbsentFromExam, layout, slot } from '../data/tabsheet';
 import { subjectRank } from '../data/subjectorder';
+import {
+  bi,
+  fmtMark,
+  fmtNum,
+  subjectDisplayName,
+  tr,
+  trClassName,
+  trExamName,
+  useLang,
+  type Lang,
+} from '../i18n';
 
 type View = 'tabulation' | 'sheet' | 'merit';
 
@@ -74,7 +85,7 @@ type View = 'tabulation' | 'sheet' | 'merit';
  * subjects it holds — PHY/CIV — and the stream beside the student's name says
  * which of them this row is.
  */
-function Mark({ cell }: { cell?: SubjectMark & SubjectGrade }) {
+function Mark({ cell, lang }: { cell?: SubjectMark & SubjectGrade; lang: Lang }) {
   if (!cell) {
     return (
       <td style={{ padding: '5px 4px', textAlign: 'center', color: 'var(--line)' }}>·</td>
@@ -83,24 +94,13 @@ function Mark({ cell }: { cell?: SubjectMark & SubjectGrade }) {
   const t = cellText(cell);
   return (
     <td className="tier" style={{ padding: '3px 4px' }} title={partsTitle(cell)}>
-      {/* The parts. A blank line where a paper has none, so that the totals
-          across a row stay on one line and the sheet reads as a grid. */}
-      {/*
-        A space between the parts, so that the cell's TEXT is "71 59" and not
-        "7159" — to anything that reads it rather than looks at it, and to
-        anyone who copies a row out of the sheet.
-
-        It is not there to let the line wrap: the print rules size this line
-        to fit its column and forbid wrapping outright, because a cell that
-        wraps is a three-line row and a sheet half as dense again.
-      */}
       <div className="tier-parts">
         {t.parts.length === 0 ? '\u00a0' : t.parts.map((p, i) => (
           <span
             key={p.label + i}
             className={`${p.failed ? 'bad' : ''}${p.opensPaper ? ' gap' : ''}`}
           >
-            {i > 0 ? ' ' : ''}{p.text}
+            {i > 0 ? ' ' : ''}{fmtNum(p.text, lang)}
           </span>
         ))}
       </div>
@@ -108,7 +108,7 @@ function Mark({ cell }: { cell?: SubjectMark & SubjectGrade }) {
         className={`tier-main${t.parts.length ? ' split' : ''}${t.letter === 'F' ? ' bad' : ''}`}
         style={{ color: t.provisional ? 'var(--muted)' : undefined }}
       >
-        {t.main}
+        {fmtNum(t.main, lang)}
         {t.letter && <span className="letter"> {t.letter}</span>}
       </div>
     </td>
@@ -143,6 +143,7 @@ function Head({ text }: { text: string }) {
 }
 
 export default function Results() {
+  const lang = useLang();
   const { access } = useAuth();
   const admin = access.kind === 'staff' && access.role === 'ADMIN';
 
@@ -387,13 +388,18 @@ export default function Results() {
 
   const heading = (
     <div style={{ textAlign: 'center', marginBottom: 12 }}>
-      <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? 'School'}</div>
+      <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? tr('School', lang)}</div>
       <div style={{ fontWeight: 700 }}>
-        {view === 'tabulation' ? 'TABULATION SHEET'
-          : view === 'merit' ? 'MERIT LIST' : 'RESULT SHEET'}
-        {exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
+        {view === 'tabulation'
+          ? bi('TABULATION SHEET', 'ট্যাবুলেশন শিট', lang)
+          : view === 'merit'
+            ? bi('MERIT LIST', 'মেধাতালিকা', lang)
+            : bi('RESULT SHEET', 'ফলাফল শিট', lang)}
+        {exam ? ` — ${trExamName(`${exam.examName} ${exam.examYear}`, lang)}` : ''}
       </div>
-      <div style={{ fontSize: 14, fontWeight: 700 }}>{section?.displayName}</div>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>
+        {section ? trClassName(section.displayName, lang) : ''}
+      </div>
     </div>
   );
 
@@ -401,8 +407,8 @@ export default function Results() {
     <div className="wrap">
       <div className="card no-print">
         <h1>
-          {view === 'tabulation' ? 'Tabulation sheet'
-            : view === 'merit' ? 'Merit list' : 'Result sheet'}
+          {view === 'tabulation' ? tr('Tabulation Sheet', lang)
+            : view === 'merit' ? tr('Merit List', lang) : tr('Result sheets', lang)}
         </h1>
         <h2>
           {exam ? `${exam.examName} ${exam.examYear}` : 'Pick an exam'}
@@ -585,12 +591,12 @@ export default function Results() {
                 </colgroup>
                 <thead>
                   <tr style={{ borderBottom: '2px solid var(--line)', textAlign: 'left' }}>
-                    <th style={{ padding: '6px 4px' }}>Roll</th>
-                    <th style={{ padding: '6px 4px' }}>Name</th>
-                    {streamed && <th style={{ padding: '6px 4px' }}>Grp</th>}
+                    <th style={{ padding: '6px 4px' }}>{tr('Roll', lang)}</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Name', lang)}</th>
+                    {streamed && <th style={{ padding: '6px 4px' }}>{bi('Grp', 'বিভাগ', lang)}</th>}
                     {commonBefore.map((c) => (
                       <th key={c.subjectId} style={{ padding: '6px 4px', textAlign: 'center' }}>
-                        {commonShort(c)}
+                        {lang === 'bn' ? subjectDisplayName(c, lang) : commonShort(c)}
                       </th>
                     ))}
                     {shape.religion.length > 0 && (
@@ -600,7 +606,7 @@ export default function Results() {
                     )}
                     {commonAfter.map((c) => (
                       <th key={c.subjectId} style={{ padding: '6px 4px', textAlign: 'center' }}>
-                        {commonShort(c)}
+                        {lang === 'bn' ? subjectDisplayName(c, lang) : commonShort(c)}
                       </th>
                     ))}
                     {shape.groupSlots.map((names, i) => (
@@ -613,14 +619,14 @@ export default function Results() {
                         <Head text={`${slotHead(shape.optional)}*`} />
                       </th>
                     )}
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>Total</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>GPA</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'center' }}>Grade</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>{tr('Total', lang)}</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>{tr('GPA', lang)}</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'center' }}>{tr('Grade', lang)}</th>
                     {/* The merit position, by the chain in merit.ts — the same
                         number the merit list is ordered by. Headed "Merit"
                         rather than "Pos" because that is the question a
                         teacher is reading the column to answer. */}
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>Merit</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>{bi('Merit', 'মেধাক্রম', lang)}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -640,7 +646,7 @@ export default function Results() {
                     const mine = slot(r.tabulation);
                     return (
                       <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td style={{ padding: '5px 4px' }}>{r.student.rollNo}</td>
+                        <td style={{ padding: '5px 4px' }}>{fmtNum(r.student.rollNo, lang)}</td>
                         <td style={{ padding: '5px 4px' }}>
                           <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
                         </td>
@@ -650,31 +656,28 @@ export default function Results() {
                           </td>
                         )}
 
-                        {/* The subjects everybody sits, so the heading says which.
-                            A slot holds whichever paper THIS student sits, so its
-                            cell has to say which one it is — and the religion slot
-                            keeps its place in the order, between the common
-                            subjects rather than after them. */}
                         {commonBefore.map((c) => (
                           <Mark
                             key={c.subjectId}
                             cell={mine.common.find((x) => x.subjectId === c.subjectId)}
+                            lang={lang}
                           />
                         ))}
-                        {shape.religion.length > 0 && <Mark cell={mine.religion ?? undefined} />}
+                        {shape.religion.length > 0 && <Mark cell={mine.religion ?? undefined} lang={lang} />}
                         {commonAfter.map((c) => (
                           <Mark
                             key={c.subjectId}
                             cell={mine.common.find((x) => x.subjectId === c.subjectId)}
+                            lang={lang}
                           />
                         ))}
                         {shape.groupSlots.map((_, i) => (
-                          <Mark key={`grp${i}`} cell={mine.group[i]} />
+                          <Mark key={`grp${i}`} cell={mine.group[i]} lang={lang} />
                         ))}
-                        {shape.optional.length > 0 && <Mark cell={mine.optional ?? undefined} />}
+                        {shape.optional.length > 0 && <Mark cell={mine.optional ?? undefined} lang={lang} />}
 
                         <td style={{ padding: '5px 4px', textAlign: 'right' }}>
-                          {totalMarks(r.tabulation) ?? '—'}
+                          {fmtMark(totalMarks(r.tabulation), lang)}
                         </td>
                         <td style={{ padding: '5px 4px', textAlign: 'right', fontWeight: 700 }}>
                           {gpaText(r.tabulation.gpa)}
@@ -686,7 +689,7 @@ export default function Results() {
                           {r.tabulation.letter}
                         </td>
                         <td style={{ padding: '5px 4px', textAlign: 'right' }}>
-                          {r.position ?? '—'}
+                          {fmtNum(r.position, lang)}
                         </td>
                       </tr>
                     );
@@ -733,25 +736,25 @@ export default function Results() {
               >
                 <thead>
                   <tr style={{ borderBottom: '2px solid var(--line)', textAlign: 'left' }}>
-                    <th style={{ padding: '6px 4px' }}>Position</th>
-                    <th style={{ padding: '6px 4px' }}>Roll</th>
-                    <th style={{ padding: '6px 4px' }}>Name</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>Total</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>GPA</th>
-                    <th style={{ padding: '6px 4px', textAlign: 'center' }}>Grade</th>
-                    <th style={{ padding: '6px 4px' }}>Result</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Position', lang)}</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Roll', lang)}</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Name', lang)}</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>{tr('Total', lang)}</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'right' }}>{tr('GPA', lang)}</th>
+                    <th style={{ padding: '6px 4px', textAlign: 'center' }}>{tr('Grade', lang)}</th>
+                    <th style={{ padding: '6px 4px' }}>{tr('Result', lang)}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {shownMerit.map((r) => (
                     <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>
-                      <td style={{ padding: '6px 4px' }}>{r.position ?? '—'}</td>
-                      <td style={{ padding: '6px 4px' }}>{r.student.rollNo}</td>
+                      <td style={{ padding: '6px 4px' }}>{fmtNum(r.position, lang)}</td>
+                      <td style={{ padding: '6px 4px' }}>{fmtNum(r.student.rollNo, lang)}</td>
                       <td style={{ padding: '6px 4px' }}>
                         <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
                       </td>
                       <td style={{ padding: '6px 4px', textAlign: 'right' }}>
-                        {totalMarks(r.tabulation) ?? '—'}
+                        {fmtMark(totalMarks(r.tabulation), lang)}
                       </td>
                       <td style={{ padding: '6px 4px', textAlign: 'right', fontWeight: 700 }}>
                         {gpaText(r.tabulation.gpa)}
@@ -761,12 +764,12 @@ export default function Results() {
                       </td>
                       <td style={{ padding: '6px 4px' }}>
                         {r.tabulation.incomplete
-                          ? <span style={{ color: 'var(--muted)' }}>marks not all in</span>
+                          ? <span style={{ color: 'var(--muted)' }}>{bi('marks not all in', 'সব নম্বর এখনো এন্ট্রি হয়নি', lang)}</span>
                           : r.tabulation.letter === 'F'
                             ? <span style={{ color: 'var(--bad)' }}>
-                                Failed{r.tabulation.failed.length ? ` — ${r.tabulation.failed.join(', ')}` : ''}
+                                {tr('Failed', lang)}{r.tabulation.failed.length ? ` — ${r.tabulation.failed.map((f) => subjectDisplayName(f, lang)).join(', ')}` : ''}
                               </span>
-                            : <span style={{ color: 'var(--accent)' }}>Passed</span>}
+                            : <span style={{ color: 'var(--accent)' }}>{tr('Passed', lang)}</span>}
                       </td>
                     </tr>
                   ))}
@@ -838,13 +841,13 @@ export default function Results() {
                   {shownMerit.map((r) => (
                     <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>
                       <td style={{ padding: '6px 4px', fontWeight: 700 }}>
-                        {r.position ?? <span style={{ color: 'var(--muted)' }}>—</span>}
+                        {r.position !== null ? fmtNum(r.position, lang) : <span style={{ color: 'var(--muted)' }}>—</span>}
                       </td>
-                      <td style={{ padding: '6px 4px' }}>{r.student.rollNo}</td>
+                      <td style={{ padding: '6px 4px' }}>{fmtNum(r.student.rollNo, lang)}</td>
                       <td style={{ padding: '6px 4px' }}>
                         <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
                         {r.tabulation.incomplete && (
-                          <span style={{ color: 'var(--muted)' }}> · marks not all in</span>
+                          <span style={{ color: 'var(--muted)' }}> · {bi('marks not all in', 'সব নম্বর এন্ট্রি হয়নি', lang)}</span>
                         )}
                       </td>
                       {streamed && (
@@ -852,14 +855,6 @@ export default function Results() {
                           {shortGroup(r.student.groupName)}
                         </td>
                       )}
-                      {/* The GPA that DECIDED this row, which is not always
-                          the student's own. While marks are missing the result
-                          has no GPA to print, and printing the dash alone left
-                          the top of this list unexplainable: four rows deep,
-                          every figure shown was level or worse than the row
-                          below it. So the ranking GPA is shown in brackets —
-                          bracketed, muted and never bold, because it is a
-                          working figure and not the student's result. */}
                       <td style={{
                         padding: '6px 4px', textAlign: 'right',
                         fontWeight: r.tabulation.incomplete ? 400 : 700,
@@ -880,19 +875,17 @@ export default function Results() {
                         {r.tabulation.incomplete ? '·' : r.tabulation.letter}
                       </td>
                       <td style={{ padding: '6px 4px', textAlign: 'right' }}>
-                        {r.merit.total ?? '—'}
+                        {fmtMark(r.merit.total, lang)}
                       </td>
-                      {/* The rung that orders the failures. A blank means
-                          none, which is every student who passed. */}
                       <td style={{
                         padding: '6px 4px', textAlign: 'right',
                         color: r.merit.failed > 0 ? 'var(--bad)' : 'var(--muted)',
                       }}>
-                        {r.merit.failed > 0 ? r.merit.failed : '—'}
+                        {r.merit.failed > 0 ? fmtNum(r.merit.failed, lang) : '—'}
                       </td>
                       {tiePaper && (
                         <td style={{ padding: '6px 4px', textAlign: 'right' }}>
-                          {r.merit.firstPaper ?? '—'}
+                          {fmtMark(r.merit.firstPaper, lang)}
                         </td>
                       )}
                     </tr>
@@ -1017,31 +1010,31 @@ export default function Results() {
               <div style={{ fontSize: 14, fontWeight: 700 }}>{section?.displayName}</div>
             </div>
 
-            <h2 style={{ marginTop: 0 }}>Subject grading summary</h2>
+            <h2 style={{ marginTop: 0 }}>{bi('Subject grading summary', 'বিষয়ভিত্তিক গ্রেড সারসংক্ষেপ', lang)}</h2>
             <table
               className="ruled"
               style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}
             >
               <thead>
                 <tr style={{ borderBottom: '1px solid var(--line)', textAlign: 'left' }}>
-                  <th style={{ padding: '5px 4px' }}>Subject</th>
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Sat</th>
+                  <th style={{ padding: '5px 4px' }}>{tr('Subject', lang)}</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Sat', 'অংশগ্রহণ', lang)}</th>
                   {GRADE_LETTERS.map((g) => (
                     <th key={g} style={{ padding: '5px 4px', textAlign: 'right' }}>{g}</th>
                   ))}
-                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>Pass %</th>
+                  <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Pass %', 'পাসের হার', lang)}</th>
                 </tr>
               </thead>
               <tbody>
                 {stats.map((s) => {
                   const sat = s.passed + s.failed;
                   const passPct = sat > 0
-                    ? `${Math.round((s.passed / sat) * 1000) / 10}%`
+                    ? `${fmtNum(Math.round((s.passed / sat) * 1000) / 10, lang)}%`
                     : '—';
                   return (
                     <tr key={s.subjectId} style={{ borderBottom: '1px solid var(--line-soft)' }}>
-                      <td style={{ padding: '4px' }}>{s.subjectName}</td>
-                      <td style={{ padding: '4px', textAlign: 'right' }}>{sat}</td>
+                      <td style={{ padding: '4px' }}>{subjectDisplayName(s.subjectName, lang)}</td>
+                      <td style={{ padding: '4px', textAlign: 'right' }}>{fmtNum(sat, lang)}</td>
                       {GRADE_LETTERS.map((g) => {
                         const cnt = s.grades[g] ?? 0;
                         return (
@@ -1058,7 +1051,7 @@ export default function Results() {
                                   : undefined,
                             }}
                           >
-                            {cnt}
+                            {fmtNum(cnt, lang)}
                           </td>
                         );
                       })}

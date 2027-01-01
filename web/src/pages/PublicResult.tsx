@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import LanguageToggle from '../components/LanguageToggle';
 import SingleResultSheet from '../components/SingleResultSheet';
+import { bi, normalizeBanglaDigits, trClassName, trExamName, useLang } from '../i18n';
 import {
   earlierSharedExamFor,
   findPublicResult,
@@ -38,6 +40,7 @@ const NOT_FOUND =
   'the date of birth or registration number, exactly as the school has them.';
 
 export default function PublicResultPage() {
+  const lang = useLang();
   const [exams, setExams] = useState<PublicExam[]>([]);
   const [examId, setExamId] = useState('');
   const [compareExamId, setCompareExamId] = useState('');
@@ -88,9 +91,9 @@ export default function PublicResultPage() {
   async function look(e: React.FormEvent) {
     e.preventDefault();
     setProblem(''); setSlip(null); setEarlierSlip(null);
-    const rollNo = Number(roll.trim());
+    const rollNo = Number(normalizeBanglaDigits(roll.trim()));
     if (!examId || !classId || !Number.isFinite(rollNo) || rollNo <= 0 || !typed.trim()) {
-      setProblem('Fill in every box to look a result up.');
+      setProblem(bi('Fill in every box to look a result up.', 'ফলাফল দেখতে সবগুলো ঘর পূরণ করুন।', lang));
       return;
     }
     setBusy(true);
@@ -119,16 +122,19 @@ export default function PublicResultPage() {
   return (
     <div className="wrap">
       <div className="card no-print">
-        <h1>Find my result</h1>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <h1 style={{ margin: 0 }}>{bi('Find my result', 'ফলাফল খুঁজুন', lang)}</h1>
+          <LanguageToggle />
+        </div>
         {!exams.length && !problem ? (
           <>
             <p style={{ ...muted, marginBottom: awaited.length ? 10 : 0 }}>
-              No results have been put on the public page yet.
+              {bi('No results have been put on the public page yet.', 'পাবলিক পেজে এখনো কোনো ফলাফল প্রকাশ করা হয়নি।', lang)}
             </p>
             {awaited.map((e) => (
               <p key={e.examId} style={{ marginBottom: 0 }}>
-                <strong>{e.examName} {e.examYear}</strong> results are due on{' '}
-                {publishDueText(e)}.
+                <strong>{trExamName(`${e.examName} ${e.examYear}`, lang)}</strong>{' '}
+                {bi('results are due on', 'ফলাফল প্রকাশের তারিখ:', lang)} {publishDueText(e)}.
               </p>
             ))}
           </>
@@ -137,7 +143,7 @@ export default function PublicResultPage() {
         {exams.length ? (
           <form onSubmit={look}>
             <label>
-              Exam
+              {bi('Exam', 'পরীক্ষা', lang)}
               <select style={field} value={examId}
                       onChange={(ev) => {
                         const nextId = ev.target.value;
@@ -146,10 +152,10 @@ export default function PublicResultPage() {
                         const picked = exams.find((x) => x.examId === nextId);
                         setCompareExamId(picked ? (earlierSharedExamFor(picked, exams)?.examId ?? '') : '');
                       }}>
-                <option value="">Choose…</option>
+                <option value="">{bi('Choose…', 'নির্বাচন করুন…', lang)}</option>
                 {exams.map((e) => (
                   <option key={e.examId} value={e.examId}>
-                    {e.examName} {e.examYear}
+                    {trExamName(`${e.examName} ${e.examYear}`, lang)}
                   </option>
                 ))}
               </select>
@@ -157,13 +163,13 @@ export default function PublicResultPage() {
 
             {otherExamsInYear.length > 0 ? (
               <label>
-                Compare with (same year)
+                {bi('Compare with (same year)', 'একই বছরের অন্য পরীক্ষার সাথে তুলনা', lang)}
                 <select style={field} value={compareExamId}
                         onChange={(ev) => setCompareExamId(ev.target.value)}>
-                  <option value="">This exam only</option>
+                  <option value="">{bi('This exam only', 'শুধু এই পরীক্ষা', lang)}</option>
                   {otherExamsInYear.map((e) => (
                     <option key={e.examId} value={e.examId}>
-                      {e.examName} {e.examYear}
+                      {trExamName(`${e.examName} ${e.examYear}`, lang)}
                     </option>
                   ))}
                 </select>
@@ -171,34 +177,37 @@ export default function PublicResultPage() {
             ) : null}
 
             <label>
-              Class
+              {bi('Class', 'শ্রেণি', lang)}
               <select style={field} value={classId}
                       onChange={(ev) => setClassId(ev.target.value)} disabled={!examId}>
-                <option value="">Choose…</option>
+                <option value="">{bi('Choose…', 'নির্বাচন করুন…', lang)}</option>
                 {classes.map(([id, name]) => (
-                  <option key={id} value={id}>{name}</option>
+                  <option key={id} value={id}>{trClassName(name, lang)}</option>
                 ))}
               </select>
             </label>
 
             <label>
-              Roll number
+              {bi('Roll number', 'রোল নম্বর', lang)}
               <input style={field} value={roll} inputMode="numeric"
                      onChange={(ev) => setRoll(ev.target.value)} />
             </label>
 
             <label>
-              Date of birth, or registration number
+              {bi('Date of birth, or registration number', 'জন্ম তারিখ অথবা রেজিস্ট্রেশন নম্বর', lang)}
               <input style={field} value={typed} placeholder="05/03/2012"
                      onChange={(ev) => setTyped(ev.target.value)} />
             </label>
             <div style={{ ...muted, fontSize: 13, marginTop: -4, marginBottom: 10 }}>
-              Whichever the school holds for this student. A date can be
-              written 05/03/2012 or 2012-03-05.
+              {bi(
+                'Whichever the school holds for this student. A date can be written 05/03/2012 or 2012-03-05.',
+                'বিদ্যালয়ে সংরক্ষিত জন্ম তারিখ অথবা রেজিস্ট্রেশন নম্বর দিন।',
+                lang,
+              )}
             </div>
 
             <button type="submit" disabled={busy} style={{ width: '100%' }}>
-              {busy ? 'Looking…' : 'Show my result'}
+              {busy ? bi('Looking…', 'খোঁজা হচ্ছে…', lang) : bi('Show my result', 'ফলাফল দেখুন', lang)}
             </button>
           </form>
         ) : null}
@@ -208,7 +217,7 @@ export default function PublicResultPage() {
         ) : null}
 
         <p style={{ marginTop: 14, marginBottom: 0 }}>
-          <Link to="/p">Back to the noticeboard</Link>
+          <Link to="/p">{bi('Back to the noticeboard', 'নোটিশবোর্ডে ফিরে যান', lang)}</Link>
         </p>
       </div>
 
@@ -246,7 +255,7 @@ export default function PublicResultPage() {
 
           <button className="no-print" style={{ width: '100%', marginTop: 14 }}
                   onClick={() => window.print()}>
-            Print Result Sheet
+            {bi('Print Result Sheet', 'ফলাফল শিট প্রিন্ট করুন', lang)}
           </button>
         </div>
       ) : null}

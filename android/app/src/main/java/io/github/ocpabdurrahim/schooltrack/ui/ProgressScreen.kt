@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceStats
 import io.github.ocpabdurrahim.schooltrack.data.Exam
@@ -417,6 +419,7 @@ private fun ProgressRow(
 ) {
     val better = (p.gpaChange ?: 0.0) > 0
     val worse = (p.gpaChange ?: 0.0) < 0
+    val lang by AppI18n.lang.collectAsState()
     val tint = when {
         p.gpaChange == null -> MaterialTheme.colorScheme.onSurfaceVariant
         better -> MaterialTheme.colorScheme.primary
@@ -430,28 +433,28 @@ private fun ProgressRow(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            r.student.rollNo.toString(),
+            AppI18n.fmtNum(r.student.rollNo, lang),
             fontWeight = FontWeight.Bold,
             modifier = Modifier.width(32.dp),
         )
         Column(Modifier.weight(1f)) {
             Text(r.student.fullName, style = MaterialTheme.typography.bodyMedium)
             Text(
-                (rank?.let { "#$it  ·  " } ?: "") +
+                (rank?.let { "#${AppI18n.fmtNum(it, lang)}  ·  " } ?: "") +
                     "GPA " + gpaText(p.gpaBefore) + " → " + gpaText(p.gpaAfter) +
-                    "  ·  total " + (p.totalBefore?.toInt()?.toString() ?: "—") +
-                    " → " + (p.totalAfter?.toInt()?.toString() ?: "—") +
+                    "  ·  ${AppI18n.tr("Total", lang)} " + (p.totalBefore?.let { AppI18n.fmtNum(it.toInt(), lang) } ?: "—") +
+                    " → " + (p.totalAfter?.let { AppI18n.fmtNum(it.toInt(), lang) } ?: "—") +
                     (p.positionChange?.let {
-                        "  ·  " + (if (it == 0) "same place" else signed(it.toDouble()) + " places")
+                        "  ·  " + (if (it == 0) AppI18n.bi("same place", "অপরিবর্তিত", lang) else "${AppI18n.fmtNum(signed(it.toDouble()), lang)} ${AppI18n.bi("places", "ধাপ", lang)}")
                     } ?: ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (att != null && att.marked > 0) {
                 Text(
-                    "Present ${att.present} (${percentText(att.presentPercent)})  ·  " +
-                        "Absent ${att.absent} (${percentText(att.absentPercent)})  ·  " +
-                        "${att.marked} marked",
+                    "${AppI18n.tr("Present", lang)} ${AppI18n.fmtNum(att.present, lang)} (${AppI18n.fmtNum(percentText(att.presentPercent), lang)})  ·  " +
+                        "${AppI18n.tr("Absent", lang)} ${AppI18n.fmtNum(att.absent, lang)} (${AppI18n.fmtNum(percentText(att.absentPercent), lang)})  ·  " +
+                        "${AppI18n.fmtNum(att.marked, lang)} ${AppI18n.bi("marked", "কার্যদিবস", lang)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -460,7 +463,7 @@ private fun ProgressRow(
         Column(horizontalAlignment = Alignment.End) {
             if (weights != null) {
                 Text(
-                    pctText(overallPercent(p, weights)),
+                    AppI18n.fmtNum(pctText(overallPercent(p, weights)), lang),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -468,23 +471,14 @@ private fun ProgressRow(
             Text(signed(p.gpaChange, 2), fontWeight = FontWeight.Bold, color = tint)
             Text(
                 when (p.verdict) {
-                    "better" -> "improved"
-                    "worse" -> "slipped"
-                    "same" -> "steady"
-                    else -> "not complete"
+                    "better" -> AppI18n.bi("improved", "উন্নতি", lang)
+                    "worse" -> AppI18n.bi("slipped", "অবনতি", lang)
+                    "same" -> AppI18n.bi("steady", "অপরিবর্তিত", lang)
+                    else -> AppI18n.bi("not complete", "অসম্পূর্ণ", lang)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (att != null && att.marked > 0) {
-                Text(
-                    "Present ${att.present} (${percentText(att.presentPercent)})  ·  " +
-                        "Absent ${att.absent} (${percentText(att.absentPercent)})  ·  " +
-                        "${att.marked} marked",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }

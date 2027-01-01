@@ -26,6 +26,7 @@ import {
   faultInRequest,
   myRequest,
 } from '../data/joinrequests';
+import { bi, fmtNum, tr, trClassName, useLang } from '../i18n';
 
 /**
  * The dashboard.
@@ -38,6 +39,7 @@ import {
  */
 export default function Home() {
   const { access } = useAuth();
+  const lang = useLang();
   const staff = access.kind === 'staff';
   const today = todayInDhaka();
 
@@ -99,18 +101,22 @@ export default function Home() {
             </p>
           </div>
           <div className="hero-me">
-            {access.kind === 'staff' && <span className="chip">{roleLabel(access.role)}</span>}
+            {access.kind === 'staff' && <span className="chip">{tr(roleLabel(access.role), lang)}</span>}
             {access.kind === 'guardian' && (
               <span className="chip">
-                Guardian · {access.studentIds.length} student{access.studentIds.length === 1 ? '' : 's'}
+                {tr('Guardian', lang)} · {fmtNum(access.studentIds.length, lang)} {bi(
+                  `student${access.studentIds.length === 1 ? '' : 's'}`,
+                  'জন শিক্ষার্থী',
+                  lang,
+                )}
               </span>
             )}
-            {access.kind === 'none' && <span className="chip">No access</span>}
+            {access.kind === 'none' && <span className="chip">{tr('No access', lang)}</span>}
             <span className="hero-who">
               {'name' in access ? access.name : 'email' in access ? access.email : ''}
             </span>
             {access.kind === 'staff' && (
-              <Link className="panel-link" to="/profile">My profile →</Link>
+              <Link className="panel-link" to="/profile">{tr('My profile →', lang)}</Link>
             )}
             {/* Sign out lives in the bar now, on every page rather than this one */}
           </div>
@@ -124,23 +130,43 @@ export default function Home() {
               <AttendanceToday stats={stats} loading={loading && !stats} />
               <section className="panel">
                 <div className="panel-head">
-                  <h2>The school</h2>
-                  {(records || classTeacher) && <Link className="panel-link" to="/students/new">Add student →</Link>}
+                  <h2>{bi('The school', 'বিদ্যালয় সংক্ষিপ্ত চিত্র', lang)}</h2>
+                  {(records || classTeacher) && (
+                    <Link className="panel-link" to="/students/new">
+                      {bi('Add student →', 'নতুন শিক্ষার্থী →', lang)}
+                    </Link>
+                  )}
                 </div>
                 <div className="stats">
-                  <Stat label="Students" value={stats?.students ?? null} icon={<IconStudents />}
-                        to="/students" foot="on the roll" loading={loading && !stats} />
-                  <Stat label="Staff" value={stats?.staff ?? null} icon={<IconStaff />} tone="blue"
-                        to={admin ? '/staff' : undefined} foot="teaching and office"
+                  <Stat label={tr('Students', lang)} value={stats?.students ?? null}
+                        display={stats?.students != null ? fmtNum(stats.students, lang) : null}
+                        icon={<IconStudents />}
+                        to="/students" foot={bi('on the roll', 'তালিকাভুক্ত', lang)}
                         loading={loading && !stats} />
-                  <Stat label="Sections" value={stats?.classes ?? null} icon={<IconClasses />} tone="amber"
-                        to={admin ? '/classes' : undefined} foot="classes and sections"
+                  <Stat label={tr('Staff', lang)} value={stats?.staff ?? null}
+                        display={stats?.staff != null ? fmtNum(stats.staff, lang) : null}
+                        icon={<IconStaff />} tone="blue"
+                        to={admin ? '/staff' : undefined}
+                        foot={bi('teaching and office', 'শিক্ষক ও কর্মচারী', lang)}
+                        loading={loading && !stats} />
+                  <Stat label={bi('Sections', 'শাখা', lang)} value={stats?.classes ?? null}
+                        display={stats?.classes != null ? fmtNum(stats.classes, lang) : null}
+                        icon={<IconClasses />} tone="amber"
+                        to={admin ? '/classes' : undefined}
+                        foot={tr('Classes and sections', lang)}
                         loading={loading && !stats} />
                   {money$ && (
-                    <Stat label="Today's fees" value={cash ? Number(cash.collectedToday) : null}
-                          display={cash ? money(cash.collectedToday) : null}
+                    <Stat label={bi("Today's fees", 'আজকের আদায়', lang)}
+                          value={cash ? Number(cash.collectedToday) : null}
+                          display={cash ? fmtNum(money(cash.collectedToday), lang) : null}
                           icon={<IconMoney />} to="/fees/receipts"
-                          foot={cash ? `${cash.receipts} receipt${cash.receipts === 1 ? '' : 's'} this month` : 'collected'}
+                          foot={cash
+                            ? bi(
+                                `${cash.receipts} receipt${cash.receipts === 1 ? '' : 's'} this month`,
+                                `এই মাসে ${fmtNum(cash.receipts, lang)}টি রসিদ`,
+                                lang,
+                              )
+                            : tr('Collected', lang)}
                           loading={loading && !cash} />
                   )}
                 </div>
@@ -152,24 +178,24 @@ export default function Home() {
             {money$ && cash && <Money cash={cash} />}
 
             <section className="panel">
-              <div className="panel-head"><h2>Go straight to</h2></div>
+              <div className="panel-head"><h2>{bi('Go straight to', 'সরাসরি যান', lang)}</h2></div>
               <nav className="actions">
-                <Action to="/profile" label="My profile" icon={<IconStaff />} />
+                <Action to="/profile" label={bi('My profile', 'আমার প্রোফাইল', lang)} icon={<IconStaff />} />
                 {(records || classTeacher) && (
-                  <Action to="/students/new" label="Add student" icon={<IconStudents />} />
+                  <Action to="/students/new" label={bi('Add student', 'নতুন শিক্ষার্থী', lang)} icon={<IconStudents />} />
                 )}
-                <Action to="/attendance" label="Mark attendance" icon={<IconCheck />} />
-                <Action to="/scan" label="Scan ID cards" icon={<IconScan />} />
-                <Action to="/attendance/monthly" label="Monthly sheet" icon={<IconSheet />} />
-                {canCollect && <Action to="/fees/collect" label="Collect fee" icon={<IconMoney />} />}
-                {canCollect && <Action to="/fees/dues" label="Dues" icon={<IconDues />} />}
-                <Action to="/marks" label="Enter marks" icon={<IconMarks />} />
-                <Action to="/subjects" label="Subjects" icon={<IconSheet />} />
-                <Action to="/routine" label="Class routine" icon={<IconSheet />} />
-                <Action to="/results" label="Results" icon={<IconResults />} />
-                {records && <Action to="/certificates" label="Certificates" icon={<IconCert />} />}
-                {admin && <Action to="/payroll/pay" label="Pay salary" icon={<IconPayroll />} />}
-                {admin && <Action to="/setup" label="Setup" icon={<IconSetup />} />}
+                <Action to="/attendance" label={bi('Mark attendance', 'উপস্থিতি নিন', lang)} icon={<IconCheck />} />
+                <Action to="/scan" label={tr('Scan ID cards', lang)} icon={<IconScan />} />
+                <Action to="/attendance/monthly" label={tr('Monthly sheet', lang)} icon={<IconSheet />} />
+                {canCollect && <Action to="/fees/collect" label={tr('Collect a fee', lang)} icon={<IconMoney />} />}
+                {canCollect && <Action to="/fees/dues" label={tr('Dues', lang)} icon={<IconDues />} />}
+                <Action to="/marks" label={tr('Enter marks', lang)} icon={<IconMarks />} />
+                <Action to="/subjects" label={tr('Subjects', lang)} icon={<IconSheet />} />
+                <Action to="/routine" label={tr('Class routine', lang)} icon={<IconSheet />} />
+                <Action to="/results" label={tr('Results', lang)} icon={<IconResults />} />
+                {records && <Action to="/certificates" label={tr('Certificates', lang)} icon={<IconCert />} />}
+                {admin && <Action to="/payroll/pay" label={tr('Pay salary', lang)} icon={<IconPayroll />} />}
+                {admin && <Action to="/setup" label={tr('Setup', lang)} icon={<IconSetup />} />}
               </nav>
             </section>
           </>
@@ -189,30 +215,34 @@ export default function Home() {
                 <div className="panel-head">
                   <h2>{student.fullName}</h2>
                   <Link className="panel-link" to={`/students/${student.studentId}/attendance`}>
-                    Attendance report →
+                    {bi('Attendance report →', 'উপস্থিতির প্রতিবেদন →', lang)}
                   </Link>
                 </div>
                 <div className="ring-wrap">
                   <Ring percent={month.percent} />
                   <div className="ring-side">
-                    <div className="legend"><i className="dot-p" />Present<b>{month.present}</b></div>
+                    <div className="legend"><i className="dot-p" />{tr('Present', lang)}<b>{fmtNum(month.present, lang)}</b></div>
                     <div className="legend">
-                      <i className="dot-a" />Absent<b>{Math.max(0, month.marked - month.present)}</b>
+                      <i className="dot-a" />{tr('Absent', lang)}<b>{fmtNum(Math.max(0, month.marked - month.present), lang)}</b>
                     </div>
                     <p className="panel-note">
-                      {student.className} - {student.section} · Roll {student.rollNo}
+                      {trClassName(student.className, lang)} - {student.section} · {tr('Roll', lang)} {fmtNum(student.rollNo, lang)}
                       <br />
                       {month.marked === 0
-                        ? 'No days marked this month yet.'
-                        : `${month.marked} day${month.marked === 1 ? '' : 's'} marked this month.`}
+                        ? bi('No days marked this month yet.', 'এই মাসে এখনো হাজিরা নেওয়া হয়নি।', lang)
+                        : bi(
+                            `${month.marked} day${month.marked === 1 ? '' : 's'} marked this month.`,
+                            `এই মাসে ${fmtNum(month.marked, lang)} দিনের হাজিরা নেওয়া হয়েছে।`,
+                            lang,
+                          )}
                       <br />
-                      <Link to={`/students/${student.studentId}/results`}>Results report →</Link>
+                      <Link to={`/students/${student.studentId}/results`}>{bi('Results report →', 'ফলাফল দেখুন →', lang)}</Link>
                       <br />
-                      <Link to={`/students/${student.studentId}/fees`}>Fees report →</Link>
+                      <Link to={`/students/${student.studentId}/fees`}>{bi('Fees report →', 'ফি বিবরণী →', lang)}</Link>
                       <br />
-                      <Link to={`/routine?classId=${encodeURIComponent(student.classId)}`}>Class routine →</Link>
+                      <Link to={`/routine?classId=${encodeURIComponent(student.classId)}`}>{tr('Class routine', lang)} →</Link>
                       <br />
-                      <Link to={`/students/${student.studentId}`}>Student details →</Link>
+                      <Link to={`/students/${student.studentId}`}>{bi('Student details →', 'শিক্ষার্থীর তথ্য →', lang)}</Link>
                     </p>
                   </div>
                 </div>

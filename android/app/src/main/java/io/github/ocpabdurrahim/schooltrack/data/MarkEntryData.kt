@@ -24,7 +24,7 @@ data class Typed(
  * "ab" must not quietly become a mark.
  */
 fun numOrNull(raw: String): Double? {
-    val v = raw.trim()
+    val v = AppI18n.normalizeBanglaDigits(raw.trim())
     if (v.isEmpty()) return null
     val n = v.toDoubleOrNull() ?: return null
     return if (n.isFinite()) n else null

@@ -41,6 +41,7 @@ import {
 } from '../data/quickentry';
 import { findStudents } from '../data/people';
 import { gradeForSubject, passRate } from '../data/grading';
+import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 
 /**
  * Quick entry, one subject at a time — the APEX "Quick Mark Entry" page as
@@ -60,6 +61,7 @@ import { gradeForSubject, passRate } from '../data/grading';
 const WHOLE = 'total';
 
 export default function QuickBySubject() {
+  const lang = useLang();
   const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -348,43 +350,43 @@ export default function QuickBySubject() {
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 190px' }}>
-            <label htmlFor="bsx">Exam</label>
+            <label htmlFor="bsx">{tr('Exam', lang)}</label>
             <select id="bsx" value={examId} onChange={(e) => { setExamId(e.target.value); setOpen(null); setRoll(''); }}>
               {exams.map((e) => {
                 const lock = examEntryLockReason(e, activeSession);
                 const suffix = lock === 'published'
-                  ? ' (published)'
+                  ? ` (${tr('Published', lang)})`
                   : lock === 'past_session'
-                    ? ' (past session)'
+                    ? bi(' (past session)', ' (পূর্ববর্তী সেশন)', lang)
                     : '';
                 return (
                   <option key={e.examId} value={e.examId}>
-                    {e.examName} {e.examYear}{suffix}
+                    {trExamName(`${e.examName} ${e.examYear}`, lang)}{suffix}
                   </option>
                 );
               })}
             </select>
           </div>
           <div style={{ flex: '1 1 130px' }}>
-            <label htmlFor="bscl">Class</label>
+            <label htmlFor="bscl">{tr('Class', lang)}</label>
             <select id="bscl" value={className} onChange={(e) => setClassName(e.target.value)}>
-              {classNames.map((n) => <option key={n} value={n}>{n}</option>)}
+              {classNames.map((n) => <option key={n} value={n}>{trClassName(n, lang)}</option>)}
             </select>
           </div>
           <div style={{ flex: '1 1 130px' }}>
-            <label htmlFor="bsse">Section</label>
+            <label htmlFor="bsse">{tr('Section', lang)}</label>
             <select id="bsse" value={classId} onChange={(e) => setClassId(e.target.value)}>
               {sections.map((c) => (
-                <option key={c.classId} value={c.classId}>{c.section || c.displayName}</option>
+                <option key={c.classId} value={c.classId}>{c.section || trClassName(c.displayName, lang)}</option>
               ))}
             </select>
           </div>
           <div style={{ flex: '2 1 190px' }}>
-            <label htmlFor="bssu">Subject</label>
+            <label htmlFor="bssu">{tr('Subject', lang)}</label>
             <select id="bssu" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
               {mySubjects.map((s) => (
                 <option key={s.subjectId} value={s.subjectId}>
-                  {s.subjectName}{s.isOptional ? ' (4th)' : ''}
+                  {subjectDisplayName(s, lang)}{s.isOptional ? ` (${bi('4th', '৪র্থ', lang)})` : ''}
                 </option>
               ))}
             </select>
@@ -493,8 +495,8 @@ export default function QuickBySubject() {
                   return (
                     <div key={name} style={{ flex: '0 1 130px' }}>
                       <label htmlFor={`qs-${name}`}>
-                        {c ? `${c.name} /${c.max}` : `out of ${subject.fullMarks}`}
-                        {c ? <span style={{ color: 'var(--muted)' }}> pass {c.pass}</span> : null}
+                        {c ? `${trPart(c.name, lang)} /${fmtNum(c.max, lang)}` : `${bi('out of', 'পূর্ণমান', lang)} ${fmtNum(subject.fullMarks, lang)}`}
+                        {c ? <span style={{ color: 'var(--muted)' }}> {bi('pass', 'পাস', lang)} {fmtNum(c.pass, lang)}</span> : null}
                       </label>
                       <input
                         id={`qs-${name}`} className="scan-input" inputMode="decimal"
@@ -511,11 +513,11 @@ export default function QuickBySubject() {
                 })}
 
                 <div style={{ flex: '0 1 120px' }}>
-                  <label>Total</label>
+                  <label>{tr('Total', lang)}</label>
                   <div className="scan-msg" style={{ textAlign: 'center' }}>
                     {live?.marks === null || live?.marks === undefined
                       ? '—'
-                      : `${live.marks}/${subject.fullMarks}`}
+                      : `${fmtMark(live.marks, lang)}/${fmtNum(subject.fullMarks, lang)}`}
                   </div>
                 </div>
 

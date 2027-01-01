@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.OfflineSync
 
 /**
@@ -37,6 +38,7 @@ fun OfflineSyncBanner() {
     val ops by OfflineSync.pendingOps.collectAsState()
     val fsPending by OfflineSync.firestorePendingCount.collectAsState()
     val error by OfflineSync.lastError.collectAsState()
+    val lang by AppI18n.lang.collectAsState()
     var expanded by remember { mutableStateOf(false) }
 
     val totalPending = ops.size + fsPending
@@ -62,16 +64,31 @@ fun OfflineSyncBanner() {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
+                        val nStr = AppI18n.fmtNum(totalPending, lang)
                         val headline = when {
-                            error != null -> "Sync error"
+                            error != null -> AppI18n.tr("Sync error", lang)
                             !isOnline && totalPending == 0 ->
-                                "Offline mode — changes save locally"
+                                AppI18n.tr("Offline mode — changes save locally", lang)
                             !isOnline ->
-                                "Offline • $totalPending change(s) saved locally"
-                            isSyncing ->
-                                "Back online • Syncing ${maxOf(totalPending, 1)} change(s)…"
+                                AppI18n.bi(
+                                    "Offline • $totalPending change(s) saved locally",
+                                    "অফলাইন • ${nStr}টি পরিবর্তন ফোনে সংরক্ষিত",
+                                    lang,
+                                )
+                            isSyncing -> {
+                                val sc = AppI18n.fmtNum(maxOf(totalPending, 1), lang)
+                                AppI18n.bi(
+                                    "Back online • Syncing ${maxOf(totalPending, 1)} change(s)…",
+                                    "অনলাইনে ফিরেছেন • ${sc}টি পরিবর্তন সিঙ্ক হচ্ছে…",
+                                    lang,
+                                )
+                            }
                             else ->
-                                "Back online • $totalPending change(s) waiting to sync"
+                                AppI18n.bi(
+                                    "Back online • $totalPending change(s) waiting to sync",
+                                    "অনলাইনে ফিরেছেন • ${nStr}টি পরিবর্তন সিঙ্কের অপেক্ষায়",
+                                    lang,
+                                )
                         }
                         Text(
                             headline,
@@ -84,18 +101,22 @@ fun OfflineSyncBanner() {
                     }
 
                     if (ops.isNotEmpty()) {
+                        val qCount = AppI18n.fmtNum(ops.size, lang)
                         TextButton(onClick = { expanded = !expanded }) {
-                            Text(if (expanded) "Hide (${ops.size})" else "Queue (${ops.size})")
+                            Text(
+                                if (expanded) AppI18n.bi("Hide ($qCount)", "লুকান ($qCount)", lang)
+                                else AppI18n.bi("Queue ($qCount)", "অপেক্ষমাণ ($qCount)", lang),
+                            )
                         }
                     }
                     if (isOnline && !isSyncing && ops.isNotEmpty()) {
                         TextButton(onClick = { OfflineSync.triggerSync() }) {
-                            Text("Sync now")
+                            Text(AppI18n.tr("Sync now", lang))
                         }
                     }
                     if (error != null) {
                         TextButton(onClick = { OfflineSync.clearError() }) {
-                            Text("Dismiss")
+                            Text(AppI18n.tr("Dismiss", lang))
                         }
                     }
                 }
@@ -117,7 +138,7 @@ fun OfflineSyncBanner() {
                             )
                             Spacer(Modifier.padding(horizontal = 4.dp))
                             TextButton(onClick = { OfflineSync.removeOp(op.id) }) {
-                                Text("Remove")
+                                Text(AppI18n.tr("Remove", lang))
                             }
                         }
                     }

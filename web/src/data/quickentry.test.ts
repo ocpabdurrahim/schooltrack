@@ -162,6 +162,11 @@ describe('cleanMark', () => {
     expect(cleanMark('-12')).toBe('12');
   });
 
+  it('allows Bangla digits alongside English digits', () => {
+    expect(cleanMark('৮৫.৫')).toBe('৮৫.৫');
+    expect(cleanMark('৭ক৫')).toBe('৭৫');
+  });
+
   it('allows one dot, for the papers marked in halves', () => {
     expect(cleanMark('12.5')).toBe('12.5');
     expect(cleanMark('12.5.7')).toBe('12.57');

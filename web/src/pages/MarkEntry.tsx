@@ -38,12 +38,14 @@ import {
   examEntryLockReason,
   examLockMessage,
   markFieldError,
+  numOrNull,
   overMax,
   papersFor,
   partsAndTotal,
   typedFrom,
 } from '../data/markentry';
 import { cleanMark } from '../data/quickentry';
+import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trPart, useLang } from '../i18n';
 import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import { type StudentDetail, findStudents } from '../data/people';
 
@@ -67,6 +69,7 @@ function downOnEnter(ev: React.KeyboardEvent, row: number, col: number) {
 }
 
 export default function MarkEntry() {
+  const lang = useLang();
   const [exams, setExams] = useState<Exam[]>([]);
   const { access } = useAuth();
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -490,11 +493,11 @@ export default function MarkEntry() {
             </select>
           </div>
           <div style={{ flex: '2 1 180px' }}>
-            <label htmlFor="su">Subject</label>
+            <label htmlFor="su">{tr('Subject', lang)}</label>
             <select id="su" value={subjectId} onChange={(e) => setSubjectId(e.target.value)}>
               {classSubjects.map((s) => (
                 <option key={s.subjectId} value={s.subjectId}>
-                  {s.subjectName}{s.isOptional ? ' (4th)' : ''}
+                  {subjectDisplayName(s, lang)}{s.isOptional ? ` (${bi('4th', '৪র্থ', lang)})` : ''}
                 </option>
               ))}
             </select>
@@ -729,29 +732,29 @@ export default function MarkEntry() {
             an empty sheet showing six zeroes is noise, not information. */}
         {tally && (tally.appeared > 0 || tally.absent > 0) ? (
           <div className="tally">
-            <span className="tally-fig"><b>{tally.appeared}</b> appeared</span>
-            <span className="tally-fig pass"><b>{tally.passed}</b> passed</span>
-            <span className="tally-fig fail"><b>{tally.failed}</b> failed</span>
+            <span className="tally-fig"><b>{fmtNum(tally.appeared, lang)}</b> {bi('appeared', 'উপস্থিত', lang)}</span>
+            <span className="tally-fig pass"><b>{fmtNum(tally.passed, lang)}</b> {bi('passed', 'উত্তীর্ণ', lang)}</span>
+            <span className="tally-fig fail"><b>{fmtNum(tally.failed, lang)}</b> {bi('failed', 'অকৃতকার্য', lang)}</span>
             {tally.absent > 0 && (
               <span
                 className="tally-fig"
                 title={'Still graded F on the marksheet. Counted apart from failed '
                   + 'here because nobody wrote those scripts.'}
               >
-                <b>{tally.absent}</b> absent
+                <b>{fmtNum(tally.absent, lang)}</b> {bi('absent', 'অনুপস্থিত', lang)}
               </span>
             )}
             {tally.waiting > 0 && (
-              <span className="tally-fig waiting"><b>{tally.waiting}</b> still to mark</span>
+              <span className="tally-fig waiting"><b>{fmtNum(tally.waiting, lang)}</b> {bi('still to mark', 'বাকি', lang)}</span>
             )}
             {passRate(tally) !== null && (
-              <span className="tally-fig"><b>{(passRate(tally) ?? 0).toFixed(0)}%</b> pass rate</span>
+              <span className="tally-fig"><b>{fmtNum((passRate(tally) ?? 0).toFixed(0), lang)}%</b> {tr('Pass rate', lang)}</span>
             )}
             {tally.highest !== null && (
-              <span className="tally-fig"><b>{tally.highest}</b> highest</span>
+              <span className="tally-fig"><b>{fmtMark(tally.highest, lang)}</b> {tr('Highest', lang)}</span>
             )}
             {tally.average !== null && (
-              <span className="tally-fig"><b>{tally.average.toFixed(1)}</b> average</span>
+              <span className="tally-fig"><b>{fmtMark(tally.average.toFixed(1), lang)}</b> {tr('Average', lang)}</span>
             )}
           </div>
         ) : null}
@@ -761,14 +764,14 @@ export default function MarkEntry() {
             display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
             padding: '4px 0', color: 'var(--muted)', fontSize: 13,
           }}>
-            <span style={{ width: 34 }}>Roll</span>
-            <span style={{ flex: '2 1 180px' }}>Name</span>
+            <span style={{ width: 34 }}>{tr('Roll', lang)}</span>
+            <span style={{ flex: '2 1 180px' }}>{tr('Name', lang)}</span>
             {subject.components.map((c) => (
               <span key={c.name} style={{ flex: '0 1 96px' }}>
-                {c.name} /{c.max} · pass {c.pass}
+                {trPart(c.name, lang)} /{fmtNum(c.max, lang)} · {bi('pass', 'পাস', lang)} {fmtNum(c.pass, lang)}
               </span>
             ))}
-            <span style={{ flex: '0 1 76px', textAlign: 'right' }}>Total</span>
+            <span style={{ flex: '0 1 76px', textAlign: 'right' }}>{tr('Total', lang)}</span>
           </div>
         ) : null}
 
@@ -795,7 +798,7 @@ export default function MarkEntry() {
               display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap',
               padding: '6px 0', borderBottom: '1px solid var(--line)',
             }}>
-              <strong style={{ width: 34 }}>{s.rollNo}</strong>
+              <strong style={{ width: 34 }}>{fmtNum(s.rollNo, lang)}</strong>
               <span style={{ flex: '2 1 180px' }}>{s.fullName}</span>
 
               {comps.length === 0 ? (() => {
@@ -827,8 +830,9 @@ export default function MarkEntry() {
               })() : comps.map((c, col) => {
                 const raw = e.parts[c.name] ?? '';
                 const fieldErr = e.absent ? null : markFieldError(c.max, raw);
+                const parsedPart = numOrNull(raw);
                 const tooHigh = fieldErr !== null;
-                const belowPass = !tooHigh && raw.trim() !== '' && Number(raw) < c.pass;
+                const belowPass = !tooHigh && parsedPart !== null && parsedPart < c.pass;
                 return (
                   <input
                     key={c.name}
@@ -861,7 +865,7 @@ export default function MarkEntry() {
                   flex: '0 1 76px', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
                   color: got.marks === null ? 'var(--muted)' : undefined,
                 }}>
-                  {got.marks === null ? '—' : `${got.marks}/${subject?.fullMarks ?? 0}`}
+                  {got.marks === null ? '—' : `${fmtMark(got.marks, lang)}/${fmtNum(subject?.fullMarks ?? 0, lang)}`}
                 </span>
               )}
 
@@ -870,7 +874,7 @@ export default function MarkEntry() {
                        onChange={(ev) => setEntries({
                          ...entries, [s.studentId]: { ...e, absent: ev.target.checked },
                        })} />
-                absent
+                {tr('Absent', lang)}
               </label>
 
               <span style={{

@@ -103,6 +103,9 @@ describe('overMax', () => {
     expect(markFieldError(70, '-2')).toBe('Mark cannot be negative');
     expect(markFieldError(70, '')).toBeNull();
     expect(markFieldError(70, '55')).toBeNull();
+    expect(numOrNull('৮৫.৫')).toBe(85.5);
+    expect(markFieldError(70, '৫৫')).toBeNull();
+    expect(markFieldError(70, '৭১')).toBe('Max 70');
   });
 });
 

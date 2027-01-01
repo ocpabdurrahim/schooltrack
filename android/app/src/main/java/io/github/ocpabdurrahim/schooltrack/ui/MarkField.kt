@@ -9,6 +9,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -23,6 +25,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.cleanMark
 import io.github.ocpabdurrahim.schooltrack.data.markFieldError
 
@@ -90,7 +94,8 @@ fun MarkNumberField(
     onValueChange: (String) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
-    val err = if (enabled) markFieldError(max, value) else null
+    val lang by AppI18n.lang.collectAsState()
+    val err = if (enabled) markFieldError(max, value)?.let { AppI18n.tr(it, lang) } else null
 
     SideEffect {
         lock.register(fieldKey, err, requester)
@@ -103,7 +108,7 @@ fun MarkNumberField(
         value = value,
         onValueChange = { raw ->
             val cleaned = cleanMark(raw)
-            val nextErr = if (enabled) markFieldError(max, cleaned) else null
+            val nextErr = if (enabled) markFieldError(max, cleaned)?.let { AppI18n.tr(it, lang) } else null
             lock.register(fieldKey, nextErr, requester)
             onValueChange(cleaned)
         },
@@ -113,7 +118,7 @@ fun MarkNumberField(
         isError = err != null || (enabled && visualWarn),
         supportingText = err?.let { msg -> { Text(msg) } },
         keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Decimal,
+            keyboardType = if (lang == AppLang.BN) KeyboardType.Text else KeyboardType.Decimal,
             imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
         ),
         keyboardActions = KeyboardActions(

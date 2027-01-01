@@ -778,6 +778,32 @@ a.stat:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-co
   padding: 2px 0;
 }
 
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--surface, #fff);
+  gap: 2px;
+}
+.lang-btn {
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--ink) !important;
+  padding: 4px 10px !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  font-size: 12px !important;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.lang-btn.active {
+  background: var(--accent, #1b5e20) !important;
+  color: #fff !important;
+}
+
 /* ---------------------------------------------------------------------------
    Ruled tables -- the result sheets
 

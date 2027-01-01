@@ -241,8 +241,10 @@ private fun tabCellHtml(g: GradedSubject?, named: Boolean): String {
     }
     return buildString {
         append("<td class=\"ctr\">")
+        val lang = AppI18n.current()
         if (named) {
-            append("<div class=\"tab-name\">").append(esc(shortName(g.mark.subjectName))).append("</div>")
+            val sLabel = if (lang == AppLang.BN) AppI18n.subjectDisplayName(g.mark.subjectName, null, lang) else shortName(g.mark.subjectName)
+            append("<div class=\"tab-name\">").append(esc(sLabel)).append("</div>")
         }
         if (cell.parts.isNotEmpty()) {
             append("<div class=\"tab-parts\">")
@@ -250,12 +252,12 @@ private fun tabCellHtml(g: GradedSubject?, named: Boolean): String {
                 val gap = if (p.opensPaper) " tab-gap" else (if (i > 0) " tab-sp" else "")
                 val fcls = if (p.failed) " fail" else ""
                 append("<span class=\"").append(gap.trim()).append(fcls).append("\">")
-                    .append(esc(p.text)).append("</span>")
+                    .append(esc(AppI18n.fmtNum(p.text, lang))).append("</span>")
             }
             append("</div>")
         }
         append("<div class=\"tab-main ").append(cls).append("\">")
-        append(esc(cell.main))
+        append(esc(AppI18n.fmtNum(cell.main, lang)))
         if (cell.letter.isNotEmpty()) {
             append(" <span class=\"tab-let\">").append(esc(cell.letter)).append("</span>")
         }
@@ -525,35 +527,36 @@ fun meritListPrintHtml(
     section: String,
     results: List<StudentResult>,
 ): String {
+    val lang = AppI18n.current()
     val ordered = meritOrder(results)
     val body = buildString {
         append(
             schoolHeaderHtml(
                 settings = settings,
-                title = "Merit List — ${exam.examName} ${exam.examYear}",
-                subtitle = "$className · Section $section · ${ordered.size} students",
+                title = "${AppI18n.tr("Merit List", lang)} — ${AppI18n.trExamName("${exam.examName} ${exam.examYear}", lang)}",
+                subtitle = "${AppI18n.trClassName(className, lang)} · ${AppI18n.tr("Section", lang)} $section · ${AppI18n.fmtNum(ordered.size, lang)} ${AppI18n.tr("Students", lang)}",
             ),
         )
         append("<table><thead><tr>")
-        append("<th>Pos</th><th>Roll</th><th class=\"lft\">Student Name</th>")
-        append("<th>GPA</th><th>Failed</th><th>Total</th><th>1st Paper</th><th class=\"lft\">Standing</th>")
+        append("<th>${AppI18n.tr("Position", lang)}</th><th>${AppI18n.tr("Roll", lang)}</th><th class=\"lft\">${AppI18n.tr("Student Name", lang)}</th>")
+        append("<th>GPA</th><th>${AppI18n.tr("Failed", lang)}</th><th>${AppI18n.tr("Total", lang)}</th><th>${AppI18n.bi("1st Paper", "১ম পত্র", lang)}</th><th class=\"lft\">${AppI18n.tr("Result", lang)}</th>")
         append("</tr></thead><tbody>")
         for (r in ordered) {
             val m = r.merit
             val gpaStr = if (r.tabulation.incomplete) "(${gpaText(m.gpa)})" else gpaText(m.gpa)
             val status = when {
-                r.tabulation.incomplete -> "<span class=\"muted\">Incomplete</span>"
-                r.tabulation.failed.isEmpty() -> "<span class=\"pass\">Passed</span>"
-                else -> "<span class=\"fail\">Failed (${r.tabulation.failed.size})</span>"
+                r.tabulation.incomplete -> "<span class=\"muted\">${AppI18n.bi("Incomplete", "অসম্পূর্ণ", lang)}</span>"
+                r.tabulation.failed.isEmpty() -> "<span class=\"pass\">${AppI18n.tr("PASS", lang)}</span>"
+                else -> "<span class=\"fail\">${AppI18n.tr("Failed", lang)} (${AppI18n.fmtNum(r.tabulation.failed.size, lang)})</span>"
             }
             append("<tr>")
-            append("<td class=\"ctr bold\">").append(r.position ?: "—").append("</td>")
-            append("<td class=\"ctr bold\">").append(r.student.rollNo).append("</td>")
+            append("<td class=\"ctr bold\">").append(r.position?.let { AppI18n.fmtNum(it, lang) } ?: "—").append("</td>")
+            append("<td class=\"ctr bold\">").append(AppI18n.fmtNum(r.student.rollNo, lang)).append("</td>")
             append("<td class=\"lft bold\">").append(esc(r.student.fullName)).append("</td>")
             append("<td class=\"ctr bold\">").append(esc(gpaStr)).append("</td>")
-            append("<td class=\"ctr\">").append(m.failed).append("</td>")
-            append("<td class=\"num bold\">").append(m.total?.let { fmtMark(it) } ?: "—").append("</td>")
-            append("<td class=\"num\">").append(m.firstPaper?.let { fmtMark(it) } ?: "—").append("</td>")
+            append("<td class=\"ctr\">").append(AppI18n.fmtNum(m.failed, lang)).append("</td>")
+            append("<td class=\"num bold\">").append(m.total?.let { AppI18n.fmtNum(fmtMark(it), lang) } ?: "—").append("</td>")
+            append("<td class=\"num\">").append(m.firstPaper?.let { AppI18n.fmtNum(fmtMark(it), lang) } ?: "—").append("</td>")
             append("<td class=\"lft\">").append(status).append("</td>")
             append("</tr>")
         }
@@ -844,50 +847,51 @@ fun reportCardPrintHtml(
     } else {
         null
     }
+    val lang = AppI18n.current()
     val body = buildString {
         append(
             schoolHeaderHtml(
                 settings = settings,
-                title = "Report Card — ${exam.examName} ${exam.examYear}",
+                title = "${AppI18n.tr("Report Card", lang)} — ${AppI18n.trExamName("${exam.examName} ${exam.examYear}", lang)}",
                 subtitle = if (student.section.isNotBlank()) {
-                    "${student.className} · Section ${student.section}"
+                    "${AppI18n.trClassName(student.className, lang)} · ${AppI18n.tr("Section", lang)} ${student.section}"
                 } else {
-                    student.className
+                    AppI18n.trClassName(student.className, lang)
                 },
                 meta = listOfNotNull(
-                    "Name" to student.fullName,
-                    "Roll" to student.rollNo.toString(),
-                    student.regNo?.takeIf { it.isNotBlank() }?.let { "Reg No" to it },
-                    student.groupName?.takeIf { it.isNotBlank() }?.let { "Group" to it },
-                    if (classes > 0) "Attendance" to "$attendance / $classes" else null,
+                    AppI18n.tr("Name", lang) to student.fullName,
+                    AppI18n.tr("Roll", lang) to AppI18n.fmtNum(student.rollNo, lang),
+                    student.regNo?.takeIf { it.isNotBlank() }?.let { AppI18n.tr("Reg No", lang) to AppI18n.fmtNum(it, lang) },
+                    student.groupName?.takeIf { it.isNotBlank() }?.let { AppI18n.tr("Group", lang) to AppI18n.tr(it, lang) },
+                    if (classes > 0) AppI18n.tr("Attendance", lang) to "${AppI18n.fmtNum(attendance, lang)} / ${AppI18n.fmtNum(classes, lang)}" else null,
                 ),
             ),
         )
         append("<div class=\"meta-bar\">")
         append("<div><span class=\"muted\">GPA: </span><b>").append(if (tabulation.incomplete) "—" else gpaText(tabulation.gpa)).append("</b></div>")
-        append("<div><span class=\"muted\">Grade: </span><b>").append(if (tabulation.incomplete) "—" else esc(tabulation.letter)).append("</b></div>")
-        append("<div><span class=\"muted\">Total Marks: </span><b>")
-            .append(if (obtained != null) "${fmtMark(obtained)} / ${fmtMark(fullTotal)}" else "—").append("</b></div>")
-        append("<div><span class=\"muted\">Position: </span><b>")
-            .append(if (position != null) "$position / $outOf" else "—").append("</b></div>")
+        append("<div><span class=\"muted\">${AppI18n.tr("Grade", lang)}: </span><b>").append(if (tabulation.incomplete) "—" else esc(tabulation.letter)).append("</b></div>")
+        append("<div><span class=\"muted\">${AppI18n.tr("Total Marks", lang)}: </span><b>")
+            .append(if (obtained != null) "${AppI18n.fmtNum(fmtMark(obtained), lang)} / ${AppI18n.fmtNum(fmtMark(fullTotal), lang)}" else "—").append("</b></div>")
+        append("<div><span class=\"muted\">${AppI18n.tr("Position", lang)}: </span><b>")
+            .append(if (position != null) "${AppI18n.fmtNum(position, lang)} / ${AppI18n.fmtNum(outOf, lang)}" else "—").append("</b></div>")
         append("</div>")
 
         append("<table><thead><tr>")
-        append("<th class=\"lft\">Subject</th><th>Full Marks</th>")
-        if (detailed) append("<th class=\"lft\">Components</th>")
-        append("<th>Obtained</th><th>Grade</th><th>Point</th>")
+        append("<th class=\"lft\">${AppI18n.tr("Subject", lang)}</th><th>${AppI18n.tr("Full marks", lang)}</th>")
+        if (detailed) append("<th class=\"lft\">${AppI18n.bi("Components", "অংশ", lang)}</th>")
+        append("<th>${AppI18n.tr("Obtained", lang)}</th><th>${AppI18n.tr("Grade", lang)}</th><th>${AppI18n.bi("Point", "পয়েন্ট", lang)}</th>")
         append("</tr></thead><tbody>")
         for (gs in tabulation.subjects) {
             val cell = cellText(gs)
             val compText = if (detailed) partsTitle(gs.mark) else ""
             val lCls = if (gs.grade.letter == "F" || gs.mark.absent) "fail" else if (gs.grade.letter == "-") "muted" else "pass"
             append("<tr>")
-            append("<td class=\"lft bold\">").append(esc(gs.mark.subjectName))
-            if (gs.mark.isOptional) append(" <span class=\"muted\">(4th)</span>")
+            append("<td class=\"lft bold\">").append(esc(AppI18n.subjectDisplayName(gs.mark.subjectName, null, lang)))
+            if (gs.mark.isOptional) append(" <span class=\"muted\">(${AppI18n.bi("4th", "৪র্থ", lang)})</span>")
             append("</td>")
-            append("<td class=\"ctr\">").append(fmtMark(gs.mark.fullMarks)).append("</td>")
-            if (detailed) append("<td class=\"lft muted\">").append(esc(compText.ifBlank { "—" })).append("</td>")
-            append("<td class=\"ctr bold\">").append(esc(cell.main)).append("</td>")
+            append("<td class=\"ctr\">").append(AppI18n.fmtNum(fmtMark(gs.mark.fullMarks), lang)).append("</td>")
+            if (detailed) append("<td class=\"lft muted\">").append(esc(AppI18n.fmtNum(compText.ifBlank { "—" }, lang))).append("</td>")
+            append("<td class=\"ctr bold\">").append(esc(AppI18n.fmtNum(cell.main, lang))).append("</td>")
             append("<td class=\"ctr ").append(lCls).append("\">").append(esc(gs.grade.letter)).append("</td>")
             append("<td class=\"ctr\">").append(if (gs.grade.letter == "-") "—" else gpaText(gs.grade.point)).append("</td>")
             append("</tr>")
@@ -898,12 +902,12 @@ fun reportCardPrintHtml(
         }
 
         val status = when {
-            tabulation.incomplete -> "<p class=\"note\">Marks not all in yet — GPA and total wait for remaining papers.</p>"
-            tabulation.failed.isEmpty() -> "<p class=\"note pass\">Result: Passed</p>"
-            else -> "<p class=\"note fail\">Result: Failed (${esc(tabulation.failed.joinToString(", "))})</p>"
+            tabulation.incomplete -> "<p class=\"note\">${AppI18n.bi("Marks not all in yet — GPA and total wait for remaining papers.", "সব বিষয়ের নম্বর এখনো এন্ট্রি হয়নি।", lang)}</p>"
+            tabulation.failed.isEmpty() -> "<p class=\"note pass\">${AppI18n.tr("Result", lang)}: ${AppI18n.tr("PASS", lang)}</p>"
+            else -> "<p class=\"note fail\">${AppI18n.tr("Result", lang)}: ${AppI18n.tr("FAIL", lang)} (${esc(tabulation.failed.joinToString(", ") { AppI18n.subjectDisplayName(it, null, lang) })})</p>"
         }
         append(status)
-        append(signatureStripHtml("Guardian", "Class teacher", headTeacherLabel(settings)))
+        append(signatureStripHtml(AppI18n.tr("Guardian", lang), AppI18n.tr("Class Teacher", lang), headTeacherLabel(settings)))
     }
     return printDocument("Report Card — ${student.fullName}", landscape = false, bodyHtml = body)
 }

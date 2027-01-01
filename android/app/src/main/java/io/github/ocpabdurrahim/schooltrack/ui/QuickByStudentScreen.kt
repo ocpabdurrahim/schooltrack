@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusRequester
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock
@@ -202,14 +205,20 @@ fun QuickByStudentBody(
                             "decides which are yours on “Who can sign in”.",
                     )
                 }
+                val lang by AppI18n.lang.collectAsState()
                 if (lockReason == null) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        Field("Roll", roll, numeric = true, modifier = Modifier.weight(1f)) { roll = it }
+                        Field(
+                            AppI18n.tr("Roll", lang),
+                            roll,
+                            numeric = lang != AppLang.BN,
+                            modifier = Modifier.weight(1f),
+                        ) { roll = it }
                         Button(
                             enabled = !busy && roll.isNotBlank(),
                             onClick = { focusLock.clear(); scope.launch { open(roll) } },
                             modifier = Modifier.padding(start = 10.dp, top = 8.dp),
-                        ) { Text("Open") }
+                        ) { Text(AppI18n.bi("Open", "খুলুন", lang)) }
                     }
                 }
                 if (lockMessage != null) {
@@ -221,14 +230,16 @@ fun QuickByStudentBody(
 
         val who = student
         if (who != null && lockReason == null) {
+            val sLang by AppI18n.lang.collectAsState()
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        who.rollNo.toString() + " · " + who.fullName,
+                        "${AppI18n.fmtNum(who.rollNo, sLang)} · ${who.fullName}",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
-                        who.className + (who.groupName?.let { " · " + it } ?: ""),
+                        AppI18n.trClassName(who.className, sLang) +
+                            (who.groupName?.let { " · ${AppI18n.tr(it, sLang)}" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -255,13 +266,15 @@ fun QuickByStudentBody(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                s.subjectName + if (s.isOptional) " (4th)" else "",
+                                AppI18n.subjectDisplayName(s.subjectName, s.subjectNameBn, sLang) +
+                                    if (s.isOptional) " (${AppI18n.bi("4th", "৪র্থ", sLang)})" else "",
                                 Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Text(
-                                total?.let { it.toInt().toString() + "/" + s.fullMarks.toInt() }
-                                    ?: "—",
+                                total?.let {
+                                    "${AppI18n.fmtNum(it.toInt(), sLang)}/${AppI18n.fmtNum(s.fullMarks.toInt(), sLang)}"
+                                } ?: "—",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

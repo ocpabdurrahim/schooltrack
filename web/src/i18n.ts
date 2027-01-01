@@ -1,0 +1,649 @@
+import { useSyncExternalStore } from 'react';
+
+export type Lang = 'en' | 'bn';
+
+const STORAGE_KEY = 'schooltrack.lang';
+const BANGLA_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'] as const;
+
+let currentLang: Lang = (() => {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved === 'bn' || saved === 'en') return saved;
+    }
+  } catch {
+    // ignore storage failures
+  }
+  return 'en';
+})();
+
+const listeners = new Set<() => void>();
+
+function applyDocLang(lang: Lang) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = lang;
+  }
+}
+
+applyDocLang(currentLang);
+
+export function getLang(): Lang {
+  return currentLang;
+}
+
+export function setLang(next: Lang): void {
+  if (next !== 'en' && next !== 'bn') return;
+  if (currentLang === next) return;
+  currentLang = next;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY, next);
+    }
+  } catch {
+    // ignore storage failures
+  }
+  applyDocLang(next);
+  for (const fn of listeners) fn();
+}
+
+export function subscribeLang(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function useLang(): Lang {
+  return useSyncExternalStore(subscribeLang, getLang, () => 'en');
+}
+
+/** Converts Bangla numerals (০-৯) to ASCII digits (0-9). */
+export function normalizeBanglaDigits(raw: string): string {
+  let out = '';
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code >= 0x09e6 && code <= 0x09ef) {
+      out += String(code - 0x09e6);
+    } else {
+      out += raw[i];
+    }
+  }
+  return out;
+}
+
+/** Converts ASCII digits (0-9) to Bangla numerals (০-৯). */
+export function toBanglaDigits(value: string | number): string {
+  const s = String(value);
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const code = s.charCodeAt(i);
+    if (code >= 48 && code <= 57) {
+      out += BANGLA_DIGITS[code - 48];
+    } else {
+      out += s[i];
+    }
+  }
+  return out;
+}
+
+/** Formats marks, rolls, counts, totals, or fee amounts respecting [lang]. */
+export function fmtNum(
+  value: number | string | null | undefined,
+  lang: Lang = currentLang,
+  fallback = '—',
+): string {
+  if (value === null || value === undefined || value === '') return fallback;
+  const str = String(value);
+  return lang === 'bn' ? toBanglaDigits(str) : normalizeBanglaDigits(str);
+}
+
+/** Formats a numeric mark for display in [lang]; returns '—' when empty. */
+export function fmtMark(
+  value: number | string | null | undefined,
+  lang: Lang = currentLang,
+  fallback = '—',
+): string {
+  return fmtNum(value, lang, fallback);
+}
+
+/** Formats an existing mark for pre-filling an editable input field. */
+export function fmtMarkInput(
+  value: number | null | undefined,
+  lang: Lang = currentLang,
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '';
+  return lang === 'bn' ? toBanglaDigits(String(value)) : String(value);
+}
+
+// ---------------------------------------------------------------------------
+// Built-in Bangladeshi Curriculum Subject Dictionary (English -> Bangla)
+
+const SUBJECT_BN_EXACT: Record<string, string> = {
+  bangla: 'বাংলা',
+  bengali: 'বাংলা',
+  'bangla 1st': 'বাংলা ১ম পত্র',
+  'bangla 1st paper': 'বাংলা ১ম পত্র',
+  'bangla first paper': 'বাংলা ১ম পত্র',
+  'bangla 2nd': 'বাংলা ২য় পত্র',
+  'bangla 2nd paper': 'বাংলা ২য় পত্র',
+  'bangla second paper': 'বাংলা ২য় পত্র',
+  english: 'ইংরেজি',
+  'english 1st': 'ইংরেজি ১ম পত্র',
+  'english 1st paper': 'ইংরেজি ১ম পত্র',
+  'english first paper': 'ইংরেজি ১ম পত্র',
+  'english 2nd': 'ইংরেজি ২য় পত্র',
+  'english 2nd paper': 'ইংরেজি ২য় পত্র',
+  'english second paper': 'ইংরেজি ২য় পত্র',
+  mathematics: 'গণিত',
+  math: 'গণিত',
+  'general mathematics': 'সাধারণ গণিত',
+  'higher mathematics': 'উচ্চতর গণিত',
+  'higher math': 'উচ্চতর গণিত',
+  science: 'বিজ্ঞান',
+  'general science': 'সাধারণ বিজ্ঞান',
+  'bangladesh and global studies': 'বাংলাদেশ ও বিশ্বপরিচয়',
+  'bangladesh & global studies': 'বাংলাদেশ ও বিশ্বপরিচয়',
+  bgs: 'বাংলাদেশ ও বিশ্বপরিচয়',
+  'social science': 'সমাজবিজ্ঞান',
+  'history and social science': 'ইতিহাস ও সামাজিক বিজ্ঞান',
+  'history of bangladesh and world civilization': 'বাংলাদেশের ইতিহাস ও বিশ্বসভ্যতা',
+  history: 'ইতিহাস',
+  'geography and environment': 'ভূগোল ও পরিবেশ',
+  geography: 'ভূগোল',
+  'civics and citizenship': 'পৌরনীতি ও নাগরিকতা',
+  civics: 'পৌরনীতি',
+  economics: 'অর্থনীতি',
+  ict: 'তথ্য ও যোগাযোগ প্রযুক্তি',
+  'information and communication technology': 'তথ্য ও যোগাযোগ প্রযুক্তি',
+  'digital technology': 'ডিজিটাল প্রযুক্তি',
+  'islam and moral education': 'ইসলাম ও নৈতিক শিক্ষা',
+  'islam & moral education': 'ইসলাম ও নৈতিক শিক্ষা',
+  'islamic studies': 'ইসলাম শিক্ষা',
+  islam: 'ইসলাম শিক্ষা',
+  'hindu religion and moral education': 'হিন্দুধর্ম ও নৈতিক শিক্ষা',
+  'hindu religion & moral education': 'হিন্দুধর্ম ও নৈতিক শিক্ষা',
+  'hindu studies': 'হিন্দুধর্ম শিক্ষা',
+  hinduism: 'হিন্দুধর্ম শিক্ষা',
+  hindu: 'হিন্দুধর্ম শিক্ষা',
+  'christian religion and moral education': 'খ্রিষ্টধর্ম ও নৈতিক শিক্ষা',
+  'buddhist religion and moral education': 'বৌদ্ধধর্ম ও নৈতিক শিক্ষা',
+  physics: 'পদার্থবিজ্ঞান',
+  chemistry: 'রসায়ন',
+  biology: 'জীববিজ্ঞান',
+  accounting: 'হিসাববিজ্ঞান',
+  'finance and banking': 'ফিন্যান্স ও ব্যাংকিং',
+  'finance & banking': 'ফিন্যান্স ও ব্যাংকিং',
+  'business entrepreneurship': 'ব্যবসায় উদ্যোগ',
+  'agriculture studies': 'কৃষিশিক্ষা',
+  agriculture: 'কৃষিশিক্ষা',
+  'home science': 'গার্হস্থ্য বিজ্ঞান',
+  'physical education': 'শারীরিক শিক্ষা',
+  'physical education and health': 'শারীরিক শিক্ষা ও স্বাস্থ্য',
+  wellbeing: 'স্বাস্থ্য সুরক্ষা',
+  'health protection': 'স্বাস্থ্য সুরক্ষা',
+  'arts and crafts': 'চারু ও কারুকলা',
+  'art and culture': 'শিল্প ও সংস্কৃতি',
+  'work and life oriented education': 'কর্ম ও জীবনমুখী শিক্ষা',
+  'life and livelihood': 'জীবন ও জীবিকা',
+  'career education': 'ক্যারিয়ার শিক্ষা',
+};
+
+/**
+ * Best-effort Bangla subject name for an English subject title when the
+ * stored record does not yet specify `subjectNameBn`.
+ */
+export function autoBanglaSubjectName(englishName: string): string {
+  const clean = englishName.trim();
+  if (!clean) return '';
+  const lower = clean.toLowerCase();
+  if (SUBJECT_BN_EXACT[lower]) return SUBJECT_BN_EXACT[lower];
+
+  // Handle combined component suffixes like "Bangla 1st Paper MCQ"
+  const partMatch = clean.match(/^(.*?)\s+(CQ|MCQ|PRACTICAL|WRITTEN)$/i);
+  if (partMatch) {
+    const baseBn = autoBanglaSubjectName(partMatch[1]);
+    const partBn = trPart(partMatch[2], 'bn');
+    return baseBn ? `${baseBn} ${partBn}` : `${partMatch[1]} ${partBn}`;
+  }
+
+  // Handle "<Base> 1st Paper" / "<Base> 2nd Paper"
+  const paperMatch = clean.match(/^(.*?)\s+(1st|first|2nd|second)(?:\s+paper)?$/i);
+  if (paperMatch) {
+    const baseBn = SUBJECT_BN_EXACT[paperMatch[1].trim().toLowerCase()];
+    if (baseBn) {
+      const numBn = /1st|first/i.test(paperMatch[2]) ? '১ম পত্র' : '২য় পত্র';
+      return `${baseBn} ${numBn}`;
+    }
+  }
+  return '';
+}
+
+export function subjectDisplayName(
+  subject: { subjectName: string; subjectNameBn?: string | null } | string,
+  lang: Lang = currentLang,
+): string {
+  if (typeof subject === 'string') {
+    if (lang === 'en') return subject;
+    return autoBanglaSubjectName(subject) || subject;
+  }
+  if (lang === 'en') return subject.subjectName;
+  const stored = subject.subjectNameBn?.trim();
+  if (stored) return stored;
+  return autoBanglaSubjectName(subject.subjectName) || subject.subjectName;
+}
+
+// ---------------------------------------------------------------------------
+// Domain & UI Phrase Dictionary (English -> Bangla)
+
+const PHRASES: Record<string, string> = {
+  // Top bar & Navigation groups/items
+  'Home': 'হোম',
+  'Menu': 'মেনু',
+  'Sign out': 'সাইন আউট',
+  'Sign in': 'সাইন ইন',
+  'Signing in…': 'সাইন ইন হচ্ছে…',
+  'Students': 'শিক্ষার্থী',
+  'Attendance': 'উপস্থিতি',
+  'Exams': 'পরীক্ষা',
+  'Results': 'ফলাফল',
+  'Archive': 'আর্কাইভ',
+  'Fees': 'ফি ও বেতন',
+  'Finance': 'আয়-ব্যয়',
+  'Setup': 'সেটআপ',
+  'All students': 'সকল শিক্ষার্থী',
+  'search by name, roll or class': 'নাম, রোল বা শ্রেণি অনুযায়ী খুঁজুন',
+  'Add a student': 'নতুন শিক্ষার্থী',
+  'Add many students': 'একসাথে অনেক শিক্ষার্থী',
+  'a form like a spreadsheet, a row each': 'স্প্রেডশিটের মতো ফর্ম, প্রতি সারিতে একজন',
+  'Edit multiple students': 'একাধিক শিক্ষার্থী সম্পাদনা',
+  'ID cards': 'আইডি কার্ড',
+  'Certificates': 'সনদপত্র',
+  'testimonial, transfer, character': 'প্রশংসাপত্র, টিসি, চারিত্রিক সনদ',
+  'Subjects': 'বিষয়সমূহ',
+  'syllabus, codes, mark parts and teachers': 'পাঠ্যসূচি, কোড, নম্বর বিভাজন ও শিক্ষক',
+  'Class routine': 'ক্লাস রুটিন',
+  'weekly period timetable by section and teacher': 'শাখা ও শিক্ষকভিত্তিক সাপ্তাহিক রুটিন',
+  "Today's register": 'আজকের হাজিরা',
+  'Scan ID cards': 'আইডি কার্ড স্ক্যান',
+  'at the gate': 'গেটে স্ক্যান',
+  'Monthly sheet': 'মাসিক হাজিরা শিট',
+  'Low attendance': 'কম উপস্থিতি',
+  'Holidays': 'ছুটির দিন',
+  'Enter marks': 'নম্বর এন্ট্রি',
+  'one subject, whole section': 'এক বিষয়, সম্পূর্ণ শাখা',
+  'Quick entry': 'দ্রুত নম্বর এন্ট্রি',
+  'roll after roll, or one whole marksheet': 'রোল ধরে দ্রুত বা পুরো নম্বরপত্র',
+  'Scan a mark sheet': 'নম্বরপত্র স্ক্যান',
+  'photograph the filled-in paper form': 'পূরণকৃত কাগজের ছবি তুলুন',
+  'Mark form': 'নম্বর ফর্ম',
+  'Seat plan': 'আসন বিন্যাস',
+  'Admit cards': 'প্রবেশপত্র',
+  'Exam routine': 'পরীক্ষার রুটিন',
+  'Exams and subjects': 'পরীক্ষা ও বিষয় সেটআপ',
+  'the papers, their parts and pass marks': 'বিষয়, অংশ ও পাস নম্বর',
+  'Result sheets': 'ফলাফল শিট',
+  'tabulation, merit list, noticeboard': 'ট্যাবুলেশন, মেধাতালিকা, নোটিশবোর্ড',
+  'Mark sheets': 'নম্বরপত্র',
+  'one per student, detailed or brief': 'প্রতি শিক্ষার্থীর বিস্তারিত বা সংক্ষিপ্ত',
+  'Progress report': 'অগ্রগতি প্রতিবেদন',
+  'two exams side by side, one per student': 'পাশাপাশি দুই পরীক্ষার তুলনা',
+  'Move a class up': 'পরবর্তী শ্রেণিতে উত্তীর্ণ',
+  'Students info': 'শিক্ষার্থীর তথ্য',
+  'Results info': 'ফলাফলের তথ্য',
+  'Attendance info': 'উপস্থিতির তথ্য',
+  'Fee info': 'ফি ও বেতনের তথ্য',
+  'Collect a fee': 'ফি আদায়',
+  'Receipts': 'রসিদসমূহ',
+  "a day's collection": 'দৈনিক আদায়',
+  'Dues': 'বকেয়া',
+  'Category report': 'খাতভিত্তিক প্রতিবেদন',
+  'Student report': 'শিক্ষার্থীভিত্তিক প্রতিবেদন',
+  'Fee setup': 'ফি সেটআপ',
+  'Expenses': 'ব্যয়',
+  'Income and expense': 'আয় ও ব্যয়',
+  'Pay salary': 'বেতন প্রদান',
+  'Salary register': 'বেতন রেজিস্টার',
+  'Salary structure': 'বেতন কাঠামো',
+  'Classes and sections': 'শ্রেণি ও শাখা',
+  'Staff': 'শিক্ষক ও কর্মচারী',
+  'Staff ID cards': 'শিক্ষক আইডি কার্ড',
+  'Who can sign in': 'ব্যবহারকারী ও অ্যাক্সেস',
+  'The public page': 'পাবলিক পেজ',
+  'Courses': 'কোর্সসমূহ',
+  'Course signups': 'কোর্স আবেদন',
+  'School setup': 'বিদ্যালয় সেটআপ',
+  'New session': 'নতুন শিক্ষাবর্ষ',
+  'Backup': 'ব্যাকআপ',
+
+  // Roles & User status
+  'Administrator': 'অ্যাডমিন',
+  'Admin': 'অ্যাডমিন',
+  'Class Teacher': 'শ্রেণি শিক্ষক',
+  'Teacher': 'শিক্ষক',
+  'Accounts': 'হিসাবরক্ষক',
+  'Office': 'অফিস সহকারী',
+  'Guardian': 'অভিভাবক',
+  'My profile →': 'আমার প্রোফাইল →',
+  'No access': 'অ্যাক্সেস নেই',
+
+  // Common Actions & UI Labels
+  'Back': 'ফিরে যান',
+  'Save': 'সংরক্ষণ করুন',
+  'Saving…': 'সংরক্ষণ হচ্ছে…',
+  'Cancel': 'বাতিল',
+  'Edit': 'সম্পাদনা',
+  'edit': 'সম্পাদনা',
+  'Remove': 'মুছুন',
+  'remove': 'মুছুন',
+  'Delete': 'মুছে ফেলুন',
+  'Confirm': 'নিশ্চিত করুন',
+  'confirm remove': 'নিশ্চিত মুছুন',
+  'Print': 'প্রিন্ট',
+  'Print / PDF': 'প্রিন্ট / পিডিএফ',
+  'Clear': 'পরিষ্কার করুন',
+  'Search': 'খুঁজুন',
+  'Filter': 'ফিল্টার',
+  'Reset': 'রিসেট',
+  'Reload now': 'রিলোড করুন',
+  'Not yet': 'এখন নয়',
+  'Sync now': 'এখনই সিঙ্ক করুন',
+  'Dismiss': 'বন্ধ করুন',
+  'Loading…': 'লোড হচ্ছে…',
+  'Actions': 'কার্যক্রম',
+  'Status': 'অবস্থা',
+  'Remarks': 'মন্তব্য',
+  'Date': 'তারিখ',
+  'Method': 'মাধ্যম',
+  'Cash': 'নগদ',
+  'Total': 'মোট',
+  'Summary': 'সারসংক্ষেপ',
+  'No': 'না',
+  'Yes': 'হ্যাঁ',
+  'no': 'না',
+
+  // Offline banner
+  'Offline mode — changes save locally and sync automatically when online.':
+    'অফলাইন মোড — তথ্য ফোনে সংরক্ষিত থাকবে এবং অনলাইনে এলে স্বয়ংক্রিয়ভাবে সার্ভারে যাবে।',
+  'Offline mode — changes save locally':
+    'অফলাইন মোড — পরিবর্তনসমূহ ফোনে সংরক্ষিত হচ্ছে',
+  'Sync error': 'সিঙ্ক ত্রুটি',
+
+  // Subjects Page
+  'Curriculum, subject codes, mark distribution, and assigned teachers':
+    'পাঠ্যসূচি, বিষয় কোড, নম্বর বণ্টন ও নির্ধারিত শিক্ষক',
+  '+ Add subject': '+ নতুন বিষয় যোগ করুন',
+  'Subject': 'বিষয়',
+  'Bangla Name': 'বাংলা নাম',
+  'Bangla': 'বাংলা',
+  'Subject name': 'বিষয়ের নাম (ইংরেজি)',
+  'Bangla name': 'বাংলা নাম',
+  'Subject code': 'বিষয় কোড',
+  'Code': 'কোড',
+  'Classes': 'শ্রেণি',
+  'Stream / Religion': 'বিভাগ / ধর্ম',
+  'Marks': 'পূর্ণমান',
+  'Full marks': 'পূর্ণমান',
+  'Parts & Tag': 'অংশ ও ট্যাগ',
+  'Teachers assigned': 'নির্ধারিত শিক্ষক',
+  'All classes': 'সকল শ্রেণি',
+  'All my classes': 'আমার সকল শ্রেণি',
+  'All groups': 'সকল বিভাগ',
+  'Class': 'শ্রেণি',
+  'Section': 'শাখা',
+  'Group': 'বিভাগ',
+  'Session': 'শিক্ষাবর্ষ',
+  'Search subject or code': 'বিষয় বা কোড লিখুন',
+  '4th subject only': 'শুধু ৪র্থ বিষয়',
+  '4th subject': '৪র্থ বিষয়',
+  'Optional (4th subject)': 'ঐচ্ছিক (৪র্থ বিষয়)',
+  'Single mark': 'একক নম্বর',
+  'Not assigned yet': 'এখনো নির্ধারিত হয়নি',
+  'subjects shown': 'প্রদর্শিত বিষয়',
+  'compulsory': 'আবশ্যিক',
+  '4th / optional': '৪র্থ / ঐচ্ছিক',
+  'combined papers': 'যুক্ত পত্র',
+  'Save subject': 'বিষয় সংরক্ষণ করুন',
+  'Add subject': 'বিষয় যোগ করুন',
+  'Add a new subject': 'নতুন বিষয় যোগ করুন',
+  'Classes that sit it': 'যে শ্রেণিতে পড়ানো হয়',
+  'Combined grade tag (optional)': 'যুক্ত গ্রেড ট্যাগ (ঐচ্ছিক)',
+  'Loading subjects…': 'বিষয় তালিকা লোড হচ্ছে…',
+  'No subjects match these filters.': 'ফিল্টারের সাথে কোনো বিষয় মেলেনি।',
+  'A subject needs a name.': 'বিষয়ের নাম দিন।',
+
+  // Student & People
+  'Name': 'নাম',
+  'Student': 'শিক্ষার্থী',
+  'Student Name': 'শিক্ষার্থীর নাম',
+  'Roll': 'রোল',
+  'Roll No': 'রোল নং',
+  'Reg No': 'রেজি. নং',
+  'Father': 'পিতার নাম',
+  "Father's Name": 'পিতার নাম',
+  'Mother': 'মাতার নাম',
+  "Mother's Name": 'মাতার নাম',
+  'Gender': 'লিঙ্গ',
+  'Religion': 'ধর্ম',
+  'Category': 'ক্যাটাগরি',
+  'Blood Group': 'রক্তের গ্রুপ',
+  'Mobile': 'মোবাইল',
+  'Male': 'ছাত্র',
+  'Female': 'ছাত্রী',
+  'Regular': 'নিয়মিত',
+  'Scholarship': 'বৃত্তিপ্রাপ্ত',
+  'Donor family': 'দাতা পরিবার',
+  'Half fee': 'অর্ধবেতন',
+  'Irregular': 'অনিয়মিত',
+  'Left on TC': 'টিসি নিয়ে চলে গেছে',
+  'Running': 'নিয়মিত',
+  'Science': 'বিজ্ঞান',
+  'Humanities': 'মানবিক',
+  'Business Studies': 'ব্যবসায় শিক্ষা',
+  'Islam': 'ইসলাম',
+  'Hindu': 'হিন্দু',
+  'Other': 'অন্যান্য',
+
+  // Attendance
+  'Present': 'উপস্থিত',
+  'Absent': 'অনুপস্থিত',
+  'Late': 'বিলম্বে',
+  'Leave': 'ছুটি',
+  'Total Days': 'মোট কার্যদিবস',
+  'Presence %': 'উপস্থিতির হার',
+  'Absence %': 'অনুপস্থিতির হার',
+
+  // Marks & Results / Reports
+  'Exam': 'পরীক্ষা',
+  'Marks Entry': 'নম্বর এন্ট্রি',
+  'Mark Entry': 'নম্বর এন্ট্রি',
+  'Mark': 'নম্বর',
+  'Save marks': 'নম্বর সংরক্ষণ করুন',
+  'Saving marks…': 'নম্বর সংরক্ষণ হচ্ছে…',
+  'Absent (F)': 'অনুপস্থিত (F)',
+  'Marks entered': 'নম্বর প্রদত্ত',
+  'Waiting': 'অপেক্ষমাণ',
+  'Passed': 'উত্তীর্ণ',
+  'Failed': 'অকৃতকার্য',
+  'Highest': 'সর্বোচ্চ',
+  'Highest Marks': 'সর্বোচ্চ নম্বর',
+  'Average': 'গড়',
+  'Pass rate': 'পাসের হার',
+  'GPA': 'জিপিএ',
+  'Grade': 'গ্রেড',
+  'Letter': 'লেটার গ্রেড',
+  'Letter Grade': 'লেটার গ্রেড',
+  'Grade Point': 'গ্রেড পয়েন্ট',
+  'GP': 'জিপি',
+  'Position': 'মেধাক্রম',
+  'Merit Position': 'মেধাস্থান',
+  'Result': 'ফলাফল',
+  'PASS': 'উত্তীর্ণ',
+  'FAIL': 'অকৃতকার্য',
+  'Total Marks': 'মোট নম্বর',
+  'Grand Total': 'সর্বমোট',
+  'Obtained': 'প্রাপ্ত নম্বর',
+  'Obtained Marks': 'প্রাপ্ত নম্বর',
+  'Pass Marks': 'পাস নম্বর',
+  'Subjects Summary': 'বিষয়ভিত্তিক ফলাফল',
+  'Subject Summary': 'বিষয়ভিত্তিক ফলাফল',
+  'Tabulation Sheet': 'ট্যাবুলেশন শিট',
+  'Merit List': 'মেধাতালিকা',
+  'New Roll': 'নতুন রোল',
+  'Progress Report': 'অগ্রগতি প্রতিবেদন',
+  'Report Card': 'ফলাফল কার্ড',
+  'Academic Transcript': 'একাডেমিক ট্রান্সক্রিপ্ট',
+  'Hide marks not entered': 'এন্ট্রি না করা নম্বর লুকান',
+  'Hide absent students': 'অনুপস্থিত শিক্ষার্থী লুকান',
+  'Published': 'প্রকাশিত',
+  'Not Published': 'অপ্রকাশিত',
+  'Change': 'পরিবর্তন',
+  'Signature of Class Teacher': 'শ্রেণি শিক্ষকের স্বাক্ষর',
+  'Signature of Head Teacher': 'প্রধান শিক্ষকের স্বাক্ষর',
+  'Guardian Signature': 'অভিভাবকের স্বাক্ষর',
+
+  // Fees & Receipts
+  'Fee Receipt & 3-Part Challan': 'ফি রসিদ ও ৩-অংশের চালান',
+  'PAID': 'পরিশোধিত',
+  'UNPAID': 'অপরিশোধিত',
+  'UNPAID CHALLAN': 'অপরিশোধিত চালান',
+  'Discount': 'ছাড়',
+  'Net Payable': 'প্রদেয়',
+  'Billed Total': 'মোট বিল',
+  'Gross Amount': 'মোট ধার্য',
+  'Amount Paid': 'পরিশোধিত টাকা',
+  'Due': 'বকেয়া',
+  'Collected': 'আদায়কৃত',
+  'Collect Payment': 'ফি আদায় করুন',
+  'Issue Unpaid Challan': 'অপরিশোধিত চালান ইস্যু করুন',
+  'Delete Receipt': 'রসিদ মুছুন',
+
+  // Home / Public / Login
+  'School': 'বিদ্যালয়',
+  'Today': 'আজ',
+  'Present Today': 'আজ উপস্থিত',
+  'Public Noticeboard': 'পাবলিক নোটিশবোর্ড',
+  'Check Exam Result': 'পরীক্ষার ফলাফল দেখুন',
+  'Forgot your password?': 'পাসওয়ার্ড ভুলে গেছেন?',
+};
+
+const PARTS_BN: Record<string, string> = {
+  CQ: 'সৃজনশীল',
+  MCQ: 'বহুনির্বাচনি',
+  PRACTICAL: 'ব্যবহারিক',
+  WRITTEN: 'লিখিত',
+};
+
+export function trPart(partName: string, lang: Lang = currentLang): string {
+  if (lang === 'en') return partName;
+  const key = partName.trim().toUpperCase();
+  if (PARTS_BN[key]) return PARTS_BN[key];
+  // Combined unit: e.g. "Bangla 1st Paper MCQ"
+  const m = partName.trim().match(/^(.*?)\s+(CQ|MCQ|PRACTICAL|WRITTEN)$/i);
+  if (m) {
+    const subjBn = autoBanglaSubjectName(m[1]) || m[1];
+    const pBn = PARTS_BN[m[2].toUpperCase()] || m[2];
+    return `${subjBn} (${pBn})`;
+  }
+  return partName;
+}
+
+const ORDINAL_BN: Record<string, string> = {
+  '1': '১ম', '2': '২য়', '3': '৩য়', '4': '৪র্থ', '5': '৫ম',
+  '6': '৬ষ্ঠ', '7': '৭ম', '8': '৮ম', '9': '৯ম', '10': '১০ম',
+  '11': '১১শ', '12': '১২শ',
+};
+
+export function trClassName(className: string, lang: Lang = currentLang): string {
+  if (lang === 'en') return className;
+  const trimmed = className.trim();
+  const m = trimmed.match(/^(?:Class|Grade)\s+(\d+)(.*)$/i);
+  if (m) {
+    const ord = ORDINAL_BN[m[1]] ?? toBanglaDigits(m[1]);
+    const rest = m[2]?.trim() ? ` (${tr(m[2].trim(), 'bn')})` : '';
+    return `${ord} শ্রেণি${rest}`;
+  }
+  return tr(trimmed, 'bn');
+}
+
+const MONTHS_BN: Record<string, string> = {
+  january: 'জানুয়ারি', february: 'ফেব্রুয়ারি', march: 'মার্চ', april: 'এপ্রিল',
+  may: 'মে', june: 'জুন', july: 'জুলাই', august: 'আগস্ট',
+  september: 'সেপ্টেম্বর', october: 'অক্টোবর', november: 'নভেম্বর', december: 'ডিসেম্বর',
+  jan: 'জানু', feb: 'ফেব্রু', mar: 'মার্চ', apr: 'এপ্রি', jun: 'জুন',
+  jul: 'জুলাই', aug: 'আগ', sep: 'সেপ্টে', oct: 'অক্টো', nov: 'নভে', dec: 'ডিসে',
+};
+
+export function trExamName(examName: string, lang: Lang = currentLang): string {
+  if (lang === 'en') return examName;
+  return examName
+    .replace(/Half\s*Yearly\s*Exam/gi, 'অর্ধবার্ষিক পরীক্ষা')
+    .replace(/Annual\s*Exam/gi, 'বার্ষিক পরীক্ষা')
+    .replace(/Pre[-\s]*Test(\s*Exam)?/gi, 'প্রাক-নির্বাচনী পরীক্ষা')
+    .replace(/Test\s*Exam/gi, 'নির্বাচনী পরীক্ষা')
+    .replace(/Model\s*Test/gi, 'মডেল টেস্ট')
+    .replace(/First\s*Terminal(\s*Exam)?/gi, '১ম সাময়িক পরীক্ষা')
+    .replace(/Second\s*Terminal(\s*Exam)?/gi, '২য় সাময়িক পরীক্ষা')
+    .replace(/Final\s*Exam/gi, 'চূড়ান্ত পরীক্ষা')
+    .replace(/\b(\d{4})\b/g, (y) => toBanglaDigits(y));
+}
+
+export function trPeriodLabel(label: string, lang: Lang = currentLang): string {
+  if (lang === 'en') return label;
+  const month = MONTHS_BN[label.trim().toLowerCase()];
+  if (month) return month;
+  return toBanglaDigits(trExamName(label, 'bn'));
+}
+
+/**
+ * Translates UI strings using the bilingual dictionary and smart patterns.
+ * Leaves English grade letters and explicit numeric formatting rules intact.
+ */
+export function tr(en: string, lang: Lang = currentLang): string {
+  if (lang === 'en') return en;
+  const exact = PHRASES[en];
+  if (exact) return exact;
+
+  // Month name lookup
+  const monthBn = MONTHS_BN[en.trim().toLowerCase()];
+  if (monthBn) return monthBn;
+
+  // Parameterized dynamic messages
+  let m: RegExpMatchArray | null;
+  if ((m = en.match(/^Session\s+(.+)$/))) {
+    return `শিক্ষাবর্ষ ${toBanglaDigits(m[1])}`;
+  }
+  if ((m = en.match(/^Max\s+(.+)$/))) {
+    return `সর্বোচ্চ ${toBanglaDigits(m[1])}`;
+  }
+  if ((m = en.match(/^Enter a valid mark \((.+)\)$/))) {
+    return `সঠিক নম্বর লিখুন (${toBanglaDigits(m[1])})`;
+  }
+  if (en === 'Mark cannot be negative') {
+    return 'নম্বর ঋণাত্মক হতে পারবে না';
+  }
+  if ((m = en.match(/^Saved\s+(.+)\.$/))) {
+    return `${m[1]} সংরক্ষিত হয়েছে।`;
+  }
+  if ((m = en.match(/^Added\s+(.+)\.$/))) {
+    return `${m[1]} যোগ করা হয়েছে।`;
+  }
+  if ((m = en.match(/^Removed\s+(.+)\.$/))) {
+    return `${m[1]} মুছে ফেলা হয়েছে।`;
+  }
+  if ((m = en.match(/^Edit\s+(.+)$/))) {
+    return `${m[1]} সম্পাদনা`;
+  }
+  if ((m = en.match(/^(\d+)\s+subject\(s\)$/))) {
+    return `${toBanglaDigits(m[1])}টি বিষয়`;
+  }
+  if ((m = en.match(/^(\d+)\s+compulsory$/))) {
+    return `${toBanglaDigits(m[1])}টি আবশ্যিক`;
+  }
+  if ((m = en.match(/^(\d+)\s+4th$/))) {
+    return `${toBanglaDigits(m[1])}টি ৪র্থ বিষয়`;
+  }
+  return en;
+}
+
+/** Explicit pair helper for inline bilingual text: `bi('Hello', 'হ্যালো', lang)`. */
+export function bi(en: string, bn: string, lang: Lang = currentLang): string {
+  return lang === 'bn' ? bn : en;
+}

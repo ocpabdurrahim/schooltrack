@@ -87,6 +87,7 @@ data class Subject(
      * neither for a student recorded as Other.
      */
     val religions: List<String> = emptyList(),
+    val subjectNameBn: String? = null,
 ) : NamedSubject
 
 data class ResultRow(
@@ -360,6 +361,7 @@ class ExamsRepository(
             Subject(
                 subjectId = it.id,
                 subjectName = it.getString("subjectName").orEmpty(),
+                subjectNameBn = it.getString("subjectNameBn"),
                 subjectCode = it.getString("subjectCode"),
                 classNames = (it.get("classNames") as? List<String>).orEmpty(),
                 fullMarks = it.getDouble("fullMarks") ?: 100.0,
@@ -414,6 +416,7 @@ class ExamsRepository(
             stamp(
                 mapOf(
                     "subjectName" to s.subjectName.trim(),
+                    "subjectNameBn" to s.subjectNameBn?.trim()?.ifBlank { null },
                     "subjectCode" to s.subjectCode?.trim(),
                     "classNames" to s.classNames,
                     "fullMarks" to s.fullMarks,

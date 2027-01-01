@@ -17,6 +17,7 @@ import {
 import { gpaText } from '../data/grading';
 import { type UnitLine, markSheet, partColumns, sheetTotal } from '../data/marksheet';
 import { type StudentDetail, findStudents } from '../data/people';
+import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 
 /**
  * Every student's mark sheet for one exam, ready to print.
@@ -198,21 +199,22 @@ function Sheet({
   lines: UnitLine[];
   outOf: number;
 }) {
+  const lang = useLang();
   const columns = shape === 'detailed' ? partColumns(lines) : [];
   const total = sheetTotal(lines);
   const t = result.tabulation;
 
   const mark = (v: number | null, absent: boolean) =>
-    (absent ? 'abs' : v === null ? '—' : String(v));
+    (absent ? tr('Absent', lang) : fmtMark(v, lang));
 
   return (
     <div className="card print-page">
       <div className="print-sheet">
         <div style={{ textAlign: 'center', marginBottom: 12 }}>
-          <div style={{ fontSize: 19, fontWeight: 700 }}>{school?.instituteName ?? 'School'}</div>
+          <div style={{ fontSize: 19, fontWeight: 700 }}>{school?.instituteName ?? tr('School', lang)}</div>
           {school?.address && <div style={{ fontSize: 12.5 }}>{school.address}</div>}
           <div style={{ marginTop: 6, fontWeight: 600 }}>
-            MARK SHEET — {exam ? `${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
+            {bi('MARK SHEET', 'নম্বরপত্র', lang)} — {exam ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : ''}
           </div>
         </div>
 
@@ -222,35 +224,30 @@ function Sheet({
           padding: '8px 0', marginBottom: 10,
         }}>
           <span><strong>{student.fullName}</strong></span>
-          <span>Roll {student.rollNo}</span>
-          <span>{student.className} - {student.section}</span>
-          {student.groupName && <span>{student.groupName}</span>}
-          {student.regNo && <span>Reg {student.regNo}</span>}
+          <span>{tr('Roll', lang)} {fmtNum(student.rollNo, lang)}</span>
+          <span>{trClassName(student.className, lang)} - {student.section}</span>
+          {student.groupName && <span>{tr(student.groupName, lang)}</span>}
+          {student.regNo && <span>{tr('Reg No', lang)} {fmtNum(student.regNo, lang)}</span>}
         </div>
 
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13.5 }}>
           <thead>
             <tr style={{ borderBottom: '1.5px solid var(--line)', textAlign: 'left' }}>
-              <th style={{ padding: '5px 4px' }}>Subject</th>
+              <th style={{ padding: '5px 4px' }}>{tr('Subject', lang)}</th>
               {columns.map((c) => (
                 <th key={c} style={{ padding: '5px 4px', textAlign: 'right' }}>
-                  {c === 'PRACTICAL' ? 'Prac.' : c === 'WRITTEN' ? 'Written' : c}
+                  {lang === 'bn' ? trPart(c, lang) : (c === 'PRACTICAL' ? 'Prac.' : c === 'WRITTEN' ? 'Written' : c)}
                 </th>
               ))}
-              <th style={{ padding: '5px 4px', textAlign: 'right' }}>Marks</th>
-              <th style={{ padding: '5px 4px', textAlign: 'right' }}>Out of</th>
-              <th style={{ padding: '5px 4px', textAlign: 'right' }}>Point</th>
-              <th style={{ padding: '5px 4px', textAlign: 'center' }}>Grade</th>
+              <th style={{ padding: '5px 4px', textAlign: 'right' }}>{tr('Marks', lang)}</th>
+              <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Out of', 'পূর্ণমান', lang)}</th>
+              <th style={{ padding: '5px 4px', textAlign: 'right' }}>{bi('Point', 'পয়েন্ট', lang)}</th>
+              <th style={{ padding: '5px 4px', textAlign: 'center' }}>{tr('Grade', lang)}</th>
             </tr>
           </thead>
           <tbody>
             {lines.map((u) => {
               const split = shape === 'detailed' && u.papers.length > 1;
-              // An optional subject with no mark is one the student did not
-              // take — nobody sits two 4th subjects. It stays on the sheet
-              // because the class offers it, but it counts towards neither the
-              // marks nor what they are out of, and the row has to say so or
-              // the Out of column will not add up for whoever checks it.
               const notSat = u.isOptional && u.marks === null && !u.absent;
               return (
                 <Fragment key={u.unitId}>
@@ -260,7 +257,7 @@ function Sheet({
                         padding: '5px 4px', paddingLeft: split ? 14 : 4,
                         color: notSat ? 'var(--muted)' : undefined,
                       }}>
-                        {p.subjectName}{notSat ? ' — 4th subject, not sat' : ''}
+                        {subjectDisplayName(p.subjectName, lang)}{notSat ? ` — ${bi('4th subject, not sat', '৪র্থ বিষয় (নেয়নি)', lang)}` : ''}
                       </td>
                       {columns.map((c) => (
                         <td key={c} style={{
@@ -275,7 +272,7 @@ function Sheet({
                         {mark(p.marks, p.absent)}
                       </td>
                       <td style={{ padding: '5px 4px', textAlign: 'right', color: 'var(--muted)' }}>
-                        {notSat ? '—' : p.fullMarks}
+                        {notSat ? '—' : fmtNum(p.fullMarks, lang)}
                       </td>
                       {!split && (
                         <>
@@ -294,17 +291,14 @@ function Sheet({
                     </tr>
                   ))}
 
-                  {/* The graded subject. For a pair of papers it is a line of
-                      its own, because the grade belongs to the 200, not to
-                      either paper. */}
                   {(shape === 'brief' || split) && (
                     <tr key={`${u.unitId}-unit`} style={{
                       borderBottom: '1px solid var(--line)',
                       fontWeight: split ? 600 : undefined,
                     }}>
                       <td style={{ padding: '5px 4px', color: notSat ? 'var(--muted)' : undefined }}>
-                        {u.unitName}
-                        {notSat ? ' — 4th subject, not sat' : u.isOptional ? ' (optional)' : ''}
+                        {subjectDisplayName(u.unitName, lang)}
+                        {notSat ? ` — ${bi('4th subject, not sat', '৪র্থ বিষয় (নেয়নি)', lang)}` : u.isOptional ? ` (${bi('optional', 'ঐচ্ছিক', lang)})` : ''}
                       </td>
                       {columns.map((c) => <td key={c} />)}
                       <td style={{
@@ -312,12 +306,12 @@ function Sheet({
                         fontVariantNumeric: 'tabular-nums',
                         color: u.marks === null && u.soFar !== null ? 'var(--muted)' : undefined,
                       }}>
-                        {u.absent ? 'abs'
-                          : u.marks !== null ? u.marks
-                            : u.soFar !== null ? `(${u.soFar})` : '—'}
+                        {u.absent ? tr('Absent', lang)
+                          : u.marks !== null ? fmtMark(u.marks, lang)
+                            : u.soFar !== null ? `(${fmtMark(u.soFar, lang)})` : '—'}
                       </td>
                       <td style={{ padding: '5px 4px', textAlign: 'right', color: 'var(--muted)' }}>
-                        {notSat ? '—' : u.fullMarks}
+                        {notSat ? '—' : fmtNum(u.fullMarks, lang)}
                       </td>
                       <td style={{ padding: '5px 4px', textAlign: 'right' }}>
                         {u.letter === '-' ? '—' : u.point.toFixed(2)}
@@ -336,12 +330,12 @@ function Sheet({
           </tbody>
           <tfoot>
             <tr style={{ borderTop: '1.5px solid var(--line)', fontWeight: 700 }}>
-              <td style={{ padding: '6px 4px' }}>Total</td>
+              <td style={{ padding: '6px 4px' }}>{tr('Total', lang)}</td>
               {columns.map((c) => <td key={c} />)}
               <td style={{ padding: '6px 4px', textAlign: 'right' }}>
-                {total.obtained ?? '—'}
+                {fmtMark(total.obtained, lang)}
               </td>
-              <td style={{ padding: '6px 4px', textAlign: 'right' }}>{total.outOf}</td>
+              <td style={{ padding: '6px 4px', textAlign: 'right' }}>{fmtNum(total.outOf, lang)}</td>
               <td style={{ padding: '6px 4px', textAlign: 'right' }}>{gpaText(t.gpa)}</td>
               <td style={{ padding: '6px 4px', textAlign: 'center' }}>{t.letter}</td>
             </tr>
@@ -350,12 +344,17 @@ function Sheet({
 
         <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', marginTop: 10, fontSize: 13.5 }}>
           <span>GPA <strong>{gpaText(t.gpa)}</strong></span>
-          <span>Grade <strong>{t.letter}</strong></span>
+          <span>{tr('Grade', lang)} <strong>{t.letter}</strong></span>
           {result.position !== null && (
-            <span>Position <strong>{result.position}</strong> of {outOf}</span>
+            <span>
+              {tr('Position', lang)} <strong>{fmtNum(result.position, lang)}</strong>{' '}
+              {bi(`of ${outOf}`, `(${fmtNum(outOf, lang)} জনের মধ্যে)`, lang)}
+            </span>
           )}
           {t.failed.length > 0 && (
-            <span style={{ color: 'var(--bad)' }}>Failed {t.failed.join(', ')}</span>
+            <span style={{ color: 'var(--bad)' }}>
+              {tr('Failed', lang)} {t.failed.map((f) => subjectDisplayName(f, lang)).join(', ')}
+            </span>
           )}
           {t.incomplete && (
             <span style={{ color: 'var(--muted)' }}>

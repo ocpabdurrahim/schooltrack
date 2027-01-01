@@ -4,6 +4,8 @@ import { roleLabel, useAuth } from '../auth';
 import { getSettings } from '../data/admin';
 import { activeItem, menuFor, shouldCollapse } from '../nav';
 import SoundSwitch from './SoundSwitch';
+import LanguageToggle from './LanguageToggle';
+import { tr, useLang } from '../i18n';
 
 /**
  * The bar across the top.
@@ -22,6 +24,7 @@ import SoundSwitch from './SoundSwitch';
 export default function Nav() {
   const { pathname } = useLocation();
   const { access, logout } = useAuth();
+  const lang = useLang();
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);   // the menu panel, open?
   const [tight, setTight] = useState(false);           // too narrow for one line?
@@ -126,7 +129,7 @@ export default function Nav() {
    * signing in as somebody else swaps both the menus and the name, and the
    * bar itself never changes size, so a width observer alone would miss it.
    */
-  const shape = `${groups.map((g) => g.label).join('|')}|${who?.name ?? ''}|${sessionLabel}`;
+  const shape = `${lang}|${groups.map((g) => g.label).join('|')}|${who?.name ?? ''}|${sessionLabel}`;
 
   useLayoutEffect(() => {
     fit();
@@ -189,21 +192,21 @@ export default function Nav() {
             to="/setup/new-session"
             title={`Current academic session: ${sessionLabel}`}
           >
-            Session {sessionLabel}
+            {tr(`Session ${sessionLabel}`, lang)}
           </Link>
         ) : (
           <span
             className="nav-session"
             title={`Current academic session: ${sessionLabel}`}
           >
-            Session {sessionLabel}
+            {tr(`Session ${sessionLabel}`, lang)}
           </span>
         )
       )}
 
       {/* Outside the collapsible part on purpose: a guardian has no menus, so
           no Menu button either, and Home inside it would be unreachable. */}
-      <Link className={`nav-top nav-home${pathname === '/' ? ' here' : ''}`} to="/">Home</Link>
+      <Link className={`nav-top nav-home${pathname === '/' ? ' here' : ''}`} to="/">{tr('Home', lang)}</Link>
 
       {groups.length > 0 && (
         <button
@@ -214,7 +217,7 @@ export default function Nav() {
           aria-label={collapsed ? 'Close the menu' : 'Open the menu'}
           onClick={() => { setCollapsed(!collapsed); setOpenGroup(null); }}
         >
-          <span aria-hidden="true"><b /><b /><b /></span>Menu
+          <span aria-hidden="true"><b /><b /><b /></span>{tr('Menu', lang)}
         </button>
       )}
 
@@ -231,7 +234,7 @@ export default function Nav() {
                 aria-haspopup="true"
                 onClick={() => setOpenGroup(isOpen ? null : group.label)}
               >
-                {group.label}
+                {tr(group.label, lang)}
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor"
                      strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
@@ -249,8 +252,8 @@ export default function Nav() {
                         to={item.to}
                         aria-current={here ? 'page' : undefined}
                       >
-                        <span>{item.label}</span>
-                        {item.hint && <small>{item.hint}</small>}
+                        <span>{tr(item.label, lang)}</span>
+                        {item.hint && <small>{tr(item.hint, lang)}</small>}
                       </Link>
                     );
                   })}
@@ -262,6 +265,7 @@ export default function Nav() {
       </div>
 
       <div className="nav-user">
+        <LanguageToggle />
         {who && access.kind === 'staff' ? (
           <Link
             className="nav-who"
@@ -278,12 +282,12 @@ export default function Nav() {
             {who.name}
           </span>
         )}
-        {access.kind === 'staff' && <span className="nav-role">{roleLabel(access.role)}</span>}
-        {access.kind === 'guardian' && <span className="nav-role">Guardian</span>}
+        {access.kind === 'staff' && <span className="nav-role">{tr(roleLabel(access.role), lang)}</span>}
+        {access.kind === 'guardian' && <span className="nav-role">{tr('Guardian', lang)}</span>}
         {/* Every screen, because the sounds are not all on one screen: the
             bell is the gate's and the buzz is mark entry's. */}
         <SoundSwitch />
-        <button type="button" className="nav-signout" onClick={() => void logout()}>Sign out</button>
+        <button type="button" className="nav-signout" onClick={() => void logout()}>{tr('Sign out', lang)}</button>
       </div>
     </nav>
   );

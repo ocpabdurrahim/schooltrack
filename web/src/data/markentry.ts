@@ -12,6 +12,7 @@ import {
 } from './exams';
 import { type Parts, type SubjectMark, subjectTotal } from './grading';
 import { normalizeSessionYear } from './session';
+import { normalizeBanglaDigits, tr } from '../i18n';
 
 export type ExamEntryLock = 'published' | 'past_session';
 
@@ -64,9 +65,9 @@ export function markFieldError(max: number, raw: string): string | null {
   if (v === '') return null;
   const n = numOrNull(v);
   const limit = fmtLimit(max);
-  if (n === null) return `Enter a valid mark (0–${limit})`;
-  if (n < 0) return 'Mark cannot be negative';
-  if (n > max) return `Max ${limit}`;
+  if (n === null) return tr(`Enter a valid mark (0–${limit})`);
+  if (n < 0) return tr('Mark cannot be negative');
+  if (n > max) return tr(`Max ${limit}`);
   return null;
 }
 
@@ -87,7 +88,7 @@ export const blankTyped = (): Typed => ({ marks: '', parts: {}, absent: false })
  * "ab" must not quietly become a mark.
  */
 export function numOrNull(raw: string): number | null {
-  const v = raw.trim();
+  const v = normalizeBanglaDigits(raw.trim());
   if (v === '') return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;

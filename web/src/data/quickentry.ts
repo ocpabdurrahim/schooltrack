@@ -17,6 +17,7 @@
  */
 
 import { type ResultRow, type Subject, sitsSubject, subjectMarkFor } from './exams';
+import { normalizeBanglaDigits } from '../i18n';
 import {
   type Parts,
   type PaperTally,
@@ -123,7 +124,7 @@ export type Lookup =
  * not be told the student does not exist.
  */
 export function lookupRoll(roster: Roster, roll: string): Lookup {
-  const key = roll.trim();
+  const key = normalizeBanglaDigits(roll.trim());
   if (key === '') return { kind: 'blank' };
 
   const n = Number(key);
@@ -134,12 +135,13 @@ export function lookupRoll(roster: Roster, roll: string): Lookup {
 }
 
 /**
- * A mark box as the operator is allowed to leave it: digits, and one dot for
- * the half marks some papers carry. Everything else is dropped as it is typed,
- * so a stray letter never reaches the grading engine to be read as a zero.
+ * A mark box as the operator is allowed to leave it: ASCII or Bangla digits,
+ * and one dot for the half marks some papers carry. Everything else is dropped
+ * as it is typed, so a stray letter never reaches the grading engine to be
+ * read as a zero.
  */
 export function cleanMark(raw: string): string {
-  const kept = raw.replace(/[^\d.]/g, '');
+  const kept = raw.replace(/[^0-9\u09E6-\u09EF.]/g, '');
   const dot = kept.indexOf('.');
   if (dot === -1) return kept;
   return kept.slice(0, dot + 1) + kept.slice(dot + 1).replace(/\./g, '');

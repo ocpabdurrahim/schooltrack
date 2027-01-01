@@ -107,7 +107,7 @@ sealed interface Lookup {
  * not be told the student does not exist.
  */
 fun lookupRoll(roster: Map<String, RosterRow>, roll: String): Lookup {
-    val key = roll.trim()
+    val key = AppI18n.normalizeBanglaDigits(roll.trim())
     if (key.isEmpty()) return Lookup.Blank
 
     val row = roster[key] ?: key.toLongOrNull()?.let { roster[it.toString()] }
@@ -116,12 +116,13 @@ fun lookupRoll(roster: Map<String, RosterRow>, roll: String): Lookup {
 }
 
 /**
- * A mark box as the operator is allowed to leave it: digits, and one dot for
- * the half marks some papers carry. Everything else is dropped as it is typed,
- * so a stray letter never reaches the grading engine to be read as a zero.
+ * A mark box as the operator is allowed to leave it: ASCII or Bangla digits,
+ * and one dot for the half marks some papers carry. Everything else is dropped
+ * as it is typed, so a stray letter never reaches the grading engine to be
+ * read as a zero.
  */
 fun cleanMark(raw: String): String {
-    val kept = raw.filter { it.isDigit() || it == '.' }
+    val kept = raw.filter { it in '0'..'9' || it in '০'..'৯' || it == '.' }
     val dot = kept.indexOf('.')
     if (dot == -1) return kept
     return kept.substring(0, dot + 1) + kept.substring(dot + 1).replace(".", "")

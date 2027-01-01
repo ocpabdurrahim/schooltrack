@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.canEnterMarks
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.classesFor
 import io.github.ocpabdurrahim.schooltrack.data.hasPapers
 import io.github.ocpabdurrahim.schooltrack.data.subjectsFor
@@ -500,6 +502,7 @@ fun MarkEntryScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
     var activeSession by remember { mutableStateOf(java.time.Year.now().value.toString()) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
@@ -736,29 +739,30 @@ fun MarkEntryScreen(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Picker(
-                    "Exam",
+                    AppI18n.tr("Exam", lang),
                     exams.map { e ->
                         val lock = examEntryLockReason(e, activeSession)
                         val suffix = when (lock) {
-                            io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock.PUBLISHED -> " (published)"
-                            io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock.PAST_SESSION -> " (past session)"
+                            io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock.PUBLISHED -> " (${AppI18n.tr("Published", lang)})"
+                            io.github.ocpabdurrahim.schooltrack.data.ExamEntryLock.PAST_SESSION -> AppI18n.bi(" (past session)", " (পূর্ববর্তী সেশন)", lang)
                             null -> ""
                         }
-                        e.examId to (e.examName + " " + e.examYear + suffix)
+                        e.examId to (AppI18n.trExamName("${e.examName} ${e.examYear}", lang) + suffix)
                     },
                     examId,
                 ) {
                     focusLock.clear()
                     examId = it
                 }
-                Picker("Section", myClasses.map { it.classId to it.displayName }, classId) {
+                Picker(AppI18n.tr("Section", lang), myClasses.map { it.classId to AppI18n.trClassName(it.displayName, lang) }, classId) {
                     focusLock.clear()
                     classId = it
                 }
                 Picker(
-                    "Subject",
+                    AppI18n.tr("Subject", lang),
                     classSubjects.map {
-                        it.subjectId to it.subjectName + if (it.isOptional) " (4th)" else ""
+                        it.subjectId to AppI18n.subjectDisplayName(it.subjectName, it.subjectNameBn, lang) +
+                            if (it.isOptional) " (${AppI18n.bi("4th", "৪র্থ", lang)})" else ""
                     },
                     subjectId,
                 ) {
@@ -1019,7 +1023,7 @@ fun MarkEntryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            s.rollNo.toString(),
+                            AppI18n.fmtNum(s.rollNo, lang),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.width(28.dp),
                         )
@@ -1036,7 +1040,7 @@ fun MarkEntryScreen(
                             val idx = rowIdx
                             MarkNumberField(
                                 fieldKey = s.studentId + ":total",
-                                label = "Marks",
+                                label = AppI18n.tr("Marks", lang),
                                 value = typed.marks,
                                 max = subject?.fullMarks ?: 100.0,
                                 enabled = !absent && !busy,
@@ -1055,7 +1059,7 @@ fun MarkEntryScreen(
                                 val idx = rowIdx * colsPerStudent + colIdx
                                 MarkNumberField(
                                     fieldKey = s.studentId + ":" + c.name,
-                                    label = c.name + " /" + c.max.toInt(),
+                                    label = "${AppI18n.trPart(c.name, lang)} /${AppI18n.fmtNum(c.max.toInt(), lang)}",
                                     value = typed.parts[c.name].orEmpty(),
                                     max = c.max,
                                     enabled = !absent && !busy,
@@ -1085,13 +1089,13 @@ fun MarkEntryScreen(
                                 entries = entries + (s.studentId to typed.copy(absent = it))
                             },
                         )
-                        Text("absent", style = MaterialTheme.typography.bodySmall)
+                        Text(AppI18n.tr("Absent", lang), style = MaterialTheme.typography.bodySmall)
                     }
                     if (subject?.components.orEmpty().isNotEmpty()) {
                         Text(
                             totals?.second?.let {
-                                "Total " + it.toInt() + " / " + (subject?.fullMarks ?: 0.0).toInt()
-                            } ?: "Total —",
+                                "${AppI18n.tr("Total", lang)} ${AppI18n.fmtNum(it.toInt(), lang)} / ${AppI18n.fmtNum((subject?.fullMarks ?: 0.0).toInt(), lang)}"
+                            } ?: "${AppI18n.tr("Total", lang)} —",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1203,6 +1207,7 @@ fun ResultsScreen(
     admin: io.github.ocpabdurrahim.schooltrack.data.AdminRepository = remember { io.github.ocpabdurrahim.schooltrack.data.AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     val printHtml = rememberHtmlPrinter()
     var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var exams by remember { mutableStateOf<List<Exam>>(emptyList()) }
@@ -1491,7 +1496,7 @@ fun ResultsScreen(
                                                         )
                                                     }
                                                     Text(
-                                                        p.text,
+                                                        AppI18n.fmtNum(p.text, lang),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = if (p.failed)
                                                             FontWeight.Bold else null,
@@ -1507,8 +1512,13 @@ fun ResultsScreen(
                                                     )
                                                 }
                                             }
+                                            val subjTitle = if (lang == io.github.ocpabdurrahim.schooltrack.data.AppLang.BN) {
+                                                AppI18n.subjectDisplayName(s.mark.subjectName, null, lang)
+                                            } else {
+                                                shortName(s.mark.subjectName)
+                                            }
                                             Text(
-                                                shortName(s.mark.subjectName) + " " + t.main +
+                                                subjTitle + " " + AppI18n.fmtNum(t.main, lang) +
                                                     (if (t.letter.isEmpty()) "" else " " + t.letter),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = if (s.grade.letter == "F")
@@ -1519,28 +1529,29 @@ fun ResultsScreen(
                                     }
                                 }
                                 Text(
-                                    "total " + (totalMarks(r.tabulation)?.toInt()?.toString() ?: "—"),
+                                    AppI18n.tr("Total", lang) + " " +
+                                        (totalMarks(r.tabulation)?.let { AppI18n.fmtNum(it.toInt(), lang) } ?: "—"),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             } else if (view == "merit") {
-                                // The figures the order actually used, in the
-                                // order it used them (Merit.kt), so a position
-                                // can be answered for rather than taken on
-                                // trust. A student with no failures shows none
-                                // -- the rung only ever separates failures.
                                 Text(
-                                    "roll " + r.student.rollNo +
-                                        "  ·  total " +
-                                        (r.merit.total?.let { fmtMark(it) } ?: "—") +
+                                    AppI18n.tr("Roll", lang) + " " + AppI18n.fmtNum(r.student.rollNo, lang) +
+                                        "  ·  " + AppI18n.tr("Total", lang) + " " +
+                                        (r.merit.total?.let { AppI18n.fmtNum(fmtMark(it), lang) } ?: "—") +
                                         (if (r.merit.failed > 0)
-                                            "  ·  " + r.merit.failed + " failed" else "") +
+                                            "  ·  " + AppI18n.fmtNum(r.merit.failed, lang) + " " + AppI18n.tr("Failed", lang) else "") +
                                         (r.merit.firstPaper?.let {
-                                            "  ·  " + (tiePaper?.let { p -> shortName(p.subjectName) }
-                                                ?: "1st paper") + " " + fmtMark(it)
+                                            "  ·  " + (tiePaper?.let { p ->
+                                                if (lang == io.github.ocpabdurrahim.schooltrack.data.AppLang.BN) {
+                                                    AppI18n.subjectDisplayName(p.subjectName, p.subjectNameBn, lang)
+                                                } else {
+                                                    shortName(p.subjectName)
+                                                }
+                                            } ?: AppI18n.bi("1st paper", "১ম পত্র", lang)) + " " + AppI18n.fmtNum(fmtMark(it), lang)
                                         } ?: "") +
                                         (if (r.tabulation.incomplete)
-                                            "  ·  marks not all in" else ""),
+                                            "  ·  " + AppI18n.bi("marks not all in", "সব নম্বর এন্ট্রি হয়নি", lang) else ""),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (r.merit.failed > 0)
                                         MaterialTheme.colorScheme.error
@@ -1548,15 +1559,17 @@ fun ResultsScreen(
                                 )
                             } else {
                                 Text(
-                                    "roll " + r.student.rollNo + "  ·  total " +
-                                        (totalMarks(r.tabulation)?.toInt()?.toString() ?: "—") +
+                                    AppI18n.tr("Roll", lang) + " " + AppI18n.fmtNum(r.student.rollNo, lang) + "  ·  " + AppI18n.tr("Total", lang) + " " +
+                                        (totalMarks(r.tabulation)?.let { AppI18n.fmtNum(it.toInt(), lang) } ?: "—") +
                                         "  ·  " + when {
-                                            r.tabulation.incomplete -> "marks not all in"
+                                            r.tabulation.incomplete -> AppI18n.bi("marks not all in", "সব নম্বর এন্ট্রি হয়নি", lang)
                                             r.tabulation.letter == "F" ->
-                                                "Failed" + if (r.tabulation.failed.isNotEmpty())
-                                                    " — " + r.tabulation.failed.joinToString(", ")
+                                                AppI18n.tr("Failed", lang) + if (r.tabulation.failed.isNotEmpty())
+                                                    " — " + r.tabulation.failed.joinToString(", ") {
+                                                        AppI18n.subjectDisplayName(it, null, lang)
+                                                    }
                                                 else ""
-                                            else -> "Passed"
+                                            else -> AppI18n.tr("Passed", lang)
                                         },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (r.tabulation.letter == "F")

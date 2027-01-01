@@ -1,6 +1,7 @@
 import type { Subject } from './exams';
 import type { Component } from './grading';
 import { normalGroup } from './groups';
+import { autoBanglaSubjectName } from '../i18n';
 
 /**
  * Shared mark component patterns & curriculum filtering helpers used by both
@@ -58,9 +59,10 @@ export function filterSubjects(
     if (filter.optionalOnly && !s.isOptional) return false;
     if (needle) {
       const nameHit = s.subjectName.toLowerCase().includes(needle);
+      const bnHit = (s.subjectNameBn ?? autoBanglaSubjectName(s.subjectName)).toLowerCase().includes(needle);
       const codeHit = (s.subjectCode ?? '').toLowerCase().includes(needle);
       const combineHit = (s.combineGroup ?? '').toLowerCase().includes(needle);
-      if (!nameHit && !codeHit && !combineHit) return false;
+      if (!nameHit && !bnHit && !codeHit && !combineHit) return false;
     }
     return true;
   });

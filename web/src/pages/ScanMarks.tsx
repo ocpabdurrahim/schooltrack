@@ -508,7 +508,7 @@ export default function ScanMarks() {
                   <tr key={r.index} className={r.problem ? 'held' : ''}>
                     <td>
                       <input
-                        type="number"
+                        inputMode="numeric"
                         className="tiny"
                         value={r.rollNo ?? ''}
                         onChange={(e) => setRoll(r.index, e.target.value)}
@@ -518,7 +518,7 @@ export default function ScanMarks() {
                     {components.map((c) => (
                       <td key={c.name}>
                         <input
-                          type="number"
+                          inputMode="decimal"
                           className="tiny"
                           value={r.parts[c.name] ?? ''}
                           onChange={(e) => setCell(r.index, c.name, e.target.value)}
@@ -528,7 +528,7 @@ export default function ScanMarks() {
                     {components.length === 0 && (
                       <td>
                         <input
-                          type="number"
+                          inputMode="decimal"
                           className="tiny"
                           value={r.marks}
                           onChange={(e) => setCell(r.index, 'Total', e.target.value)}
@@ -537,7 +537,7 @@ export default function ScanMarks() {
                     )}
                     <td>
                       <input
-                        type="number"
+                        inputMode="decimal"
                         className="tiny"
                         value={r.written ?? ''}
                         onChange={(e) => setCell(r.index, 'Total', e.target.value)}

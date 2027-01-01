@@ -12,6 +12,7 @@ import {
 import { MAX_GPA, gpaText } from '../data/grading';
 import { sittingName } from '../data/sitting';
 import { type StudentDetail, getStudent } from '../data/people';
+import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trExamName, useLang } from '../i18n';
 
 /**
  * Every exam a child has sat, in one place — the results report a parent opens.
@@ -25,6 +26,7 @@ import { type StudentDetail, getStudent } from '../data/people';
  * lose it?" — is answered without opening four separate report cards.
  */
 export default function StudentResults() {
+  const lang = useLang();
   const { studentId = '' } = useParams();
   const { access } = useAuth();
   const guardian = access.kind === 'guardian';
@@ -162,18 +164,18 @@ export default function StudentResults() {
                 <tr key={line.examId}>
                   <td style={{ textAlign: 'left' }}>
                     {line.examName} {line.examYear}
-                    {!line.published && <span className="pill none" style={{ marginLeft: 8 }}>not published</span>}
+                    {!line.published && <span className="pill none" style={{ marginLeft: 8 }}>{tr('Not Published', lang)}</span>}
                   </td>
                   {!oneClass && (
                     <td style={{ textAlign: 'left' }}>
-                      {satName(line) || <span style={{ color: 'var(--muted)' }}>—</span>}
+                      {satName(line) ? trClassName(satName(line), lang) : <span style={{ color: 'var(--muted)' }}>—</span>}
                       {satRoll(line) !== null && (
-                        <span style={{ color: 'var(--muted)' }}> · Roll {satRoll(line)}</span>
+                        <span style={{ color: 'var(--muted)' }}> · {tr('Roll', lang)} {fmtNum(satRoll(line), lang)}</span>
                       )}
                     </td>
                   )}
-                  <td>{line.obtained === null ? '—' : `${line.obtained} / ${line.outOf}`}</td>
-                  <td>{line.percent === null ? '—' : `${line.percent}%`}</td>
+                  <td>{line.obtained === null ? '—' : `${fmtMark(line.obtained, lang)} / ${fmtNum(line.outOf, lang)}`}</td>
+                  <td>{line.percent === null ? '—' : `${fmtNum(line.percent, lang)}%`}</td>
                   <td><strong>{gpaText(line.gpa)}</strong></td>
                   <td className={line.letter === 'F' ? 'poor' : 'good'}><strong>{line.letter}</strong></td>
                 </tr>
@@ -183,12 +185,8 @@ export default function StudentResults() {
 
           {lines.length > 1 && (
             <>
-              {/* Only called progress when every exam on the chart carries the
-                  school's own order. Otherwise two exams in the same year are
-                  lined up by name, and "progress" would read as a rise or a
-                  fall the data does not know about. */}
               <h2 style={{ marginTop: 20 }}>
-                {lines.every((l) => l.sortOrder > 0) ? 'Progress' : 'GPA by exam'}
+                {lines.every((l) => l.sortOrder > 0) ? bi('Progress', 'অগ্রগতি', lang) : bi('GPA by exam', 'পরীক্ষাভিত্তিক জিপিএ', lang)}
               </h2>
               <div className="bars" style={{ height: 110 }}>
                 {lines.map((line) => (
@@ -196,12 +194,10 @@ export default function StudentResults() {
                     <span className="bar-pct">{gpaText(line.gpa)}</span>
                     <div
                       className={`bar${line.letter === 'F' ? ' none' : ''}`}
-                      // out of 5, not out of the best of the set: scaling to the
-                      // best turns a 4.83 against a 4.17 into a cliff
                       style={{ height: `${Math.max(4, ((line.gpa ?? 0) / MAX_GPA) * 100)}%` }}
                     />
                     <span className="bar-cap">
-                      <b>{line.examName.slice(0, 8)}</b>{line.examYear}
+                      <b>{trExamName(line.examName, lang).slice(0, 8)}</b>{fmtNum(line.examYear, lang)}
                     </span>
                   </div>
                 ))}
@@ -215,7 +211,7 @@ export default function StudentResults() {
             return (
               <div key={line.examId} style={{ marginTop: 22 }}>
                 <h2>
-                  {line.examName} {line.examYear}
+                  {trExamName(`${line.examName} ${line.examYear}`, lang)}
                   {' · '}
                   <span className={line.letter === 'F' ? 'poor' : 'good'}>
                     GPA {gpaText(line.gpa)} ({line.letter})
@@ -224,21 +220,21 @@ export default function StudentResults() {
                 <table className="sheet">
                   <thead>
                     <tr>
-                      <th style={{ textAlign: 'left' }}>Subject</th>
-                      <th>Marks</th>
-                      <th>Out of</th>
-                      <th>Grade</th>
+                      <th style={{ textAlign: 'left' }}>{tr('Subject', lang)}</th>
+                      <th>{tr('Marks', lang)}</th>
+                      <th>{bi('Out of', 'পূর্ণমান', lang)}</th>
+                      <th>{tr('Grade', lang)}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {tabulation.subjects.map((s) => (
                       <tr key={s.subjectId}>
                         <td style={{ textAlign: 'left' }}>
-                          {s.subjectName}
-                          {s.isOptional && <span className="pill" style={{ marginLeft: 8 }}>optional</span>}
+                          {subjectDisplayName(s.subjectName, lang)}
+                          {s.isOptional && <span className="pill" style={{ marginLeft: 8 }}>{bi('optional', 'ঐচ্ছিক', lang)}</span>}
                         </td>
-                        <td>{s.absent ? 'absent' : s.marks ?? '—'}</td>
-                        <td>{s.fullMarks}</td>
+                        <td>{s.absent ? tr('Absent', lang) : fmtMark(s.marks, lang)}</td>
+                        <td>{fmtNum(s.fullMarks, lang)}</td>
                         <td className={s.letter === 'F' ? 'poor' : undefined}>{s.letter}</td>
                       </tr>
                     ))}
@@ -246,11 +242,11 @@ export default function StudentResults() {
                 </table>
                 {line.failed.length > 0 && (
                   <p className="panel-note" style={{ color: 'var(--bad)', marginTop: 8 }}>
-                    Failed: {line.failed.join(', ')}
+                    {tr('Failed', lang)}: {line.failed.map((f) => subjectDisplayName(f, lang)).join(', ')}
                   </p>
                 )}
                 <p className="panel-note no-print" style={{ marginTop: 8 }}>
-                  <Link to={`/report/${line.examId}/${studentId}`}>Full progress report →</Link>
+                  <Link to={`/report/${line.examId}/${studentId}`}>{bi('Full progress report →', 'পূর্ণাঙ্গ অগ্রগতি প্রতিবেদন →', lang)}</Link>
                 </p>
               </div>
             );

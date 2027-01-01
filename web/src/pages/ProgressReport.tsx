@@ -23,6 +23,7 @@ import {
   pctText, progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from '../data/progress';
 import { findStudents } from '../data/people';
+import { bi, fmtNum, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 
 /**
  * One student, two exams, side by side — a sheet per student, ready to print.
@@ -419,15 +420,16 @@ function Report({
   const bdExamR = { ...bdC, borderRight: '2.5px solid #000' } as const;
 
   /** A figure as the sheet prints it. A dash is "not sat", never a nought. */
+  const lang = useLang();
   const num = (n: number | null | undefined) =>
-    (n === null || n === undefined || !Number.isFinite(n) ? '—' : String(n));
+    (n === null || n === undefined || !Number.isFinite(n) ? '—' : fmtNum(n, lang));
 
   /** p43's arrows: the direction reads before the number does. */
   const changeCell = (n: number | null) => {
     if (n === null) return <span style={{ color: 'var(--muted)' }}>&#8212;</span>;
-    if (n > 0) return <span style={{ color: '#0a730a', fontWeight: 700 }}>&#9650; +{n}</span>;
-    if (n < 0) return <span style={{ color: '#c00000', fontWeight: 700 }}>&#9660; {n}</span>;
-    return <span style={{ color: '#666' }}>0</span>;
+    if (n > 0) return <span style={{ color: '#0a730a', fontWeight: 700 }}>&#9650; +{fmtNum(n, lang)}</span>;
+    if (n < 0) return <span style={{ color: '#c00000', fontWeight: 700 }}>&#9660; {fmtNum(n, lang)}</span>;
+    return <span style={{ color: '#666' }}>{fmtNum(0, lang)}</span>;
   };
 
   const bio = (label: string, value: string | number | null | undefined) => (
@@ -437,9 +439,11 @@ function Report({
     </td>
   );
 
+  const earlierTitle = trExamName(examLabel(earlier), lang);
+  const laterTitle = trExamName(examLabel(later), lang);
   const rows = [
-    { name: examLabel(earlier), s: sumWas },
-    { name: examLabel(later), s: sumNow },
+    { name: earlierTitle, s: sumWas },
+    { name: laterTitle, s: sumNow },
   ];
 
   return (
@@ -449,37 +453,40 @@ function Report({
           textAlign: 'center', borderBottom: '1px solid #000', paddingBottom: 8,
         }}>
           <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.25 }}>
-            {school?.instituteName ?? 'School'}
+            {school?.instituteName ?? tr('School', lang)}
           </div>
           {school?.sessionLabel && (
             <div style={{ fontSize: 12.5, marginTop: 2 }}>
-              Session: {school.sessionLabel}
+              {tr(`Session ${school.sessionLabel}`, lang)}
             </div>
           )}
           <div style={{
             fontSize: 16, fontWeight: 700, letterSpacing: 1, marginTop: 6,
           }}>
-            PROGRESS REPORT
+            {bi('PROGRESS REPORT', 'অগ্রগতি প্রতিবেদন', lang)}
           </div>
           <div style={{ fontSize: 12.5, marginTop: 2 }}>
-            {examLabel(earlier)} &nbsp;vs&nbsp; {examLabel(later)}
+            {earlierTitle} &nbsp;{bi('vs', 'বনাম', lang)}&nbsp; {laterTitle}
           </div>
           {weights && (
             <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
-              Combined percentage counts {examLabel(earlier)} {weights.before}% and{' '}
-              {examLabel(later)} {weights.after}%
+              {bi(
+                `Combined percentage counts ${examLabel(earlier)} ${weights.before}% and ${examLabel(later)} ${weights.after}%`,
+                `সম্মিলিত শতকরা হিসাবে ${earlierTitle} ${fmtNum(weights.before, lang)}% এবং ${laterTitle} ${fmtNum(weights.after, lang)}%`,
+                lang,
+              )}
             </div>
           )}
         </div>
 
         <table className="pr-bio" style={{ width: '100%', marginTop: 10, fontSize: 13.5, fontWeight: 700 }}>
           <tbody>
-            <tr>{bio('Name', student.fullName)}{bio('Roll', student.rollNo)}</tr>
+            <tr>{bio(tr('Name', lang), student.fullName)}{bio(tr('Roll', lang), fmtNum(student.rollNo, lang))}</tr>
             <tr>
-              {bio('Class', student.className + ' - ' + student.section)}
-              {bio('Reg No', student.regNo)}
+              {bio(tr('Class', lang), `${trClassName(student.className, lang)} - ${student.section}`)}
+              {bio(tr('Reg No', lang), fmtNum(student.regNo, lang))}
             </tr>
-            <tr>{bio('Group', student.groupName)}{bio('Father', student.fatherName)}</tr>
+            <tr>{bio(tr('Group', lang), student.groupName ? tr(student.groupName, lang) : student.groupName)}{bio(tr('Father', lang), student.fatherName)}</tr>
           </tbody>
         </table>
 
@@ -488,22 +495,22 @@ function Report({
         }}>
           <thead>
             <tr>
-              <th rowSpan={2} style={bd}>Subject</th>
-              <th rowSpan={2} style={bdC}>Full</th>
-              <th colSpan={span} style={bdExamR}>{examLabel(earlier)}</th>
-              <th colSpan={span} style={bdExamL}>{examLabel(later)}</th>
-              <th rowSpan={2} style={bdC}>Change</th>
-              {weights && <th rowSpan={2} style={bdC}>Combined</th>}
+              <th rowSpan={2} style={bd}>{tr('Subject', lang)}</th>
+              <th rowSpan={2} style={bdC}>{bi('Full', 'পূর্ণমান', lang)}</th>
+              <th colSpan={span} style={bdExamR}>{earlierTitle}</th>
+              <th colSpan={span} style={bdExamL}>{laterTitle}</th>
+              <th rowSpan={2} style={bdC}>{tr('Change', lang)}</th>
+              {weights && <th rowSpan={2} style={bdC}>{bi('Combined', 'সম্মিলিত', lang)}</th>}
             </tr>
             <tr>
               {[0, 1].map((side) => (
                 <Fragment key={side}>
-                  <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">High</th>
+                  <th style={side === 1 ? bdExamL : bdC} title="Highest marks in section">{tr('Highest', lang)}</th>
                   {labels.map((l) => (
-                    <th key={side + '-' + l} style={bdC}>{shortPart(l)}</th>
+                    <th key={side + '-' + l} style={bdC}>{lang === 'bn' ? trPart(l, lang) : shortPart(l)}</th>
                   ))}
-                  <th style={bdC}>Total</th>
-                  <th style={side === 0 ? bdExamR : bdC}>Grade</th>
+                  <th style={bdC}>{tr('Total', lang)}</th>
+                  <th style={side === 0 ? bdExamR : bdC}>{tr('Grade', lang)}</th>
                 </Fragment>
               ))}
             </tr>
@@ -515,8 +522,8 @@ function Report({
                   const rowSpan = s.papers.length;
                   return (
                     <tr key={`${s.subjectId}-${paper.paperName}`}>
-                      <td style={bd}>{paper.paperName}</td>
-                      <td style={bdC}>{paper.fullMarks}</td>
+                      <td style={bd}>{subjectDisplayName(paper.paperName, lang)}</td>
+                      <td style={bdC}>{fmtNum(paper.fullMarks, lang)}</td>
 
                       <td style={bdC}>{num(paper.highestBefore)}</td>
                       {labels.length > 0 && (
@@ -533,7 +540,7 @@ function Report({
                           <td rowSpan={rowSpan} style={bdC}>
                             {labels.length === 0 && s.papersBefore.length > 1 && (
                               <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                                {s.papersBefore.map((m) => (m === null ? '—' : m)).join(' + ')}
+                                {s.papersBefore.map((m) => (m === null ? '—' : fmtNum(m, lang))).join(' + ')}
                               </div>
                             )}
                             <div>{num(s.before)}</div>
@@ -557,7 +564,7 @@ function Report({
                           <td rowSpan={rowSpan} style={bdC}>
                             {labels.length === 0 && s.papersAfter.length > 1 && (
                               <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                                {s.papersAfter.map((m) => (m === null ? '—' : m)).join(' + ')}
+                                {s.papersAfter.map((m) => (m === null ? '—' : fmtNum(m, lang))).join(' + ')}
                               </div>
                             )}
                             <div>{num(s.after)}</div>
@@ -565,7 +572,7 @@ function Report({
                           <td rowSpan={rowSpan} style={bdC}>{s.afterLetter || '—'}</td>
                           <td rowSpan={rowSpan} style={bdC}>{changeCell(s.change)}</td>
                           {weights && (
-                            <td rowSpan={rowSpan} style={bdC}>{pctText(subjectPercent(s, weights))}</td>
+                            <td rowSpan={rowSpan} style={bdC}>{fmtNum(pctText(subjectPercent(s, weights)), lang)}</td>
                           )}
                         </>
                       )}
@@ -574,8 +581,8 @@ function Report({
                 })
               ) : (
                 <tr key={s.subjectId}>
-                  <td style={bd}>{s.subjectName}</td>
-                  <td style={bdC}>{s.fullMarks}</td>
+                  <td style={bd}>{subjectDisplayName(s.subjectName, lang)}</td>
+                  <td style={bdC}>{fmtNum(s.fullMarks, lang)}</td>
 
                   <td style={bdC}>{num(s.highestBefore)}</td>
                   {labels.map((l) => (
@@ -584,7 +591,7 @@ function Report({
                   <td style={bdC}>
                     {s.papersBefore.length > 1 && (
                       <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                        {s.papersBefore.map((m) => (m === null ? '—' : m)).join(' + ')}
+                        {s.papersBefore.map((m) => (m === null ? '—' : fmtNum(m, lang))).join(' + ')}
                       </div>
                     )}
                     <div>{num(s.before)}</div>
@@ -598,7 +605,7 @@ function Report({
                   <td style={bdC}>
                     {s.papersAfter.length > 1 && (
                       <div style={{ fontSize: '0.82em', color: '#333', lineHeight: 1.15 }}>
-                        {s.papersAfter.map((m) => (m === null ? '—' : m)).join(' + ')}
+                        {s.papersAfter.map((m) => (m === null ? '—' : fmtNum(m, lang))).join(' + ')}
                       </div>
                     )}
                     <div>{num(s.after)}</div>
@@ -607,7 +614,7 @@ function Report({
 
                   <td style={bdC}>{changeCell(s.change)}</td>
                   {weights && (
-                    <td style={bdC}>{pctText(subjectPercent(s, weights))}</td>
+                    <td style={bdC}>{fmtNum(pctText(subjectPercent(s, weights)), lang)}</td>
                   )}
                 </tr>
               )
@@ -618,7 +625,7 @@ function Report({
                   colSpan={span * 2 + 3 + (weights ? 1 : 0)}
                   style={{ ...bdC, color: 'var(--bad)', padding: 8 }}
                 >
-                  No results for this student in either exam.
+                  {bi('No results for this student in either exam.', 'এই শিক্ষার্থীর কোনো পরীক্ষার ফলাফল নেই।', lang)}
                 </td>
               </tr>
             )}
@@ -630,12 +637,12 @@ function Report({
         }}>
           <thead>
             <tr>
-              <th style={bd}>Exam</th>
-              <th style={bdC}>Total Marks</th>
-              <th style={bdC}>GPA</th>
-              <th style={bdC}>Grade</th>
-              <th style={bdC}>Position</th>
-              <th style={bdC}>Result</th>
+              <th style={bd}>{tr('Exam', lang)}</th>
+              <th style={bdC}>{tr('Total Marks', lang)}</th>
+              <th style={bdC}>{tr('GPA', lang)}</th>
+              <th style={bdC}>{tr('Grade', lang)}</th>
+              <th style={bdC}>{tr('Position', lang)}</th>
+              <th style={bdC}>{tr('Result', lang)}</th>
             </tr>
           </thead>
           <tbody>
@@ -646,7 +653,7 @@ function Report({
                 <td style={bdC}>{gpaText(row.s.gpa)}</td>
                 <td style={bdC}>{row.s.letter}</td>
                 <td style={bdC}>{num(row.s.position)}</td>
-                <td style={bdC}>{row.s.result}</td>
+                <td style={bdC}>{tr(row.s.result, lang)}</td>
               </tr>
             ))}
           </tbody>
@@ -657,30 +664,30 @@ function Report({
         }}>
           <thead>
             <tr>
-              <th style={bdC}>Total Marked Days</th>
-              <th style={bdC}>Total Present</th>
-              <th style={bdC}>Presence %</th>
-              <th style={bdC}>Total Absent</th>
-              <th style={bdC}>Absence %</th>
+              <th style={bdC}>{tr('Total Days', lang)}</th>
+              <th style={bdC}>{tr('Present', lang)}</th>
+              <th style={bdC}>{tr('Presence %', lang)}</th>
+              <th style={bdC}>{tr('Absent', lang)}</th>
+              <th style={bdC}>{tr('Absence %', lang)}</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td style={bdC}>{attendance && attendance.marked > 0 ? attendance.marked : '—'}</td>
+              <td style={bdC}>{attendance && attendance.marked > 0 ? fmtNum(attendance.marked, lang) : '—'}</td>
               <td style={{ ...bdC, color: attendance && attendance.marked > 0 ? '#0a730a' : undefined }}>
-                {attendance && attendance.marked > 0 ? attendance.present : '—'}
+                {attendance && attendance.marked > 0 ? fmtNum(attendance.present, lang) : '—'}
               </td>
               <td style={{ ...bdC, color: attendance && attendance.marked > 0 ? '#0a730a' : undefined }}>
                 {attendance?.presentPercent !== null && attendance?.presentPercent !== undefined
-                  ? `${attendance.presentPercent}%`
+                  ? `${fmtNum(attendance.presentPercent, lang)}%`
                   : '—'}
               </td>
               <td style={{ ...bdC, color: attendance && attendance.absent > 0 ? '#c00000' : undefined }}>
-                {attendance && attendance.marked > 0 ? attendance.absent : '—'}
+                {attendance && attendance.marked > 0 ? fmtNum(attendance.absent, lang) : '—'}
               </td>
               <td style={{ ...bdC, color: attendance && attendance.absent > 0 ? '#c00000' : undefined }}>
                 {attendance?.absentPercent !== null && attendance?.absentPercent !== undefined
-                  ? `${attendance.absentPercent}%`
+                  ? `${fmtNum(attendance.absentPercent, lang)}%`
                   : '—'}
               </td>
             </tr>
@@ -704,20 +711,23 @@ function Report({
             )}
             {weights && (
               <strong style={{ marginLeft: 14 }}>
-                Combined: {pctText(overallPercent(p, weights))}
+                {bi('Combined:', 'সম্মিলিত:', lang)} {fmtNum(pctText(overallPercent(p, weights)), lang)}
               </strong>
             )}
           </span>
           <span style={{ color: 'var(--muted)', fontWeight: 600 }}>
-            A dash means the subject was not sat in both exams, so there is
-            nothing to compare.
+            {bi(
+              'A dash means the subject was not sat in both exams, so there is nothing to compare.',
+              'ড্যাশ (—) অর্থ শিক্ষার্থী উভয় পরীক্ষায় বিষয়টি দেয়নি, তাই তুলনা প্রযোজ্য নয়।',
+              lang,
+            )}
           </span>
         </div>
 
         <div className="pr-sign" style={{
           display: 'flex', justifyContent: 'space-between', marginTop: 32, fontSize: 13, fontWeight: 700,
         }}>
-          {['Guardian', 'Class Teacher', school?.headTeacher ?? 'Head Teacher'].map((who) => (
+          {[tr('Guardian', lang), tr('Class Teacher', lang), school?.headTeacher ?? bi('Head Teacher', 'প্রধান শিক্ষক', lang)].map((who) => (
             <div key={who} style={{
               borderTop: '1px solid #000', paddingTop: 4, width: 180, textAlign: 'center',
             }}>

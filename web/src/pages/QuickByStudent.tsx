@@ -24,11 +24,13 @@ import {
   examEntryLockReason,
   examLockMessage,
   markFieldError,
+  numOrNull,
   overMax,
   partsAndTotal,
   typedFrom,
 } from '../data/markentry';
 import { cleanMark } from '../data/quickentry';
+import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trPart, useLang } from '../i18n';
 import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import { normalGroup } from '../data/groups';
 import { normalReligion } from '../data/religions';
@@ -47,6 +49,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  * a mistake shows up before it is saved rather than on the printed sheet.
  */
 export default function QuickByStudent() {
+  const lang = useLang();
   const { access } = useAuth();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -268,15 +271,17 @@ export default function QuickByStudent() {
           {!lockReason && (
             <>
               <div style={{ flex: '1 1 120px' }}>
-                <label htmlFor="qroll">Roll</label>
+                <label htmlFor="qroll">{tr('Roll', lang)}</label>
                 <input
-                  id="qroll" ref={rollBox} type="number" inputMode="numeric"
-                  placeholder="12" value={roll}
-                  onChange={(e) => setRoll(e.target.value)}
+                  id="qroll" ref={rollBox} inputMode="numeric"
+                  placeholder={fmtNum(12, lang)} value={roll}
+                  onChange={(e) => setRoll(cleanMark(e.target.value))}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); open(roll); } }} />
               </div>
               <div style={{ flex: '0 1 120px', alignSelf: 'end' }}>
-                <button onClick={() => open(roll)} disabled={busy || !roll.trim()}>Open</button>
+                <button onClick={() => open(roll)} disabled={busy || !roll.trim()}>
+                  {bi('Open', 'খুলুন', lang)}
+                </button>
               </div>
             </>
           )}
@@ -293,9 +298,9 @@ export default function QuickByStudent() {
       {student && !lockReason && (
         <div className="card">
           <h2>
-            {student.rollNo} · {student.fullName}
+            {fmtNum(student.rollNo, lang)} · {student.fullName}
             <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
-              {' '}· {student.className}{student.groupName ? ` · ${student.groupName}` : ''}
+              {' '}· {trClassName(student.className, lang)}{student.groupName ? ` · ${tr(student.groupName, lang)}` : ''}
             </span>
           </h2>
 
@@ -340,10 +345,10 @@ export default function QuickByStudent() {
                 padding: '6px 0', borderBottom: '1px solid var(--line)',
               }}>
                 <span style={{ flex: '2 1 200px' }}>
-                  {s.subjectName}
-                  {s.isOptional && <span className="pill" style={{ marginLeft: 8 }}>4th</span>}
+                  {subjectDisplayName(s, lang)}
+                  {s.isOptional && <span className="pill" style={{ marginLeft: 8 }}>{bi('4th', '৪র্থ', lang)}</span>}
                   {s.combineGroup && (
-                    <span style={{ color: 'var(--muted)' }}> · with {s.combineGroup}</span>
+                    <span style={{ color: 'var(--muted)' }}> · {bi('with', 'যুক্ত:', lang)} {s.combineGroup}</span>
                   )}
                 </span>
 
@@ -352,12 +357,12 @@ export default function QuickByStudent() {
                   box += 1;
                   const v = t.parts[c.name] ?? '';
                   const fieldErr = t.absent ? null : markFieldError(c.max, v);
-                  const n = v.trim() === '' ? null : Number(v);
-                  const belowPass = fieldErr === null && n !== null && Number.isFinite(n) && n < c.pass;
+                  const n = numOrNull(v);
+                  const belowPass = fieldErr === null && n !== null && n < c.pass;
                   return (
                     <span key={c.name} style={{ flex: '0 1 104px' }}>
                       <label htmlFor={`qk-${mine}`} style={{ fontSize: 12, margin: 0 }}>
-                        {c.name} /{c.max}
+                        {trPart(c.name, lang)} /{fmtNum(c.max, lang)}
                       </label>
                       <input
                         id={`qk-${mine}`} inputMode="decimal"
@@ -414,13 +419,13 @@ export default function QuickByStudent() {
                   flex: '0 1 80px', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
                   color: marks === null ? 'var(--muted)' : undefined,
                 }}>
-                  {marks === null ? '—' : `${marks}/${s.fullMarks}`}
+                  {marks === null ? '—' : `${fmtMark(marks, lang)}/${fmtNum(s.fullMarks, lang)}`}
                 </span>
 
                 <label style={{ display: 'flex', gap: 6, alignItems: 'center', margin: 0 }}>
                   <input type="checkbox" style={{ width: 'auto' }} checked={t.absent}
                          onChange={(e) => set({ ...t, absent: e.target.checked })} />
-                  absent
+                  {tr('Absent', lang)}
                 </label>
 
                 <span style={{

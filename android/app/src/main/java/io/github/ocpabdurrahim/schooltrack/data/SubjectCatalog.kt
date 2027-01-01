@@ -34,9 +34,11 @@ fun filterSubjectsCatalog(
         if (filter.optionalOnly && !s.isOptional) return@filter false
         if (needle.isNotEmpty()) {
             val nameHit = s.subjectName.lowercase().contains(needle)
+            val bnHit = (s.subjectNameBn ?: AppI18n.autoBanglaSubjectName(s.subjectName))
+                .lowercase().contains(needle)
             val codeHit = s.subjectCode.orEmpty().lowercase().contains(needle)
             val combineHit = s.combineGroup.orEmpty().lowercase().contains(needle)
-            if (!nameHit && !codeHit && !combineHit) return@filter false
+            if (!nameHit && !bnHit && !codeHit && !combineHit) return@filter false
         }
         true
     }
