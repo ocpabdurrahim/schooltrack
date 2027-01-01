@@ -23,26 +23,61 @@ import {
   where,
 } from 'firebase/firestore';
 import { SCHOOL_ID, db } from '../firebase';
+import { type Lang, toBanglaDigits, trClassName } from '../i18n';
 import type { StudentDetail } from './people';
 
 const school = () => doc(db, 'schools', SCHOOL_ID);
 
 export type DocumentType = 'TESTIMONIAL' | 'TRANSFER' | 'CHARACTER';
 
-export const DOCUMENT_TYPES: { type: DocumentType; label: string; prefix: string }[] = [
-  { type: 'TESTIMONIAL', label: 'Testimonial', prefix: 'TST' },
-  { type: 'TRANSFER', label: 'Transfer certificate', prefix: 'TC' },
-  { type: 'CHARACTER', label: 'Character certificate', prefix: 'CHR' },
+export const DOCUMENT_TYPES: { type: DocumentType; label: string; labelBn: string; prefix: string }[] = [
+  { type: 'TESTIMONIAL', label: 'Testimonial', labelBn: 'প্রশংসাপত্র', prefix: 'TST' },
+  { type: 'TRANSFER', label: 'Transfer certificate', labelBn: 'ছাড়পত্র', prefix: 'TC' },
+  { type: 'CHARACTER', label: 'Character certificate', labelBn: 'চারিত্রিক সনদপত্র', prefix: 'CHR' },
 ];
 
-export const typeLabel = (t: DocumentType) =>
-  DOCUMENT_TYPES.find((d) => d.type === t)?.label ?? t;
+export const typeLabel = (t: DocumentType, lang: Lang = 'en') => {
+  const entry = DOCUMENT_TYPES.find((d) => d.type === t);
+  if (!entry) return t;
+  return lang === 'bn' ? entry.labelBn : entry.label;
+};
+
+const CONDUCT_BN: Record<string, string> = {
+  excellent: 'অতি উত্তম',
+  'very good': 'উত্তম',
+  good: 'ভালো',
+  satisfactory: 'সন্তোষজনক',
+};
+
+export function conductLabelFor(conduct?: string | null, lang: Lang = 'en'): string {
+  const raw = (conduct ?? '').trim();
+  if (!raw) return '—';
+  if (lang === 'en') return raw;
+  return CONDUCT_BN[raw.toLowerCase()] ?? raw;
+}
+
+/** Localizes a snapshotted classLabel such as "Class 8 - A" for [lang]. */
+export function classLabelFor(classLabel?: string | null, lang: Lang = 'en'): string {
+  const raw = (classLabel ?? '').trim();
+  if (!raw) return '—';
+  if (lang === 'en') return raw;
+  const sep = raw.indexOf(' - ');
+  if (sep > 0) {
+    const cls = raw.slice(0, sep).trim();
+    const sec = raw.slice(sep + 3).trim();
+    const clsBn = trClassName(cls, 'bn');
+    return sec ? `${clsBn} - ${toBanglaDigits(sec)}` : clsBn;
+  }
+  return trClassName(raw, 'bn');
+}
 
 export type IssuedDocument = {
   serialNo: string;
   type: DocumentType;
   studentId: string;
   studentName: string;
+  studentNameBn?: string;
+  gender?: string;
   classLabel: string;
   rollNo: number;
   regNo?: string;
@@ -90,6 +125,8 @@ export async function issueDocument(input: {
       type: input.type,
       studentId: input.student.studentId,
       studentName: input.student.fullName,
+      studentNameBn: input.student.fullNameBn,
+      gender: input.student.gender,
       classLabel: `${input.student.className} - ${input.student.section}`,
       rollNo: input.student.rollNo,
       regNo: input.student.regNo,

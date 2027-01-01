@@ -1322,46 +1322,120 @@ fun studentFeesPrintHtml(
     return printDocument("Fees — ${student.fullName}", landscape = false, bodyHtml = body)
 }
 
-fun certificatePrintHtml(settings: SchoolSettings?, doc: IssuedDocument): String {
+fun certificatePrintHtml(
+    settings: SchoolSettings?,
+    doc: IssuedDocument,
+    lang: AppLang = AppI18n.current(),
+): String {
+    val displayTitle = doc.type.labelFor(lang)
+    val displayName = AppI18n.studentDisplayName(doc.studentName, doc.studentNameBn, lang)
+    val displayFather = doc.fatherName?.takeIf { it.isNotBlank() }
+        ?.let { AppI18n.studentDisplayName(it, null, lang) }
+    val displayMother = doc.motherName?.takeIf { it.isNotBlank() }
+        ?.let { AppI18n.studentDisplayName(it, null, lang) }
+    val displayClass = classLabelFor(doc.classLabel, lang)
+    val displayRoll = AppI18n.fmtNum(doc.rollNo, lang)
+    val displayConduct = conductLabelFor(doc.conduct, lang)
     val body = buildString {
         append("<div style=\"border:2px solid #111827;padding:24px;min-height:220mm\">")
-        append(
-            schoolHeaderHtml(
-                settings = settings,
-                title = doc.type.label,
-                subtitle = "Serial No: ${doc.serialNo} · Issued: ${doc.issueDate}",
-            ),
+        val hdrName = AppI18n.schoolNameFor(settings?.instituteName, settings?.instituteNameBn, lang)
+            .takeIf { it.isNotBlank() } ?: "SchoolTrack"
+        val hdrAddr = AppI18n.schoolAddressFor(settings?.address, settings?.addressBn, lang)
+        val hdrParts = listOfNotNull(
+            hdrAddr.takeIf { it.isNotBlank() },
+            settings?.eiin?.takeIf { it.isNotBlank() }?.let {
+                AppI18n.bi("EIIN: $it", "ইআইআইএন: ${AppI18n.fmtNum(it, lang)}", lang)
+            },
         )
-        val parents = listOfNotNull(
-            doc.fatherName?.takeIf { it.isNotBlank() }?.let { "son/daughter of $it" },
-            doc.motherName?.takeIf { it.isNotBlank() }?.let { "and $it" },
-        ).joinToString(" ")
-        append("<p style=\"font-size:13px;line-height:1.8;margin-top:20px\">")
-        append("This is to certify that <b>").append(esc(doc.studentName)).append("</b>")
-        if (parents.isNotBlank()) append(", ").append(esc(parents))
-        append(", is a student of <b>").append(esc(doc.classLabel)).append("</b>, Roll No. <b>")
-            .append(doc.rollNo).append("</b>")
-        doc.regNo?.takeIf { it.isNotBlank() }?.let { append(", Registration No. <b>").append(esc(it)).append("</b>") }
-        doc.dob?.takeIf { it.isNotBlank() }?.let { append(", born on <b>").append(esc(it)).append("</b>") }
-        append(".")
-        doc.dateOfLeaving?.takeIf { it.isNotBlank() }?.let {
-            append(" Date of leaving: <b>").append(esc(it)).append("</b>.")
+        append("<div class=\"hdr\">")
+        append("<h1>").append(esc(hdrName)).append("</h1>")
+        if (hdrParts.isNotEmpty()) {
+            append("<div class=\"addr\">").append(esc(hdrParts.joinToString(" · "))).append("</div>")
         }
-        doc.reason?.takeIf { it.isNotBlank() }?.let {
-            append(" Reason for leaving: ").append(esc(it)).append(".")
-        }
-        doc.conduct?.takeIf { it.isNotBlank() }?.let {
-            append(" Their conduct and character during their stay have been <b>").append(esc(it.lowercase()))
-                .append("</b>.")
+        append("<div class=\"title\">").append(esc(displayTitle)).append("</div>")
+        append("<div class=\"sub\">").append(
+            esc(
+                AppI18n.bi(
+                    "Serial No: ${doc.serialNo} · Issued: ${doc.issueDate}",
+                    "ক্রমিক নং: ${doc.serialNo} · তারিখ: ${AppI18n.fmtNum(doc.issueDate, lang)}",
+                    lang,
+                ),
+            ),
+        ).append("</div>")
+        append("</div>")
+        append("<p style=\"font-size:13px;line-height:1.9;margin-top:20px\">")
+        if (lang == AppLang.BN) {
+            when (doc.type) {
+                DocumentType.TRANSFER -> {
+                    append("এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, <b>").append(esc(displayName)).append("</b>")
+                    displayFather?.let { append(", পিতা: <b>").append(esc(it)).append("</b>") }
+                    displayMother?.let { append(", মাতা: <b>").append(esc(it)).append("</b>") }
+                    append(", অত্র প্রতিষ্ঠানের <b>").append(esc(displayClass)).append("</b>-এর একজন শিক্ষার্থী ছিল, যার রোল নং <b>")
+                        .append(esc(displayRoll)).append("</b>")
+                    doc.regNo?.takeIf { it.isNotBlank() }?.let {
+                        append(", রেজিস্ট্রেশন নং <b>").append(esc(AppI18n.fmtNum(it, lang))).append("</b>")
+                    }
+                    append("। সে গত <b>").append(esc(AppI18n.fmtNum(doc.dateOfLeaving ?: "—", lang))).append("</b> তারিখে")
+                    doc.reason?.takeIf { it.isNotBlank() }?.let {
+                        append(" (<b>").append(esc(it)).append("</b> কারণে)")
+                    }
+                    append(" অত্র প্রতিষ্ঠান ত্যাগ করেছে। প্রতিষ্ঠানের সকল পাওনা পরিশোধ করা হয়েছে। আমি তার জীবনের সার্বিক মঙ্গল ও সাফল্য কামনা করছি।")
+                }
+                DocumentType.TESTIMONIAL -> {
+                    append("এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, <b>").append(esc(displayName)).append("</b>")
+                    displayFather?.let { append(", পিতা: <b>").append(esc(it)).append("</b>") }
+                    displayMother?.let { append(", মাতা: <b>").append(esc(it)).append("</b>") }
+                    append(", অত্র প্রতিষ্ঠানের <b>").append(esc(displayClass)).append("</b>-এর একজন শিক্ষার্থী ছিল, যার রোল নং <b>")
+                        .append(esc(displayRoll)).append("</b>")
+                    doc.dob?.takeIf { it.isNotBlank() }?.let {
+                        append(", জন্ম তারিখ: <b>").append(esc(AppI18n.fmtNum(it, lang))).append("</b>")
+                    }
+                    append("। বিদ্যালয়ের নথিপত্র অনুযায়ী তার আচার-আচরণ <b>").append(esc(displayConduct))
+                        .append("</b> ছিল। আমি তার জীবনের সার্বিক মঙ্গল ও উত্তরোত্তর সাফল্য কামনা করছি।")
+                }
+                DocumentType.CHARACTER -> {
+                    append("এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, <b>").append(esc(displayName)).append("</b>")
+                    displayFather?.let { append(", পিতা: <b>").append(esc(it)).append("</b>") }
+                    append(", অত্র প্রতিষ্ঠানের <b>").append(esc(displayClass))
+                        .append("</b>-এর একজন শিক্ষার্থী। তার নৈতিক চরিত্র <b>").append(esc(displayConduct))
+                        .append("</b>। আমার জানামতে সে প্রতিষ্ঠানের শৃঙ্খলা পরিপন্থী কোনো কর্মকাণ্ডে জড়িত ছিল না।")
+                }
+            }
+        } else {
+            val parents = listOfNotNull(
+                doc.fatherName?.takeIf { it.isNotBlank() }?.let { "son/daughter of $it" },
+                doc.motherName?.takeIf { it.isNotBlank() }?.let { "and $it" },
+            ).joinToString(" ")
+            append("This is to certify that <b>").append(esc(doc.studentName)).append("</b>")
+            if (parents.isNotBlank()) append(", ").append(esc(parents))
+            append(", was a student of this institution in <b>").append(esc(doc.classLabel)).append("</b>, Roll No. <b>")
+                .append(doc.rollNo).append("</b>")
+            doc.regNo?.takeIf { it.isNotBlank() }?.let { append(", Registration No. <b>").append(esc(it)).append("</b>") }
+            doc.dob?.takeIf { it.isNotBlank() }?.let { append(", born on <b>").append(esc(it)).append("</b>") }
+            append(".")
+            doc.dateOfLeaving?.takeIf { it.isNotBlank() }?.let {
+                append(" Date of leaving: <b>").append(esc(it)).append("</b>.")
+            }
+            doc.reason?.takeIf { it.isNotBlank() }?.let {
+                append(" Reason for leaving: ").append(esc(it)).append(".")
+            }
+            doc.conduct?.takeIf { it.isNotBlank() }?.let {
+                append(" Conduct and character during stay: <b>").append(esc(it.lowercase())).append("</b>.")
+            }
         }
         append("</p>")
         doc.remarks?.takeIf { it.isNotBlank() }?.let {
-            append("<p class=\"note\">Remarks: ").append(esc(it)).append("</p>")
+            append("<p class=\"note\">").append(AppI18n.bi("Remarks: ", "মন্তব্য: ", lang)).append(esc(it)).append("</p>")
         }
-        append(signatureStripHtml("Prepared by (${doc.issuedBy})", headTeacherLabel(settings)))
+        append(
+            signatureStripHtml(
+                AppI18n.bi("Prepared by (${doc.issuedBy})", "প্রস্তুতকারী (${doc.issuedBy})", lang),
+                headTeacherLabel(settings, lang),
+            ),
+        )
         append("</div>")
     }
-    return printDocument("${doc.type.label} — ${doc.serialNo}", landscape = false, bodyHtml = body)
+    return printDocument("$displayTitle — ${doc.serialNo}", landscape = false, bodyHtml = body)
 }
 
 fun admitCardsPrintHtml(

@@ -7,13 +7,17 @@ import {
   DOCUMENT_TYPES,
   type DocumentType,
   type IssuedDocument,
+  classLabelFor,
+  conductLabelFor,
   issueDocument,
   listDocuments,
   typeLabel,
 } from '../data/documents';
 import { type StudentDetail, findStudents } from '../data/people';
+import { bi, fmtNum, studentDisplayName, tr, trClassName, useLang } from '../i18n';
 
 export default function Certificates() {
+  const lang = useLang();
   const { access } = useAuth();
   const navigate = useNavigate();
 
@@ -80,31 +84,35 @@ export default function Certificates() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>Certificates</h1>
+        <h1>{tr('Certificates', lang)}</h1>
         <h2>
           {student
-            ? `${student.fullName} · ${student.className} - ${student.section} · Roll ${student.rollNo}`
-            : 'Find the student first'}
+            ? `${studentDisplayName(student, lang)} · ${trClassName(student.className, lang)} - ${student.section} · ${tr('Roll', lang)} ${fmtNum(student.rollNo, lang)}`
+            : bi('Find the student first', 'প্রথমে শিক্ষার্থী খুঁজুন', lang)}
         </h2>
 
-        <label htmlFor="q">Student</label>
-        <input id="q" autoComplete="off" placeholder="name, roll or student number"
+        <label htmlFor="q">{tr('Student', lang)}</label>
+        <input id="q" autoComplete="off"
+               placeholder={bi('name, roll or student number', 'নাম, রোল বা শিক্ষার্থী আইডি', lang)}
                value={search} onChange={(e) => setSearch(e.target.value)} />
         <p style={{ color: 'var(--muted)', fontSize: 13, margin: '6px 0 0' }}>
-          Students who have left are included — a transfer certificate is usually
-          asked for after they have gone.
+          {bi(
+            'Students who have left are included — a transfer certificate is usually asked for after they have gone.',
+            'বিদ্যালয় ত্যাগ করা শিক্ষার্থীরাও তালিকায় রয়েছে — সাধারণত ছাড়পত্র বিদ্যালয় ত্যাগের পরেই চাওয়া হয়।',
+            lang,
+          )}
         </p>
         {found.map((s) => (
           <div className="row" key={s.studentId}>
             <span style={{ color: 'var(--ink)' }}>
-              {s.fullName}
+              {studentDisplayName(s, lang)}
               <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {s.className} {s.section} · roll {s.rollNo}
+                {trClassName(s.className, lang)} {s.section} · {tr('Roll', lang)} {fmtNum(s.rollNo, lang)}
               </span>
-              {s.status === 'I' && <span className="pill none" style={{ marginLeft: 8 }}>left</span>}
+              {s.status === 'I' && <span className="pill none" style={{ marginLeft: 8 }}>{bi('left', 'ত্যাগ করেছে', lang)}</span>}
             </span>
             <button className="link" onClick={() => { setStudent(s); setSearch(''); setFound([]); }}>
-              choose
+              {bi('choose', 'নির্বাচন করুন', lang)}
             </button>
           </div>
         ))}
@@ -113,18 +121,18 @@ export default function Certificates() {
 
       {student && (
         <div className="card">
-          <h2>Issue</h2>
+          <h2>{bi('Issue', 'সনদ ইস্যু করুন', lang)}</h2>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <div style={{ flex: '2 1 220px' }}>
-              <label htmlFor="ty">Certificate</label>
+              <label htmlFor="ty">{bi('Certificate', 'সনদের ধরন', lang)}</label>
               <select id="ty" value={type} onChange={(e) => setType(e.target.value as DocumentType)}>
                 {DOCUMENT_TYPES.map((d) => (
-                  <option key={d.type} value={d.type}>{d.label}</option>
+                  <option key={d.type} value={d.type}>{typeLabel(d.type, lang)}</option>
                 ))}
               </select>
             </div>
             <div style={{ flex: '1 1 160px' }}>
-              <label htmlFor="id">Issue date</label>
+              <label htmlFor="id">{bi('Issue date', 'ইস্যুর তারিখ', lang)}</label>
               <input id="id" type="date" value={issueDate}
                      onChange={(e) => setIssueDate(e.target.value)} />
             </div>
@@ -133,56 +141,63 @@ export default function Certificates() {
           {type === 'TRANSFER' ? (
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div style={{ flex: '1 1 160px' }}>
-                <label htmlFor="dl">Date of leaving</label>
+                <label htmlFor="dl">{bi('Date of leaving', 'বিদ্যালয় ত্যাগের তারিখ', lang)}</label>
                 <input id="dl" type="date" value={dateOfLeaving}
                        onChange={(e) => setDateOfLeaving(e.target.value)} />
               </div>
               <div style={{ flex: '2 1 220px' }}>
-                <label htmlFor="rs">Reason</label>
-                <input id="rs" placeholder="guardian transferred" value={reason}
+                <label htmlFor="rs">{bi('Reason', 'কারণ', lang)}</label>
+                <input id="rs" placeholder={bi('guardian transferred', 'অভিভাবকের বদলি', lang)} value={reason}
                        onChange={(e) => setReason(e.target.value)} />
               </div>
             </div>
           ) : (
             <>
-              <label htmlFor="cd">Conduct</label>
+              <label htmlFor="cd">{bi('Conduct', 'আচার-আচরণ', lang)}</label>
               <select id="cd" value={conduct} onChange={(e) => setConduct(e.target.value)}>
-                {CONDUCTS.map((c) => <option key={c}>{c}</option>)}
+                {CONDUCTS.map((c) => <option key={c} value={c}>{conductLabelFor(c, lang)}</option>)}
               </select>
             </>
           )}
 
-          <label htmlFor="rm">Remarks</label>
+          <label htmlFor="rm">{bi('Remarks', 'মন্তব্য', lang)}</label>
           <input id="rm" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
 
           <button onClick={issue} disabled={busy}>
-            {busy ? 'Issuing…' : `Issue ${typeLabel(type).toLowerCase()}`}
+            {busy
+              ? bi('Issuing…', 'ইস্যু হচ্ছে…', lang)
+              : bi(`Issue ${typeLabel(type).toLowerCase()}`, `${typeLabel(type, 'bn')} ইস্যু করুন`, lang)}
           </button>
           <p style={{ color: 'var(--muted)', fontSize: 13 }}>
-            The certificate is recorded in the register with a serial number before it
-            is printed, and the student's class and parents' names are copied onto it
-            as they are today — a transfer certificate must keep saying Class 8 even
-            after the roll is promoted.
+            {bi(
+              "The certificate is recorded in the register with a serial number before it is printed, and the student's class and parents' names are copied onto it as they are today — a transfer certificate must keep saying Class 8 even after the roll is promoted.",
+              'প্রিন্টের আগে সনদটি ক্রমিক নম্বরসহ রেজিস্টারে সংরক্ষণ করা হয় এবং শিক্ষার্থীর আজকের শ্রেণি ও পিতা-মাতার নাম অপরিবর্তনীয়ভাবে নথিতে যুক্ত হয়।',
+              lang,
+            )}
           </p>
         </div>
       )}
 
       <div className="card">
-        <h2>{busy ? 'Working…' : `Register · ${register.length} issued`}</h2>
+        <h2>
+          {busy
+            ? bi('Working…', 'কাজ চলছে…', lang)
+            : bi(`Register · ${register.length} issued`, `রেজিস্টার · ${fmtNum(register.length, lang)}টি ইস্যুকৃত`, lang)}
+        </h2>
         {!busy && register.length === 0 && (
-          <p style={{ color: 'var(--muted)', margin: 0 }}>Nothing has been issued yet.</p>
+          <p style={{ color: 'var(--muted)', margin: 0 }}>{bi('Nothing has been issued yet.', 'এখনও কোনো সনদ ইস্যু করা হয়নি।', lang)}</p>
         )}
         {register.map((d) => (
           <div className="row" key={d.serialNo}>
             <span style={{ color: 'var(--ink)' }}>
               <Link to={`/certificates/${d.serialNo}`}>{d.serialNo}</Link>
               <span style={{ color: 'var(--muted)', marginLeft: 10 }}>
-                {d.studentName} · {d.classLabel}
+                {studentDisplayName(d.studentName, d.studentNameBn, lang)} · {classLabelFor(d.classLabel, lang)}
               </span>
             </span>
             <span>
-              <span style={{ color: 'var(--muted)', marginRight: 12 }}>{typeLabel(d.type)}</span>
-              {d.issueDate}
+              <span style={{ color: 'var(--muted)', marginRight: 12 }}>{typeLabel(d.type, lang)}</span>
+              {fmtNum(d.issueDate, lang)}
             </span>
           </div>
         ))}

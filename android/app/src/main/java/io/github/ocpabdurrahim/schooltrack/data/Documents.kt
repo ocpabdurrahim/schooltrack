@@ -23,19 +23,53 @@ import java.util.Locale
  * wrongly is cancelled by issuing another, and the register keeps both.
  */
 
-enum class DocumentType(val label: String, val prefix: String) {
-    TESTIMONIAL("Testimonial", "TST"),
-    TRANSFER("Transfer certificate", "TC"),
-    CHARACTER("Character certificate", "CHR"),
+enum class DocumentType(val label: String, val labelBn: String, val prefix: String) {
+    TESTIMONIAL("Testimonial", "প্রশংসাপত্র", "TST"),
+    TRANSFER("Transfer certificate", "ছাড়পত্র", "TC"),
+    CHARACTER("Character certificate", "চারিত্রিক সনদপত্র", "CHR"),
+    ;
+
+    fun labelFor(language: AppLang = AppI18n.current()): String =
+        if (language == AppLang.BN) labelBn else label
 }
 
 val CONDUCTS = listOf("Excellent", "Very good", "Good", "Satisfactory")
+
+private val CONDUCT_BN = mapOf(
+    "excellent" to "অতি উত্তম",
+    "very good" to "উত্তম",
+    "good" to "ভালো",
+    "satisfactory" to "সন্তোষজনক",
+)
+
+fun conductLabelFor(conduct: String?, language: AppLang = AppI18n.current()): String {
+    val raw = conduct?.trim().orEmpty()
+    if (raw.isEmpty()) return "—"
+    if (language == AppLang.EN) return raw
+    return CONDUCT_BN[raw.lowercase()] ?: raw
+}
+
+fun classLabelFor(classLabel: String?, language: AppLang = AppI18n.current()): String {
+    val raw = classLabel?.trim().orEmpty()
+    if (raw.isEmpty()) return "—"
+    if (language == AppLang.EN) return raw
+    val sep = raw.indexOf(" - ")
+    if (sep > 0) {
+        val cls = raw.substring(0, sep).trim()
+        val sec = raw.substring(sep + 3).trim()
+        val clsBn = AppI18n.trClassName(cls, AppLang.BN)
+        return if (sec.isNotEmpty()) "$clsBn - ${AppI18n.toBanglaDigits(sec)}" else clsBn
+    }
+    return AppI18n.trClassName(raw, AppLang.BN)
+}
 
 data class IssuedDocument(
     val serialNo: String,
     val type: DocumentType,
     val studentId: String,
     val studentName: String,
+    val studentNameBn: String? = null,
+    val gender: String? = null,
     val classLabel: String,
     val rollNo: Long,
     val regNo: String? = null,
@@ -107,6 +141,8 @@ class DocumentsRepository(
                 "type" to type.name,
                 "studentId" to student.studentId,
                 "studentName" to student.fullName,
+                "studentNameBn" to student.fullNameBn,
+                "gender" to student.gender,
                 "classLabel" to (student.className + " - " + student.section),
                 "rollNo" to student.rollNo,
                 "regNo" to student.regNo,
@@ -137,6 +173,8 @@ class DocumentsRepository(
             .getOrDefault(DocumentType.TESTIMONIAL),
         studentId = d.getString("studentId").orEmpty(),
         studentName = d.getString("studentName").orEmpty(),
+        studentNameBn = d.getString("studentNameBn"),
+        gender = d.getString("gender"),
         classLabel = d.getString("classLabel").orEmpty(),
         rollNo = d.getLong("rollNo") ?: 0,
         regNo = d.getString("regNo"),

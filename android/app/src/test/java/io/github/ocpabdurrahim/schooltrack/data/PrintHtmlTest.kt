@@ -316,4 +316,30 @@ class PrintHtmlTest {
         assertTrue(challan.contains("Five Hundred Taka Only"))
         assertTrue(challan.contains("REG-5"))
     }
+
+    @Test
+    fun `testimonial prints in Bangla with saved student Bangla name and Head Teacher label`() {
+        val doc = IssuedDocument(
+            serialNo = "TST-000002",
+            type = DocumentType.TESTIMONIAL,
+            studentId = "s2",
+            studentName = "Sadia Akter",
+            studentNameBn = "সাদিয়া আক্তার",
+            classLabel = "Class 8 - A",
+            rollNo = 5,
+            fatherName = "Karim Uddin",
+            motherName = "Fatema Begum",
+            dob = "2012-03-10",
+            issueDate = "2027-01-01",
+            issuedBy = "head@school",
+            conduct = "Excellent",
+        )
+        val html = certificatePrintHtml(settings, doc, AppLang.BN)
+        assertTrue(html.contains("প্রশংসাপত্র"))
+        assertTrue(html.contains("সাদিয়া আক্তার"))
+        assertTrue(html.contains("৮ম শ্রেণি - A"))
+        assertTrue(html.contains("অতি উত্তম"))
+        assertTrue(html.contains("প্রধান শিক্ষক"))
+        assertTrue(html.contains("২০২৭-০১-০১"))
+    }
 }

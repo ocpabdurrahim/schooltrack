@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
 import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.CONDUCTS
 import io.github.ocpabdurrahim.schooltrack.data.DocumentType
 import io.github.ocpabdurrahim.schooltrack.data.DocumentsRepository
@@ -54,6 +55,8 @@ import io.github.ocpabdurrahim.schooltrack.data.PhotosRepository
 import io.github.ocpabdurrahim.schooltrack.data.SchoolSettings
 import io.github.ocpabdurrahim.schooltrack.data.StudentDetail
 import io.github.ocpabdurrahim.schooltrack.data.cardCode
+import io.github.ocpabdurrahim.schooltrack.data.classLabelFor
+import io.github.ocpabdurrahim.schooltrack.data.conductLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.decodePhoto
 import io.github.ocpabdurrahim.schooltrack.data.qrBitmap
 import kotlinx.coroutines.delay
@@ -72,6 +75,7 @@ fun CertificatesScreen(
     fees: FeesRepository = remember { FeesRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     var search by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<StudentDetail>>(emptyList()) }
     var student by remember { mutableStateOf<StudentDetail?>(null) }
@@ -112,14 +116,19 @@ fun CertificatesScreen(
     }
 
     AdminScaffold(
-        "Certificates",
-        student?.let { it.fullName + " · " + it.className + " " + it.section }
-            ?: "Find the student first",
+        AppI18n.tr("Certificates", lang),
+        student?.let {
+            AppI18n.studentDisplayName(it.fullName, it.fullNameBn, lang) + " · " +
+                AppI18n.trClassName(it.className, lang) + " " + it.section
+        } ?: AppI18n.bi("Find the student first", "প্রথমে শিক্ষার্থী খুঁজুন", lang),
         onBack,
     ) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Field("Name, roll or student number", search) { search = it }
+                Field(
+                    AppI18n.bi("Name, roll or student number", "নাম, রোল বা শিক্ষার্থী আইডি", lang),
+                    search,
+                ) { search = it }
                 found.forEach { s ->
                     Row(
                         Modifier.fillMaxWidth()
@@ -128,11 +137,15 @@ fun CertificatesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            s.fullName + "  ·  " + s.className + " " + s.section +
-                                if (s.status != "A") "  ·  left" else "",
+                            AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang) +
+                                "  ·  " + AppI18n.trClassName(s.className, lang) + " " + s.section +
+                                if (s.status != "A") AppI18n.bi("  ·  left", "  ·  ত্যাগ করেছে", lang) else "",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Text("choose", color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            AppI18n.bi("choose", "নির্বাচন", lang),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     HorizontalDivider()
                 }
@@ -143,21 +156,34 @@ fun CertificatesScreen(
         if (student != null) {
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Issue", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        AppI18n.bi("Issue", "সনদ ইস্যু করুন", lang),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                     Picker(
-                        "Certificate",
-                        DocumentType.entries.map { it.name to it.label },
+                        AppI18n.bi("Certificate", "সনদের ধরন", lang),
+                        DocumentType.entries.map { it.name to it.labelFor(lang) },
                         type.name,
                     ) { type = DocumentType.valueOf(it) }
-                    Field("Issue date (YYYY-MM-DD)", issueDate) { issueDate = it }
+                    Field(
+                        AppI18n.bi("Issue date (YYYY-MM-DD)", "ইস্যুর তারিখ (YYYY-MM-DD)", lang),
+                        issueDate,
+                    ) { issueDate = it }
 
                     if (type == DocumentType.TRANSFER) {
-                        Field("Date of leaving (YYYY-MM-DD)", dateOfLeaving) { dateOfLeaving = it }
-                        Field("Reason", reason) { reason = it }
+                        Field(
+                            AppI18n.bi("Date of leaving (YYYY-MM-DD)", "বিদ্যালয় ত্যাগের তারিখ (YYYY-MM-DD)", lang),
+                            dateOfLeaving,
+                        ) { dateOfLeaving = it }
+                        Field(AppI18n.bi("Reason", "কারণ", lang), reason) { reason = it }
                     } else {
-                        Picker("Conduct", CONDUCTS.map { it to it }, conduct) { conduct = it }
+                        Picker(
+                            AppI18n.bi("Conduct", "আচার-আচরণ", lang),
+                            CONDUCTS.map { it to conductLabelFor(it, lang) },
+                            conduct,
+                        ) { conduct = it }
                     }
-                    Field("Remarks", remarks) { remarks = it }
+                    Field(AppI18n.bi("Remarks", "মন্তব্য", lang), remarks) { remarks = it }
 
                     Button(
                         enabled = !busy,
@@ -192,12 +218,24 @@ fun CertificatesScreen(
                             }
                         },
                         modifier = Modifier.padding(top = 12.dp),
-                    ) { Text("Issue " + type.label.lowercase()) }
+                    ) {
+                        Text(
+                            AppI18n.bi(
+                                "Issue " + type.label.lowercase(),
+                                "${type.labelFor(AppLang.BN)} ইস্যু করুন",
+                                lang,
+                            ),
+                        )
+                    }
 
                     Text(
-                        "The certificate is recorded with a serial number before it is " +
-                            "printed, and the student's class and parents' names are copied " +
-                            "onto it as they are today.",
+                        AppI18n.bi(
+                            "The certificate is recorded with a serial number before it is " +
+                                "printed, and the student's class and parents' names are copied " +
+                                "onto it as they are today.",
+                            "প্রিন্টের আগে সনদটি ক্রমিক নম্বরসহ রেজিস্টারে সংরক্ষণ করা হয় এবং শিক্ষার্থীর আজকের শ্রেণি ও অভিভাবকের নাম এতে যুক্ত থাকে।",
+                            lang,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -209,10 +247,20 @@ fun CertificatesScreen(
         Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text(
-                    if (busy) "Working…" else "Register · " + register.size + " issued",
+                    if (busy) {
+                        AppI18n.bi("Working…", "কাজ চলছে…", lang)
+                    } else {
+                        AppI18n.bi(
+                            "Register · " + register.size + " issued",
+                            "রেজিস্টার · " + AppI18n.fmtNum(register.size, lang) + "টি ইস্যুকৃত",
+                            lang,
+                        )
+                    },
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (!busy && register.isEmpty()) Text("Nothing has been issued yet.")
+                if (!busy && register.isEmpty()) {
+                    Text(AppI18n.bi("Nothing has been issued yet.", "এখনও কোনো সনদ ইস্যু করা হয়নি।", lang))
+                }
                 register.forEach { d ->
                     Row(
                         Modifier.fillMaxWidth().clickable { onOpen(d.serialNo) }
@@ -222,12 +270,16 @@ fun CertificatesScreen(
                         Column(Modifier.weight(1f)) {
                             Text(d.serialNo, style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                d.studentName + "  ·  " + d.type.label + "  ·  " + d.issueDate,
+                                AppI18n.studentDisplayName(d.studentName, d.studentNameBn, lang) +
+                                    "  ·  " + d.type.labelFor(lang) + "  ·  " + AppI18n.fmtNum(d.issueDate, lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text("open", color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            AppI18n.bi("open", "খুলুন", lang),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     HorizontalDivider()
                 }
@@ -245,11 +297,13 @@ fun CertificateScreen(
     onBack: () -> Unit,
     docs: DocumentsRepository = remember { DocumentsRepository() },
     admin: AdminRepository = remember { AdminRepository() },
+    people: PeopleRepository = remember { PeopleRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     var d by remember { mutableStateOf<IssuedDocument?>(null) }
+    var fallbackBnName by remember { mutableStateOf<String?>(null) }
     var settings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var schoolName by remember { mutableStateOf("") }
-    var headTeacher by remember { mutableStateOf("") }
     var problem by remember { mutableStateOf("") }
     val printHtml = rememberHtmlPrinter()
 
@@ -257,22 +311,24 @@ fun CertificateScreen(
         admin.getSettings()?.let {
             settings = it
             schoolName = it.instituteName
-            headTeacher = it.headTeacher.orEmpty()
         }
         d = try {
-            docs.get(serialNo) ?: run { problem = "No certificate $serialNo."; null }
+            val loaded = docs.get(serialNo) ?: run { problem = "No certificate $serialNo."; null }
+            if (loaded != null && loaded.studentNameBn.isNullOrBlank() && loaded.studentId.isNotBlank()) {
+                fallbackBnName = runCatching { people.getStudent(loaded.studentId)?.fullNameBn }.getOrNull()
+            }
+            loaded
         } catch (_: Exception) {
             problem = "Could not read that certificate."
             null
         }
     }
 
-    AdminScaffold(d?.type?.label ?: "Certificate", serialNo, onBack) {
+    AdminScaffold(d?.type?.labelFor(lang) ?: AppI18n.bi("Certificate", "সনদপত্র", lang), serialNo, onBack) {
         Problem(problem)
         d?.let { doc ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    val lang by AppI18n.lang.collectAsState()
                     val displaySchoolName = AppI18n.schoolNameFor(
                         settings?.instituteName ?: schoolName,
                         settings?.instituteNameBn,
@@ -281,43 +337,75 @@ fun CertificateScreen(
                     if (displaySchoolName.isNotEmpty()) {
                         Text(displaySchoolName, style = MaterialTheme.typography.titleLarge)
                     }
-                    Text(doc.type.label.uppercase(), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        if (lang == AppLang.BN) doc.type.labelFor(lang) else doc.type.label.uppercase(),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Serial", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(AppI18n.bi("Serial", "ক্রমিক নং", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(doc.serialNo, fontWeight = FontWeight.Bold)
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Date", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(doc.issueDate)
+                        Text(AppI18n.bi("Date", "তারিখ", lang), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(AppI18n.fmtNum(doc.issueDate, lang))
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
 
+                    val displayName = AppI18n.studentDisplayName(
+                        doc.studentName,
+                        doc.studentNameBn ?: fallbackBnName,
+                        lang,
+                    )
+                    val displayFather = doc.fatherName?.takeIf { it.isNotBlank() }
+                        ?.let { AppI18n.studentDisplayName(it, null, lang) } ?: "—"
+                    val displayMother = doc.motherName?.takeIf { it.isNotBlank() }
+                        ?.let { AppI18n.studentDisplayName(it, null, lang) } ?: "—"
+                    val displayClass = classLabelFor(doc.classLabel, lang)
+                    val displayRoll = AppI18n.fmtNum(doc.rollNo, lang)
+                    val displayConduct = conductLabelFor(doc.conduct, lang)
+
                     Text(
                         when (doc.type) {
                             DocumentType.TRANSFER ->
-                                "This is to certify that " + doc.studentName + ", son/daughter of " +
-                                    (doc.fatherName ?: "—") + " and " + (doc.motherName ?: "—") +
-                                    ", was a student of this institution in " + doc.classLabel +
-                                    ", roll " + doc.rollNo + ". He/She left this institution on " +
-                                    (doc.dateOfLeaving ?: "—") +
-                                    (doc.reason?.let { " on account of $it" } ?: "") +
-                                    ". All dues to the institution have been paid."
+                                if (lang == AppLang.BN) {
+                                    "এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, $displayName, পিতা: $displayFather, মাতা: $displayMother, অত্র প্রতিষ্ঠানের $displayClass-এর একজন শিক্ষার্থী ছিল, যার রোল নং $displayRoll। সে গত ${AppI18n.fmtNum(doc.dateOfLeaving ?: "—", lang)} তারিখে" +
+                                        (doc.reason?.takeIf { it.isNotBlank() }?.let { " ($it কারণে)" } ?: "") +
+                                        " অত্র প্রতিষ্ঠান ত্যাগ করেছে। প্রতিষ্ঠানের সকল পাওনা পরিশোধ করা হয়েছে।"
+                                } else {
+                                    "This is to certify that " + doc.studentName + ", son/daughter of " +
+                                        (doc.fatherName ?: "—") + " and " + (doc.motherName ?: "—") +
+                                        ", was a student of this institution in " + doc.classLabel +
+                                        ", roll " + doc.rollNo + ". He/She left this institution on " +
+                                        (doc.dateOfLeaving ?: "—") +
+                                        (doc.reason?.let { " on account of $it" } ?: "") +
+                                        ". All dues to the institution have been paid."
+                                }
                             DocumentType.TESTIMONIAL ->
-                                "This is to certify that " + doc.studentName + ", son/daughter of " +
-                                    (doc.fatherName ?: "—") + " and " + (doc.motherName ?: "—") +
-                                    ", was a student of this institution in " + doc.classLabel +
-                                    ", roll " + doc.rollNo + ". According to the records of this " +
-                                    "institution, conduct was " + (doc.conduct ?: "—") + "."
+                                if (lang == AppLang.BN) {
+                                    "এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, $displayName, পিতা: $displayFather, মাতা: $displayMother, অত্র প্রতিষ্ঠানের $displayClass-এর একজন শিক্ষার্থী ছিল, যার রোল নং $displayRoll" +
+                                        (doc.dob?.takeIf { it.isNotBlank() }?.let { ", জন্ম তারিখ: ${AppI18n.fmtNum(it, lang)}" } ?: "") +
+                                        "। বিদ্যালয়ের নথিপত্র অনুযায়ী তার আচার-আচরণ $displayConduct ছিল। আমি তার জীবনের সার্বিক মঙ্গল ও উত্তরোত্তর সাফল্য কামনা করছি।"
+                                } else {
+                                    "This is to certify that " + doc.studentName + ", son/daughter of " +
+                                        (doc.fatherName ?: "—") + " and " + (doc.motherName ?: "—") +
+                                        ", was a student of this institution in " + doc.classLabel +
+                                        ", roll " + doc.rollNo + ". According to the records of this " +
+                                        "institution, conduct was " + (doc.conduct ?: "—") + "."
+                                }
                             DocumentType.CHARACTER ->
-                                "This is to certify that " + doc.studentName + ", a student of " +
-                                    doc.classLabel + " of this institution, bears a " +
-                                    (doc.conduct?.lowercase() ?: "good") + " moral character."
+                                if (lang == AppLang.BN) {
+                                    "এই মর্মে প্রত্যয়ন করা যাচ্ছে যে, $displayName, পিতা: $displayFather, অত্র প্রতিষ্ঠানের $displayClass-এর একজন শিক্ষার্থী। তার নৈতিক চরিত্র $displayConduct। আমার জানামতে সে প্রতিষ্ঠানের শৃঙ্খলা পরিপন্থী কোনো কর্মকাণ্ডে জড়িত ছিল না।"
+                                } else {
+                                    "This is to certify that " + doc.studentName + ", a student of " +
+                                        doc.classLabel + " of this institution, bears a " +
+                                        (doc.conduct?.lowercase() ?: "good") + " moral character."
+                                }
                         },
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.padding(top = 4.dp),
@@ -325,25 +413,30 @@ fun CertificateScreen(
 
                     if (!doc.remarks.isNullOrBlank()) {
                         Text(
-                            doc.remarks!!,
+                            if (lang == AppLang.BN) "মন্তব্য: ${doc.remarks}" else doc.remarks!!,
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(top = 10.dp),
                         )
                     }
 
                     Text(
-                        headTeacher.ifBlank { "Head teacher" },
+                        AppI18n.bi("Head Teacher", "প্রধান শিক্ষক", lang),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 28.dp),
                     )
                     PrintPdfButton(
-                        label = "Print / Save PDF",
+                        label = AppI18n.bi("Print / Save PDF", "প্রিন্ট / পিডিএফ সংরক্ষণ", lang),
                         modifier = Modifier.padding(top = 14.dp),
                     ) {
+                        val effectiveDoc = if (doc.studentNameBn.isNullOrBlank() && !fallbackBnName.isNullOrBlank()) {
+                            doc.copy(studentNameBn = fallbackBnName)
+                        } else {
+                            doc
+                        }
                         printHtml(
                             "Certificate - ${doc.serialNo}",
-                            io.github.ocpabdurrahim.schooltrack.data.certificatePrintHtml(settings, doc),
+                            io.github.ocpabdurrahim.schooltrack.data.certificatePrintHtml(settings, effectiveDoc, lang),
                             false,
                         )
                     }

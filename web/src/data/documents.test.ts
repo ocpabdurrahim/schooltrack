@@ -2,7 +2,13 @@ import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
 import { describe, expect, it } from 'vitest';
-import { cardCode, staffCardCode } from './documents';
+import {
+  cardCode,
+  classLabelFor,
+  conductLabelFor,
+  staffCardCode,
+  typeLabel,
+} from './documents';
 import { parseCode } from './attendance';
 
 /**
@@ -83,5 +89,22 @@ describe('staff ID card QR', () => {
 
   it('is refused in lower case too, since the parser folds case first', () => {
     expect(parseCode('sms-stf-7')).toBeNull();
+  });
+});
+
+describe('bilingual certificates', () => {
+  it('translates certificate types, conducts, and class labels cleanly into Bangla', () => {
+    expect(typeLabel('TESTIMONIAL', 'en')).toBe('Testimonial');
+    expect(typeLabel('TESTIMONIAL', 'bn')).toBe('প্রশংসাপত্র');
+    expect(typeLabel('TRANSFER', 'bn')).toBe('ছাড়পত্র');
+    expect(typeLabel('CHARACTER', 'bn')).toBe('চারিত্রিক সনদপত্র');
+
+    expect(conductLabelFor('Excellent', 'bn')).toBe('অতি উত্তম');
+    expect(conductLabelFor('Very good', 'bn')).toBe('উত্তম');
+    expect(conductLabelFor('Good', 'bn')).toBe('ভালো');
+    expect(conductLabelFor('Satisfactory', 'bn')).toBe('সন্তোষজনক');
+
+    expect(classLabelFor('Class 8 - A', 'bn')).toBe('৮ম শ্রেণি - A');
+    expect(classLabelFor('Class 8 - A', 'en')).toBe('Class 8 - A');
   });
 });
