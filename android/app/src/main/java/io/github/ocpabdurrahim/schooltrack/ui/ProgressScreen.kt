@@ -44,7 +44,7 @@ import io.github.ocpabdurrahim.schooltrack.data.combinedRankings
 import io.github.ocpabdurrahim.schooltrack.data.filterProgressResults
 import io.github.ocpabdurrahim.schooltrack.data.gpaText
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
-import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
+import io.github.ocpabdurrahim.schooltrack.data.examsForActiveSession
 import io.github.ocpabdurrahim.schooltrack.data.overallPercent
 import io.github.ocpabdurrahim.schooltrack.data.pctText
 import io.github.ocpabdurrahim.schooltrack.data.percentText
@@ -95,7 +95,6 @@ fun ProgressScreen(
             subjects = repo.listSubjects()
             val rawClasses = admin.listAllClasses()
             val isCt = access?.isClassTeacherRole == true
-            val activeSession = normalizeSessionYear(loadedSettings?.sessionLabel, "")
             val baseClasses = (if (isCt) rawClasses.filter { it.active } else rawClasses).map {
                 SchoolClass(it.classId, it.displayName, it.className, it.section, it.classTeacher)
             }
@@ -104,11 +103,11 @@ fun ProgressScreen(
             } else {
                 baseClasses
             }
-            exams = if (isCt && activeSession.isNotEmpty()) {
-                allExams.filter { it.examYear.trim() == activeSession }
-            } else {
-                allExams
-            }
+            exams = examsForActiveSession(
+                allExams,
+                loadedSettings?.sessionLabel,
+                java.time.Year.now().value.toString(),
+            )
             // listExams is newest first, so the later exam is the first of
             // them and the earlier one the next: the pair usually wanted.
             afterId = exams.firstOrNull()?.examId.orEmpty()

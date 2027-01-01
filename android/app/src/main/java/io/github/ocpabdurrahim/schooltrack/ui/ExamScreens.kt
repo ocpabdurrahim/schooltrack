@@ -84,6 +84,7 @@ import io.github.ocpabdurrahim.schooltrack.data.parseMarkParts
 import io.github.ocpabdurrahim.schooltrack.data.partsAndTotal
 import io.github.ocpabdurrahim.schooltrack.data.periodLabelFor
 import io.github.ocpabdurrahim.schooltrack.data.isClassTeacherRole
+import io.github.ocpabdurrahim.schooltrack.data.examsForActiveSession
 import io.github.ocpabdurrahim.schooltrack.data.normalizeSessionYear
 import io.github.ocpabdurrahim.schooltrack.data.visibleClassesFor
 import io.github.ocpabdurrahim.schooltrack.data.safeFileName
@@ -1229,7 +1230,6 @@ fun ResultsScreen(
             subjects = repo.listSubjects()
             val rawClasses = admin.listAllClasses()
             val isCt = access?.isClassTeacherRole == true
-            val activeSession = normalizeSessionYear(loadedSettings?.sessionLabel, "")
             val baseClasses = (if (isCt) rawClasses.filter { it.active } else rawClasses).map {
                 SchoolClass(it.classId, it.displayName, it.className, it.section, it.classTeacher)
             }
@@ -1238,15 +1238,17 @@ fun ResultsScreen(
             } else {
                 baseClasses
             }
-            exams = if (isCt && activeSession.isNotEmpty()) {
-                allExams.filter { it.examYear.trim() == activeSession }
-            } else {
-                allExams
-            }
+            exams = examsForActiveSession(
+                allExams,
+                loadedSettings?.sessionLabel,
+                java.time.Year.now().value.toString(),
+            )
             examId = exams.firstOrNull()?.examId.orEmpty()
             classId = classes.firstOrNull()?.classId.orEmpty()
             if (isCt && classes.isEmpty()) {
                 problem = "No class has been assigned to you yet. Ask an administrator to assign you in Classes."
+            } else if (exams.isEmpty()) {
+                problem = "No exams found for the current session yet. Previous sessions' results are in Archive."
             }
         } catch (_: Exception) {
             problem = "Could not read the exams."
@@ -1368,7 +1370,11 @@ fun ResultsScreen(
                                 scope.launch {
                                     try {
                                         repo.publishExam(exam.examId, !exam.published)
-                                        exams = repo.listExams()
+                                        exams = examsForActiveSession(
+                                            repo.listExams(),
+                                            settings?.sessionLabel,
+                                            java.time.Year.now().value.toString(),
+                                        )
                                     } catch (_: Exception) {
                                         problem = "Only an administrator may publish a result."
                                     }

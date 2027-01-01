@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useAuth } from '../auth';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import { visibleClassesFor } from '../data/classteacher';
-import { normalizeSessionYear } from '../data/session';
+import { examsForActiveSession, normalizeSessionYear } from '../data/session';
 import {
   type Exam,
   type StudentResult,
@@ -56,13 +56,10 @@ export default function MarkSheets() {
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, settings]) => {
         const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
-        const activeSession = normalizeSessionYear(settings?.sessionLabel, '');
         const scopedClasses = isCt
           ? visibleClassesFor(access, c.filter((x) => x.active !== false))
           : c;
-        const scopedExams = isCt && activeSession
-          ? e.filter((x) => x.examYear.trim() === activeSession)
-          : e;
+        const scopedExams = examsForActiveSession(e, settings?.sessionLabel, String(new Date().getFullYear()));
         setExams(scopedExams);
         setSubjects(s);
         setClasses(scopedClasses);
@@ -130,6 +127,11 @@ export default function MarkSheets() {
               ))}
             </select>
           </div>
+          {!busy && exams.length === 0 && (
+            <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
+              No exams found for session {normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}. Previous sessions are in Archive.
+            </div>
+          )}
           <div style={{ flex: '1 1 160px' }}>
             <label htmlFor="mscl">Section</label>
             <select id="mscl" value={classId} onChange={(e) => setClassId(e.target.value)}>

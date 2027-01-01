@@ -45,6 +45,19 @@ fun normalizeSessionYear(sessionLabel: String?, fallback: String): String {
     return fallback
 }
 
+fun examsForActiveSession(
+    exams: List<Exam>,
+    sessionLabel: String?,
+    fallbackYear: String,
+): List<Exam> {
+    val active = normalizeSessionYear(sessionLabel, fallbackYear)
+    if (active.isEmpty()) return exams
+    return exams.filter { e ->
+        val ey = normalizeSessionYear(e.examYear, e.examYear.trim())
+        ey == active
+    }
+}
+
 fun sessionPickYears(currentYear: String, sessionLabel: String? = null): List<String> {
     val cur = currentYear.toIntOrNull()
     val base = if (cur != null && cur > 0) {

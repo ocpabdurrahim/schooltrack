@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import { visibleClassesFor } from '../data/classteacher';
-import { normalizeSessionYear } from '../data/session';
+import { examsForActiveSession, normalizeSessionYear } from '../data/session';
 import { shortGroup } from '../data/groups';
 import {
   type Exam,
@@ -169,13 +169,11 @@ export default function Results() {
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, set]) => {
         const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
-        const activeSession = normalizeSessionYear(set?.sessionLabel, '');
+        const fallbackYear = String(new Date().getFullYear());
         const scopedClasses = isCt
           ? visibleClassesFor(access, c.filter((x) => x.active !== false))
           : c;
-        const scopedExams = isCt && activeSession
-          ? e.filter((x) => x.examYear.trim() === activeSession)
-          : e;
+        const scopedExams = examsForActiveSession(e, set?.sessionLabel, fallbackYear);
         setExams(scopedExams);
         setSubjects(s);
         setClasses(scopedClasses);
@@ -344,7 +342,7 @@ export default function Results() {
           setPublicNotice(`Updated ${rep.shared} public result slips on the public page.`);
         }
       }
-      setExams(await listExams());
+      setExams(examsForActiveSession(await listExams(), school?.sessionLabel, String(new Date().getFullYear())));
       setPublicExams(await listPublicExams().catch(() => publicExams));
     } catch {
       setProblem('That change was refused. Only an administrator may publish a result.');
@@ -435,6 +433,12 @@ export default function Results() {
               ))}
             </select>
           </div>
+          {!busy && exams.length === 0 && (
+            <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
+              No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
+              <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+            </div>
+          )}
           <div style={{ flex: '1 1 180px' }}>
             <label htmlFor="cl">Section</label>
             <select id="cl" value={classId} onChange={(e) => setClassId(e.target.value)}>
@@ -443,6 +447,12 @@ export default function Results() {
               ))}
             </select>
           </div>
+          {!busy && exams.length === 0 && (
+            <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
+              No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
+              <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+            </div>
+          )}
           <div style={{ flex: '1 1 180px' }}>
             <label htmlFor="vw">Sheet</label>
             <select id="vw" value={view} onChange={(e) => setView(e.target.value as View)}>
@@ -451,6 +461,12 @@ export default function Results() {
               <option value="merit">Merit list (ranked, with the tie-breaks)</option>
             </select>
           </div>
+          {!busy && exams.length === 0 && (
+            <div style={{ flex: '1 1 100%', fontSize: 13.5, color: 'var(--muted)' }}>
+              No exams found for the active session ({normalizeSessionYear(school?.sessionLabel, String(new Date().getFullYear()))}).{' '}
+              <Link to="/archive/results">View previous sessions&apos; results in Archive →</Link>
+            </div>
+          )}
           {view === 'tabulation' && (
             <div style={{ flex: '1 1 160px' }}>
               <label htmlFor="tsort">Sort by</label>

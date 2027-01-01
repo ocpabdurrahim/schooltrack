@@ -163,4 +163,15 @@ class SessionTest {
         assertEquals("A", sitter.section)
         assertEquals(7L, sitter.rollNo)
     }
+
+    @Test
+    fun `examsForActiveSession filters out previous sessions exams`() {
+        val list = listOf(
+            Exam("hy27", "Half Yearly 2027", "2027", "HALF_YEARLY-2027", false, 1, false),
+            Exam("an26", "Annual 2026", "2026", "ANNUAL-2026", true, 2, true),
+            Exam("hy26", "Half Yearly 2026", "2026", "HALF_YEARLY-2026", true, 1, false),
+        )
+        assertEquals(listOf("hy27"), examsForActiveSession(list, "2027", "2027").map { it.examId })
+        assertEquals(listOf("hy27"), examsForActiveSession(list, "2027-2028", "2027").map { it.examId })
+    }
 }

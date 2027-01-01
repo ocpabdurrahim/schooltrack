@@ -4,7 +4,7 @@ import { todayInDhaka } from '../data/attendance';
 import { type AttendanceStats, attendanceBreakdown, marksBetween } from '../data/attendanceReports';
 import { type ClassRow, type SchoolSettings, getSettings, listAllClasses } from '../data/admin';
 import { visibleClassesFor } from '../data/classteacher';
-import { normalizeSessionYear } from '../data/session';
+import { examsForActiveSession } from '../data/session';
 import {
   type Exam,
   type StudentResult,
@@ -71,13 +71,10 @@ export default function ProgressReport() {
     Promise.all([listExams(), listSubjects(), listAllClasses(), getSettings()])
       .then(([e, s, c, settings]) => {
         const isCt = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
-        const activeSession = normalizeSessionYear(settings?.sessionLabel, '');
         const scopedClasses = isCt
           ? visibleClassesFor(access, c.filter((x) => x.active !== false))
           : c;
-        const scopedExams = isCt && activeSession
-          ? e.filter((x) => x.examYear.trim() === activeSession)
-          : e;
+        const scopedExams = examsForActiveSession(e, settings?.sessionLabel, String(new Date().getFullYear()));
         setExams(scopedExams); setSubjects(s); setClasses(scopedClasses); setSchool(settings);
         // listExams is newest first, so the later exam is the first of them
         // and the earlier one the next: the pair a school usually wants.

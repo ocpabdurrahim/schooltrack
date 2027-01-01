@@ -56,6 +56,24 @@ export function normalizeSessionYear(
 }
 
 /**
+ * Filters exams down to the active academic session (e.g. "2027"), keeping
+ * previous sessions' exams exclusively in Archive rather than cluttering
+ * current result/mark-sheet pickers.
+ */
+export function examsForActiveSession<T extends Pick<Exam, 'examYear'>>(
+  exams: readonly T[],
+  sessionLabel: string | null | undefined,
+  fallbackYear = String(new Date().getFullYear()),
+): T[] {
+  const active = normalizeSessionYear(sessionLabel, fallbackYear);
+  if (!active) return [...exams];
+  return exams.filter((e) => {
+    const ey = normalizeSessionYear(e.examYear, e.examYear.trim());
+    return ey === active;
+  });
+}
+
+/**
  * Selectable session years on fee collection and reporting screens.
  *
  * Always offers the previous year (arrears), calendar year, and next year (early

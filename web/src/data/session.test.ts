@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StudentDetail } from './people';
 import {
   defaultSessionExams,
+  examsForActiveSession,
   historicalCohort,
   nextSessionYear,
   normalizeSessionYear,
@@ -150,5 +151,18 @@ describe('historical cohort reconstruction after promotion', () => {
     expect(sitter.className).toBe('Class 8');
     expect(sitter.section).toBe('A');
     expect(sitter.rollNo).toBe(7);
+  });
+});
+
+describe('examsForActiveSession', () => {
+  it('keeps only exams matching the active session year', () => {
+    const exams = [
+      { examId: 'hy27', examYear: '2027' },
+      { examId: 'an26', examYear: '2026' },
+      { examId: 'hy26', examYear: '2026' },
+      { examId: 'hy25', examYear: '2025' },
+    ];
+    expect(examsForActiveSession(exams, '2027', '2027').map((e) => e.examId)).toEqual(['hy27']);
+    expect(examsForActiveSession(exams, '2027-2028', '2027').map((e) => e.examId)).toEqual(['hy27']);
   });
 });
