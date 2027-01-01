@@ -320,6 +320,29 @@ export async function listPublicExams(): Promise<PublicExam[]> {
       comparePublicExamsAsc(a, b));
 }
 
+/**
+ * Keeps the public copy of an exam's name/year in step when the exam is
+ * renamed on the Exams page. The public page reads publicExams, not exams,
+ * so without this a rename never reaches Find my result. No-op when the
+ * exam was never shared.
+ */
+export async function syncPublicExamMeta(
+  exam: { examId?: string; examName: string; examYear: string; sortOrder?: number },
+): Promise<void> {
+  if (!exam.examId) return;
+  const ref = doc(school(), 'publicExams', exam.examId);
+  const snap = await getDoc(ref).catch(() => null);
+  if (!snap?.exists()) return;
+  const existing = { examId: snap.id, ...(snap.data() as Omit<PublicExam, 'examId'>) };
+  if (existing.examName === exam.examName && existing.examYear === exam.examYear) return;
+  await savePublicExam({
+    ...existing,
+    examName: exam.examName,
+    examYear: exam.examYear,
+    ...(exam.sortOrder !== undefined ? { sortOrder: exam.sortOrder } : {}),
+  });
+}
+
 export async function savePublicExam(e: PublicExam) {
   const { examId, ...rest } = e;
   // A due date is a reason to keep the document: the whole point of

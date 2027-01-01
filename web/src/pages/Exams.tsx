@@ -11,6 +11,7 @@ import {
   saveSubject,
 } from '../data/exams';
 import { currentYear } from '../data/fees';
+import { syncPublicExamMeta } from '../data/publicsite';
 import { GROUPS } from '../data/groups';
 import { RELIGIONS } from '../data/religions';
 import type { Component } from '../data/grading';
@@ -65,6 +66,9 @@ export default function Exams() {
     setBusy(true); setProblem('');
     try {
       await saveExam(exam);
+      // The public page keeps its own copy of the exam name; a rename here
+      // must reach it or Find my result keeps showing the old name.
+      await syncPublicExamMeta(exam).catch(() => {});
       setExam({ ...blankExam });
       await load();
     } catch {
