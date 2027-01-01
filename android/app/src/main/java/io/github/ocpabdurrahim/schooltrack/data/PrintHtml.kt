@@ -183,9 +183,11 @@ private fun schoolHeaderHtml(
     subtitle: String? = null,
     meta: List<Pair<String, String>> = emptyList(),
 ): String = buildString {
-    val name = settings?.instituteName?.takeIf { it.isNotBlank() } ?: "SchoolTrack"
+    val name = AppI18n.schoolNameFor(settings?.instituteName, settings?.instituteNameBn)
+        .takeIf { it.isNotBlank() } ?: "SchoolTrack"
+    val addrText = AppI18n.schoolAddressFor(settings?.address, settings?.addressBn)
     val addrParts = listOfNotNull(
-        settings?.address?.takeIf { it.isNotBlank() },
+        addrText.takeIf { it.isNotBlank() },
         settings?.eiin?.takeIf { it.isNotBlank() }?.let { "EIIN: $it" },
     )
     append("<div class=\"hdr\">")
@@ -329,7 +331,9 @@ fun tabulationPrintHtml(
             val tot = totalMarks(t)
             append("<tr>")
             append("<td class=\"ctr bold\">").append(r.student.rollNo).append("</td>")
-            append("<td class=\"lft bold\">").append(esc(r.student.fullName))
+            append("<td class=\"lft bold\">").append(
+                esc(AppI18n.studentDisplayName(r.student.fullName, r.student.fullNameBn)),
+            )
             streamOf(sl.group)?.let {
                 append(" <span class=\"muted\">(").append(esc(it)).append(")</span>")
             }
@@ -493,7 +497,9 @@ fun resultSheetPrintHtml(
             append("<tr>")
             append("<td class=\"ctr bold\">").append(r.position ?: "—").append("</td>")
             append("<td class=\"ctr bold\">").append(r.student.rollNo).append("</td>")
-            append("<td class=\"lft bold\">").append(esc(r.student.fullName)).append("</td>")
+            append("<td class=\"lft bold\">").append(
+                esc(AppI18n.studentDisplayName(r.student.fullName, r.student.fullNameBn)),
+            ).append("</td>")
             append("<td class=\"num bold\">").append(if (tot != null) fmtMark(tot) else "—").append("</td>")
             append("<td class=\"ctr bold\">").append(if (t.incomplete) "—" else gpaText(t.gpa)).append("</td>")
             val gCls = if (t.incomplete) "muted" else if (t.letter == "F") "fail" else "pass"
@@ -552,7 +558,9 @@ fun meritListPrintHtml(
             append("<tr>")
             append("<td class=\"ctr bold\">").append(r.position?.let { AppI18n.fmtNum(it, lang) } ?: "—").append("</td>")
             append("<td class=\"ctr bold\">").append(AppI18n.fmtNum(r.student.rollNo, lang)).append("</td>")
-            append("<td class=\"lft bold\">").append(esc(r.student.fullName)).append("</td>")
+            append("<td class=\"lft bold\">").append(
+                esc(AppI18n.studentDisplayName(r.student.fullName, r.student.fullNameBn)),
+            ).append("</td>")
             append("<td class=\"ctr bold\">").append(esc(gpaStr)).append("</td>")
             append("<td class=\"ctr\">").append(AppI18n.fmtNum(m.failed, lang)).append("</td>")
             append("<td class=\"num bold\">").append(m.total?.let { AppI18n.fmtNum(fmtMark(it), lang) } ?: "—").append("</td>")
@@ -659,7 +667,7 @@ fun progressReportsPrintHtml(
                     title = "Progress Report",
                     subtitle = "${beforeExam.examName} ${beforeExam.examYear} vs ${afterExam.examName} ${afterExam.examYear}",
                     meta = listOfNotNull(
-                        "Student" to row.student.fullName,
+                        "Student" to AppI18n.studentDisplayName(row.student.fullName, row.student.fullNameBn),
                         "Class" to "$className · $section",
                         "Roll" to row.student.rollNo.toString(),
                         row.student.groupName?.takeIf { it.isNotBlank() }?.let { "Group" to it },
@@ -859,7 +867,7 @@ fun reportCardPrintHtml(
                     AppI18n.trClassName(student.className, lang)
                 },
                 meta = listOfNotNull(
-                    AppI18n.tr("Name", lang) to student.fullName,
+                    AppI18n.tr("Name", lang) to AppI18n.studentDisplayName(student.fullName, student.fullNameBn, lang),
                     AppI18n.tr("Roll", lang) to AppI18n.fmtNum(student.rollNo, lang),
                     student.regNo?.takeIf { it.isNotBlank() }?.let { AppI18n.tr("Reg No", lang) to AppI18n.fmtNum(it, lang) },
                     student.groupName?.takeIf { it.isNotBlank() }?.let { AppI18n.tr("Group", lang) to AppI18n.tr(it, lang) },
@@ -928,7 +936,7 @@ fun studentResultsPrintHtml(
             schoolHeaderHtml(
                 settings = settings,
                 title = "Academic Results Report",
-                subtitle = "${student.fullName} · Now in $now · Roll ${student.rollNo}",
+                subtitle = "${AppI18n.studentDisplayName(student.fullName, student.fullNameBn)} · Now in $now · Roll ${student.rollNo}",
             ),
         )
         append("<table><thead><tr>")
@@ -1075,8 +1083,9 @@ fun challan3PartPrintHtml(
     } else {
         settings?.sessionLabel ?: payment.paymentDate.take(4)
     }
+    val addrText = AppI18n.schoolAddressFor(settings?.address, settings?.addressBn)
     val subParts = listOfNotNull(
-        settings?.address?.takeIf { it.isNotBlank() },
+        addrText.takeIf { it.isNotBlank() },
         settings?.eiin?.takeIf { it.isNotBlank() }?.let { "EIIN: $it" },
     )
     val words = takaInWords(if (unpaid) billedTotal else payment.totalAmount)
@@ -1131,7 +1140,9 @@ fun challan3PartPrintHtml(
         CHALLAN_COPIES.forEachIndexed { idx, copy ->
             append("<div class=\"ch-col\"><div class=\"ch-box\"><div>")
             append("<div class=\"ch-hdr\">")
-            append("<div class=\"ch-sch\">").append(esc(settings?.instituteName ?: "School")).append("</div>")
+            append("<div class=\"ch-sch\">").append(
+                esc(AppI18n.schoolNameFor(settings?.instituteName, settings?.instituteNameBn).ifBlank { "School" }),
+            ).append("</div>")
             if (subParts.isNotEmpty()) {
                 append("<div class=\"ch-sub\">").append(esc(subParts.joinToString(" · "))).append("</div>")
             }
@@ -1229,7 +1240,7 @@ fun studentFeesPrintHtml(
             schoolHeaderHtml(
                 settings = settings,
                 title = "Student Fees Statement — $sessionYear",
-                subtitle = "${student.fullName} · ${student.className} - ${student.section} · Roll ${student.rollNo}",
+                subtitle = "${AppI18n.studentDisplayName(student.fullName, student.fullNameBn)} · ${student.className} - ${student.section} · Roll ${student.rollNo}",
                 meta = listOf(
                     "Charged" to money(statement.charged),
                     "Paid" to money(statement.paid),
@@ -1333,7 +1344,7 @@ fun admitCardsPrintHtml(
                 schoolHeaderHtml(
                     settings = settings,
                     title = "Admit Card — ${exam.examName} ${exam.examYear}",
-                    subtitle = "${st.fullName} · Roll ${st.rollNo}",
+                    subtitle = "${AppI18n.studentDisplayName(st.fullName, st.fullNameBn)} · Roll ${st.rollNo}",
                 ),
             )
             append("<div style=\"font-size:10px;margin-bottom:6px\">")
@@ -1380,7 +1391,9 @@ fun seatPlanPrintHtml(
             for (seat in rp.seats) {
                 append("<tr><td class=\"ctr bold\">").append(seat.seatNo).append("</td>")
                 append("<td class=\"ctr bold\">").append(seat.student.rollNo).append("</td>")
-                append("<td class=\"lft bold\">").append(esc(seat.student.fullName)).append("</td>")
+                append("<td class=\"lft bold\">").append(
+                    esc(AppI18n.studentDisplayName(seat.student.fullName, seat.student.fullNameBn)),
+                ).append("</td>")
                 append("<td class=\"lft\">").append(esc("${seat.student.className} - ${seat.student.section}")).append("</td></tr>")
             }
             append("</tbody></table>")

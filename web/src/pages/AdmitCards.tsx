@@ -13,6 +13,7 @@ import {
   seatPlan,
 } from '../data/examops';
 import { type StudentDetail, findStudents } from '../data/people';
+import { schoolNameFor, useLang } from '../i18n';
 
 /**
  * Printable admit cards. APEX p40.
@@ -23,6 +24,7 @@ import { type StudentDetail, findStudents } from '../data/people';
  * seat plan page prints, so a card can never disagree with the plan on the wall.
  */
 export default function AdmitCards() {
+  const lang = useLang();
   const [exams, setExams] = useState<Exam[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
@@ -139,7 +141,7 @@ export default function AdmitCards() {
             }}>
               <div style={{ textAlign: 'center', marginBottom: 10 }}>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>
-                  {school?.instituteName ?? 'School'}
+                  {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || 'School'}
                 </div>
                 {school?.eiin && <div style={{ fontSize: 11 }}>EIIN {school.eiin}</div>}
                 <div style={{ fontWeight: 700, marginTop: 4 }}>

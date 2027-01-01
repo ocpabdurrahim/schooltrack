@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.Dues
@@ -77,6 +79,7 @@ fun FeeSetupScreen(
     admin: AdminRepository = remember { AdminRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     var heads by remember { mutableStateOf<List<FeeHead>>(emptyList()) }
     var structure by remember { mutableStateOf<List<StructureRow>>(emptyList()) }
     var classNames by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -317,6 +320,7 @@ fun ReceiptScreen(
     people: PeopleRepository = remember { PeopleRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     var p by remember { mutableStateOf<Payment?>(null) }
     var settings by remember { mutableStateOf<SchoolSettings?>(null) }
     var student by remember { mutableStateOf<StudentDetail?>(null) }
@@ -378,8 +382,13 @@ fun ReceiptScreen(
 
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    if (schoolName.isNotEmpty()) {
-                        Text(schoolName, style = MaterialTheme.typography.titleLarge)
+                    val displaySchoolName = AppI18n.schoolNameFor(
+                        settings?.instituteName ?: schoolName,
+                        settings?.instituteNameBn,
+                        lang,
+                    )
+                    if (displaySchoolName.isNotEmpty()) {
+                        Text(displaySchoolName, style = MaterialTheme.typography.titleLarge)
                     }
                     Text(
                         if (unpaid) "UNPAID CHALLAN" else "PAID MONEY RECEIPT",
@@ -630,6 +639,7 @@ fun ReceiptsScreen(
     attendance: AttendanceRepository = remember { AttendanceRepository() },
 ) {
     val scope = rememberCoroutineScope()
+    val lang by AppI18n.lang.collectAsState()
     var from by remember { mutableStateOf(fees.todayDate()) }
     var to by remember { mutableStateOf(fees.todayDate()) }
     var rows by remember { mutableStateOf<List<Payment>>(emptyList()) }

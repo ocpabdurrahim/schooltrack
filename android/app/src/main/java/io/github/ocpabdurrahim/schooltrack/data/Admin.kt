@@ -21,8 +21,10 @@ import com.google.firebase.firestore.SetOptions
 
 data class SchoolSettings(
     val instituteName: String = "My School",
+    val instituteNameBn: String? = null,
     val sessionLabel: String? = null,
     val address: String? = null,
+    val addressBn: String? = null,
     val eiin: String? = null,
     val headTeacher: String? = null,
     val weekendDays: List<String> = listOf("FRI", "SAT"),
@@ -159,8 +161,10 @@ class AdminRepository(
         @Suppress("UNCHECKED_CAST")
         return SchoolSettings(
             instituteName = d.getString("instituteName") ?: "My School",
+            instituteNameBn = d.getString("instituteNameBn"),
             sessionLabel = d.getString("sessionLabel"),
             address = d.getString("address"),
+            addressBn = d.getString("addressBn"),
             eiin = d.getString("eiin"),
             headTeacher = d.getString("headTeacher"),
             weekendDays = (d.get("weekendDays") as? List<String>) ?: listOf("FRI", "SAT"),
@@ -180,8 +184,10 @@ class AdminRepository(
             stamp(
                 mapOf(
                     "instituteName" to s.instituteName.trim(),
+                    "instituteNameBn" to s.instituteNameBn?.trim()?.ifBlank { null },
                     "sessionLabel" to s.sessionLabel,
                     "address" to s.address,
+                    "addressBn" to s.addressBn?.trim()?.ifBlank { null },
                     "eiin" to s.eiin,
                     "headTeacher" to s.headTeacher,
                     "weekendDays" to s.weekendDays,
@@ -565,6 +571,13 @@ class AdminRepository(
             stamp(
                 mapOf(
                     "fullName" to s.fullName.trim(),
+                    "fullNameBn" to (
+                        if (s.studentId.isNotEmpty() && s.fullNameBn.isNullOrBlank()) {
+                            com.google.firebase.firestore.FieldValue.delete()
+                        } else {
+                            s.fullNameBn?.trim()?.ifBlank { null }
+                        }
+                        ),
                     "rollNo" to s.rollNo,
                     "regNo" to s.regNo,
                     "classId" to s.classId,

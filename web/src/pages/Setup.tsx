@@ -141,11 +141,25 @@ export default function Setup() {
         <label htmlFor="n">School name</label>
         <input id="n" {...field('instituteName')} />
 
+        <label htmlFor="nbn">School name (Bangla / বাংলা)</label>
+        <input
+          id="nbn"
+          placeholder="মঠখোলা বহুমুখী উচ্চ বিদ্যালয়"
+          {...field('instituteNameBn')}
+        />
+
         <label htmlFor="sess">Session</label>
         <input id="sess" placeholder="2026" {...field('sessionLabel')} />
 
         <label htmlFor="addr">Address</label>
         <input id="addr" {...field('address')} />
+
+        <label htmlFor="addrbn">Address (Bangla / বাংলা)</label>
+        <input
+          id="addrbn"
+          placeholder="মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ"
+          {...field('addressBn')}
+        />
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 200px' }}>

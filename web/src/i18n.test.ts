@@ -3,12 +3,16 @@ import {
   autoBanglaSubjectName,
   fmtMark,
   normalizeBanglaDigits,
+  schoolAddressFor,
+  schoolNameFor,
   setLang,
+  studentDisplayName,
   subjectDisplayName,
   toBanglaDigits,
   tr,
   trClassName,
   trExamName,
+  transliterateNameToBn,
 } from './i18n';
 import { gpaText, gradeFor } from './data/grading';
 
@@ -44,5 +48,30 @@ describe('bilingual i18n helpers', () => {
     expect(trClassName('Class 8', 'bn')).toBe('৮ম শ্রেণি');
     expect(trExamName('Annual Exam 2027', 'bn')).toBe('বার্ষিক পরীক্ষা ২০২৭');
     expect(tr('Enter marks', 'bn')).toBe('নম্বর এন্ট্রি');
+  });
+
+  it('resolves Matkhola school name and address in Bangla', () => {
+    expect(schoolNameFor('Matkhola ML High School', undefined, 'bn')).toBe(
+      'মঠখোলা বহুমুখী উচ্চ বিদ্যালয়',
+    );
+    expect(schoolAddressFor('Matkhola, Pakundia, Kishoreganj', undefined, 'bn')).toBe(
+      'মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ',
+    );
+    expect(schoolNameFor('Matkhola ML High School', 'কাস্টম নাম', 'bn')).toBe('কাস্টম নাম');
+    expect(schoolNameFor('Matkhola ML High School', 'মঠখোলা বহুমুখী উচ্চ বিদ্যালয়', 'en')).toBe(
+      'Matkhola ML High School',
+    );
+  });
+
+  it('transliterates student names and prefers explicit Bangla overrides', () => {
+    expect(transliterateNameToBn('Md. Abdur Rahim')).toBe('মোঃ আবদুর রহিম');
+    expect(transliterateNameToBn('Nusrat Jahan')).toBe('নুসরাত জাহান');
+    expect(transliterateNameToBn('Lamia')).toBe('লামিয়া');
+    expect(studentDisplayName({ fullName: 'Lamia', fullNameBn: 'লামিয়া আক্তার' }, 'bn')).toBe(
+      'লামিয়া আক্তার',
+    );
+    expect(studentDisplayName({ fullName: 'Lamia', fullNameBn: 'লামিয়া আক্তার' }, 'en')).toBe(
+      'Lamia',
+    );
   });
 });

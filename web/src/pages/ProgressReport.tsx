@@ -23,7 +23,7 @@ import {
   pctText, progressFor, shortPart, signed, sortProgressResults, subjectPercent,
 } from '../data/progress';
 import { findStudents } from '../data/people';
-import { bi, fmtNum, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
+import { bi, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayName, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 
 /**
  * One student, two exams, side by side — a sheet per student, ready to print.
@@ -453,8 +453,13 @@ function Report({
           textAlign: 'center', borderBottom: '1px solid #000', paddingBottom: 8,
         }}>
           <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.25 }}>
-            {school?.instituteName ?? tr('School', lang)}
+            {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
           </div>
+          {(school?.address || school?.addressBn) && (
+            <div style={{ fontSize: 12.5, marginTop: 2 }}>
+              {schoolAddressFor(school?.address, school?.addressBn, lang)}
+            </div>
+          )}
           {school?.sessionLabel && (
             <div style={{ fontSize: 12.5, marginTop: 2 }}>
               {tr(`Session ${school.sessionLabel}`, lang)}
@@ -481,7 +486,7 @@ function Report({
 
         <table className="pr-bio" style={{ width: '100%', marginTop: 10, fontSize: 13.5, fontWeight: 700 }}>
           <tbody>
-            <tr>{bio(tr('Name', lang), student.fullName)}{bio(tr('Roll', lang), fmtNum(student.rollNo, lang))}</tr>
+            <tr>{bio(tr('Name', lang), studentDisplayName(student, lang))}{bio(tr('Roll', lang), fmtNum(student.rollNo, lang))}</tr>
             <tr>
               {bio(tr('Class', lang), `${trClassName(student.className, lang)} - ${student.section}`)}
               {bio(tr('Reg No', lang), fmtNum(student.regNo, lang))}

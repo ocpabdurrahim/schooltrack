@@ -39,6 +39,7 @@ const val UNSET_FILTER = "__NONE__"
 interface SearchableStudent {
     val studentId: String
     val fullName: String
+    val fullNameBn: String? get() = null
     val rollNo: Any?
     val regNo: String?
     val groupName: String? get() = null
@@ -123,11 +124,16 @@ fun matchesStudent(
     rollNo: Any?,
     regNo: String?,
     needle: String,
+    fullNameBn: String? = null,
 ): Boolean {
     if (needle.isEmpty()) return true
 
-    // the name, loosely
+    // the name, loosely (English, stored Bangla, or auto-transliterated Bangla)
     if ((fullName ?: "").lowercase().contains(needle)) return true
+    if ((fullNameBn ?: "").lowercase().contains(needle)) return true
+    if (needle.any { it in '\u0980'..'\u09FF' }) {
+        if (AppI18n.transliterateNameToBn(fullName).lowercase().contains(needle)) return true
+    }
 
     // the identifiers, exactly
     return sameId(rollNo, needle) ||
@@ -137,7 +143,7 @@ fun matchesStudent(
 
 /** The same question, for anything that knows how to describe itself. */
 fun SearchableStudent.matches(needle: String): Boolean =
-    matchesStudent(studentId, fullName, rollNo, regNo, needle)
+    matchesStudent(studentId, fullName, rollNo, regNo, needle, fullNameBn)
 
 private fun matchesChoice(actual: String, wanted: String): Boolean {
     if (wanted.isEmpty()) return true

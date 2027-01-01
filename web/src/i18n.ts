@@ -647,3 +647,448 @@ export function tr(en: string, lang: Lang = currentLang): string {
 export function bi(en: string, bn: string, lang: Lang = currentLang): string {
   return lang === 'bn' ? bn : en;
 }
+
+export const MATKHOLA_NAME_BN = 'মঠখোলা বহুমুখী উচ্চ বিদ্যালয়';
+export const MATKHOLA_ADDRESS_BN = 'মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ';
+
+/**
+ * Resolves the school's display name for [lang], preferring an explicit Bangla
+ * setting (`instituteNameBn`) and falling back cleanly to the school's Bangla
+ * name when Matkhola is active.
+ */
+export function schoolNameFor(
+  englishName?: string | null,
+  explicitBn?: string | null,
+  lang: Lang = currentLang,
+): string {
+  const en = (englishName ?? '').trim();
+  if (lang === 'en') return en || 'School';
+  const stored = (explicitBn ?? '').trim();
+  if (stored) return stored;
+  if (/matkhola|1941|ml\s*high\s*school/i.test(en)) return MATKHOLA_NAME_BN;
+  return en || 'বিদ্যালয়';
+}
+
+/**
+ * Resolves the school's address for [lang], preferring an explicit Bangla
+ * address (`addressBn`) and falling back cleanly to Matkhola's Bangla address.
+ */
+export function schoolAddressFor(
+  englishAddress?: string | null,
+  explicitBn?: string | null,
+  lang: Lang = currentLang,
+): string {
+  const en = (englishAddress ?? '').trim();
+  if (lang === 'en') return en;
+  const stored = (explicitBn ?? '').trim();
+  if (stored) return stored;
+  if (/matkhola|pakundia|kishoreganj/i.test(en)) return MATKHOLA_ADDRESS_BN;
+  return en;
+}
+
+// ---------------------------------------------------------------------------
+// English -> Bangla Student Name Transliteration
+
+const NAME_TOKEN_BN: Record<string, string> = {
+  md: 'মোঃ',
+  mohammad: 'মোহাম্মদ',
+  mohammed: 'মোহাম্মদ',
+  muhammad: 'মুহাম্মদ',
+  muhammed: 'মুহাম্মদ',
+  mst: 'মোছাঃ',
+  mosammat: 'মোসাম্মৎ',
+  musammat: 'মোসাম্মৎ',
+  sk: 'শেখ',
+  sheikh: 'শেখ',
+  shekh: 'শেখ',
+  syed: 'সৈয়দ',
+  saiyed: 'সৈয়দ',
+  kazi: 'কাজী',
+  qazi: 'কাজী',
+  khandaker: 'খন্দকার',
+  khandakar: 'খন্দকার',
+  khondokar: 'খন্দকার',
+  hafez: 'হাফেজ',
+  maulana: 'মাওলানা',
+  moulana: 'মাওলানা',
+  sri: 'শ্রী',
+  sree: 'শ্রী',
+  abdul: 'আবদুল',
+  abdur: 'আবদুর',
+  abdus: 'আবদুস',
+  abdullah: 'আবদুল্লাহ',
+  abu: 'আবু',
+  al: 'আল',
+  ahmed: 'আহমেদ',
+  ahmad: 'আহমদ',
+  akter: 'আক্তার',
+  akhter: 'আক্তার',
+  akhtar: 'আক্তার',
+  ali: 'আলী',
+  amin: 'আমিন',
+  aminul: 'আমিনুল',
+  anis: 'আনিস',
+  anisur: 'আনিসুর',
+  ariful: 'আরিফুল',
+  ashik: 'আশিক',
+  ashiq: 'আশিক',
+  ashraful: 'আশরাফুল',
+  ayesha: 'আয়েশা',
+  aisha: 'আয়েশা',
+  aziz: 'আজিজ',
+  babul: 'বাবুল',
+  begum: 'বেগম',
+  binte: 'বিনতে',
+  biswas: 'বিশ্বাস',
+  chowdhury: 'চৌধুরী',
+  das: 'দাস',
+  dewan: 'দেওয়ান',
+  delwar: 'দেলোয়ার',
+  dutta: 'দত্ত',
+  emran: 'ইমরান',
+  imran: 'ইমরান',
+  farhana: 'ফারহানা',
+  farid: 'ফরিদ',
+  faruk: 'ফারুক',
+  faruque: 'ফারুক',
+  fatema: 'ফাতেমা',
+  fatima: 'ফাতেমা',
+  firoz: 'ফিরোজ',
+  habib: 'হাবিব',
+  habibur: 'হাবিবুর',
+  halim: 'হালিম',
+  hamid: 'হামিদ',
+  haque: 'হক',
+  hoque: 'হক',
+  hasan: 'হাসান',
+  hassan: 'হাসান',
+  hasina: 'হাসিনা',
+  hossain: 'হোসেন',
+  hussain: 'হোসেন',
+  hossein: 'হোসেন',
+  humayun: 'হুমায়ূন',
+  ibrahim: 'ইব্রাহিম',
+  iqbal: 'ইকবাল',
+  islam: 'ইসলাম',
+  ismail: 'ইসমাইল',
+  jahan: 'জাহান',
+  jahangir: 'জাহাঙ্গীর',
+  jahid: 'জাহিদ',
+  jamal: 'জামাল',
+  jannat: 'জান্নাত',
+  jannatul: 'জান্নাতুল',
+  kabir: 'কবীর',
+  kader: 'কাদের',
+  qader: 'কাদের',
+  kamal: 'কামাল',
+  kamrul: 'কামরুল',
+  karim: 'করিম',
+  khaled: 'খালেদ',
+  khalid: 'খালিদ',
+  khaleque: 'খালেক',
+  khalek: 'খালেক',
+  khalil: 'খলিল',
+  khan: 'খান',
+  khatun: 'খাতুন',
+  mahbub: 'মাহবুব',
+  mahmud: 'মাহমুদ',
+  mahmood: 'মাহমুদ',
+  mahmuda: 'মাহমুদা',
+  mamun: 'মামুন',
+  manik: 'মানিক',
+  mannan: 'মান্নান',
+  masud: 'মাসুদ',
+  masum: 'মাসুম',
+  mehedi: 'মেহেদী',
+  mehdi: 'মেহেদী',
+  miah: 'মিয়া',
+  mia: 'মিয়া',
+  mim: 'মিম',
+  mizan: 'মিজান',
+  mizanur: 'মিজানুর',
+  mokbul: 'মকবুল',
+  monir: 'মনির',
+  monirul: 'মনিরুল',
+  morshed: 'মোরশেদ',
+  mostafa: 'মোস্তফা',
+  mustafa: 'মোস্তফা',
+  motiur: 'মতিউর',
+  naim: 'নাঈম',
+  nayem: 'নাঈম',
+  nasir: 'নাসির',
+  nasrin: 'নাসরিন',
+  nazmul: 'নাজমুল',
+  naznin: 'নাজনীন',
+  noor: 'নূর',
+  nur: 'নূর',
+  nurul: 'নূরুল',
+  nusrat: 'নুসরাত',
+  omar: 'ওমর',
+  umar: 'ওমর',
+  parveen: 'পারভীন',
+  parvin: 'পারভীন',
+  paul: 'পাল',
+  pal: 'পাল',
+  rabbi: 'রাব্বি',
+  rafi: 'রাফি',
+  rafiq: 'রফিক',
+  rafiqul: 'রফিকুল',
+  rahaman: 'রহমান',
+  rahman: 'রহমান',
+  rahim: 'রহিম',
+  raisa: 'রাইসা',
+  rakib: 'রাকিব',
+  rana: 'রানা',
+  rashed: 'রাশেদ',
+  rashid: 'রশিদ',
+  rayhan: 'রায়হান',
+  raihan: 'রায়হান',
+  reza: 'রেজা',
+  riaz: 'রিয়াজ',
+  ripon: 'রিপন',
+  rokeya: 'রোকেয়া',
+  roy: 'রয়',
+  rubel: 'রুবেল',
+  ruhul: 'রুহুল',
+  saad: 'সাদ',
+  sad: 'সাদ',
+  sabbir: 'সাব্বির',
+  sadia: 'সাদিয়া',
+  sadiq: 'সাদিক',
+  saiful: 'সাইফুল',
+  sajib: 'সজীব',
+  sajeeb: 'সজীব',
+  sakib: 'সাকিব',
+  shakib: 'শাকিব',
+  salam: 'সালাম',
+  salma: 'সালমা',
+  salman: 'সালমান',
+  sarkar: 'সরকার',
+  sarker: 'সরকার',
+  sattar: 'সাত্তার',
+  sen: 'সেন',
+  shah: 'শাহ',
+  shahed: 'শাহেদ',
+  shahid: 'শহীদ',
+  shahidul: 'শহীদুল',
+  shahin: 'শাহীন',
+  shamim: 'শামীম',
+  shamsul: 'শামসুল',
+  shanto: 'শান্ত',
+  sharif: 'শরিফ',
+  shirin: 'শিরিন',
+  sohag: 'সোহাগ',
+  sohel: 'সোহেল',
+  sultana: 'সুলতানা',
+  sumaiya: 'সুমাইয়া',
+  sumaya: 'সুমাইয়া',
+  sumon: 'সুমন',
+  tanjila: 'তানজিলা',
+  tanzila: 'তানজিলা',
+  tanjina: 'তানজিনা',
+  tanvir: 'তানভীর',
+  tariq: 'তারিক',
+  tarek: 'তারেক',
+  tasnim: 'তাসনিম',
+  tauhid: 'তৌহিদ',
+  towhid: 'তৌহিদ',
+  uddin: 'উদ্দিন',
+  ullah: 'উল্লাহ',
+  yasin: 'ইয়াসিন',
+  yeasin: 'ইয়াসিন',
+  yusuf: 'ইউসুফ',
+  yousuf: 'ইউসুফ',
+  zahid: 'জাহিদ',
+  zakir: 'জাকির',
+  zaman: 'জামান',
+};
+
+const BN_VOWELS: ReadonlyArray<readonly [string, string, string]> = [
+  ['ia', 'ইয়া', 'িয়া'],
+  ['ai', 'আই', 'াই'],
+  ['ay', 'আয়', 'ায়'],
+  ['au', 'ঔ', 'ৌ'],
+  ['ou', 'ঔ', 'ৌ'],
+  ['ei', 'এই', 'েই'],
+  ['ey', 'এই', 'েই'],
+  ['oi', 'ঐ', 'ৈ'],
+  ['oy', 'ঐ', 'য়'],
+  ['oo', 'উ', 'ু'],
+  ['ee', 'ঈ', 'ী'],
+  ['ea', 'ই', 'ি'],
+  ['a', 'আ', 'া'],
+  ['e', 'এ', 'ে'],
+  ['i', 'ই', 'ি'],
+  ['o', 'ও', 'ো'],
+  ['u', 'উ', 'ু'],
+];
+
+const BN_CONSONANTS: ReadonlyArray<readonly [string, string]> = [
+  ['chh', 'ছ'],
+  ['sh', 'শ'],
+  ['ch', 'চ'],
+  ['kh', 'খ'],
+  ['gh', 'ঘ'],
+  ['jh', 'ঝ'],
+  ['th', 'থ'],
+  ['dh', 'ধ'],
+  ['ph', 'ফ'],
+  ['bh', 'ভ'],
+  ['rh', 'ঢ়'],
+  ['bb', 'ব্ব'],
+  ['dd', 'দ্দ'],
+  ['ll', 'ল্ল'],
+  ['mm', 'ম্ম'],
+  ['nn', 'ন্ন'],
+  ['tt', 'ত্ত'],
+  ['ss', 'স'],
+  ['b', 'ব'],
+  ['d', 'দ'],
+  ['f', 'ফ'],
+  ['g', 'গ'],
+  ['h', 'হ'],
+  ['j', 'জ'],
+  ['k', 'ক'],
+  ['l', 'ল'],
+  ['m', 'ম'],
+  ['n', 'ন'],
+  ['p', 'প'],
+  ['q', 'ক'],
+  ['r', 'র'],
+  ['s', 'স'],
+  ['t', 'ত'],
+  ['v', 'ভ'],
+  ['w', 'ও'],
+  ['x', 'ক্স'],
+  ['z', 'জ'],
+];
+
+function transliterateWordBn(word: string): string {
+  const clean = word.toLowerCase();
+  const key = clean.replace(/\.+$/g, '');
+  if (!key) return word;
+  const exact = NAME_TOKEN_BN[key];
+  if (exact) return exact;
+
+  let out = '';
+  let i = 0;
+  let afterConsonant = false;
+
+  while (i < key.length) {
+    const rest = key.slice(i);
+
+    if (rest.startsWith('ng')) {
+      const nextCh = key[i + 2];
+      const nextIsVowel = nextCh !== undefined && 'aeiouy'.includes(nextCh);
+      if (nextIsVowel) {
+        out += 'ঙ';
+        afterConsonant = true;
+      } else {
+        out += 'ং';
+        afterConsonant = false;
+      }
+      i += 2;
+      continue;
+    }
+
+    if (rest[0] === 'c') {
+      const next = rest[1] ?? '';
+      out += 'eiy'.includes(next) ? 'স' : 'ক';
+      afterConsonant = true;
+      i += 1;
+      continue;
+    }
+
+    if (rest[0] === 'y') {
+      if (i === 0) {
+        out += 'ই';
+      } else if (afterConsonant) {
+        out += 'ি';
+      } else {
+        out += 'য়';
+      }
+      afterConsonant = false;
+      i += 1;
+      continue;
+    }
+
+    const vMatch = BN_VOWELS.find(([pat]) => rest.startsWith(pat));
+    if (vMatch) {
+      out += afterConsonant ? vMatch[2] : vMatch[1];
+      afterConsonant = false;
+      i += vMatch[0].length;
+      continue;
+    }
+
+    const cMatch = BN_CONSONANTS.find(([pat]) => rest.startsWith(pat));
+    if (cMatch) {
+      out += cMatch[1];
+      afterConsonant = true;
+      i += cMatch[0].length;
+      continue;
+    }
+
+    out += key[i];
+    afterConsonant = false;
+    i += 1;
+  }
+
+  return out;
+}
+
+/**
+ * Phonetic English -> Bangla transliterator for Bangladeshi student names.
+ * Leaves text untouched when it already contains Bangla script.
+ */
+export function transliterateNameToBn(name?: string | null): string {
+  const raw = (name ?? '').trim();
+  if (!raw) return '';
+  if (/[\u0980-\u09FF]/.test(raw)) return raw;
+  return raw
+    .split(/(\s+|-)/)
+    .map((part) => (/^[A-Za-z.]+$/.test(part) ? transliterateWordBn(part) : part))
+    .join('');
+}
+
+/**
+ * Display name for a student respecting [lang]. In Bangla mode, prefers an
+ * explicit stored `fullNameBn` override and otherwise auto-transliterates.
+ */
+export function studentDisplayName(
+  studentOrName:
+    | { fullName?: string | null; fullNameBn?: string | null }
+    | string
+    | null
+    | undefined,
+  explicitBnOrLang?: string | Lang | null,
+  maybeLang?: Lang,
+): string {
+  let enName = '';
+  let bnName = '';
+  let lang: Lang = currentLang;
+
+  if (typeof studentOrName === 'string' || studentOrName === null || studentOrName === undefined) {
+    enName = (studentOrName ?? '').trim();
+    if (explicitBnOrLang === 'en' || explicitBnOrLang === 'bn') {
+      lang = explicitBnOrLang;
+    } else {
+      bnName = (explicitBnOrLang ?? '').trim();
+      lang = maybeLang ?? currentLang;
+    }
+  } else {
+    enName = (studentOrName.fullName ?? '').trim();
+    bnName = (studentOrName.fullNameBn ?? '').trim();
+    if (explicitBnOrLang === 'en' || explicitBnOrLang === 'bn') {
+      lang = explicitBnOrLang;
+    } else if (typeof explicitBnOrLang === 'string' && explicitBnOrLang.trim()) {
+      bnName = explicitBnOrLang.trim();
+      lang = maybeLang ?? currentLang;
+    } else {
+      lang = maybeLang ?? currentLang;
+    }
+  }
+
+  if (lang === 'en') return enName;
+  if (bnName) return bnName;
+  return transliterateNameToBn(enName);
+}

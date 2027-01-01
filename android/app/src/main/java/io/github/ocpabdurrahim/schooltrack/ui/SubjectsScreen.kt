@@ -392,6 +392,28 @@ fun SubjectsScreen(
                 } else if (filtered.isEmpty()) {
                     Text("No subjects match these filters.", color = Muted)
                 } else {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(Modifier.weight(1f)) {
+                            Text(
+                                AppI18n.bi("Subject", "বিষয় (English)", lang),
+                                Modifier.weight(1.1f),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Muted,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                AppI18n.bi("Bangla (বাংলা)", "বাংলা নাম", lang),
+                                Modifier.weight(0.9f).padding(start = 8.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Muted,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = Line)
                     filtered.forEach { s ->
                         val teachers = teachersBySubject[s.subjectId].orEmpty()
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -399,15 +421,21 @@ fun SubjectsScreen(
                                 Column(Modifier.weight(1f)) {
                                     val bnTitle = s.subjectNameBn?.trim()?.takeIf { it.isNotEmpty() }
                                         ?: AppI18n.autoBanglaSubjectName(s.subjectName)
-                                    val primaryName = if (lang == AppLang.BN && bnTitle.isNotEmpty()) bnTitle else s.subjectName
-                                    val secondaryName = if (lang == AppLang.BN) s.subjectName else bnTitle
-                                    Text(
-                                        primaryName +
-                                            (secondaryName.takeIf { it.isNotBlank() && it != primaryName }?.let { " · $it" } ?: "") +
-                                            (s.subjectCode?.takeIf { it.isNotBlank() }?.let { " (${AppI18n.fmtNum(it, lang)})" } ?: "") +
-                                            (if (s.isOptional) " · ${AppI18n.bi("4th", "৪র্থ", lang)}" else ""),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
+                                    Row(Modifier.fillMaxWidth()) {
+                                        Text(
+                                            s.subjectName +
+                                                (s.subjectCode?.takeIf { it.isNotBlank() }?.let { " (${AppI18n.fmtNum(it, lang)})" } ?: "") +
+                                                (if (s.isOptional) " · ${AppI18n.bi("4th", "৪র্থ", lang)}" else ""),
+                                            Modifier.weight(1.1f),
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            bnTitle.ifBlank { "—" },
+                                            Modifier.weight(0.9f).padding(start = 8.dp),
+                                            fontWeight = if (lang == AppLang.BN) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (bnTitle.isNotBlank()) Ink else Muted,
+                                        )
+                                    }
                                     val partsDesc = if (s.components.isNotEmpty()) {
                                         s.components.joinToString(" + ") {
                                             "${AppI18n.trPart(it.name, lang)} ${AppI18n.fmtNum(it.max.toInt(), lang)}"

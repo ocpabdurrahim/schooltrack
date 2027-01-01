@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.CONDUCTS
 import io.github.ocpabdurrahim.schooltrack.data.DocumentType
 import io.github.ocpabdurrahim.schooltrack.data.DocumentsRepository
@@ -270,8 +272,14 @@ fun CertificateScreen(
         d?.let { doc ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    if (schoolName.isNotEmpty()) {
-                        Text(schoolName, style = MaterialTheme.typography.titleLarge)
+                    val lang by AppI18n.lang.collectAsState()
+                    val displaySchoolName = AppI18n.schoolNameFor(
+                        settings?.instituteName ?: schoolName,
+                        settings?.instituteNameBn,
+                        lang,
+                    )
+                    if (displaySchoolName.isNotEmpty()) {
+                        Text(displaySchoolName, style = MaterialTheme.typography.titleLarge)
                     }
                     Text(doc.type.label.uppercase(), style = MaterialTheme.typography.labelLarge)
                     HorizontalDivider(Modifier.padding(vertical = 10.dp))
@@ -445,6 +453,7 @@ private fun CardRow(label: String, value: String) {
 
 @Composable
 private fun IdCardFront(s: StudentDetail, school: SchoolSettings?, face: String?) {
+    val lang by AppI18n.lang.collectAsState()
     CardFace {
         Column(
             Modifier
@@ -454,7 +463,7 @@ private fun IdCardFront(s: StudentDetail, school: SchoolSettings?, face: String?
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                school?.instituteName ?: "School",
+                AppI18n.schoolNameFor(school?.instituteName, school?.instituteNameBn, lang).ifBlank { "School" },
                 color = Color.White, fontWeight = FontWeight.Bold,
                 fontSize = 13.sp, lineHeight = 15.sp, textAlign = TextAlign.Center,
             )
@@ -538,9 +547,10 @@ private fun IdCardBack(
     code: String,
     qr: ImageBitmap?,
 ) {
+    val lang by AppI18n.lang.collectAsState()
     CardFace {
         Text(
-            school?.instituteName ?: "School",
+            AppI18n.schoolNameFor(school?.instituteName, school?.instituteNameBn, lang).ifBlank { "School" },
             modifier = Modifier.fillMaxWidth().background(CARD_SOFT).padding(vertical = 7.dp),
             textAlign = TextAlign.Center, fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold, color = CARD_INK,

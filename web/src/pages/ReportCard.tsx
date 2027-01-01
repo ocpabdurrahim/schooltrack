@@ -151,7 +151,9 @@ export default function ReportCard() {
       <div className="card print-page">
         <SingleResultSheet
           schoolName={school?.instituteName}
+          schoolNameBn={school?.instituteNameBn}
           schoolAddress={school?.address}
+          schoolAddressBn={school?.addressBn}
           schoolEiin={school?.eiin}
           headTeacher={school?.headTeacher}
           sessionLabel={school?.sessionLabel}
@@ -159,6 +161,7 @@ export default function ReportCard() {
           examLabel={`${exam.examName} ${exam.examYear}`}
           student={{
             fullName: student.fullName,
+            fullNameBn: student.fullNameBn,
             rollNo: sat?.rollNo ?? student.rollNo,
             classLabel,
             groupName: normalGroup(student.groupName),

@@ -61,6 +61,7 @@ internal data class MarkReceiptPaidPayload(
 
 internal data class CreateStudentPayload(
     val fullName: String,
+    val fullNameBn: String? = null,
     val rollNo: Long,
     val regNo: String?,
     val classId: String,
@@ -227,6 +228,7 @@ object OfflineOutboxCodec {
 
     internal fun encodeCreateStudent(p: CreateStudentPayload): String = JSONObject()
         .put("fullName", p.fullName)
+        .putNullable("fullNameBn", p.fullNameBn)
         .put("rollNo", p.rollNo)
         .putNullable("regNo", p.regNo)
         .put("classId", p.classId)
@@ -253,6 +255,7 @@ object OfflineOutboxCodec {
         val o = JSONObject(raw)
         return CreateStudentPayload(
             fullName = o.optString("fullName", ""),
+            fullNameBn = o.optNullableString("fullNameBn"),
             rollNo = o.optLong("rollNo", 0L),
             regNo = o.optNullableString("regNo"),
             classId = o.optString("classId", ""),
@@ -554,6 +557,7 @@ object OfflineSync {
         val cls = classes.firstOrNull { it.classId == s.classId }
         val payload = CreateStudentPayload(
             fullName = s.fullName.trim(),
+            fullNameBn = s.fullNameBn?.trim()?.ifBlank { null },
             rollNo = s.rollNo,
             regNo = s.regNo,
             classId = s.classId,
@@ -743,6 +747,7 @@ object OfflineSync {
                                 optionalSubjectId = p.optionalSubjectId,
                                 studentStatus = p.studentStatus,
                                 session = p.session,
+                                fullNameBn = p.fullNameBn,
                             )
                             val realId = admin.saveStudentOnServer(stub, emptyList())
                             if (!p.photoJpeg.isNullOrBlank()) {

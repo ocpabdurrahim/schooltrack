@@ -5,7 +5,7 @@ import { getSettings } from '../data/admin';
 import { activeItem, menuFor, shouldCollapse } from '../nav';
 import SoundSwitch from './SoundSwitch';
 import LanguageToggle from './LanguageToggle';
-import { tr, useLang } from '../i18n';
+import { schoolNameFor, tr, useLang } from '../i18n';
 
 /**
  * The bar across the top.
@@ -30,6 +30,7 @@ export default function Nav() {
   const [tight, setTight] = useState(false);           // too narrow for one line?
   const bar = useRef<HTMLElement | null>(null);
   const [schoolName, setSchoolName] = useState('');
+  const [schoolBn, setSchoolBn] = useState('');
   const [sessionLabel, setSessionLabel] = useState('');
 
   const groups = menuFor(access);
@@ -57,15 +58,18 @@ export default function Nav() {
       .then((s) => {
         if (!alive || !s) return;
         if (s.instituteName?.trim()) setSchoolName(s.instituteName.trim());
+        if (s.instituteNameBn?.trim()) setSchoolBn(s.instituteNameBn.trim());
         setSessionLabel(s.sessionLabel?.trim() ?? '');
       })
       .catch(() => {});   // denied or offline: the fallback below is fine
     return () => { alive = false; };
   }, [access.kind]);
 
+  const displaySchool = schoolName ? schoolNameFor(schoolName, schoolBn, lang) : 'SchoolTrack';
+
   useEffect(() => {
-    document.title = schoolName || 'SchoolTrack';
-  }, [schoolName]);
+    document.title = displaySchool;
+  }, [displaySchool]);
 
   /**
    * Who you are signed in as. This matters more than it used to: marks are
@@ -182,8 +186,8 @@ export default function Nav() {
   return (
     <nav className={`nav${tight ? ' tight' : ''}`} aria-label="Main" ref={bar}>
       <Link className="nav-brand" to="/"
-            aria-label={`${schoolName || 'SchoolTrack'} home`}>
-        <i aria-hidden="true" />{schoolName || 'SchoolTrack'}
+            aria-label={`${displaySchool} home`}>
+        <i aria-hidden="true" />{displaySchool}
       </Link>
       {sessionLabel && (
         access.kind === 'staff' && access.role === 'ADMIN' ? (

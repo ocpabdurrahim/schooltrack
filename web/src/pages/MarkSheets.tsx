@@ -17,7 +17,7 @@ import {
 import { gpaText } from '../data/grading';
 import { type UnitLine, markSheet, partColumns, sheetTotal } from '../data/marksheet';
 import { type StudentDetail, findStudents } from '../data/people';
-import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
+import { bi, fmtMark, fmtNum, schoolAddressFor, schoolNameFor, studentDisplayName, subjectDisplayName, tr, trClassName, trExamName, trPart, useLang } from '../i18n';
 
 /**
  * Every student's mark sheet for one exam, ready to print.
@@ -211,8 +211,12 @@ function Sheet({
     <div className="card print-page">
       <div className="print-sheet">
         <div style={{ textAlign: 'center', marginBottom: 12 }}>
-          <div style={{ fontSize: 19, fontWeight: 700 }}>{school?.instituteName ?? tr('School', lang)}</div>
-          {school?.address && <div style={{ fontSize: 12.5 }}>{school.address}</div>}
+          <div style={{ fontSize: 19, fontWeight: 700 }}>
+            {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
+          </div>
+          {(school?.address || school?.addressBn) && (
+            <div style={{ fontSize: 12.5 }}>{schoolAddressFor(school?.address, school?.addressBn, lang)}</div>
+          )}
           <div style={{ marginTop: 6, fontWeight: 600 }}>
             {bi('MARK SHEET', 'নম্বরপত্র', lang)} — {exam ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : ''}
           </div>
@@ -223,7 +227,7 @@ function Sheet({
           borderTop: '1px solid var(--line)', borderBottom: '1px solid var(--line)',
           padding: '8px 0', marginBottom: 10,
         }}>
-          <span><strong>{student.fullName}</strong></span>
+          <span><strong>{studentDisplayName(student, lang)}</strong></span>
           <span>{tr('Roll', lang)} {fmtNum(student.rollNo, lang)}</span>
           <span>{trClassName(student.className, lang)} - {student.section}</span>
           {student.groupName && <span>{tr(student.groupName, lang)}</span>}

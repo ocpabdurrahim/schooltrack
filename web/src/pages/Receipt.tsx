@@ -15,6 +15,7 @@ import {
 import { type StudentDetail, getStudent } from '../data/people';
 import { normalPrivilege } from '../data/privileges';
 import { summarizeChallanLines, takaInWords } from '../data/words';
+import { schoolAddressFor, schoolNameFor, useLang } from '../i18n';
 
 type ViewTab = 'challan' | 'detail';
 
@@ -52,6 +53,7 @@ export default function Receipt() {
   const { receiptNo = '' } = useParams();
   const navigate = useNavigate();
   const { access } = useAuth();
+  const lang = useLang();
   const [p, setP] = useState<Payment | null>(null);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [student, setStudent] = useState<StudentDetail | null>(null);
@@ -133,7 +135,9 @@ export default function Receipt() {
   const challanItems = summarizeChallanLines(p.lines);
   const sessions = [...new Set(p.lines.map((l) => l.sessionYear).filter(Boolean))];
   const sessionText = sessions.length ? sessions.join(', ') : (school?.sessionLabel ?? p.paymentDate.slice(0, 4));
-  const subParts = [school?.address, school?.eiin ? `EIIN: ${school.eiin}` : ''].filter(Boolean);
+  const displaySchoolName = schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || 'School';
+  const displaySchoolAddress = schoolAddressFor(school?.address, school?.addressBn, lang);
+  const subParts = [displaySchoolAddress, school?.eiin ? `EIIN: ${school.eiin}` : ''].filter(Boolean);
   const words = takaInWords(unpaid ? billedTotal : p.totalAmount);
 
   function printChallan() {
@@ -355,7 +359,7 @@ export default function Receipt() {
                         {/* Header */}
                         <div className="challan-header">
                           <div className="challan-school-name">
-                            {school?.instituteName ?? 'School'}
+                            {displaySchoolName}
                           </div>
                           {subParts.length > 0 && (
                             <div className="challan-school-sub">{subParts.join(' · ')}</div>
@@ -519,7 +523,7 @@ export default function Receipt() {
             }}>
               <div>
                 <h2 style={{ fontSize: 20, margin: '0 0 4px', color: 'var(--ink)' }}>
-                  {school?.instituteName ?? 'School'}
+                  {displaySchoolName}
                 </h2>
                 {subParts.length > 0 && (
                   <div style={{ fontSize: 13, color: 'var(--muted)' }}>{subParts.join(' · ')}</div>

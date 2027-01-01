@@ -26,7 +26,7 @@ import {
   faultInRequest,
   myRequest,
 } from '../data/joinrequests';
-import { bi, fmtNum, tr, trClassName, useLang } from '../i18n';
+import { bi, fmtNum, schoolNameFor, tr, trClassName, useLang } from '../i18n';
 
 /**
  * The dashboard.
@@ -44,6 +44,7 @@ export default function Home() {
   const today = todayInDhaka();
 
   const [school, setSchool] = useState('');
+  const [schoolBn, setSchoolBn] = useState('');
   const [session, setSession] = useState('');
   const [stats, setStats] = useState<SchoolStats | null>(null);
   const [trend, setTrend] = useState<TrendDay[] | null>(null);
@@ -63,6 +64,7 @@ export default function Home() {
           getSettings(),
         ]);
         setSchool(settings?.instituteName ?? (s.data()?.name as string) ?? SCHOOL_ID);
+        setSchoolBn(settings?.instituteNameBn ?? '');
         setSession(settings?.sessionLabel ?? '');
       } catch {
         setProblem('Could not read the school record — your account may have no access yet.');
@@ -95,7 +97,9 @@ export default function Home() {
         <header className="hero">
           <div className="hero-mark" aria-hidden="true">{initialsOf(school || 'School')}</div>
           <div>
-            <h1 className={school ? undefined : 'skeleton'}>{school || 'Loading the school'}</h1>
+            <h1 className={school ? undefined : 'skeleton'}>
+              {school ? schoolNameFor(school, schoolBn, lang) : 'Loading the school'}
+            </h1>
             <p className="hero-sub">
               {session && <>{session} · </>}{longDate(today)}
             </p>

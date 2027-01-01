@@ -24,6 +24,7 @@ import {
 const COLUMNS: Column[] = [
   { key: 'roll', label: 'Roll', size: 4, hint: 'Left empty, the next free number is given out' },
   { key: 'name', label: 'Name', size: 18 },
+  { key: 'bangla name', label: 'Bangla name (বাংলা)', size: 18, hint: 'Optional — auto-transliterated if blank' },
   { key: 'father', label: "Father's name", size: 16 },
   { key: 'mother', label: "Mother's name", size: 16 },
   { key: 'mobile', label: 'Mobile', size: 12 },
@@ -196,6 +197,7 @@ export default function StudentsBatch() {
         // number twice.
         const id = await saveStudent({
           fullName: r.fullName,
+          fullNameBn: r.fullNameBn,
           rollNo: r.rollNo ?? 0,
           classId,
           className: '',

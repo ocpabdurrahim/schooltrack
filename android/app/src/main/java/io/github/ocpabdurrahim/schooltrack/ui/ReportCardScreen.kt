@@ -59,8 +59,11 @@ fun ReportCardScreen(
     people: PeopleRepository = remember { PeopleRepository() },
     admin: AdminRepository = remember { AdminRepository() },
 ) {
+    val lang by AppI18n.lang.collectAsState()
     var schoolName by remember { mutableStateOf("") }
+    var schoolBn by remember { mutableStateOf("") }
     var headTeacher by remember { mutableStateOf("") }
+    var schoolSettings by remember { mutableStateOf<io.github.ocpabdurrahim.schooltrack.data.SchoolSettings?>(null) }
     var exam by remember { mutableStateOf<Exam?>(null) }
     var student by remember { mutableStateOf<StudentDetail?>(null) }
     var tabulation by remember { mutableStateOf<Tabulation?>(null) }
@@ -76,7 +79,12 @@ fun ReportCardScreen(
 
     LaunchedEffect(examId, studentId) {
         try {
-            admin.getSettings()?.let { schoolName = it.instituteName; headTeacher = it.headTeacher.orEmpty() }
+            admin.getSettings()?.let {
+                schoolSettings = it
+                schoolName = it.instituteName
+                schoolBn = it.instituteNameBn.orEmpty()
+                headTeacher = it.headTeacher.orEmpty()
+            }
             val all = exams.listExams()
             val e = all.firstOrNull { it.examId == examId }
             val s = people.getStudent(studentId)
@@ -166,8 +174,9 @@ fun ReportCardScreen(
         if (t != null && s != null) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    if (schoolName.isNotEmpty()) {
-                        Text(schoolName, style = MaterialTheme.typography.titleLarge)
+                    val displaySchoolName = AppI18n.schoolNameFor(schoolName, schoolBn, lang)
+                    if (displaySchoolName.isNotEmpty()) {
+                        Text(displaySchoolName, style = MaterialTheme.typography.titleLarge)
                     }
                     Text(
                         "PROGRESS REPORT — " + (exam?.examName?.uppercase().orEmpty()) + " " +
@@ -189,7 +198,7 @@ fun ReportCardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text("Name", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(s.fullName)
+                        Text(AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang))
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -243,8 +252,9 @@ fun ReportCardScreen(
                             } else {
                                 s
                             }
-                            val settings = io.github.ocpabdurrahim.schooltrack.data.SchoolSettings(
+                            val settings = schoolSettings ?: io.github.ocpabdurrahim.schooltrack.data.SchoolSettings(
                                 instituteName = schoolName,
+                                instituteNameBn = schoolBn.ifBlank { null },
                                 headTeacher = headTeacher,
                             )
                             printHtml(

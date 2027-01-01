@@ -129,6 +129,7 @@ fun HomeScreen(
     dash: DashboardRepository = remember { DashboardRepository() },
 ) {
     var schoolName by remember { mutableStateOf("") }
+    var schoolBn by remember { mutableStateOf("") }
     var session by remember { mutableStateOf("") }
     var today by remember { mutableStateOf("") }
     var stats by remember { mutableStateOf<SchoolStats?>(null) }
@@ -144,6 +145,7 @@ fun HomeScreen(
         // the app. Nothing is hardcoded: this app is not tied to one school.
         admin.getSettings()?.let {
             schoolName = it.instituteName
+            schoolBn = it.instituteNameBn.orEmpty()
             session = it.sessionLabel.orEmpty()
         }
 
@@ -176,6 +178,11 @@ fun HomeScreen(
 
     val groups = menuFor(access)
     val lang by AppI18n.lang.collectAsState()
+    val displaySchoolName = AppI18n.schoolNameFor(
+        schoolName.ifBlank { Schools.chosen?.name }.orEmpty(),
+        schoolBn,
+        lang,
+    )
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -196,7 +203,7 @@ fun HomeScreen(
         drawerContent = {
             MenuSheet(
                 groups = groups,
-                school = schoolName,
+                school = displaySchoolName,
                 session = session,
                 onPick = { target ->
                     scope.launch { drawer.close() }
@@ -230,7 +237,7 @@ fun HomeScreen(
                         // the top. The product name is on the sign-in screen
                         // and the launcher; it does not need saying twice.
                         Text(
-                            Schools.chosen?.name ?: "SchoolTrack",
+                            displaySchoolName.ifBlank { "SchoolTrack" },
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -315,7 +322,7 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Hero(
-            school = schoolName,
+            school = displaySchoolName,
             session = session,
             today = today,
             access = access,

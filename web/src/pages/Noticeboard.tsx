@@ -144,7 +144,9 @@ export default function Noticeboard() {
           setSchool((was) => ({
             ...was,
             schoolName: settings.instituteName ?? '',
+            schoolNameBn: settings.instituteNameBn ?? '',
             address: settings.address ?? '',
+            addressBn: settings.addressBn ?? '',
             eiin: settings.eiin ?? '',
             headTeacher: settings.headTeacher ?? '',
             sessionLabel: settings.sessionLabel ?? '',
@@ -425,6 +427,9 @@ export default function Noticeboard() {
           onChange={(e) => setSchool({ ...school, schoolNameBn: e.target.value })} /></label>
         <label>Address<input style={field} value={school.address}
           onChange={(e) => setSchool({ ...school, address: e.target.value })} /></label>
+        <label>Address in Bangla<input style={field} lang="bn" value={school.addressBn ?? ''}
+          placeholder="মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ"
+          onChange={(e) => setSchool({ ...school, addressBn: e.target.value })} /></label>
         <label>EIIN<input style={field} value={school.eiin}
           onChange={(e) => setSchool({ ...school, eiin: e.target.value })} /></label>
         <label>Head teacher<input style={field} value={school.headTeacher}

@@ -236,8 +236,14 @@ fun SchoolSetupScreen(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Field("School name", s.instituteName) { s = s.copy(instituteName = it) }
+                Field("School name (Bangla / বাংলা)", s.instituteNameBn.orEmpty()) {
+                    s = s.copy(instituteNameBn = it)
+                }
                 Field("Session", s.sessionLabel.orEmpty()) { s = s.copy(sessionLabel = it) }
                 Field("Address", s.address.orEmpty()) { s = s.copy(address = it) }
+                Field("Address (Bangla / বাংলা)", s.addressBn.orEmpty()) {
+                    s = s.copy(addressBn = it)
+                }
                 Field("EIIN", s.eiin.orEmpty()) { s = s.copy(eiin = it) }
                 Field("Head teacher", s.headTeacher.orEmpty()) { s = s.copy(headTeacher = it) }
 

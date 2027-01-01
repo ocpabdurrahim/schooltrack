@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.ClassRow
 import io.github.ocpabdurrahim.schooltrack.data.OfflineSync
 import io.github.ocpabdurrahim.schooltrack.data.PeopleRepository
@@ -267,6 +268,17 @@ fun StudentEditScreen(
                 )
 
                 Field("Full name", form.fullName) { form = form.copy(fullName = it) }
+                Field("Full name (Bangla / বাংলা)", form.fullNameBn.orEmpty()) {
+                    form = form.copy(fullNameBn = it)
+                }
+                if (form.fullNameBn.isNullOrBlank() && form.fullName.isNotBlank()) {
+                    Text(
+                        "Auto Bangla: ${AppI18n.transliterateNameToBn(form.fullName)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 // Shown empty rather than "0" on a new record: a prefilled zero
                 // has to be deleted before every single student is typed in.
                 Field(

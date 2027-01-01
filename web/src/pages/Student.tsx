@@ -23,6 +23,7 @@ import { normalStudentStatus } from '../data/studentstatus';
 import { type Exam, listExams, listSubjects, resultsForStudent } from '../data/exams';
 import { type IssuedDocument, documentsFor, typeLabel } from '../data/documents';
 import { type Tabulation, gpaText } from '../data/grading';
+import { bi, studentDisplayName, transliterateNameToBn, useLang } from '../i18n';
 
 /**
  * One student, everything SchoolTrack knows.
@@ -32,6 +33,7 @@ import { type Tabulation, gpaText } from '../data/grading';
  * box that looks like "nothing owed" or "no marks".
  */
 export default function Student() {
+  const lang = useLang();
   const { studentId = '' } = useParams();
   const { access } = useAuth();
   // The rules would refuse this anyway; saying so plainly beats
@@ -214,6 +216,7 @@ export default function Student() {
   }
 
   const bio: [string, string | undefined][] = [
+    [bi('Bangla name', 'বাংলা নাম', lang), student.fullNameBn?.trim() || transliterateNameToBn(student.fullName)],
     ['Roll', String(student.rollNo)],
     ['Class', `${student.className} - ${student.section}`],
     ['Session', student.session?.trim() ?? ''],
@@ -237,7 +240,7 @@ export default function Student() {
   return (
     <div className="wrap">
       <div className="card">
-        <h1>{student.fullName}</h1>
+        <h1>{studentDisplayName(student, lang)}</h1>
         <h2>
           {student.className} - {student.section} · Roll {student.rollNo}
           {enrollmentStatus === 'Left on TC' && <> · <span className="pill none">Left on TC</span></>}

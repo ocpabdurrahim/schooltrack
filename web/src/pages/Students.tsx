@@ -36,6 +36,7 @@ import {
   studentExportRows,
 } from '../data/studentsearch';
 import { safeFileName, save as saveFile, workbookOf } from '../data/xlsx';
+import { bi, fmtNum, transliterateNameToBn, tr, trClassName, useLang } from '../i18n';
 
 /**
  * The student list, with the figures the office is usually about to look up
@@ -53,6 +54,7 @@ import { safeFileName, save as saveFile, workbookOf } from '../data/xlsx';
  * filters never triggers extra Firestore reads.
  */
 export default function Students() {
+  const lang = useLang();
   const { access } = useAuth();
   const mayEdit = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE');
   // ADMIN and ACCOUNTS only, exactly as the rules have it: /payments is closed
@@ -439,19 +441,20 @@ export default function Students() {
           <table className="stu">
             <thead>
               <tr>
-                <th>Roll</th>
-                <th>Name</th>
-                <th>Class</th>
-                <th>Session</th>
-                <th>Group</th>
-                <th>Category</th>
-                <th>Status</th>
+                <th>{tr('Roll', lang)}</th>
+                <th>{tr('Name', lang)}</th>
+                <th>{bi('Bangla Name', 'বাংলা নাম', lang)}</th>
+                <th>{tr('Class', lang)}</th>
+                <th>{tr('Session', lang)}</th>
+                <th>{tr('Group', lang)}</th>
+                <th>{tr('Category', lang)}</th>
+                <th>{tr('Status', lang)}</th>
                 <th className="num">
-                  Days present
-                  <small>{since === 'year' ? 'this year' : 'this month'}</small>
+                  {bi('Days present', 'উপস্থিত দিন', lang)}
+                  <small>{since === 'year' ? bi('this year', 'এই বছর', lang) : bi('this month', 'এই মাস', lang)}</small>
                 </th>
-                {maySeeMoney && <th className="num">Paid</th>}
-                {maySeeMoney && <th className="num">Due</th>}
+                {maySeeMoney && <th className="num">{bi('Paid', 'পরিশোধিত', lang)}</th>}
+                {maySeeMoney && <th className="num">{tr('Due', lang)}</th>}
               </tr>
             </thead>
             <tbody>
@@ -481,9 +484,11 @@ export default function Students() {
                   opt ? `4th: ${opt}` : '',
                   bg,
                 ].filter(Boolean);
+                const autoBn = !s.fullNameBn?.trim();
+                const banglaName = s.fullNameBn?.trim() || transliterateNameToBn(s.fullName);
                 return (
                   <tr key={s.studentId}>
-                    <td data-label="Roll" className="num stu-roll">{s.rollNo}</td>
+                    <td data-label="Roll" className="num stu-roll">{fmtNum(s.rollNo, lang)}</td>
                     <td data-label="Name" className="stu-head">
                       <Link to={`/students/${s.studentId}`}>{s.fullName}</Link>
                       {(mayEdit || canEditStudentInClass(access, s.classId, classes)) && (
@@ -492,14 +497,21 @@ export default function Students() {
                           className="muted"
                           style={{ marginLeft: 8, fontSize: 12 }}
                         >
-                          edit
+                          {tr('Edit', lang)}
                         </Link>
                       )}
                       {details.length > 0 && (
                         <span className="of">{details.join(' · ')}</span>
                       )}
                     </td>
-                    <td data-label="Class" className="muted">{s.className} - {s.section}</td>
+                    <td
+                      data-label="Bangla Name"
+                      lang="bn"
+                      title={autoBn ? 'Auto-transliterated from English — click Edit to customize' : 'Saved Bangla name'}
+                    >
+                      <Link to={`/students/${s.studentId}`}>{banglaName || '—'}</Link>
+                    </td>
+                    <td data-label="Class" className="muted">{trClassName(`${s.className} - ${s.section}`, lang)}</td>
                     <td data-label="Session">{s.session?.trim() || <span className="muted">—</span>}</td>
                     <td data-label="Group">
                       {grp

@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceSummary
 import io.github.ocpabdurrahim.schooltrack.data.effectiveAttendanceMonthStart
@@ -324,9 +326,13 @@ fun StudentScreen(
         }
 
         student?.let { s ->
+            val lang by AppI18n.lang.collectAsState()
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(s.fullName, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        AppI18n.studentDisplayName(s.fullName, s.fullNameBn, lang),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                     Text(
                         s.className + " " + s.section + "  ·  Roll " + s.rollNo +
                             (s.groupName?.let { "  ·  " + it } ?: ""),
@@ -349,6 +355,11 @@ fun StudentScreen(
 
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
 
+                    Field(
+                        AppI18n.bi("Bangla name", "বাংলা নাম", lang),
+                        s.fullNameBn?.takeIf { it.isNotBlank() }
+                            ?: AppI18n.transliterateNameToBn(s.fullName),
+                    )
                     Field("Student no.", s.studentId)
                     Field("Session", s.session)
                     Field("Registration", s.regNo)

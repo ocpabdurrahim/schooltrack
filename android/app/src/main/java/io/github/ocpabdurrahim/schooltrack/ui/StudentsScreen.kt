@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.ocpabdurrahim.schooltrack.data.Access
 import io.github.ocpabdurrahim.schooltrack.data.AdminRepository
+import io.github.ocpabdurrahim.schooltrack.data.AppI18n
+import io.github.ocpabdurrahim.schooltrack.data.AppLang
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceReportsRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceRepository
 import io.github.ocpabdurrahim.schooltrack.data.AttendanceTotal
@@ -105,6 +108,7 @@ fun StudentsScreen(
     var thisYear by remember { mutableStateOf(false) }
     var totals by remember { mutableStateOf<Map<String, AttendanceTotal>>(emptyMap()) }
     var owed by remember { mutableStateOf<Map<String, Dues>>(emptyMap()) }
+    val lang by AppI18n.lang.collectAsState()
 
     val isClassTeacherOnly = access?.isClassTeacherRole == true
     val managedClasses = if (isClassTeacherOnly && access != null) {
@@ -392,6 +396,36 @@ fun StudentsScreen(
             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
         )
 
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                AppI18n.tr("Roll", lang),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            Row(Modifier.weight(1f)) {
+                Text(
+                    AppI18n.tr("Name", lang),
+                    Modifier.weight(1.05f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    AppI18n.bi("Bangla Name", "বাংলা নাম", lang),
+                    Modifier.weight(0.95f).padding(start = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        HorizontalDivider()
+
         LazyColumn(Modifier.fillMaxWidth()) {
             items(rows, key = { it.studentId }) { s ->
                 Row(
@@ -402,17 +436,28 @@ fun StudentsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        s.rollNo.toString(),
+                        AppI18n.fmtNum(s.rollNo, lang),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(end = 12.dp),
                     )
                     Column(Modifier.weight(1f)) {
                         val enrollStatus = io.github.ocpabdurrahim.schooltrack.data.normalStudentStatus(s.status, s.studentStatus)
-                        Text(
-                            s.fullName + if (enrollStatus != "Running") "  ($enrollStatus)" else "",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        val bnName = s.fullNameBn?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: AppI18n.transliterateNameToBn(s.fullName)
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(
+                                s.fullName + if (enrollStatus != "Running") "  ($enrollStatus)" else "",
+                                Modifier.weight(1.05f),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                bnName.ifBlank { "—" },
+                                Modifier.weight(0.95f).padding(start = 8.dp),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (lang == AppLang.BN) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
                         val grp = normalGroup(s.groupName)
                         val sex = normalSex(s.gender)
                         val rel = normalReligion(s.religion)

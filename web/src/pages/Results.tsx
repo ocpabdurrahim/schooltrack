@@ -40,6 +40,8 @@ import {
   bi,
   fmtMark,
   fmtNum,
+  schoolNameFor,
+  studentDisplayName,
   subjectDisplayName,
   tr,
   trClassName,
@@ -388,7 +390,9 @@ export default function Results() {
 
   const heading = (
     <div style={{ textAlign: 'center', marginBottom: 12 }}>
-      <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? tr('School', lang)}</div>
+      <div style={{ fontSize: 19, fontWeight: 800 }}>
+        {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
+      </div>
       <div style={{ fontWeight: 700 }}>
         {view === 'tabulation'
           ? bi('TABULATION SHEET', 'ট্যাবুলেশন শিট', lang)
@@ -648,7 +652,7 @@ export default function Results() {
                       <tr key={r.student.studentId} style={{ borderBottom: '1px solid var(--line)' }}>
                         <td style={{ padding: '5px 4px' }}>{fmtNum(r.student.rollNo, lang)}</td>
                         <td style={{ padding: '5px 4px' }}>
-                          <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
+                          <Link to={`/students/${r.student.studentId}`}>{studentDisplayName(r.student, lang)}</Link>
                         </td>
                         {streamed && (
                           <td style={{ padding: '5px 4px', color: 'var(--ink-soft)' }}>
@@ -751,7 +755,7 @@ export default function Results() {
                       <td style={{ padding: '6px 4px' }}>{fmtNum(r.position, lang)}</td>
                       <td style={{ padding: '6px 4px' }}>{fmtNum(r.student.rollNo, lang)}</td>
                       <td style={{ padding: '6px 4px' }}>
-                        <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
+                        <Link to={`/students/${r.student.studentId}`}>{studentDisplayName(r.student, lang)}</Link>
                       </td>
                       <td style={{ padding: '6px 4px', textAlign: 'right' }}>
                         {fmtMark(totalMarks(r.tabulation), lang)}
@@ -845,7 +849,7 @@ export default function Results() {
                       </td>
                       <td style={{ padding: '6px 4px' }}>{fmtNum(r.student.rollNo, lang)}</td>
                       <td style={{ padding: '6px 4px' }}>
-                        <Link to={`/students/${r.student.studentId}`}>{r.student.fullName}</Link>
+                        <Link to={`/students/${r.student.studentId}`}>{studentDisplayName(r.student, lang)}</Link>
                         {r.tabulation.incomplete && (
                           <span style={{ color: 'var(--muted)' }}> · {bi('marks not all in', 'সব নম্বর এন্ট্রি হয়নি', lang)}</span>
                         )}
@@ -938,7 +942,9 @@ export default function Results() {
         <div className="card tabulation-subject-page">
           <div className="print-sheet">
             <div className="print-only" style={{ textAlign: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? 'School'}</div>
+              <div style={{ fontSize: 19, fontWeight: 800 }}>
+                {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
+              </div>
               <div style={{ fontWeight: 700 }}>
                 SUBJECT-WISE SUMMARY{exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
               </div>
@@ -1003,7 +1009,9 @@ export default function Results() {
         <div className="card tabulation-subject-page">
           <div className="print-sheet">
             <div className="print-only" style={{ textAlign: 'center', marginBottom: 12 }}>
-              <div style={{ fontSize: 19, fontWeight: 800 }}>{school?.instituteName ?? 'School'}</div>
+              <div style={{ fontSize: 19, fontWeight: 800 }}>
+                {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || tr('School', lang)}
+              </div>
               <div style={{ fontWeight: 700 }}>
                 SUBJECT-WISE GRADING SUMMARY{exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
               </div>

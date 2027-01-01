@@ -55,8 +55,10 @@ function clean<T extends object>(o: T): T {
 
 export type SchoolSettings = {
   instituteName: string;
+  instituteNameBn?: string;
   sessionLabel?: string;
   address?: string;
+  addressBn?: string;
   eiin?: string;
   headTeacher?: string;
   weekendDays: string[];
@@ -358,6 +360,8 @@ export async function saveStudentOnServer(input: StudentInput, classes: ClassRow
     doc(school(), 'students', studentId),
     stamp(clean({
       fullName: input.fullName.trim(),
+      fullNameBn: input.fullNameBn,
+      ...(input.studentId && (input.fullNameBn ?? '').trim() === '' ? { fullNameBn: deleteField() } : {}),
       rollNo: Number(input.rollNo) || 0,
       regNo: input.regNo,
       classId: input.classId,

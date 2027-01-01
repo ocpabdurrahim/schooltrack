@@ -13,9 +13,11 @@ import { fileToCardPhoto } from '../data/photoFile';
 import { deleteStudentPhoto, getStudentPhoto, saveStudentPhoto } from '../data/photos';
 import { attachPendingStudentPhoto } from '../data/offline';
 import { normalizeSessionYear } from '../data/session';
+import { transliterateNameToBn } from '../i18n';
 
 type Form = {
   fullName: string;
+  fullNameBn: string;
   rollNo: number;
   classId: string;
   regNo: string;
@@ -37,7 +39,7 @@ type Form = {
 };
 
 const blank: Form = {
-  fullName: '', rollNo: 0, classId: '', regNo: '', groupName: '', religion: '',
+  fullName: '', fullNameBn: '', rollNo: 0, classId: '', regNo: '', groupName: '', religion: '',
   privilege: 'General', optionalSubjectId: '', gender: '',
   dob: '', admissionDate: '', session: '', newAdmission: true, fatherName: '', motherName: '', bloodGroup: '', mobileNo: '',
   studentStatus: 'Running', status: 'A',
@@ -97,6 +99,7 @@ export default function StudentEdit() {
           getStudentPhoto(studentId).then((j) => { if (live) setPhoto(j); }).catch(() => {});
           setForm({
             fullName: s.fullName ?? '',
+            fullNameBn: s.fullNameBn ?? '',
             rollNo: s.rollNo ?? 0,
             classId: s.classId ?? '',
             regNo: s.regNo ?? '',
@@ -315,9 +318,18 @@ export default function StudentEdit() {
             </div>
           </div>
 
-          <div style={{ flex: '3 1 260px' }}>
+          <div style={{ flex: '2 1 220px' }}>
             <label htmlFor="fn">Full name</label>
             <input id="fn" ref={nameRef} {...text('fullName')} />
+          </div>
+          <div style={{ flex: '2 1 220px' }}>
+            <label htmlFor="fnbn">Full name (Bangla / বাংলা)</label>
+            <input
+              id="fnbn"
+              lang="bn"
+              placeholder={transliterateNameToBn(form.fullName) || 'মোঃ আবদুর রহিম'}
+              {...text('fullNameBn')}
+            />
           </div>
           <div style={{ flex: '1 1 120px' }}>
             <label htmlFor="roll">Roll</label>

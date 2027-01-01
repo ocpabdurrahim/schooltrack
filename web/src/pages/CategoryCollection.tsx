@@ -18,8 +18,10 @@ import {
 } from '../data/fees';
 import { type StudentDetail, findStudents } from '../data/people';
 import { normalizeSessionYear } from '../data/session';
+import { schoolAddressFor, schoolNameFor, useLang } from '../i18n';
 
 export default function CategoryCollection() {
+  const lang = useLang();
   const [school, setSchool] = useState<SchoolSettings | null>(null);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
   const [heads, setHeads] = useState<FeeHead[]>([]);
@@ -161,7 +163,10 @@ export default function CategoryCollection() {
     URL.revokeObjectURL(url);
   }
 
-  const subParts = [school?.address, school?.eiin ? `EIIN: ${school.eiin}` : ''].filter(Boolean);
+  const subParts = [
+    schoolAddressFor(school?.address, school?.addressBn, lang),
+    school?.eiin ? `EIIN: ${school.eiin}` : '',
+  ].filter(Boolean);
 
   return (
     <div className="wrap a4-report-sheet">
@@ -203,7 +208,7 @@ export default function CategoryCollection() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
           <div>
             <div style={{ fontSize: '14pt', fontWeight: 800, color: '#0f172a' }}>
-              {school?.instituteName ?? 'School'}
+              {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || 'School'}
             </div>
             {subParts.length > 0 && (
               <div style={{ fontSize: '8pt', color: '#475569' }}>{subParts.join(' · ')}</div>

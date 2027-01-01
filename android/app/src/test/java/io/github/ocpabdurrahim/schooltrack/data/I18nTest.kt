@@ -33,4 +33,35 @@ class I18nTest {
         assertEquals("৮ম শ্রেণি", AppI18n.trClassName("Class 8", AppLang.BN))
         assertEquals("বার্ষিক পরীক্ষা ২০২৭", AppI18n.trExamName("Annual Exam 2027", AppLang.BN))
     }
+
+    @Test
+    fun `schoolNameFor and schoolAddressFor translate Matkhola school and address into Bangla`() {
+        assertEquals(
+            "মঠখোলা বহুমুখী উচ্চ বিদ্যালয়",
+            AppI18n.schoolNameFor("Matkhola ML High School", null, AppLang.BN),
+        )
+        assertEquals(
+            "মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ",
+            AppI18n.schoolAddressFor("Matkhola, Pakundia, Kishoreganj", null, AppLang.BN),
+        )
+        assertEquals(
+            "Matkhola ML High School",
+            AppI18n.schoolNameFor("Matkhola ML High School", null, AppLang.EN),
+        )
+    }
+
+    @Test
+    fun `transliterateNameToBn and studentDisplayName handle Bangladeshi names and overrides`() {
+        assertEquals("মোঃ আবদুর রহিম", AppI18n.transliterateNameToBn("Md. Abdur Rahim"))
+        assertEquals("নুসরাত জাহান", AppI18n.transliterateNameToBn("Nusrat Jahan"))
+        assertEquals("লামিয়া", AppI18n.transliterateNameToBn("Lamia"))
+        assertEquals(
+            "লামিয়া আক্তার",
+            AppI18n.studentDisplayName("Lamia", "লামিয়া আক্তার", AppLang.BN),
+        )
+        assertEquals(
+            "Lamia",
+            AppI18n.studentDisplayName("Lamia", "লামিয়া আক্তার", AppLang.EN),
+        )
+    }
 }

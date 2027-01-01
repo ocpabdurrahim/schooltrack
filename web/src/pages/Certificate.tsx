@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { type SchoolSettings, getSettings } from '../data/admin';
 import { type IssuedDocument, getDocument, typeLabel } from '../data/documents';
+import { schoolAddressFor, schoolNameFor, useLang } from '../i18n';
 
 /** The printed certificate itself. One layout, three wordings. */
 export default function Certificate() {
+  const lang = useLang();
   const { serialNo = '' } = useParams();
   const [d, setD] = useState<IssuedDocument | null>(null);
   const [school, setSchool] = useState<SchoolSettings | null>(null);
@@ -60,9 +62,11 @@ export default function Certificate() {
         <div className="print-sheet" style={{ minHeight: 520 }}>
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
             <div style={{ fontSize: 24, fontWeight: 700 }}>
-              {school?.instituteName ?? 'School'}
+              {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || 'School'}
             </div>
-            {school?.address && <div style={{ fontSize: 14 }}>{school.address}</div>}
+            {(school?.address || school?.addressBn) && (
+              <div style={{ fontSize: 14 }}>{schoolAddressFor(school?.address, school?.addressBn, lang)}</div>
+            )}
             {school?.eiin && <div style={{ fontSize: 13 }}>EIIN: {school.eiin}</div>}
             <div style={{
               marginTop: 18, fontWeight: 700, fontSize: 18, letterSpacing: 2,

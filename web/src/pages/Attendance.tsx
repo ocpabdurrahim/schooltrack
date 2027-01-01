@@ -7,8 +7,10 @@ import {
 } from '../data/attendance';
 import { type MemberRow, listMembers } from '../data/admin';
 import { canMarkAttendance, classTeacherName, registersFor } from '../data/classteacher';
+import { fmtNum, studentDisplayName, useLang } from '../i18n';
 
 export default function Attendance() {
+  const lang = useLang();
   const { access } = useAuth();
   const email = 'email' in access ? access.email : '';
 
@@ -198,8 +200,8 @@ export default function Attendance() {
         {rows.map((r) => (
           <div className="row" key={r.studentId} style={{ alignItems: 'center' }}>
             <span style={{ color: 'var(--ink)' }}>
-              <strong style={{ display: 'inline-block', width: 38 }}>{r.rollNo}</strong>
-              {r.fullName}
+              <strong style={{ display: 'inline-block', width: 38 }}>{fmtNum(r.rollNo, lang)}</strong>
+              {studentDisplayName(r.fullName, lang)}
               {r.via === 'SCAN' && <span className="pill" style={{ marginLeft: 8 }}>scanned</span>}
             </span>
             <span style={{ display: 'flex', gap: 6 }}>

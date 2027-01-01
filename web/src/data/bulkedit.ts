@@ -39,7 +39,7 @@ import { matchesStudent, searchNeedle } from './studentsearch';
 /** The fields this page may change. Deliberately not classId:
  *  moving a child between sections is promotion's job. */
 export type EditField =
-  | 'rollNo' | 'fullName' | 'fatherName' | 'motherName' | 'mobileNo'
+  | 'rollNo' | 'fullName' | 'fullNameBn' | 'fatherName' | 'motherName' | 'mobileNo'
   | 'dob' | 'admissionDate' | 'session' | 'regNo' | 'groupName' | 'religion' | 'gender' | 'bloodGroup'
   | 'privilege' | 'studentStatus' | 'optionalSubjectId';
 
@@ -58,6 +58,7 @@ export type EditColumn = {
 export const COLUMNS: EditColumn[] = [
   { key: 'roll', field: 'rollNo', size: 4, required: true },
   { key: 'name', field: 'fullName', size: 18, required: true },
+  { key: 'bangla name', field: 'fullNameBn', size: 18, hint: 'Bangla spelling — auto-transliterated if blank' },
   { key: "father's name", field: 'fatherName', size: 16 },
   { key: "mother's name", field: 'motherName', size: 16 },
   { key: 'mobile', field: 'mobileNo', size: 12 },

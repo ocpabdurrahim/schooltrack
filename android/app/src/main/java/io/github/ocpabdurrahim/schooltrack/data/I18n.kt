@@ -406,4 +406,405 @@ object AppI18n {
 
     fun bi(en: String, bn: String, language: AppLang = _lang.value): String =
         if (language == AppLang.BN) bn else en
+
+    const val MATKHOLA_NAME_BN = "মঠখোলা বহুমুখী উচ্চ বিদ্যালয়"
+    const val MATKHOLA_ADDRESS_BN = "মঠখোলা, পাকুন্দিয়া, কিশোরগঞ্জ"
+
+    private val MATKHOLA_NAME_RE = Regex("matkhola|1941|ml\\s*high\\s*school", RegexOption.IGNORE_CASE)
+    private val MATKHOLA_ADDR_RE = Regex("matkhola|pakundia|kishoreganj", RegexOption.IGNORE_CASE)
+
+    fun schoolNameFor(
+        englishName: String?,
+        explicitBn: String? = null,
+        language: AppLang = _lang.value,
+    ): String {
+        val en = englishName?.trim().orEmpty()
+        if (language == AppLang.EN) return en.ifEmpty { "School" }
+        val stored = explicitBn?.trim().orEmpty()
+        if (stored.isNotEmpty()) return stored
+        if (MATKHOLA_NAME_RE.containsMatchIn(en)) return MATKHOLA_NAME_BN
+        return en.ifEmpty { "বিদ্যালয়" }
+    }
+
+    fun schoolAddressFor(
+        englishAddress: String?,
+        explicitBn: String? = null,
+        language: AppLang = _lang.value,
+    ): String {
+        val en = englishAddress?.trim().orEmpty()
+        if (language == AppLang.EN) return en
+        val stored = explicitBn?.trim().orEmpty()
+        if (stored.isNotEmpty()) return stored
+        if (MATKHOLA_ADDR_RE.containsMatchIn(en)) return MATKHOLA_ADDRESS_BN
+        return en
+    }
+
+    private val NAME_TOKEN_BN = mapOf(
+        "md" to "মোঃ",
+        "mohammad" to "মোহাম্মদ",
+        "mohammed" to "মোহাম্মদ",
+        "muhammad" to "মুহাম্মদ",
+        "muhammed" to "মুহাম্মদ",
+        "mst" to "মোছাঃ",
+        "mosammat" to "মোসাম্মৎ",
+        "musammat" to "মোসাম্মৎ",
+        "sk" to "শেখ",
+        "sheikh" to "শেখ",
+        "shekh" to "শেখ",
+        "syed" to "সৈয়দ",
+        "saiyed" to "সৈয়দ",
+        "kazi" to "কাজী",
+        "qazi" to "কাজী",
+        "khandaker" to "খন্দকার",
+        "khandakar" to "খন্দকার",
+        "khondokar" to "খন্দকার",
+        "hafez" to "হাফেজ",
+        "maulana" to "মাওলানা",
+        "moulana" to "মাওলানা",
+        "sri" to "শ্রী",
+        "sree" to "শ্রী",
+        "abdul" to "আবদুল",
+        "abdur" to "আবদুর",
+        "abdus" to "আবদুস",
+        "abdullah" to "আবদুল্লাহ",
+        "abu" to "আবু",
+        "al" to "আল",
+        "ahmed" to "আহমেদ",
+        "ahmad" to "আহমদ",
+        "akter" to "আক্তার",
+        "akhter" to "আক্তার",
+        "akhtar" to "আক্তার",
+        "ali" to "আলী",
+        "amin" to "আমিন",
+        "aminul" to "আমিনুল",
+        "anis" to "আনিস",
+        "anisur" to "আনিসুর",
+        "ariful" to "আরিফুল",
+        "ashik" to "আশিক",
+        "ashiq" to "আশিক",
+        "ashraful" to "আশরাফুল",
+        "ayesha" to "আয়েশা",
+        "aisha" to "আয়েশা",
+        "aziz" to "আজিজ",
+        "babul" to "বাবুল",
+        "begum" to "বেগম",
+        "binte" to "বিনতে",
+        "biswas" to "বিশ্বাস",
+        "chowdhury" to "চৌধুরী",
+        "das" to "দাস",
+        "dewan" to "দেওয়ান",
+        "delwar" to "দেলোয়ার",
+        "dutta" to "দত্ত",
+        "emran" to "ইমরান",
+        "imran" to "ইমরান",
+        "farhana" to "ফারহানা",
+        "farid" to "ফরিদ",
+        "faruk" to "ফারুক",
+        "faruque" to "ফারুক",
+        "fatema" to "ফাতেমা",
+        "fatima" to "ফাতেমা",
+        "firoz" to "ফিরোজ",
+        "habib" to "হাবিব",
+        "habibur" to "হাবিবুর",
+        "halim" to "হালিম",
+        "hamid" to "হামিদ",
+        "haque" to "হক",
+        "hoque" to "হক",
+        "hasan" to "হাসান",
+        "hassan" to "হাসান",
+        "hasina" to "হাসিনা",
+        "hossain" to "হোসেন",
+        "hussain" to "হোসেন",
+        "hossein" to "হোসেন",
+        "humayun" to "হুমায়ূন",
+        "ibrahim" to "ইব্রাহিম",
+        "iqbal" to "ইকবাল",
+        "islam" to "ইসলাম",
+        "ismail" to "ইসমাইল",
+        "jahan" to "জাহান",
+        "jahangir" to "জাহাঙ্গীর",
+        "jahid" to "জাহিদ",
+        "jamal" to "জামাল",
+        "jannat" to "জান্নাত",
+        "jannatul" to "জান্নাতুল",
+        "kabir" to "কবীর",
+        "kader" to "কাদের",
+        "qader" to "কাদের",
+        "kamal" to "কামাল",
+        "kamrul" to "কামরুল",
+        "karim" to "করিম",
+        "khaled" to "খালেদ",
+        "khalid" to "খালিদ",
+        "khaleque" to "খালেক",
+        "khalek" to "খালেক",
+        "khalil" to "খলিল",
+        "khan" to "খান",
+        "khatun" to "খাতুন",
+        "mahbub" to "মাহবুব",
+        "mahmud" to "মাহমুদ",
+        "mahmood" to "মাহমুদ",
+        "mahmuda" to "মাহমুদা",
+        "mamun" to "মামুন",
+        "manik" to "মানিক",
+        "mannan" to "মান্নান",
+        "masud" to "মাসুদ",
+        "masum" to "মাসুম",
+        "mehedi" to "মেহেদী",
+        "mehdi" to "মেহেদী",
+        "miah" to "মিয়া",
+        "mia" to "মিয়া",
+        "mim" to "মিম",
+        "mizan" to "মিজান",
+        "mizanur" to "মিজানুর",
+        "mokbul" to "মকবুল",
+        "monir" to "মনির",
+        "monirul" to "মনিরুল",
+        "morshed" to "মোরশেদ",
+        "mostafa" to "মোস্তফা",
+        "mustafa" to "মোস্তফা",
+        "motiur" to "মতিউর",
+        "naim" to "নাঈম",
+        "nayem" to "নাঈম",
+        "nasir" to "নাসির",
+        "nasrin" to "নাসরিন",
+        "nazmul" to "নাজমুল",
+        "naznin" to "নাজনীন",
+        "noor" to "নূর",
+        "nur" to "নূর",
+        "nurul" to "নূরুল",
+        "nusrat" to "নুসরাত",
+        "omar" to "ওমর",
+        "umar" to "ওমর",
+        "parveen" to "পারভীন",
+        "parvin" to "পারভীন",
+        "paul" to "পাল",
+        "pal" to "পাল",
+        "rabbi" to "রাব্বি",
+        "rafi" to "রাফি",
+        "rafiq" to "রফিক",
+        "rafiqul" to "রফিকুল",
+        "rahaman" to "রহমান",
+        "rahman" to "রহমান",
+        "rahim" to "রহিম",
+        "raisa" to "রাইসা",
+        "rakib" to "রাকিব",
+        "rana" to "রানা",
+        "rashed" to "রাশেদ",
+        "rashid" to "রশিদ",
+        "rayhan" to "রায়হান",
+        "raihan" to "রায়হান",
+        "reza" to "রেজা",
+        "riaz" to "রিয়াজ",
+        "ripon" to "রিপন",
+        "rokeya" to "রোকেয়া",
+        "roy" to "রয়",
+        "rubel" to "রুবেল",
+        "ruhul" to "রুহুল",
+        "saad" to "সাদ",
+        "sad" to "সাদ",
+        "sabbir" to "সাব্বির",
+        "sadia" to "সাদিয়া",
+        "sadiq" to "সাদিক",
+        "saiful" to "সাইফুল",
+        "sajib" to "সজীব",
+        "sajeeb" to "সজীব",
+        "sakib" to "সাকিব",
+        "shakib" to "শাকিব",
+        "salam" to "সালাম",
+        "salma" to "সালমা",
+        "salman" to "সালমান",
+        "sarkar" to "সরকার",
+        "sarker" to "সরকার",
+        "sattar" to "সাত্তার",
+        "sen" to "সেন",
+        "shah" to "শাহ",
+        "shahed" to "শাহেদ",
+        "shahid" to "শহীদ",
+        "shahidul" to "শহীদুল",
+        "shahin" to "শাহীন",
+        "shamim" to "শামীম",
+        "shamsul" to "শামসুল",
+        "shanto" to "শান্ত",
+        "sharif" to "শরিফ",
+        "shirin" to "শিরিন",
+        "sohag" to "সোহাগ",
+        "sohel" to "সোহেল",
+        "sultana" to "সুলতানা",
+        "sumaiya" to "সুমাইয়া",
+        "sumaya" to "সুমাইয়া",
+        "sumon" to "সুমন",
+        "tanjila" to "তানজিলা",
+        "tanzila" to "তানজিলা",
+        "tanjina" to "তানজিনা",
+        "tanvir" to "তানভীর",
+        "tariq" to "তারিক",
+        "tarek" to "তারেক",
+        "tasnim" to "তাসনিম",
+        "tauhid" to "তৌহিদ",
+        "towhid" to "তৌহিদ",
+        "uddin" to "উদ্দিন",
+        "ullah" to "উল্লাহ",
+        "yasin" to "ইয়াসিন",
+        "yeasin" to "ইয়াসিন",
+        "yusuf" to "ইউসুফ",
+        "yousuf" to "ইউসুফ",
+        "zahid" to "জাহিদ",
+        "zakir" to "জাকির",
+        "zaman" to "জামান",
+    )
+
+    private val BN_VOWELS = listOf(
+        Triple("ia", "ইয়া", "িয়া"),
+        Triple("ai", "আই", "াই"),
+        Triple("ay", "আয়", "ায়"),
+        Triple("au", "ঔ", "ৌ"),
+        Triple("ou", "ঔ", "ৌ"),
+        Triple("ei", "এই", "েই"),
+        Triple("ey", "এই", "েই"),
+        Triple("oi", "ঐ", "ৈ"),
+        Triple("oy", "ঐ", "য়"),
+        Triple("oo", "উ", "ু"),
+        Triple("ee", "ঈ", "ী"),
+        Triple("ea", "ই", "ি"),
+        Triple("a", "আ", "া"),
+        Triple("e", "এ", "ে"),
+        Triple("i", "ই", "ি"),
+        Triple("o", "ও", "ো"),
+        Triple("u", "উ", "ু"),
+    )
+
+    private val BN_CONSONANTS = listOf(
+        "chh" to "ছ",
+        "sh" to "শ",
+        "ch" to "চ",
+        "kh" to "খ",
+        "gh" to "ঘ",
+        "jh" to "ঝ",
+        "th" to "থ",
+        "dh" to "ধ",
+        "ph" to "ফ",
+        "bh" to "ভ",
+        "rh" to "ঢ়",
+        "bb" to "ব্ব",
+        "dd" to "দ্দ",
+        "ll" to "ল্ল",
+        "mm" to "ম্ম",
+        "nn" to "ন্ন",
+        "tt" to "ত্ত",
+        "ss" to "স",
+        "b" to "ব",
+        "d" to "দ",
+        "f" to "ফ",
+        "g" to "গ",
+        "h" to "হ",
+        "j" to "জ",
+        "k" to "ক",
+        "l" to "ল",
+        "m" to "ম",
+        "n" to "ন",
+        "p" to "প",
+        "q" to "ক",
+        "r" to "র",
+        "s" to "স",
+        "t" to "ত",
+        "v" to "ভ",
+        "w" to "ও",
+        "x" to "ক্স",
+        "z" to "জ",
+    )
+
+    private val HAS_BANGLA_RE = Regex("[\\u0980-\\u09FF]")
+    private val WORD_SPLIT_RE = Regex("(\\s+|-)")
+    private val ASCII_WORD_RE = Regex("^[A-Za-z.]+$")
+
+    private fun transliterateWordBn(word: String): String {
+        val clean = word.lowercase()
+        val key = clean.trimEnd('.')
+        if (key.isEmpty()) return word
+        NAME_TOKEN_BN[key]?.let { return it }
+
+        val out = StringBuilder()
+        var i = 0
+        var afterConsonant = false
+
+        while (i < key.length) {
+            val rest = key.substring(i)
+            if (rest.startsWith("ng")) {
+                val nextCh = key.getOrNull(i + 2)
+                if (nextCh != null && nextCh in "aeiouy") {
+                    out.append('ঙ')
+                    afterConsonant = true
+                } else {
+                    out.append('ং')
+                    afterConsonant = false
+                }
+                i += 2
+                continue
+            }
+            if (rest[0] == 'c') {
+                val next = rest.getOrNull(1)
+                out.append(if (next != null && next in "eiy") 'স' else 'ক')
+                afterConsonant = true
+                i += 1
+                continue
+            }
+            if (rest[0] == 'y') {
+                out.append(
+                    when {
+                        i == 0 -> "ই"
+                        afterConsonant -> "ি"
+                        else -> "য়"
+                    },
+                )
+                afterConsonant = false
+                i += 1
+                continue
+            }
+            val vMatch = BN_VOWELS.firstOrNull { rest.startsWith(it.first) }
+            if (vMatch != null) {
+                out.append(if (afterConsonant) vMatch.third else vMatch.second)
+                afterConsonant = false
+                i += vMatch.first.length
+                continue
+            }
+            val cMatch = BN_CONSONANTS.firstOrNull { rest.startsWith(it.first) }
+            if (cMatch != null) {
+                out.append(cMatch.second)
+                afterConsonant = true
+                i += cMatch.first.length
+                continue
+            }
+            out.append(key[i])
+            afterConsonant = false
+            i += 1
+        }
+        return out.toString()
+    }
+
+    /** Phonetic English -> Bangla transliterator for Bangladeshi student names. */
+    fun transliterateNameToBn(name: String?): String {
+        val raw = name?.trim().orEmpty()
+        if (raw.isEmpty()) return ""
+        if (HAS_BANGLA_RE.containsMatchIn(raw)) return raw
+        val parts = WORD_SPLIT_RE.split(raw)
+        val delims = WORD_SPLIT_RE.findAll(raw).map { it.value }.toList()
+        val sb = StringBuilder()
+        parts.forEachIndexed { idx, part ->
+            sb.append(if (ASCII_WORD_RE.matches(part)) transliterateWordBn(part) else part)
+            if (idx < delims.size) sb.append(delims[idx])
+        }
+        return sb.toString()
+    }
+
+    fun studentDisplayName(
+        englishName: String?,
+        explicitBn: String? = null,
+        language: AppLang = _lang.value,
+    ): String {
+        val en = englishName?.trim().orEmpty()
+        if (language == AppLang.EN) return en
+        val stored = explicitBn?.trim().orEmpty()
+        if (stored.isNotEmpty()) return stored
+        return transliterateNameToBn(en)
+    }
 }

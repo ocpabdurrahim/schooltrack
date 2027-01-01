@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import LanguageToggle from '../components/LanguageToggle';
-import { bi, fmtNum, subjectDisplayName, tr, trClassName, trExamName, useLang } from '../i18n';
+import { bi, fmtNum, schoolAddressFor, schoolNameFor, subjectDisplayName, tr, trClassName, trExamName, useLang } from '../i18n';
 import PublicCarousel from './PublicCarousel';
 import PublicCourses from './PublicCourses';
 import PublicSignupForm from './PublicSignupForm';
@@ -251,8 +251,11 @@ export default function PublicHome() {
     .sort((a, b) => (a.publishDate ?? '').localeCompare(b.publishDate ?? ''));
 
   const name = school?.schoolName || 'School noticeboard';
-  const address = school?.address ?? '';
-  const where = mapLink(place.mapUrl, address);
+  const displayName = school?.schoolName
+    ? schoolNameFor(school.schoolName, school.schoolNameBn, lang)
+    : name;
+  const address = schoolAddressFor(school?.address, school?.addressBn, lang);
+  const where = mapLink(place.mapUrl, school?.address ?? '');
   const showFigures = !!figures && hasFigures(figures);
   const nothingYet = !loading && !problem
     && !notices.length && !events.length && !routines.length && !awaited.length
@@ -368,7 +371,7 @@ export default function PublicHome() {
 
           <div className="pub-head">
             <div className="pub-head-text">
-              <h1>{lang === 'bn' && school?.schoolNameBn ? school.schoolNameBn : name}</h1>
+              <h1>{displayName}</h1>
               {/* lang="bn" so the browser picks a Bengali face and a screen
                   reader switches language, rather than reading Bangla as
                   though it were English. */}

@@ -225,7 +225,9 @@ export default function PublicResultPage() {
         <div className="card print-page">
           <SingleResultSheet
             schoolName={school?.schoolName}
+            schoolNameBn={school?.schoolNameBn}
             schoolAddress={school?.address}
+            schoolAddressBn={school?.addressBn}
             schoolEiin={school?.eiin}
             headTeacher={school?.headTeacher}
             sessionLabel={school?.sessionLabel}
@@ -233,6 +235,7 @@ export default function PublicResultPage() {
             examLabel={`${slip.examName} ${slip.examYear}`}
             student={{
               fullName: slip.fullName,
+              fullNameBn: slip.fullNameBn,
               rollNo: slip.rollNo,
               classLabel: `${slip.className}${slip.section ? ` - ${slip.section}` : ''}`,
               groupName: slip.groupName,

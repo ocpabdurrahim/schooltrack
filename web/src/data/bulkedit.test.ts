@@ -36,13 +36,13 @@ function rowWith(s: StudentDetail, key: string, value: string): string[] {
 describe('rowFor', () => {
   it('lays a record out in the grid\'s own column order', () => {
     const row = rowFor(student({
-      rollNo: 12, fullName: 'Ishrat Jahan', fatherName: 'Karim', motherName: 'Fatema',
+      rollNo: 12, fullName: 'Ishrat Jahan', fullNameBn: 'ইশরাত জাহান', fatherName: 'Karim', motherName: 'Fatema',
       mobileNo: '01711000000', dob: '2011-03-05', admissionDate: '2026-07-05', regNo: 'R-9', groupName: 'Science',
       religion: 'Islam', gender: 'F', bloodGroup: 'B+',
       privilege: 'Half fee', optionalSubjectId: 'AGRI', session: '2026',
     }));
     expect(row).toEqual([
-      '12', 'Ishrat Jahan', 'Karim', 'Fatema', '01711000000',
+      '12', 'Ishrat Jahan', 'ইশরাত জাহান', 'Karim', 'Fatema', '01711000000',
       '2011-03-05', '2026-07-05', 'R-9', 'Science', 'Islam', 'F', 'B+',
       'Half fee', 'Running', 'AGRI', '2026',
     ]);
@@ -53,7 +53,7 @@ describe('rowFor', () => {
     // and what the office would then dutifully save back.
     // Category and Status are exceptions: blank means General / Running.
     expect(rowFor(student()))
-      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', '', 'General', 'Running', '', '']);
+      .toEqual(['1', 'Hasan Ali', '', '', '', '', '', '', '', '', '', '', '', 'General', 'Running', '', '']);
   });
 
   it('gives one row per student, in the order handed to it', () => {
@@ -433,7 +433,7 @@ describe('shownColumns', () => {
     expect(got.map(({ column }) => column.key)).toEqual(['roll', 'mobile']);
     // `at` is where the value really sits, which is what pairs a drawn box
     // with the field it writes to.
-    expect(got.map(({ at }) => at)).toEqual([0, 4]);
+    expect(got.map(({ at }) => at)).toEqual([0, COLUMNS.findIndex((c) => c.key === 'mobile')]);
   });
 
   it('draws them all when nothing is picked, because an empty grid is nobody\'s wish', () => {

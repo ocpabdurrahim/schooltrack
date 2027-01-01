@@ -81,6 +81,7 @@ export type PublicSchool = {
    */
   schoolNameBn?: string;
   address: string;
+  addressBn?: string;
   /** The school's registration number, printed on the result sheet the way
    *  every other sheet in the app prints it. Public by the user's decision:
    *  it identifies the institution, not a child. */
@@ -394,6 +395,7 @@ export type PublicResult = {
   section: string;
   rollNo: number;
   fullName: string;
+  fullNameBn?: string;
   groupName?: string;
   partLabels?: string[];
   fullMarks?: number | null;
@@ -434,6 +436,7 @@ export function buildPublicResult(
     section: row.student.section ?? '',
     rollNo: Number(row.student.rollNo) || 0,
     fullName: row.student.fullName ?? '',
+    ...(row.student.fullNameBn?.trim() ? { fullNameBn: row.student.fullNameBn.trim() } : {}),
     ...(groupName ? { groupName } : {}),
     partLabels: prog.partLabels,
     fullMarks: fullTotal > 0 ? fullTotal : null,

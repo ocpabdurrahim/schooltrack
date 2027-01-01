@@ -45,6 +45,7 @@ data class StudentDetail(
     val admissionDate: String? = null,
     val newAdmission: Boolean? = null,
     val importedAbsentDays: Map<String, Int> = emptyMap(),
+    override val fullNameBn: String? = null,
 ) : SearchableStudent
 
 /**
@@ -126,6 +127,7 @@ class PeopleRepository(
                 key to num
             }
             .toMap(),
+        fullNameBn = d["fullNameBn"] as? String,
     )
 
     suspend fun getStudent(studentId: String): StudentDetail? {

@@ -45,7 +45,7 @@ import {
   typedFrom,
 } from '../data/markentry';
 import { cleanMark } from '../data/quickentry';
-import { bi, fmtMark, fmtNum, subjectDisplayName, tr, trPart, useLang } from '../i18n';
+import { bi, fmtMark, fmtNum, studentDisplayName, subjectDisplayName, tr, trPart, useLang } from '../i18n';
 import { blockInvalidMoveOnBlur, blockInvalidMoveOnKeyDown } from '../markinput';
 import { type StudentDetail, findStudents } from '../data/people';
 
@@ -799,7 +799,7 @@ export default function MarkEntry() {
               padding: '6px 0', borderBottom: '1px solid var(--line)',
             }}>
               <strong style={{ width: 34 }}>{fmtNum(s.rollNo, lang)}</strong>
-              <span style={{ flex: '2 1 180px' }}>{s.fullName}</span>
+              <span style={{ flex: '2 1 180px' }}>{studentDisplayName(s.fullName, lang)}</span>
 
               {comps.length === 0 ? (() => {
                 const fieldErr = e.absent || !subject ? null : markFieldError(subject.fullMarks, e.marks);

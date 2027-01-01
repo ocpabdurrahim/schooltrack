@@ -18,6 +18,8 @@ import type { StudentEnrollmentStatus } from './studentstatus';
 export type StudentDetail = {
   studentId: string;
   fullName: string;
+  /** Optional explicit Bangla spelling; auto-transliterated when blank. */
+  fullNameBn?: string;
   rollNo: number;
   regNo?: string;
   classId: string;

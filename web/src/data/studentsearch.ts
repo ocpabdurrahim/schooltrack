@@ -35,11 +35,13 @@ import { normalPrivilege } from './privileges';
 import { normalReligion } from './religions';
 import { normalStudentStatus } from './studentstatus';
 import type { Cell } from './xlsx';
+import { transliterateNameToBn } from '../i18n';
 
 /** A student, as far as searching and filtering are concerned. */
 export type SearchableStudent = {
   studentId: string;
   fullName?: string;
+  fullNameBn?: string | null;
   rollNo?: number | string | null;
   regNo?: string | null;
   groupName?: string | null;
@@ -133,8 +135,12 @@ function normBlood(raw: string | null | undefined): string {
 export function matchesStudent(s: SearchableStudent, needle: string): boolean {
   if (!needle) return true;
 
-  // the name, loosely
+  // the name, loosely (English, stored Bangla, or auto-transliterated Bangla)
   if ((s.fullName ?? '').toLowerCase().includes(needle)) return true;
+  if ((s.fullNameBn ?? '').toLowerCase().includes(needle)) return true;
+  if (/[\u0980-\u09FF]/.test(needle)) {
+    if (transliterateNameToBn(s.fullName).toLowerCase().includes(needle)) return true;
+  }
 
   // the identifiers, exactly
   return sameId(s.rollNo, needle)
@@ -266,6 +272,7 @@ export function studentExportRows(
   const header: Cell[] = [
     'Roll',
     'Name',
+    'Bangla Name',
     'Student ID',
     'Reg No',
     'Class',
@@ -300,6 +307,7 @@ export function studentExportRows(
     const row: Cell[] = [
       s.rollNo,
       s.fullName ?? '',
+      (s.fullNameBn ?? '').trim() || transliterateNameToBn(s.fullName),
       s.studentId,
       s.regNo ?? '',
       s.className,

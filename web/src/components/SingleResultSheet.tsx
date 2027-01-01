@@ -5,6 +5,9 @@ import type { PublicPaper, PublicResult, PublicSubject } from '../data/publicsit
 import {
   bi,
   fmtNum,
+  schoolAddressFor,
+  schoolNameFor,
+  studentDisplayName,
   subjectDisplayName,
   tr,
   trClassName,
@@ -16,7 +19,9 @@ import {
 
 export type SingleResultSheetProps = {
   schoolName?: string;
+  schoolNameBn?: string;
   schoolAddress?: string;
+  schoolAddressBn?: string;
   schoolEiin?: string;
   headTeacher?: string;
   sessionLabel?: string;
@@ -24,6 +29,7 @@ export type SingleResultSheetProps = {
   examLabel: string;
   student: {
     fullName: string;
+    fullNameBn?: string;
     rollNo: number | string;
     classLabel: string;
     groupName?: string;
@@ -93,7 +99,9 @@ function subjectTotalMark(s: PublicSubject | undefined): number | null {
  */
 export default function SingleResultSheet({
   schoolName,
+  schoolNameBn,
   schoolAddress,
+  schoolAddressBn,
   schoolEiin,
   headTeacher,
   sessionLabel,
@@ -129,7 +137,7 @@ export default function SingleResultSheet({
     : trClassName(student.classLabel, lang);
 
   const bioRows: [string, string | number | undefined, string, string | number | undefined][] = [
-    [tr('Name', lang), student.fullName, tr('Roll', lang), fmtNum(student.rollNo, lang)],
+    [tr('Name', lang), studentDisplayName(student, lang), tr('Roll', lang), fmtNum(student.rollNo, lang)],
     [
       tr('Class', lang),
       classLabelText,
@@ -219,11 +227,14 @@ export default function SingleResultSheet({
         textAlign: 'center', borderBottom: '1px solid #000', paddingBottom: 8,
       }}>
         <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.25 }}>
-          {schoolName || tr('School', lang)}
+          {schoolNameFor(schoolName, schoolNameBn, lang) || tr('School', lang)}
         </div>
-        {(schoolAddress || schoolEiin) && (
+        {(schoolAddress || schoolAddressBn || schoolEiin) && (
           <div style={{ fontSize: 12.5, marginTop: 2 }}>
-            {[schoolAddress, schoolEiin ? `EIIN: ${fmtNum(schoolEiin, lang)}` : ''].filter(Boolean).join(' · ')}
+            {[
+              schoolAddressFor(schoolAddress, schoolAddressBn, lang),
+              schoolEiin ? `EIIN: ${fmtNum(schoolEiin, lang)}` : '',
+            ].filter(Boolean).join(' · ')}
           </div>
         )}
         {sessionLabel && (

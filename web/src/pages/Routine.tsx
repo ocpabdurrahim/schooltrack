@@ -13,9 +13,11 @@ import {
   setPaper,
   sortRoutine,
 } from '../data/examops';
+import { schoolNameFor, useLang } from '../i18n';
 
 /** The exam timetable, and the rooms the seat plan will use. APEX p39 and p41. */
 export default function Routine() {
+  const lang = useLang();
   const [exams, setExams] = useState<Exam[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -180,7 +182,9 @@ export default function Routine() {
       <div className="card">
         <div className="print-sheet">
           <div style={{ textAlign: 'center', marginBottom: 14 }}>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{school?.instituteName ?? 'School'}</div>
+            <div style={{ fontSize: 18, fontWeight: 700 }}>
+              {schoolNameFor(school?.instituteName, school?.instituteNameBn, lang) || 'School'}
+            </div>
             <div style={{ fontWeight: 600 }}>
               EXAM ROUTINE{exam ? ` — ${exam.examName.toUpperCase()} ${exam.examYear}` : ''}
             </div>

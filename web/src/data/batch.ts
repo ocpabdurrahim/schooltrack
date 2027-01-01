@@ -33,6 +33,7 @@ export type StudentRow = {
   /** 1-based line in the pasted text, so a problem can be pointed at. */
   line: number;
   fullName: string;
+  fullNameBn: string;
   /** null until prepareStudentRows gives it the next free number. */
   rollNo: number | null;
   regNo: string;
@@ -61,6 +62,8 @@ const HEADERS: Record<string, Field> = {
   roll: 'rollNo', rollno: 'rollNo', rollnumber: 'rollNo',
   name: 'fullName', fullname: 'fullName', student: 'fullName',
   studentname: 'fullName', studentsname: 'fullName',
+  banglaname: 'fullNameBn', namebn: 'fullNameBn', fullnamebn: 'fullNameBn',
+  nameinbangla: 'fullNameBn', bangla: 'fullNameBn',
   father: 'fatherName', fathername: 'fatherName', fathersname: 'fatherName',
   mother: 'motherName', mothername: 'motherName', mothersname: 'motherName',
   mobile: 'mobileNo', mobileno: 'mobileNo', phone: 'mobileNo', phoneno: 'mobileNo',
@@ -184,6 +187,7 @@ function blankRow(line: number): StudentRow {
   return {
     line,
     fullName: '',
+    fullNameBn: '',
     rollNo: null,
     regNo: '',
     groupName: '',
