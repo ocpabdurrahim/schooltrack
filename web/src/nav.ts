@@ -90,19 +90,6 @@ const ALL: NavGroup[] = [
     ],
   },
   {
-    label: 'Archive',
-    items: [
-      { label: 'Students info', to: '/archive/students', needs: 'staff',
-        hint: 'rosters, rolls and status for one session only' },
-      { label: 'Results info', to: '/archive/results', needs: 'staff',
-        hint: 'tabulation, merit list and result sheets for that session' },
-      { label: 'Attendance info', to: '/archive/attendance', needs: 'staff',
-        hint: 'presence and absence for that session year' },
-      { label: 'Fee info', to: '/archive/fees', needs: 'money',
-        hint: 'collection, categories, dues and receipts for that session' },
-    ],
-  },
-  {
     label: 'Fees',
     items: [
       { label: 'Collect a fee', to: '/fees/collect', needs: 'feeCollect' },
@@ -146,6 +133,19 @@ const ALL: NavGroup[] = [
         hint: 'start next year, copy rates, move classes up' },
       { label: 'Backup', to: '/setup/backup', needs: 'admin',
         hint: 'the whole school as one Excel file' },
+    ],
+  },
+  {
+    label: 'Archive',
+    items: [
+      { label: 'Students info', to: '/archive/students', needs: 'staff',
+        hint: 'rosters, rolls and status for one session only' },
+      { label: 'Results info', to: '/archive/results', needs: 'staff',
+        hint: 'tabulation, merit list and result sheets for that session' },
+      { label: 'Attendance info', to: '/archive/attendance', needs: 'staff',
+        hint: 'presence and absence for that session year' },
+      { label: 'Fee info', to: '/archive/fees', needs: 'money',
+        hint: 'collection, categories, dues and receipts for that session' },
     ],
   },
 ];

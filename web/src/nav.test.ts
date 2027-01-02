@@ -14,7 +14,7 @@ const items = (access: Access, group: string) =>
 describe('who sees which menus', () => {
   it('gives an administrator everything', () => {
     expect(labels(staffAs('ADMIN')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Fees', 'Finance', 'Setup']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Fees', 'Finance', 'Setup', 'Archive']);
     expect(items(staffAs('ADMIN'), 'Archive'))
       .toEqual(['Students info', 'Results info', 'Attendance info', 'Fee info']);
   });
@@ -43,7 +43,7 @@ describe('who sees which menus', () => {
 
   it('gives the accounts user the money screens but not the records', () => {
     expect(labels(staffAs('ACCOUNTS')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Fees', 'Finance']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Fees', 'Finance', 'Archive']);
     expect(items(staffAs('ACCOUNTS'), 'Archive'))
       .toEqual(['Students info', 'Results info', 'Attendance info', 'Fee info']);
     expect(items(staffAs('ACCOUNTS'), 'Fees')).toEqual(['Collect a fee', 'Receipts', 'Dues', 'Category report', 'Student report']);
@@ -63,7 +63,7 @@ describe('who sees which menus', () => {
     // courseSignups rule allows. It still cannot edit the staff register,
     // change a class, touch a salary, or alter the courses themselves.
     expect(labels(staffAs('OFFICE')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Setup']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Setup', 'Archive']);
     expect(items(staffAs('OFFICE'), 'Archive'))
       .toEqual(['Students info', 'Results info', 'Attendance info']);
     expect(items(staffAs('OFFICE'), 'Students'))
@@ -87,7 +87,7 @@ describe('who sees which menus', () => {
 
   it('gives a class teacher add-student and fee collection menus without finance or setup', () => {
     expect(labels(staffAs('CLASS_TEACHER')))
-      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Archive', 'Fees']);
+      .toEqual(['Students', 'Attendance', 'Exams', 'Results', 'Fees', 'Archive']);
     expect(items(staffAs('CLASS_TEACHER'), 'Students'))
       .toEqual(['All students', 'Add a student', 'Add many students', 'Subjects', 'Class routine']);
     expect(items(staffAs('CLASS_TEACHER'), 'Fees'))
