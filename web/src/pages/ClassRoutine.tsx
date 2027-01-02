@@ -1,3 +1,4 @@
+import { isAdminRole } from '../data/roles';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -62,7 +63,7 @@ export default function ClassRoutine() {
   const lang = useLang();
   const { access } = useAuth();
   const [params] = useSearchParams();
-  const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
+  const isAdmin = access.kind === 'staff' && isAdminRole(access.role);
   const isStaff = access.kind === 'staff';
   const myEmail = access.kind === 'staff' ? access.email.trim().toLowerCase() : '';
 
@@ -146,7 +147,7 @@ export default function ClassRoutine() {
 
   const teachingMembers = useMemo(() => {
     const active = members.filter(
-      (m) => m.active && (m.role === 'TEACHER' || m.role === 'CLASS_TEACHER' || m.role === 'ADMIN'),
+      (m) => m.active && (m.role === 'TEACHER' || m.role === 'CLASS_TEACHER' || isAdminRole(m.role)),
     );
     return active.sort((a, b) => a.name.localeCompare(b.name));
   }, [members]);

@@ -1,3 +1,4 @@
+import { isAdminRole } from './roles';
 /**
  * Who may take which section's register.
  *
@@ -52,7 +53,7 @@ export function isClassTeacherOf(who: RegisterTaker, c: TaughtClass | undefined)
 export function canMarkAttendance(who: RegisterTaker, c: TaughtClass | undefined): boolean {
   if (who.kind !== 'staff') return false;
   const staff = who as { role: string; email: string };
-  if (staff.role === 'ADMIN') return true;
+  if (isAdminRole(staff.role)) return true;
   if (!isTeachingRole(staff.role)) return false;
   return isClassTeacherOf(who, c);
 }
@@ -64,7 +65,7 @@ export function registersFor<T extends TaughtClass>(
 ): T[] {
   if (who.kind !== 'staff') return [];
   const staff = who as { role: string };
-  if (staff.role === 'ADMIN') return [...classes];
+  if (isAdminRole(staff.role)) return [...classes];
   if (!isTeachingRole(staff.role)) return [];
   return classes.filter((c) => isClassTeacherOf(who, c));
 }
@@ -80,7 +81,7 @@ export function managedClassesFor<T extends TaughtClass>(
 ): T[] {
   if (who.kind !== 'staff') return [];
   const staff = who as { role: string; email: string };
-  if (staff.role === 'ADMIN' || staff.role === 'OFFICE') return [...classes];
+  if (isAdminRole(staff.role) || staff.role === 'OFFICE') return [...classes];
   if (staff.role === 'CLASS_TEACHER') return classes.filter((c) => same(staff.email, c.classTeacher));
   return [];
 }
@@ -93,7 +94,7 @@ export function canEditStudentInClass(
 ): boolean {
   if (who.kind !== 'staff') return false;
   const staff = who as { role: string; email: string };
-  if (staff.role === 'ADMIN' || staff.role === 'OFFICE') return true;
+  if (isAdminRole(staff.role) || staff.role === 'OFFICE') return true;
   if (staff.role !== 'CLASS_TEACHER' || !classId) return false;
   const cls = classes.find((c) => c.classId === classId);
   return Boolean(cls && same(staff.email, cls.classTeacher));
@@ -129,14 +130,14 @@ export function classTeacherName(
 export function canCollectFeeRole(who: RegisterTaker): boolean {
   if (who.kind !== 'staff') return false;
   const role = (who as { role: string }).role;
-  return role === 'ADMIN' || role === 'ACCOUNTS' || role === 'CLASS_TEACHER';
+  return isAdminRole(role) || role === 'ACCOUNTS' || role === 'CLASS_TEACHER';
 }
 
 /** Whether this role may view school-wide finance reports, expenses, and payroll. */
 export function canSeeFinanceRole(who: RegisterTaker): boolean {
   if (who.kind !== 'staff') return false;
   const role = (who as { role: string }).role;
-  return role === 'ADMIN' || role === 'ACCOUNTS';
+  return isAdminRole(role) || role === 'ACCOUNTS';
 }
 
 /** Sections this person may collect fees and view dues for. */
@@ -146,7 +147,7 @@ export function feeClassesFor<T extends TaughtClass>(
 ): T[] {
   if (who.kind !== 'staff') return [];
   const staff = who as { role: string; email: string };
-  if (staff.role === 'ADMIN' || staff.role === 'ACCOUNTS') return [...classes];
+  if (isAdminRole(staff.role) || staff.role === 'ACCOUNTS') return [...classes];
   if (staff.role === 'CLASS_TEACHER') return classes.filter((c) => same(staff.email, c.classTeacher));
   return [];
 }

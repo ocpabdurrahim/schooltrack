@@ -133,7 +133,7 @@ data class GuardianRow(
     val active: Boolean,
 )
 
-val ROLES = listOf("ADMIN", "CLASS_TEACHER", "TEACHER", "ACCOUNTS", "OFFICE")
+val ROLES = listOf("ADMIN", "HEAD_TEACHER", "CLASS_TEACHER", "TEACHER", "ACCOUNTS", "OFFICE")
 
 val STAFF_STATUS = listOf("ACTIVE", "ON_LEAVE", "LEFT")
 val STAFF_TYPES = listOf("TEACHING", "NON_TEACHING")

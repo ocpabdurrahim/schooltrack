@@ -66,6 +66,7 @@ import StudentsBatch from './pages/StudentsBatch';
 import StudentsBulk from './pages/StudentsBulk';
 import Signups from './pages/Signups';
 import Users from './pages/Users';
+import { isAdminRole } from './data/roles';
 
 export default function App() {
   const { access } = useAuth();
@@ -106,19 +107,19 @@ export default function App() {
     access.kind === 'staff' ? el : <Navigate to="/" replace />;
 
   const adminOnly = (el: JSX.Element) =>
-    access.kind === 'staff' && access.role === 'ADMIN' ? el : <Navigate to="/" replace />;
+    access.kind === 'staff' && isAdminRole(access.role) ? el : <Navigate to="/" replace />;
 
   // Student records are the office's work school-wide; a CLASS_TEACHER may
   // add and edit students of their own assigned class only (enforced both
   // here by section filter and in firestore.rules).
   const recordsOnly = (el: JSX.Element) =>
-    access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE')
+    access.kind === 'staff' && (isAdminRole(access.role) || access.role === 'OFFICE')
       ? el
       : <Navigate to="/" replace />;
 
   const classOrRecordsOnly = (el: JSX.Element) =>
     access.kind === 'staff'
-      && (access.role === 'ADMIN' || access.role === 'OFFICE' || access.role === 'CLASS_TEACHER')
+      && (isAdminRole(access.role) || access.role === 'OFFICE' || access.role === 'CLASS_TEACHER')
       ? el
       : <Navigate to="/" replace />;
 
@@ -126,13 +127,13 @@ export default function App() {
   // teacher cannot read a payment at all, so showing them the screen would
   // only produce a refusal.
   const moneyOnly = (el: JSX.Element) =>
-    access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'ACCOUNTS')
+    access.kind === 'staff' && (isAdminRole(access.role) || access.role === 'ACCOUNTS')
       ? el
       : <Navigate to="/" replace />;
 
   const feeCollectOnly = (el: JSX.Element) =>
     access.kind === 'staff'
-      && (access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER')
+      && (isAdminRole(access.role) || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER')
       ? el
       : <Navigate to="/" replace />;
 

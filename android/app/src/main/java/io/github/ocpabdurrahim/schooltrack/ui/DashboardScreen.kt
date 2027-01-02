@@ -119,6 +119,7 @@ fun HomeScreen(
     onOpenRegister: () -> Unit,
     onOpenScan: () -> Unit,
     onOpenStudents: () -> Unit,
+    onOpenGrade: (String) -> Unit = {},
     onOpenChildren: () -> Unit,
     onOpen: (Screen) -> Unit,
     onOpenStudent: (String) -> Unit,
@@ -442,6 +443,7 @@ fun HomeScreen(
                 breakdown = breakdown,
                 loading = loading && breakdown == null,
                 onOpenStudents = onOpenStudents,
+                onOpenGrade = onOpenGrade,
             )
 
             trend?.let { TrendCard(it, today) }
@@ -876,6 +878,7 @@ private fun StudentDetailsCard(
     breakdown: StudentBreakdown?,
     loading: Boolean,
     onOpenStudents: () -> Unit,
+    onOpenGrade: (String) -> Unit = {},
 ) {
     val lang by AppI18n.lang.collectAsState()
     if (loading) {
@@ -952,7 +955,7 @@ private fun StudentDetailsCard(
                         .clip(cardShape)
                         .background(Color.White)
                         .border(BorderStroke(1.dp, Line), cardShape)
-                        .clickable(onClick = onOpenStudents)
+                        .clickable { onOpenGrade(cls.className) }
                         .padding(14.dp),
                 ) {
                     Row(

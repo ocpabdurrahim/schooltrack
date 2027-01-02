@@ -3,11 +3,12 @@ import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SCHOOL_ID, auth, db } from './firebase';
 
-export type Role = 'ADMIN' | 'TEACHER' | 'CLASS_TEACHER' | 'ACCOUNTS' | 'OFFICE';
+export type Role = 'ADMIN' | 'HEAD_TEACHER' | 'TEACHER' | 'CLASS_TEACHER' | 'ACCOUNTS' | 'OFFICE';
 
 export function roleLabel(role: string): string {
   switch (role) {
     case 'ADMIN': return 'Administrator';
+    case 'HEAD_TEACHER': return 'Head Teacher';
     case 'CLASS_TEACHER': return 'Class Teacher';
     case 'TEACHER': return 'Teacher';
     case 'ACCOUNTS': return 'Accounts';

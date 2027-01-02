@@ -1,4 +1,5 @@
 import type { Access } from './auth';
+import { isAdminRole } from './data/roles';
 
 /**
  * What the navigation contains.
@@ -184,16 +185,16 @@ export function allows(access: Access, needs: Need): boolean {
   if (access.kind !== 'staff') return false;
   switch (needs) {
     case 'staff': return true;
-    case 'admin': return access.role === 'ADMIN';
+    case 'admin': return isAdminRole(access.role);
     // a teacher cannot read a payment at all, so the screen would only refuse
-    case 'money': return access.role === 'ADMIN' || access.role === 'ACCOUNTS';
+    case 'money': return isAdminRole(access.role) || access.role === 'ACCOUNTS';
     case 'feeCollect':
-      return access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER';
+      return isAdminRole(access.role) || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER';
     // student records are the office's work school-wide; a class teacher
     // may add and edit students of their own assigned class
-    case 'records': return access.role === 'ADMIN' || access.role === 'OFFICE';
+    case 'records': return isAdminRole(access.role) || access.role === 'OFFICE';
     case 'classOrRecords':
-      return access.role === 'ADMIN' || access.role === 'OFFICE' || access.role === 'CLASS_TEACHER';
+      return isAdminRole(access.role) || access.role === 'OFFICE' || access.role === 'CLASS_TEACHER';
   }
 }
 

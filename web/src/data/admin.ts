@@ -813,7 +813,7 @@ export async function saveMyMemberName(email: string, name: string): Promise<voi
 export type MemberRow = {
   email: string;
   name: string;
-  role: 'ADMIN' | 'TEACHER' | 'CLASS_TEACHER' | 'ACCOUNTS' | 'OFFICE';
+  role: 'ADMIN' | 'HEAD_TEACHER' | 'TEACHER' | 'CLASS_TEACHER' | 'ACCOUNTS' | 'OFFICE';
   active: boolean;
   /** The papers a TEACHER or CLASS_TEACHER may enter marks for: `classId|subjectId`
    *  keys, read by the Firestore rule off this same document. */

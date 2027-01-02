@@ -137,7 +137,7 @@ fun ClassRoutineScreen(
 
     val selectableTeachers = remember(members, routine.slots) {
         val byEmail = linkedMapOf<String, String>()
-        members.filter { it.active && (it.role == "TEACHER" || it.role == "CLASS_TEACHER" || it.role == "ADMIN") }
+        members.filter { it.active && (it.role == "TEACHER" || it.role == "CLASS_TEACHER" || (it.role == "ADMIN" || it.role == "HEAD_TEACHER")) }
             .sortedBy { it.name }
             .forEach { byEmail[it.email.lowercase()] = it.name }
         for (s in routine.slots) {

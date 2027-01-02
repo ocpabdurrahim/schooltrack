@@ -95,6 +95,7 @@ fun StudentsScreen(
     canSeeMoney: Boolean = false,
     access: Access? = null,
     archiveSession: String? = null,
+    initialGrade: String = "",
     headerContent: (@Composable () -> Unit)? = null,
     people: PeopleRepository = remember { PeopleRepository() },
     attendance: AttendanceRepository = remember { AttendanceRepository() },
@@ -109,6 +110,9 @@ fun StudentsScreen(
     var schoolSettings by remember { mutableStateOf<SchoolSettings?>(null) }
     var subjects by remember { mutableStateOf<List<Subject>>(emptyList()) }
     var selected by remember { mutableStateOf<SchoolClass?>(null) }
+    // Arriving from a dashboard class card: that grade across all sections.
+    // Picking a section clears it.
+    var grade by remember(initialGrade) { mutableStateOf(initialGrade) }
     var expanded by remember { mutableStateOf(false) }
     var filters by remember { mutableStateOf(StudentFilters()) }
     var showFilters by remember { mutableStateOf(false) }
@@ -143,7 +147,7 @@ fun StudentsScreen(
             val loaded = attendance.listClasses()
             classes = loaded
             if (isClassTeacherOnly && access != null) {
-                selected = access.managedClassesFor(loaded) { it.classTeacher }.firstOrNull()
+                if (initialGrade.isBlank()) selected = access.managedClassesFor(loaded) { it.classTeacher }.firstOrNull()
             }
         } catch (_: Exception) {
             problem = AppI18n.bi("Could not read the class list.", "শ্রেণির তালিকা পড়া যায়নি।", lang)
@@ -206,7 +210,12 @@ fun StudentsScreen(
     }
 
     val options = remember(allRows) { filterOptionsFor(allRows) }
-    val rows = remember(allRows, filters) { filterStudents(allRows, filters) }
+    val rows = remember(allRows, filters, grade) {
+        filterStudents(
+            if (grade.isBlank()) allRows else allRows.filter { it.className == grade },
+            filters,
+        )
+    }
     val filterCount = activeFilterCount(filters)
     val narrowed = filterCount > 0 || filters.text.isNotBlank()
     val subjectNames = remember(subjects, lang) {
@@ -341,13 +350,13 @@ fun StudentsScreen(
                 if (!isClassTeacherOnly || managedClasses.size > 1) {
                     DropdownMenuItem(
                         text = { Text(allSectionsLabel) },
-                        onClick = { selected = null; expanded = false },
+                        onClick = { selected = null; grade = ""; expanded = false },
                     )
                 }
                 managedClasses.forEach { c ->
                     DropdownMenuItem(
                         text = { Text(classLabelFor(c.displayName, lang)) },
-                        onClick = { selected = c; expanded = false },
+                        onClick = { selected = c; grade = ""; expanded = false },
                     )
                 }
             }
@@ -357,6 +366,13 @@ fun StudentsScreen(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (grade.isNotBlank()) {
+                FilterChip(
+                    selected = true,
+                    onClick = { grade = "" },
+                    label = { Text("${AppI18n.trClassName(grade, lang)} ✕") },
+                )
+            }
             FilterChip(
                 selected = !thisYear,
                 onClick = { thisYear = false },

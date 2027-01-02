@@ -1,3 +1,4 @@
+import { isAdminRole } from '../data/roles';
 import { Fragment, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -176,7 +177,7 @@ function groupShort(groupName: Parameters<typeof shortGroup>[0], lang: Lang): st
 export default function Results({ archiveSession }: { archiveSession?: string } = {}) {
   const lang = useLang();
   const { access } = useAuth();
-  const admin = access.kind === 'staff' && access.role === 'ADMIN';
+  const admin = access.kind === 'staff' && isAdminRole(access.role);
 
   const [view, setView] = useState<View>('tabulation');
   const [exams, setExams] = useState<Exam[]>([]);

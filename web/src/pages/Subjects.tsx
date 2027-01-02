@@ -1,3 +1,4 @@
+import { isAdminRole } from '../data/roles';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -42,7 +43,7 @@ const blankForm = {
 export default function Subjects() {
   const { access } = useAuth();
   const lang = useLang();
-  const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
+  const isAdmin = access.kind === 'staff' && isAdminRole(access.role);
   const trClassDisplay = (raw: string) => (raw.includes(' - ')
     ? raw.split(' - ').map((p, i) => (i === 0 ? trClassName(p, lang) : tr(p, lang))).join(' - ')
     : trClassName(raw, lang));

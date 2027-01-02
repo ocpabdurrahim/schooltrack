@@ -63,6 +63,10 @@ sealed interface Access {
 // here and was deliberately removed rather than left to be reached for.
 
 val Access.isAdmin: Boolean
+    get() = this is Access.Staff && (role == "ADMIN" || role == "HEAD_TEACHER")
+
+/** Removing a user stays with ADMIN; HEAD_TEACHER is admin otherwise. */
+val Access.isFullAdmin: Boolean
     get() = this is Access.Staff && role == "ADMIN"
 
 val Access.isClassTeacherRole: Boolean
@@ -70,6 +74,7 @@ val Access.isClassTeacherRole: Boolean
 
 fun roleLabel(role: String): String = when (role) {
     "ADMIN" -> "Administrator"
+    "HEAD_TEACHER" -> "Head Teacher"
     "CLASS_TEACHER" -> "Class Teacher"
     "TEACHER" -> "Teacher"
     "ACCOUNTS" -> "Accounts"
@@ -81,18 +86,18 @@ fun roleLabel(role: String): String = when (role) {
  *  allow ADMIN and OFFICE to write them school-wide, while CLASS_TEACHER may
  *  add and edit students in their assigned class only. */
 val Access.canEditStudents: Boolean
-    get() = this is Access.Staff && (role == "ADMIN" || role == "OFFICE")
+    get() = this is Access.Staff && (role == "ADMIN" || role == "HEAD_TEACHER" || role == "OFFICE")
 
 val Access.canAddOrEditStudents: Boolean
-    get() = this is Access.Staff && (role == "ADMIN" || role == "OFFICE" || role == "CLASS_TEACHER")
+    get() = this is Access.Staff && (role == "ADMIN" || role == "HEAD_TEACHER" || role == "OFFICE" || role == "CLASS_TEACHER")
 
 /** Fee collection and class-level dues/receipts: ADMIN, ACCOUNTS, and CLASS_TEACHER. */
 val Access.canCollectFees: Boolean
-    get() = this is Access.Staff && (role == "ADMIN" || role == "ACCOUNTS" || role == "CLASS_TEACHER")
+    get() = this is Access.Staff && (role == "ADMIN" || role == "HEAD_TEACHER" || role == "ACCOUNTS" || role == "CLASS_TEACHER")
 
 /** School-wide financial reports, expenses, and cash snapshots: ADMIN and ACCOUNTS only. */
 val Access.canSeeFinance: Boolean
-    get() = this is Access.Staff && (role == "ADMIN" || role == "ACCOUNTS")
+    get() = this is Access.Staff && (role == "ADMIN" || role == "HEAD_TEACHER" || role == "ACCOUNTS")
 
 /** Minimal Task -> coroutine bridge, so no extra dependency is needed for it. */
 suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { cont ->

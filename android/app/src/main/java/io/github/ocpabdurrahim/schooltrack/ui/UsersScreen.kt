@@ -57,6 +57,11 @@ private fun roleTextFor(role: String, lang: AppLang): String = when (role) {
         "অ্যাডমিন — অনুমতিসহ সবকিছুর সম্পূর্ণ নিয়ন্ত্রণ",
         lang,
     )
+    "HEAD_TEACHER" -> AppI18n.bi(
+        "Head Teacher — administrator, but cannot remove any user",
+        "প্রধান শিক্ষক — অ্যাডমিন, কিন্তু কোনো ব্যবহারকারীকে সরাতে পারবেন না",
+        lang,
+    )
     "CLASS_TEACHER" -> AppI18n.bi(
         "Class Teacher — attendance, papers, students & fee collection of their assigned class only",
         "শ্রেণি শিক্ষক — কেবল নির্ধারিত শ্রেণির উপস্থিতি, নম্বর, শিক্ষার্থী ও ফি আদায়",
@@ -115,6 +120,8 @@ private fun trRemoveMemberReason(raw: String, lang: AppLang): String {
 @Composable
 fun UsersScreen(
     onBack: () -> Unit,
+    // HEAD_TEACHER reaches this screen but may not remove any user.
+    canRemoveUsers: Boolean = true,
     admin: AdminRepository = remember { AdminRepository() },
     access: AccessRepository = remember { AccessRepository() },
     people: PeopleRepository = remember { PeopleRepository() },
@@ -628,7 +635,7 @@ fun UsersScreen(
                                     .padding(top = 4.dp)
                                     .clickable(enabled = !busy) { resetFor(row.email) },
                             )
-                            Text(
+                            if (canRemoveUsers) Text(
                                 AppI18n.bi("remove", "মুছুন", lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Bad,
@@ -939,7 +946,7 @@ fun UsersScreen(
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(AppI18n.bi("edit", "সম্পাদনা", lang), color = MaterialTheme.colorScheme.primary)
-                            Text(
+                            if (canRemoveUsers) Text(
                                 AppI18n.bi("remove", "মুছুন", lang),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Bad,

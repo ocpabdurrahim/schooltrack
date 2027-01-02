@@ -1,3 +1,4 @@
+import { isAdminRole } from '../data/roles';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -203,7 +204,7 @@ export default function Receipt() {
   }
   const unpaid = isPaymentUnpaid(p);
   const canDeleteReceipt = access.kind === 'staff' && (
-    access.role === 'ADMIN' ||
+    isAdminRole(access.role) ||
     access.role === 'ACCOUNTS' ||
     (unpaid && access.role === 'CLASS_TEACHER')
   );

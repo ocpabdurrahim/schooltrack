@@ -50,7 +50,7 @@ fun Access.isClassTeacherOf(classTeacher: String?): Boolean {
  */
 fun Access.canMarkRegister(classTeacher: String?): Boolean {
     val staff = this as? Access.Staff ?: return false
-    if (staff.role == "ADMIN") return true
+    if ((staff.role == "ADMIN" || staff.role == "HEAD_TEACHER")) return true
     if (!isTeachingRole(staff.role)) return false
     return isClassTeacherOf(classTeacher)
 }
@@ -58,7 +58,7 @@ fun Access.canMarkRegister(classTeacher: String?): Boolean {
 /** The sections worth offering this person a register for. */
 fun <T> Access.registersFor(classes: List<T>, classTeacherOf: (T) -> String?): List<T> {
     val staff = this as? Access.Staff ?: return emptyList()
-    if (staff.role == "ADMIN") return classes
+    if ((staff.role == "ADMIN" || staff.role == "HEAD_TEACHER")) return classes
     if (!isTeachingRole(staff.role)) return emptyList()
     return classes.filter { isClassTeacherOf(classTeacherOf(it)) }
 }
@@ -70,14 +70,14 @@ fun <T> Access.registersFor(classes: List<T>, classTeacherOf: (T) -> String?): L
  */
 fun <T> Access.managedClassesFor(classes: List<T>, classTeacherOf: (T) -> String?): List<T> {
     val staff = this as? Access.Staff ?: return emptyList()
-    if (staff.role == "ADMIN" || staff.role == "OFFICE") return classes
+    if ((staff.role == "ADMIN" || staff.role == "HEAD_TEACHER") || staff.role == "OFFICE") return classes
     if (staff.role == "CLASS_TEACHER") return classes.filter { same(staff.email, classTeacherOf(it)) }
     return emptyList()
 }
 
 fun <T> Access.feeClassesFor(classes: List<T>, classTeacherOf: (T) -> String?): List<T> {
     val staff = this as? Access.Staff ?: return emptyList()
-    if (staff.role == "ADMIN" || staff.role == "ACCOUNTS") return classes
+    if ((staff.role == "ADMIN" || staff.role == "HEAD_TEACHER") || staff.role == "ACCOUNTS") return classes
     if (staff.role == "CLASS_TEACHER") return classes.filter { same(staff.email, classTeacherOf(it)) }
     return emptyList()
 }
@@ -104,7 +104,7 @@ fun studentMatchesSession(studentSession: String?, activeSession: String): Boole
 /** Whether this person may add or edit a student in a section with [classTeacher]. */
 fun Access.canEditStudentInClass(classId: String?, classTeacher: String?): Boolean {
     val staff = this as? Access.Staff ?: return false
-    if (staff.role == "ADMIN" || staff.role == "OFFICE") return true
+    if ((staff.role == "ADMIN" || staff.role == "HEAD_TEACHER") || staff.role == "OFFICE") return true
     if (staff.role != "CLASS_TEACHER" || classId.isNullOrBlank()) return false
     return same(staff.email, classTeacher)
 }

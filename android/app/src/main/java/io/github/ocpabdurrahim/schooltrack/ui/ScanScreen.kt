@@ -85,7 +85,7 @@ fun ScanScreen(
     var scope0 by remember { mutableStateOf("") }
 
     LaunchedEffect(access) {
-        if (access is Access.Staff && access.role == "ADMIN") {
+        if (access is Access.Staff && (access.role == "ADMIN" || access.role == "HEAD_TEACHER")) {
             allowed = null
             scope0 = "whole school"
             return@LaunchedEffect

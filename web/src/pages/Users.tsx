@@ -30,6 +30,7 @@ import { createStaffAccount, sendResetLink } from '../data/staffaccounts';
 
 const ROLES: Record<MemberRow['role'], string> = {
   ADMIN: 'Administrator — everything, including these permissions',
+  HEAD_TEACHER: 'Head Teacher — administrator, but cannot remove any user',
   CLASS_TEACHER: 'Class Teacher — attendance, papers, students & fee collection of their assigned class only',
   TEACHER: 'Teacher — attendance, student lookup, and marks for their own papers',
   ACCOUNTS: 'Accounts — fees and expenses',
@@ -49,6 +50,7 @@ export default function Users() {
 
   const roleLabels: Record<MemberRow['role'], string> = {
     ADMIN: bi(ROLES.ADMIN, 'অ্যাডমিন — এই অনুমতিগুলোসহ বিদ্যালয়ের সব কিছু', lang),
+    HEAD_TEACHER: bi(ROLES.HEAD_TEACHER, 'প্রধান শিক্ষক — অ্যাডমিন, কিন্তু কোনো ব্যবহারকারীকে সরাতে পারবেন না', lang),
     CLASS_TEACHER: bi(ROLES.CLASS_TEACHER, 'শ্রেণি শিক্ষক — কেবল নির্ধারিত শ্রেণির উপস্থিতি, নম্বর, শিক্ষার্থী ও ফি আদায়', lang),
     TEACHER: bi(ROLES.TEACHER, 'শিক্ষক — উপস্থিতি, শিক্ষার্থী দেখা এবং নিজের নির্ধারিত বিষয়ের নম্বর এন্ট্রি', lang),
     ACCOUNTS: bi(ROLES.ACCOUNTS, 'হিসাবরক্ষক — ফি আদায় ও আয়-ব্যয়', lang),
@@ -623,8 +625,10 @@ export default function Users() {
                 </button>
                 <button className="link" style={{ marginLeft: 10 }} disabled={busy}
                         onClick={() => resetFor(row.email)}>{bi('reset link', 'রিসেট লিংক', lang)}</button>
-                <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
-                        onClick={() => removeStaffAccess(row)}>{tr('remove', lang)}</button>
+                {access.kind === 'staff' && access.role === 'ADMIN' && (
+                  <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
+                          onClick={() => removeStaffAccess(row)}>{tr('remove', lang)}</button>
+                )}
               </span>
             </div>
           );
@@ -811,8 +815,10 @@ export default function Users() {
                 {bi(`${row.studentIds.length} linked`, `${fmtNum(row.studentIds.length, lang)} জন যুক্ত`, lang)}
               </span>
               <button className="link" onClick={() => editGuardian(row)}>{tr('edit', lang)}</button>
-              <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
-                      onClick={() => removeParentAccess(row)}>{tr('remove', lang)}</button>
+              {access.kind === 'staff' && access.role === 'ADMIN' && (
+                <button className="link" style={{ marginLeft: 10, color: 'var(--bad)' }} disabled={busy}
+                        onClick={() => removeParentAccess(row)}>{tr('remove', lang)}</button>
+              )}
             </span>
           </div>
         ))}

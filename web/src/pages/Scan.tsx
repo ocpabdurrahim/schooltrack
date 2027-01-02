@@ -1,3 +1,4 @@
+import { isAdminRole } from '../data/roles';
 ﻿import { Html5Qrcode } from 'html5-qrcode';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -54,7 +55,7 @@ export default function Scan() {
         setClasses(c);
         // A class teacher opens on their own section. An admin keeps the gate.
         const mine = registersFor(access, c);
-        if (access.kind === 'staff' && access.role !== 'ADMIN' && mine.length) {
+        if (access.kind === 'staff' && !isAdminRole(access.role) && mine.length) {
           setClassId(mine[0].classId);
         }
       })
@@ -73,7 +74,7 @@ export default function Scan() {
    * would only produce refusals card after card.
    */
   const myClasses = registersFor(access, classes);
-  const mayUseGate = access.kind === 'staff' && access.role === 'ADMIN';
+  const mayUseGate = access.kind === 'staff' && isAdminRole(access.role);
   const chosen = classes.find((c) => c.classId === classId);
   const canMark = classId === ''
     ? mayUseGate

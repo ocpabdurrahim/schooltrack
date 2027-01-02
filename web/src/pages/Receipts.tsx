@@ -5,6 +5,7 @@ import { formatClassLabel, listClasses, todayInDhaka } from '../data/attendance'
 import { feeClassesFor } from '../data/classteacher';
 import { type Payment, breakdown, deletePayment, isPaymentUnpaid, paymentsBetween, receiptBilledTotal } from '../data/fees';
 import { bi, fmtMoney, fmtNum, studentDisplayName, tr, trClassName, trFeeHead, useLang } from '../i18n';
+import { isAdminRole } from '../data/roles';
 
 /**
  * Receipts and the day's collection on one page: the same question asked two
@@ -15,7 +16,7 @@ export default function Receipts({ archiveSession }: { archiveSession?: string }
   const { access } = useAuth();
   const isClassTeacher = access.kind === 'staff' && access.role === 'CLASS_TEACHER';
   const canDeleteUnpaid = access.kind === 'staff'
-    && (access.role === 'ADMIN' || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER');
+    && (isAdminRole(access.role) || access.role === 'ACCOUNTS' || access.role === 'CLASS_TEACHER');
   const myEmail = access.kind === 'staff' ? access.email.trim().toLowerCase() : '';
   const [from, setFrom] = useState(() => (archiveSession ? `${archiveSession}-01-01` : todayInDhaka()));
   const [to, setTo] = useState(() => (archiveSession ? `${archiveSession}-12-31` : todayInDhaka()));

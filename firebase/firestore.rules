@@ -80,11 +80,26 @@ service cloud.firestore {
     }
 
     function isStaff(s) {
-      return hasRole(s, ['ADMIN', 'TEACHER', 'CLASS_TEACHER', 'ACCOUNTS', 'OFFICE']);
+      return hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'TEACHER', 'CLASS_TEACHER', 'ACCOUNTS', 'OFFICE']);
     }
 
+    // HEAD_TEACHER is an administrator except for removing users: member and
+    // guardian removal (and granting ADMIN) stay with isFullAdmin below.
     function isAdmin(s) {
+      return hasRole(s, ['ADMIN', 'HEAD_TEACHER']);
+    }
+
+    function isFullAdmin(s) {
       return hasRole(s, ['ADMIN']);
+    }
+
+    // A head teacher may grant and edit access, but may not remove a user
+    // (active false / deleted true), may not grant ADMIN, and may not edit
+    // an existing ADMIN row -- each of those would undo the one limit.
+    function headTeacherMayWriteMember() {
+      return request.resource.data.get('active', true) == true &&
+             request.resource.data.get('deleted', false) == false &&
+             request.resource.data.get('role', '') != 'ADMIN';
     }
 
     // A teacher is given PAPERS, not the whole exam. The list lives on the
@@ -288,9 +303,12 @@ service cloud.firestore {
         // staff can see who else has access; only ADMIN may grant it,
         // except signed-in staff may update their own display name.
         allow read: if isStaff(s) || isAppAdmin();
-        allow create: if (isAdmin(s) || isAppAdmin()) && stamped();
+        allow create: if stamped() && (isFullAdmin(s) || isAppAdmin() ||
+          (isAdmin(s) && headTeacherMayWriteMember()));
         allow update: if stamped() && (
-          isAdmin(s) ||
+          isFullAdmin(s) ||
+          (isAdmin(s) && headTeacherMayWriteMember() &&
+           resource.data.get('role', '') != 'ADMIN') ||
           isAppAdmin() ||
           (isStaff(s) &&
            email == myEmail() &&
@@ -340,7 +358,12 @@ service cloud.firestore {
         // a guardian may read their OWN doc and nothing else in here, so they
         // can see which children they are linked to -- but never edit it
         allow read: if isAdmin(s) || isAppAdmin() || (signedIn() && email == myEmail());
-        allow create, update: if (isAdmin(s) || isAppAdmin()) && stamped();
+        allow create: if stamped() && (isFullAdmin(s) || isAppAdmin() ||
+          (isAdmin(s) && request.resource.data.get('active', true) == true &&
+           request.resource.data.get('deleted', false) == false));
+        allow update: if stamped() && (isFullAdmin(s) || isAppAdmin() ||
+          (isAdmin(s) && request.resource.data.get('active', true) == true &&
+           request.resource.data.get('deleted', false) == false));
         allow delete: if clearing(s);
       }
 

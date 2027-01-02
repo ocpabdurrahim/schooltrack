@@ -6,6 +6,7 @@ import { activeItem, menuFor, shouldCollapse } from '../nav';
 import SoundSwitch from './SoundSwitch';
 import LanguageToggle from './LanguageToggle';
 import { schoolNameFor, toBanglaDigits, tr, useLang } from '../i18n';
+import { isAdminRole } from '../data/roles';
 
 /**
  * The bar across the top.
@@ -184,13 +185,13 @@ export default function Nav() {
   if (access.kind === 'loading' || access.kind === 'signedOut') return null;
 
   return (
-    <nav className={`nav${tight ? ' tight' : ''}`} aria-label={tr('Main', lang)} ref={bar}>
+    <nav className={`nav${tight ? ' tight' : ''}`} aria-label="Main" ref={bar}>
       <Link className="nav-brand" to="/"
             aria-label={`${displaySchool} home`}>
         <i aria-hidden="true" />{displaySchool}
       </Link>
       {sessionLabel && (
-        access.kind === 'staff' && access.role === 'ADMIN' ? (
+        access.kind === 'staff' && isAdminRole(access.role) ? (
           <Link
             className="nav-session"
             to="/setup/new-session"

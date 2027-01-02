@@ -465,7 +465,7 @@ fun ReceiptScreen(
 
     val staff = access as? Access.Staff
     val canDeleteReceipt: (Boolean) -> Boolean = { isUnpaid ->
-        staff == null || staff.role == "ADMIN" || staff.role == "ACCOUNTS" ||
+        staff == null || (staff.role == "ADMIN" || staff.role == "HEAD_TEACHER") || staff.role == "ACCOUNTS" ||
             (isUnpaid && staff.role == "CLASS_TEACHER")
     }
 

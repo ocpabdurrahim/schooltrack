@@ -25,6 +25,7 @@ import { type Exam, listExams, listSubjects, resultsForStudent } from '../data/e
 import { type IssuedDocument, documentsFor, typeLabel } from '../data/documents';
 import { type Tabulation, gpaText } from '../data/grading';
 import { bi, fmtNum, studentDisplayName, subjectDisplayName, transliterateNameToBn, tr, trClassName, trExamName, useLang } from '../i18n';
+import { isAdminRole } from '../data/roles';
 
 const EXPLAIN_PRIVILEGE_BN: Record<string, string> = {
   General: 'কোনো ছাড় নেই — পূর্ণ হার',
@@ -154,7 +155,7 @@ export default function Student() {
 
   const privilege = normalPrivilege(student.privilege);
   const enrollmentStatus = normalStudentStatus(student);
-  const canMoveAny = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'OFFICE');
+  const canMoveAny = access.kind === 'staff' && (isAdminRole(access.role) || access.role === 'OFFICE');
   const canEdit = canMoveAny || canEditStudentInClass(access, student.classId, schoolClasses);
 
   async function openDemote() {

@@ -37,6 +37,7 @@ import io.github.ocpabdurrahim.schooltrack.data.canCollectFees
 import io.github.ocpabdurrahim.schooltrack.data.canEditStudents
 import io.github.ocpabdurrahim.schooltrack.data.canSeeFinance
 import io.github.ocpabdurrahim.schooltrack.data.isAdmin
+import io.github.ocpabdurrahim.schooltrack.data.isFullAdmin
 import kotlinx.coroutines.launch
 
 enum class Screen {
@@ -83,6 +84,7 @@ fun SchoolTrackApp(
     fun home() { history.clear(); history.add(Screen.Home) }
     var openStudent by remember { mutableStateOf("") }
     var routineClassId by remember { mutableStateOf("") }
+    var studentsGrade by remember { mutableStateOf("") }
     var editStudent by remember { mutableStateOf("") }
     var openReceipt by remember { mutableStateOf("") }
     var openExam by remember { mutableStateOf("") }
@@ -198,6 +200,7 @@ fun SchoolTrackApp(
                     onBack = { back() },
                     canSeeMoney = current.canCollectFees,
                     access = current,
+                    initialGrade = studentsGrade,
                 )
 
                 screen == Screen.Children && current is Access.Guardian -> ChildrenScreen(
@@ -480,7 +483,7 @@ fun SchoolTrackApp(
                     )
 
                 screen == Screen.Users && current.isAdmin ->
-                    UsersScreen(onBack = { back() })
+                    UsersScreen(onBack = { back() }, canRemoveUsers = current.isFullAdmin)
 
                 screen == Screen.Courses && current.isAdmin ->
                     CoursesScreen(onBack = { back() })
@@ -494,13 +497,15 @@ fun SchoolTrackApp(
                     access = current,
                     onOpenRegister = { go(Screen.Register) },
                     onOpenScan = { go(Screen.Scan) },
-                    onOpenStudents = { go(Screen.Students) },
+                    onOpenStudents = { studentsGrade = ""; go(Screen.Students) },
+                    onOpenGrade = { grade -> studentsGrade = grade; go(Screen.Students) },
                     onOpenChildren = { go(Screen.Children) },
                     onOpen = { target ->
                         // "Add a student" in the menu is always a NEW one: without
                         // this it would reopen whoever was edited last.
                         if (target == Screen.StudentEdit) editStudent = ""
                         if (target == Screen.ClassRoutine) routineClassId = ""
+                        if (target == Screen.Students) studentsGrade = ""
                         go(target)
                     },
                     // the dashboard opens a child straight from its card

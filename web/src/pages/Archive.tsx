@@ -22,6 +22,7 @@ import Results from './Results';
 import StudentFeeReport from './StudentFeeReport';
 import Students from './Students';
 import { bi, fmtNum, tr, useLang } from '../i18n';
+import { isAdminRole } from '../data/roles';
 
 export type ArchiveTab = 'students' | 'results' | 'attendance' | 'fees';
 type ResultsSubView = 'sheets' | 'progress';
@@ -36,7 +37,7 @@ type FeesSubView = 'student-report' | 'category-report' | 'receipts' | 'dues';
 export default function Archive({ initialTab = 'students' }: { initialTab?: ArchiveTab }) {
   const lang = useLang();
   const { access } = useAuth();
-  const maySeeMoney = access.kind === 'staff' && (access.role === 'ADMIN' || access.role === 'ACCOUNTS');
+  const maySeeMoney = access.kind === 'staff' && (isAdminRole(access.role) || access.role === 'ACCOUNTS');
 
   const [tab, setTab] = useState<ArchiveTab>(
     initialTab === 'fees' && !maySeeMoney ? 'students' : initialTab,

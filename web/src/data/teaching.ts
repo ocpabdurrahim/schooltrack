@@ -1,3 +1,4 @@
+import { isAdminRole } from './roles';
 /**
  * Who may enter which paper's marks.
  *
@@ -51,7 +52,7 @@ export type MarkWriter =
 export function canEnterMarks(who: MarkWriter, classId: string, subjectId: string): boolean {
   if (who.kind !== 'staff') return false;
   const staff = who as { role: string; teaches?: readonly string[] };
-  if (staff.role === 'ADMIN') return true;
+  if (isAdminRole(staff.role)) return true;
   if (staff.role !== 'TEACHER' && staff.role !== 'CLASS_TEACHER') return false;
   return teachesPaper(staff.teaches, classId, subjectId);
 }

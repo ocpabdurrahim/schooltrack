@@ -14,6 +14,7 @@ import {
   type SignupStatus,
 } from '../data/publiccourses';
 import { bi, fmtNum, tr, trDay, useLang, type Lang } from '../i18n';
+import { isAdminRole } from '../data/roles';
 
 /**
  * People who asked for a place, from the public page.
@@ -68,7 +69,7 @@ const RANK: Record<SignupStatus, number> = {
 export default function Signups() {
   const lang = useLang();
   const { access } = useAuth();
-  const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
+  const isAdmin = access.kind === 'staff' && isAdminRole(access.role);
 
   const [rows, setRows] = useState<Signup[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);

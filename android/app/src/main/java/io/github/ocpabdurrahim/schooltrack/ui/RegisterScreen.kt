@@ -69,7 +69,7 @@ fun RegisterScreen(
     var confirmReset by remember { mutableStateOf(false) }
     var resetting by remember { mutableStateOf(false) }
     var resetNote by remember { mutableStateOf("") }
-    val isAdmin = (access as? Access.Staff)?.role == "ADMIN"
+    val isAdmin = (access as? Access.Staff)?.let { it.role == "ADMIN" || it.role == "HEAD_TEACHER" } == true
     /** Only to put a name to the class teacher. Staff may read the roster. */
     var staff by remember { mutableStateOf<List<MemberRow>>(emptyList()) }
 

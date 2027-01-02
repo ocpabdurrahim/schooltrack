@@ -11,11 +11,12 @@ import {
   saveExpenseHead,
 } from '../data/expenses';
 import { bi, fmtMoney, fmtNum, tr, useLang } from '../i18n';
+import { isAdminRole } from '../data/roles';
 
 export default function Expenses() {
   const lang = useLang();
   const { access } = useAuth();
-  const admin = access.kind === 'staff' && access.role === 'ADMIN';
+  const admin = access.kind === 'staff' && isAdminRole(access.role);
   const today = todayInDhaka();
 
   const [heads, setHeads] = useState<ExpenseHead[]>([]);

@@ -8,6 +8,7 @@ import {
 import { type MemberRow, listMembers } from '../data/admin';
 import { canMarkAttendance, classTeacherName, registersFor } from '../data/classteacher';
 import { bi, fmtNum, studentDisplayName, tr, trClassName, useLang } from '../i18n';
+import { isAdminRole } from '../data/roles';
 
 export default function Attendance() {
   const lang = useLang();
@@ -30,7 +31,7 @@ export default function Attendance() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetNote, setResetNote] = useState('');
-  const isAdmin = access.kind === 'staff' && access.role === 'ADMIN';
+  const isAdmin = access.kind === 'staff' && isAdminRole(access.role);
 
   useEffect(() => {
     listClasses()
