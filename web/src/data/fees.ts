@@ -329,6 +329,8 @@ export async function saveStructure(r: Omit<StructureRow, 'id'>) {
 export type Collectable = {
   head: FeeHead;
   periodLabel: string;
+  /** Session the charge belongs to; lets one collection span two years. */
+  sessionYear?: string;
   /**
    * What THIS student is charged for this period: the card rate, less
    * whatever their privilege waives. The receipt line snapshots this figure,
@@ -551,6 +553,7 @@ export async function collectablesFor(
     out.push({
       head,
       periodLabel,
+      sessionYear,
       grossAmount: charge,
       ...(units !== 1 ? { unitRate: chargePerUnit } : {}),
       waived,
@@ -580,7 +583,7 @@ export async function collectablesFor(
         const pl = key.slice(head.feeHeadId.length + 1);
         if (!pl.endsWith(`-${sessionYear}`) || billedMonths.has(pl)) continue;
         if (!taken.paid && !taken.discount) continue;
-        out.push({ head, periodLabel: pl, grossAmount: 0, waived: 0, ...taken });
+        out.push({ head, periodLabel: pl, sessionYear, grossAmount: 0, waived: 0, ...taken });
       }
     } else if (head.frequency === 'ONE_TIME') {
       if (isHeadChargedToStudent(head, student)) {
@@ -589,7 +592,7 @@ export async function collectablesFor(
         const pl = sessionPeriod(sessionYear);
         const taken = already(head.feeHeadId, pl);
         if (taken.paid > 0 || taken.discount > 0) {
-          out.push({ head, periodLabel: pl, grossAmount: 0, waived: 0, ...taken });
+          out.push({ head, periodLabel: pl, sessionYear, grossAmount: 0, waived: 0, ...taken });
         }
       }
     } else if (head.frequency === 'EXAM') {
@@ -617,7 +620,7 @@ export async function collectablesFor(
         if (!key.startsWith(`${head.feeHeadId}|`)) continue;
         const pl = key.slice(head.feeHeadId.length + 1);
         if (usedPeriods.has(pl) || (!taken.paid && !taken.discount)) continue;
-        out.push({ head, periodLabel: pl, grossAmount: 0, waived: 0, ...taken });
+        out.push({ head, periodLabel: pl, sessionYear, grossAmount: 0, waived: 0, ...taken });
       }
     }
   }

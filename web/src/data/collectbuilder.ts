@@ -9,6 +9,9 @@ import {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export type FeeHeadGroup = {
+  /** sessionYear + feeHeadId: the same head in two years is two rows. */
+  key: string;
+  sessionYear: string;
   head: FeeHead;
   periods: Collectable[];
   unpaid: Collectable[];
@@ -72,9 +75,10 @@ export function qtyUnitLabel(freq: Frequency): string {
 export function groupCollectables(rows: readonly Collectable[]): FeeHeadGroup[] {
   const byHead = new Map<string, Collectable[]>();
   for (const c of rows) {
-    const list = byHead.get(c.head.feeHeadId);
+    const key = `${c.sessionYear ?? ''}|${c.head.feeHeadId}`;
+    const list = byHead.get(key);
     if (list) list.push(c);
-    else byHead.set(c.head.feeHeadId, [c]);
+    else byHead.set(key, [c]);
   }
 
   const out: FeeHeadGroup[] = [];
@@ -104,6 +108,8 @@ export function groupCollectables(rows: readonly Collectable[]): FeeHeadGroup[] 
           : remainingQty;
 
     out.push({
+      key: `${periods[0].sessionYear ?? ''}|${head.feeHeadId}`,
+      sessionYear: periods[0].sessionYear ?? '',
       head,
       periods,
       unpaid,
@@ -125,7 +131,7 @@ export function groupCollectables(rows: readonly Collectable[]): FeeHeadGroup[] 
 export function initialBuilderRows(groups: readonly FeeHeadGroup[]): Record<string, BuilderRowState> {
   return Object.fromEntries(
     groups.map((g) => [
-      g.head.feeHeadId,
+      g.key,
       {
         checked: !g.isFullyPaid,
         unitRate: g.baseRate.toFixed(2),
@@ -290,7 +296,7 @@ export function expandGroupToLines(
     lines.push({
       feeHeadId: group.head.feeHeadId,
       headName: group.head.headName,
-      sessionYear,
+      sessionYear: group.sessionYear || sessionYear,
       periodLabel: c.periodLabel,
       grossAmount: rateOverridden ? round2(rate) : c.unitRate ? round2(grossShare) : c.grossAmount,
       discountAmount: disc,

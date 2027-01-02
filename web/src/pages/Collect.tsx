@@ -25,6 +25,7 @@ import {
   collectablesFor,
   currentYear,
   listFeeHeads,
+  outstanding,
 } from '../data/fees';
 import { type StudentDetail, findStudents } from '../data/people';
 import { effectivePrivilege, explainPrivilege } from '../data/privileges';
@@ -71,6 +72,7 @@ export default function Collect() {
   const [rows, setRows] = useState<Record<string, BuilderRowState>>({});
   const [customItems, setCustomItems] = useState<CustomFeeItem[]>([]);
   const [hidePaid, setHidePaid] = useState(true);
+  const [includePrevDues, setIncludePrevDues] = useState(true);
 
   // Payment details
   const [immediatePayment, setImmediatePayment] = useState(true);
@@ -302,8 +304,15 @@ export default function Collect() {
     let live = true;
     setBusy(true);
     setProblem('');
-    collectablesFor(student, year)
-      .then((cs) => {
+    const prevYear = String(Number(year) - 1);
+    Promise.all([
+      collectablesFor(student, year),
+      includePrevDues
+        ? collectablesFor(student, prevYear).then((cs) => cs.filter((c) => outstanding(c) > 0))
+        : Promise.resolve([] as Collectable[]),
+    ])
+      .then(([current, prevDues]) => {
+        const cs = [...prevDues, ...current];
         if (!live) return;
         setCollectables(cs);
         setRows(initialBuilderRows(groupCollectables(cs)));
@@ -319,7 +328,7 @@ export default function Collect() {
       })
       .finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
-  }, [student, year]);
+  }, [student, year, includePrevDues]);
 
   const groups = useMemo(() => groupCollectables(collectables), [collectables]);
   const summary = useMemo(() => annualSummaryFor(groups), [groups]);
@@ -330,21 +339,21 @@ export default function Collect() {
 
   const allVisibleChecked =
     (selectableGroups.length > 0 || customItems.length > 0) &&
-    selectableGroups.every((g) => rows[g.head.feeHeadId]?.checked) &&
+    selectableGroups.every((g) => rows[g.key]?.checked) &&
     customItems.every((c) => c.checked);
 
   function toggleAllVisible(on: boolean) {
     setRows((prev) => {
       const next = { ...prev };
       for (const g of selectableGroups) {
-        const cur = next[g.head.feeHeadId] ?? {
+        const cur = next[g.key] ?? {
           checked: false,
           unitRate: g.baseRate.toFixed(2),
           qty: String(g.defaultQty),
           discount: '0',
         };
         const curQty = Number(cur.qty) || 0;
-        next[g.head.feeHeadId] = {
+        next[g.key] = {
           ...cur,
           checked: on,
           qty: on && curQty <= 0 ? String(g.defaultQty || 1) : cur.qty,
@@ -360,7 +369,7 @@ export default function Collect() {
       const next = { ...prev };
       for (const g of groups) {
         if (g.isFullyPaid) continue;
-        next[g.head.feeHeadId] = {
+        next[g.key] = {
           checked: true,
           unitRate: g.baseRate.toFixed(2),
           qty: String(g.remainingQty),
@@ -413,7 +422,7 @@ export default function Collect() {
   const lines: PaymentLine[] = useMemo(() => {
     const out: PaymentLine[] = [];
     for (const g of groups) {
-      out.push(...expandGroupToLines(g, rows[g.head.feeHeadId], year));
+      out.push(...expandGroupToLines(g, rows[g.key], year));
     }
     for (const item of customItems) {
       const head = heads.find((h) => h.feeHeadId === item.feeHeadId);
@@ -726,6 +735,18 @@ export default function Collect() {
                   lang,
                 )}
               </span>
+              <label className="collect-switch">
+                <input
+                  type="checkbox"
+                  checked={includePrevDues}
+                  onChange={(e) => setIncludePrevDues(e.target.checked)}
+                />
+                <span>{bi(
+                  `Include ${Number(year) - 1} dues`,
+                  `${fmtNum(Number(year) - 1, lang)} সালের বকেয়া অন্তর্ভুক্ত করুন`,
+                  lang,
+                )}</span>
+              </label>
               {paidGroupsCount > 0 && (
                 <label className="collect-switch">
                   <input
@@ -812,7 +833,7 @@ export default function Collect() {
                 )}
 
                 {student && !busy && visibleGroups.map((g) => {
-                  const row = rows[g.head.feeHeadId] ?? {
+                  const row = rows[g.key] ?? {
                     checked: false,
                     unitRate: g.baseRate.toFixed(2),
                     qty: String(g.defaultQty),
@@ -834,7 +855,7 @@ export default function Collect() {
                   const qtyNum = Number(row.qty) || 0;
 
                   return (
-                    <tr key={g.head.feeHeadId} className={g.isFullyPaid ? 'is-paid' : undefined}>
+                    <tr key={g.key} className={g.isFullyPaid ? 'is-paid' : undefined}>
                       <td style={{ textAlign: 'center' }}>
                         <input
                           type="checkbox"
@@ -843,7 +864,7 @@ export default function Collect() {
                           title={g.isFullyPaid
                             ? bi('Already fully paid for this session', 'এই শিক্ষাবর্ষের জন্য সম্পূর্ণ পরিশোধিত', lang)
                             : bi(`Include ${g.head.headName}`, `${trFeeHead(g.head.headName, lang)} অন্তর্ভুক্ত করুন`, lang)}
-                          onChange={(e) => updateRow(g.head.feeHeadId, {
+                          onChange={(e) => updateRow(g.key, {
                             checked: e.target.checked,
                             qty: e.target.checked && qtyNum <= 0 ? String(g.defaultQty || 1) : row.qty,
                           })}
@@ -852,6 +873,11 @@ export default function Collect() {
                       <td>
                         <div className="collect-item-meta">
                           <span className="collect-item-title">{trFeeHead(g.head.headName, lang)}</span>
+                          {g.sessionYear && g.sessionYear !== year && (
+                            <span className="collect-badge">
+                              {bi(`${g.sessionYear} due`, `${fmtNum(g.sessionYear, lang)} সালের বকেয়া`, lang)}
+                            </span>
+                          )}
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                             {g.isFullyPaid ? (
                               <span className="collect-badge accent">
@@ -896,7 +922,7 @@ export default function Collect() {
                           style={{ textAlign: 'right' }}
                           disabled={g.isFullyPaid}
                           value={row.unitRate}
-                          onChange={(e) => updateRow(g.head.feeHeadId, { unitRate: e.target.value })}
+                          onChange={(e) => updateRow(g.key, { unitRate: e.target.value })}
                         />
                       </td>
                       <td>
@@ -916,7 +942,7 @@ export default function Collect() {
                               const clamped = raw !== '' && Number.isFinite(n) && n > g.remainingQty
                                 ? String(g.remainingQty)
                                 : raw;
-                              updateRow(g.head.feeHeadId, {
+                              updateRow(g.key, {
                                 qty: clamped,
                                 checked: Number(clamped) > 0,
                               });
@@ -933,7 +959,7 @@ export default function Collect() {
                                 key={pr.label}
                                 type="button"
                                 className={`collect-preset ${pr.primary ? 'primary' : ''}`}
-                                onClick={() => updateRow(g.head.feeHeadId, {
+                                onClick={() => updateRow(g.key, {
                                   checked: true,
                                   qty: String(pr.qty),
                                 })}
@@ -953,7 +979,7 @@ export default function Collect() {
                           style={{ textAlign: 'right' }}
                           disabled={g.isFullyPaid || !row.checked}
                           value={row.discount}
-                          onChange={(e) => updateRow(g.head.feeHeadId, { discount: e.target.value })}
+                          onChange={(e) => updateRow(g.key, { discount: e.target.value })}
                         />
                       </td>
                       <td style={{ textAlign: 'right', fontWeight: 700, color: 'var(--ink)' }}>

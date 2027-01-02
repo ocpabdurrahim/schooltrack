@@ -11,6 +11,9 @@ private fun fmtNum(n: Double): String =
     if (n == n.toLong().toDouble()) n.toLong().toString() else n.toString()
 
 data class FeeHeadGroup(
+    /** sessionYear + feeHeadId: the same head in two years is two rows. */
+    val key: String,
+    val sessionYear: String,
     val head: FeeHead,
     val periods: List<Collectable>,
     val unpaid: List<Collectable>,
@@ -78,7 +81,7 @@ fun qtyUnitLabel(freq: Frequency): String = when (freq) {
 fun groupCollectables(rows: List<Collectable>): List<FeeHeadGroup> {
     val byHead = linkedMapOf<String, MutableList<Collectable>>()
     for (c in rows) {
-        byHead.getOrPut(c.head.feeHeadId) { mutableListOf() }.add(c)
+        byHead.getOrPut(c.sessionYear + "|" + c.head.feeHeadId) { mutableListOf() }.add(c)
     }
 
     val out = mutableListOf<FeeHeadGroup>()
@@ -107,6 +110,8 @@ fun groupCollectables(rows: List<Collectable>): List<FeeHeadGroup> {
         }
 
         out += FeeHeadGroup(
+            key = periods[0].sessionYear + "|" + head.feeHeadId,
+            sessionYear = periods[0].sessionYear,
             head = head,
             periods = periods,
             unpaid = unpaid,
@@ -127,7 +132,7 @@ fun groupCollectables(rows: List<Collectable>): List<FeeHeadGroup> {
 
 fun initialBuilderRows(groups: List<FeeHeadGroup>): Map<String, BuilderRowState> =
     groups.associate { g ->
-        g.head.feeHeadId to BuilderRowState(
+        g.key to BuilderRowState(
             checked = !g.isFullyPaid,
             unitRate = String.format(java.util.Locale.US, "%.2f", g.baseRate),
             qty = fmtNum(g.defaultQty),
@@ -280,7 +285,7 @@ fun expandGroupToLines(
         lines += PaymentLine(
             feeHeadId = group.head.feeHeadId,
             headName = group.head.headName,
-            sessionYear = sessionYear,
+            sessionYear = group.sessionYear.ifEmpty { sessionYear },
             periodLabel = c.periodLabel,
             grossAmount = when {
                 rateOverridden -> round2(rate)

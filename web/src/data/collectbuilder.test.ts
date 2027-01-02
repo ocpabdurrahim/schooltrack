@@ -132,14 +132,25 @@ describe('collectbuilder', () => {
   it('keeps initial state unchecked for fully paid heads and checked at defaultQty for unpaid', () => {
     const groups = groupCollectables(sampleRows);
     const init = initialBuilderRows(groups);
-    expect(init.TUITION.checked).toBe(true);
-    expect(init.TUITION.qty).toBe('1');
-    expect(init.SESSION.checked).toBe(false);
-    expect(init.SESSION.qty).toBe('0');
-    expect(init.EXAM.checked).toBe(true);
-    expect(init.EXAM.qty).toBe('1');
+    expect(init['|TUITION'].checked).toBe(true);
+    expect(init['|TUITION'].qty).toBe('1');
+    expect(init['|SESSION'].checked).toBe(false);
+    expect(init['|SESSION'].qty).toBe('0');
+    expect(init['|EXAM'].checked).toBe(true);
+    expect(init['|EXAM'].qty).toBe('1');
     expect(selectedPeriodSummary(groups[2], 1)).toBe('HALF_YEARLY-2026');
     expect(selectedPeriodSummary(groups[2], 2)).toBe('HALF_YEARLY-2026, ANNUAL_EXAM-2026');
+  });
+
+  it('keeps the same head in two sessions as separate groups with their own year', () => {
+    const rows: Collectable[] = [
+      { ...col(TUITION, 'DEC-2026', 500), sessionYear: '2026' },
+      { ...col(TUITION, 'JAN-2027', 600), sessionYear: '2027' },
+    ];
+    const groups = groupCollectables(rows);
+    expect(groups.map((g) => g.key)).toEqual(['2026|TUITION', '2027|TUITION']);
+    const lines = expandGroupToLines(groups[0], { checked: true, unitRate: '500', qty: '1', discount: '0' }, '2027');
+    expect(lines[0].sessionYear).toBe('2026');
   });
 
   it('calculates row subtotals and builds custom fee lines', () => {

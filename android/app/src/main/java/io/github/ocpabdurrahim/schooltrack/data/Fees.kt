@@ -96,6 +96,8 @@ data class Collectable(
     val paid: Double,        // money already taken
     val discount: Double,    // discount already allowed
     val unitRate: Double? = null,
+    /** Session the charge belongs to; lets one collection span two years. */
+    val sessionYear: String = "",
 ) {
     /**
      * A DISCOUNT SETTLES ITS SHARE: 500 billed, 100 allowed and 400 taken
@@ -516,6 +518,7 @@ class FeesRepository(
                 paid = paid,
                 discount = discount,
                 unitRate = if (units != 1) chargePerUnit else null,
+                sessionYear = sessionYear,
             )
         }
 
@@ -542,7 +545,7 @@ class FeesRepository(
                         if (!pl.endsWith("-$sessionYear") || pl in billedMonths) continue
                         val (paid, discount) = taken
                         if (paid == 0.0 && discount == 0.0) continue
-                        out += Collectable(head, pl, 0.0, 0.0, paid, discount)
+                        out += Collectable(head, pl, 0.0, 0.0, paid, discount, sessionYear = sessionYear)
                     }
                 }
                 Frequency.ONE_TIME -> {
@@ -552,7 +555,7 @@ class FeesRepository(
                     } else {
                         val (paid, discount) = settled[head.feeHeadId + "|" + pl] ?: (0.0 to 0.0)
                         if (paid > 0.0 || discount > 0.0) {
-                            out += Collectable(head, pl, 0.0, 0.0, paid, discount)
+                            out += Collectable(head, pl, 0.0, 0.0, paid, discount, sessionYear = sessionYear)
                         }
                     }
                 }
@@ -580,7 +583,7 @@ class FeesRepository(
                         val pl = k.substring(head.feeHeadId.length + 1)
                         val (paid, discount) = taken
                         if (pl in usedPeriods || (paid == 0.0 && discount == 0.0)) continue
-                        out += Collectable(head, pl, 0.0, 0.0, paid, discount)
+                        out += Collectable(head, pl, 0.0, 0.0, paid, discount, sessionYear = sessionYear)
                     }
                 }
             }

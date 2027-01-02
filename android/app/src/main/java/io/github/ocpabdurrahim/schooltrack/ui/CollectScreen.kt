@@ -233,6 +233,7 @@ fun CollectScreen(
     var rows by remember { mutableStateOf<Map<String, BuilderRowState>>(emptyMap()) }
     var customItems by remember { mutableStateOf<List<CustomFeeItem>>(emptyList()) }
     var hidePaid by remember { mutableStateOf(true) }
+    var includePrevDues by remember { mutableStateOf(true) }
 
     // Payment mode & receipt fields
     var immediatePayment by remember { mutableStateOf(true) }
@@ -389,7 +390,7 @@ fun CollectScreen(
     }
 
     // Load collectables whenever student or session changes
-    LaunchedEffect(student, year) {
+    LaunchedEffect(student, year, includePrevDues) {
         val s = student
         if (s == null) {
             collectables = emptyList()
@@ -399,7 +400,13 @@ fun CollectScreen(
         busy = true
         problem = ""
         try {
-            val cs = fees.collectablesFor(s, year)
+            val prevYear = ((year.toIntOrNull() ?: 0) - 1).toString()
+            val prevDues = if (includePrevDues) {
+                fees.collectablesFor(s, prevYear).filter { it.outstanding > 0.0 }
+            } else {
+                emptyList()
+            }
+            val cs = prevDues + fees.collectablesFor(s, year)
             collectables = cs
             rows = initialBuilderRows(groupCollectables(cs))
         } catch (_: Exception) {
@@ -416,20 +423,20 @@ fun CollectScreen(
     val selectableGroups = visibleGroups.filter { !it.isFullyPaid }
 
     val allVisibleChecked = (selectableGroups.isNotEmpty() || customItems.isNotEmpty()) &&
-        selectableGroups.all { rows[it.head.feeHeadId]?.checked == true } &&
+        selectableGroups.all { rows[it.key]?.checked == true } &&
         customItems.all { it.checked }
 
     fun toggleAllVisible(on: Boolean) {
         val next = rows.toMutableMap()
         for (g in selectableGroups) {
-            val cur = next[g.head.feeHeadId] ?: BuilderRowState(
+            val cur = next[g.key] ?: BuilderRowState(
                 checked = false,
                 unitRate = String.format(Locale.US, "%.2f", g.baseRate),
                 qty = fmtPlain(g.defaultQty),
                 discount = "0",
             )
             val curQty = cur.qty.toDoubleOrNull() ?: 0.0
-            next[g.head.feeHeadId] = cur.copy(
+            next[g.key] = cur.copy(
                 checked = on,
                 qty = if (on && curQty <= 0.0) fmtPlain(if (g.defaultQty > 0.0) g.defaultQty else 1.0) else cur.qty,
             )
@@ -442,7 +449,7 @@ fun CollectScreen(
         val next = rows.toMutableMap()
         for (g in groups) {
             if (g.isFullyPaid) continue
-            next[g.head.feeHeadId] = BuilderRowState(
+            next[g.key] = BuilderRowState(
                 checked = true,
                 unitRate = String.format(Locale.US, "%.2f", g.baseRate),
                 qty = fmtPlain(g.remainingQty),
@@ -474,7 +481,7 @@ fun CollectScreen(
     val lines = remember(groups, rows, customItems, heads, year) {
         buildList<PaymentLine> {
             for (g in groups) {
-                addAll(expandGroupToLines(g, rows[g.head.feeHeadId], year))
+                addAll(expandGroupToLines(g, rows[g.key], year))
             }
             for (item in customItems) {
                 val h = heads.firstOrNull { it.feeHeadId == item.feeHeadId }
@@ -826,6 +833,20 @@ fun CollectScreen(
                                 Text(AppI18n.bi("Select all", "সব নির্বাচন", lang), style = MaterialTheme.typography.bodySmall)
                             }
                         }
+                        Row(
+                            Modifier.clickable { includePrevDues = !includePrevDues },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = includePrevDues, onCheckedChange = { includePrevDues = it })
+                            Text(
+                                AppI18n.bi(
+                                    "Include ${(year.toIntOrNull() ?: 0) - 1} dues",
+                                    "${AppI18n.fmtNum(((year.toIntOrNull() ?: 0) - 1).toString(), lang)} সালের বকেয়া অন্তর্ভুক্ত করুন",
+                                    lang,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         if (paidGroupsCount > 0) {
                             Row(
                                 Modifier.clickable { hidePaid = !hidePaid },
@@ -890,14 +911,15 @@ fun CollectScreen(
                         visibleGroups.forEach { g ->
                             GroupFeeRowCard(
                                 group = g,
-                                state = rows[g.head.feeHeadId] ?: BuilderRowState(
+                                state = rows[g.key] ?: BuilderRowState(
                                     checked = false,
                                     unitRate = String.format(Locale.US, "%.2f", g.baseRate),
                                     qty = fmtPlain(g.defaultQty),
                                     discount = "0",
                                 ),
                                 lang = lang,
-                                onUpdate = { transform -> updateRow(g.head.feeHeadId, transform) },
+                                selectedYear = year,
+                                onUpdate = { transform -> updateRow(g.key, transform) },
                             )
                         }
                     }
@@ -1153,6 +1175,7 @@ private fun GroupFeeRowCard(
     group: FeeHeadGroup,
     state: BuilderRowState,
     lang: AppLang,
+    selectedYear: String,
     onUpdate: ((BuilderRowState) -> BuilderRowState) -> Unit,
 ) {
     val qtyNum = state.qty.toDoubleOrNull() ?: 0.0
@@ -1203,6 +1226,16 @@ private fun GroupFeeRowCard(
                         Frequency.ONE_TIME -> LineSoft to Muted
                     }
                     StatusBadge(trFreqBadge(group.head.frequency, lang), freqColors)
+                    if (group.sessionYear.isNotEmpty() && group.sessionYear != selectedYear) {
+                        StatusBadge(
+                            AppI18n.bi(
+                                "${group.sessionYear} due",
+                                "${AppI18n.fmtNum(group.sessionYear, lang)} সালের বকেয়া",
+                                lang,
+                            ),
+                            BadSoft to Bad,
+                        )
+                    }
                     if (group.isFullyPaid) {
                         StatusBadge(
                             AppI18n.bi(
