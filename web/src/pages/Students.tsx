@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth';
 import {
   type SchoolClass,
@@ -75,6 +75,10 @@ export default function Students({ archiveSession }: { archiveSession?: string }
     || (isClassTeacherOnly && myManagedClasses.length > 0);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [classId, setClassId] = useState('');
+  // Arriving from a dashboard class card: ?grade=Class 9 shows that grade
+  // across all its sections. Picking a section clears it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const grade = searchParams.get('grade') ?? '';
   const [filters, setFilters] = useState<StudentFilters>(EMPTY_FILTERS);
   const [includeLeft, setIncludeLeft] = useState(false);
   const [since, setSince] = useState<'month' | 'year'>('month');
@@ -218,7 +222,10 @@ export default function Students({ archiveSession }: { archiveSession?: string }
   }, [classId, includeLeft, isClassTeacherOnly, classesLoaded, classes, activeSession, archiveSession, maySeeMoney]);
 
   const options = useMemo(() => filterOptionsFor(allRows), [allRows]);
-  const rows = useMemo(() => filterStudents(allRows, filters), [allRows, filters]);
+  const rows = useMemo(
+    () => filterStudents(grade ? allRows.filter((s) => s.className === grade) : allRows, filters),
+    [allRows, filters, grade],
+  );
   const filterCount = activeFilterCount(filters);
   const narrowed = filterCount > 0 || filters.text.trim() !== '';
 
@@ -286,10 +293,11 @@ export default function Students({ archiveSession }: { archiveSession?: string }
   const withSelected = (values: string[], selected: string) =>
     selected && selected !== UNSET && !values.includes(selected) ? [...values, selected] : values;
 
-  const headingCount = narrowed && !busy
+  const gradeRows = grade ? allRows.filter((s) => s.className === grade) : allRows;
+  const headingCount = (narrowed || grade) && !busy
     ? bi(
-        `${rows.length} of ${allRows.length} student${allRows.length === 1 ? '' : 's'}`,
-        `${fmtNum(allRows.length, lang)} জনের মধ্যে ${fmtNum(rows.length, lang)} জন শিক্ষার্থী`,
+        `${rows.length} of ${gradeRows.length} student${gradeRows.length === 1 ? '' : 's'}`,
+        `${fmtNum(gradeRows.length, lang)} জনের মধ্যে ${fmtNum(rows.length, lang)} জন শিক্ষার্থী`,
         lang,
       )
     : bi(
@@ -328,6 +336,16 @@ export default function Students({ archiveSession }: { archiveSession?: string }
           {archiveSession ? bi(`Session ${archiveSession} · `, `শিক্ষাবর্ষ ${fmtNum(archiveSession, lang)} · `, lang) : ''}
           {busy ? tr('Searching…', lang) : headingCount}
         </h2>
+        {grade ? (
+          <p style={{ marginTop: 0 }}>
+            <span className="pill">
+              {trClassName(grade, lang)}{' '}
+              <button type="button" aria-label={bi('Show all classes', 'সকল শ্রেণি দেখুন', lang)}
+                      onClick={() => setSearchParams({}, { replace: true })}
+                      style={{ border: 'none', background: 'none', cursor: 'pointer', padding: 0 }}>✕</button>
+            </span>
+          </p>
+        ) : null}
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <div style={{ flex: '2 1 240px' }}>
@@ -337,7 +355,7 @@ export default function Students({ archiveSession }: { archiveSession?: string }
           </div>
           <div style={{ flex: '1 1 180px' }}>
             <label htmlFor="cls">{tr('Section', lang)}</label>
-            <select id="cls" value={classId} onChange={(e) => setClassId(e.target.value)}>
+            <select id="cls" value={classId} onChange={(e) => { setClassId(e.target.value); if (grade) setSearchParams({}, { replace: true }); }}>
               {(!isClassTeacherOnly || visibleClasses.length > 1) && (
                 <option value="">
                   {isClassTeacherOnly

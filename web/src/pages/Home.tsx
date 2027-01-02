@@ -564,7 +564,7 @@ function StudentDetailsPanel({
 
       <div className="dash-class-grid">
         {breakdown.classes.map((cls) => (
-          <Link className="stat dash-class-card" key={cls.className} to="/students">
+          <Link className="stat dash-class-card" key={cls.className} to={`/students?grade=${encodeURIComponent(cls.className)}`}>
             <div className="dash-class-head">
               <span className="dash-class-name">{trClassName(cls.className, lang)}</span>
               <span className="dash-class-total">{fmtNum(cls.counts.total, lang)}</span>
