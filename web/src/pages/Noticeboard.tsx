@@ -17,17 +17,14 @@ import {
 import { type Exam, listExams } from '../data/exams';
 import { getRoutine } from '../data/examops';
 import {
-  type Notice,
   type PublicExam,
   type PublicSchool,
   type SchoolEvent,
   classesOnShow,
   publishDueText,
   deleteEvent,
-  deleteNotice,
   getPublicSchool,
   listEvents,
-  listNotices,
   listPublicExams,
   listPublicStaff,
   savePublicStaffList,
@@ -46,7 +43,6 @@ import {
   type PublicPlace,
   type Slide,
   saveEvent,
-  saveNotice,
   syncExamResultsToPublic,
   withdrawExamResults,
 } from '../data/publicsite';
@@ -64,10 +60,6 @@ import { bi, fmtNum, studentDisplayName, tr, trClassName, trExamName, useLang } 
  * ADMIN only, matching the rules.
  */
 
-const blankNotice = (): Notice => ({
-  noticeId: '', title: '', body: '', titleBn: '', bodyBn: '', date: new Date().toISOString().slice(0, 10), pinned: false,
-});
-
 const blankEvent = (): SchoolEvent => ({
   eventId: '', title: '', date: new Date().toISOString().slice(0, 10),
   endDate: '', place: '', detail: '', titleBn: '', placeBn: '', detailBn: '',
@@ -81,7 +73,6 @@ const BLANK_SCHOOL: PublicSchool = {
 export default function Noticeboard() {
   const lang = useLang();
   const [school, setSchool] = useState<PublicSchool>(BLANK_SCHOOL);
-  const [notices, setNotices] = useState<Notice[]>([]);
   const [events, setEvents] = useState<SchoolEvent[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
@@ -102,7 +93,6 @@ export default function Noticeboard() {
   // compare their WORDING against the register and say when it has gone stale.
   const [published, setPublished] = useState<PublicStaffMember[]>([]);
 
-  const [notice, setNotice] = useState<Notice>(blankNotice());
   const [event, setEvent] = useState<SchoolEvent>(blankEvent());
 
   const [busy, setBusy] = useState(true);
@@ -110,12 +100,12 @@ export default function Noticeboard() {
   const [said, setSaid] = useState('');
 
   async function reload() {
-    const [s, n, e, x, f, c, pl, sl, st, ps] = await Promise.all([
-      getPublicSchool(), listNotices(), listEvents(), listPublicExams(),
+    const [s, e, x, f, c, pl, sl, st, ps] = await Promise.all([
+      getPublicSchool(), listEvents(), listPublicExams(),
       getFigures(), getCommittee(), getPlace(), listSlides(),
       listStaff(), listPublicStaff(),
     ]);
-    setNotices(n); setEvents(e); setShared(x);
+    setEvents(e); setShared(x);
     setFigures(f); setCommittee(c); setPlace(pl); setSlides(sl);
 
     // Only people still working here can be offered, and the ticks start as
@@ -739,56 +729,6 @@ export default function Noticeboard() {
             <button className="ghost" disabled={busy}
               onClick={() => run(bi('Removing the picture', 'ছবি সরিয়ে ফেলা', lang), () => deleteSlide(s.slideId))}>
               {tr('Remove', lang)}
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <div className="card">
-        <h2>{bi('Notices', 'নোটিশসমূহ', lang)}</h2>
-        <label>{bi('Title', 'শিরোনাম', lang)}<input style={field} value={notice.title}
-          onChange={(e) => setNotice({ ...notice, title: e.target.value })} /></label>
-        <label>{bi('Dated', 'তারিখ', lang)}<input style={field} type="date" value={notice.date}
-          onChange={(e) => setNotice({ ...notice, date: e.target.value })} /></label>
-        <label>{bi('Notice', 'নোটিশ', lang)}<textarea style={{ ...field, minHeight: 90 }} value={notice.body}
-          onChange={(e) => setNotice({ ...notice, body: e.target.value })} /></label>
-        <label>{bi('Title in Bangla (optional)', 'বাংলায় শিরোনাম (ঐচ্ছিক)', lang)}<input style={field} value={notice.titleBn ?? ''}
-          onChange={(e) => setNotice({ ...notice, titleBn: e.target.value })} /></label>
-        <label>{bi('Notice in Bangla (optional)', 'বাংলায় নোটিশ (ঐচ্ছিক)', lang)}<textarea style={{ ...field, minHeight: 90 }} value={notice.bodyBn ?? ''}
-          onChange={(e) => setNotice({ ...notice, bodyBn: e.target.value })} /></label>
-        <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
-          {bi('The Bangla version shows when the public page is in Bangla. Leave blank to show the text above in both languages.', 'পাবলিক পেজ বাংলায় থাকলে বাংলা সংস্করণটি দেখাবে। খালি রাখলে উপরের লেখাই দুই ভাষায় দেখাবে।', lang)}
-        </p>
-        <label style={{ display: 'block', marginBottom: 8 }}>
-          <input type="checkbox" checked={notice.pinned}
-                 onChange={(e) => setNotice({ ...notice, pinned: e.target.checked })} />
-          {' '}{bi('Keep at the top', 'সবার উপরে রাখুন', lang)}
-        </label>
-        <button disabled={busy || !notice.title.trim()}
-                onClick={() => run(bi('Saving the notice', 'নোটিশ সংরক্ষণ', lang), async () => {
-                  await saveNotice(notice);
-                  setNotice(blankNotice());
-                  return bi('The notice is up.', 'নোটিশটি প্রকাশ করা হয়েছে।', lang);
-                })}>
-          {notice.noticeId ? bi('Save the changes', 'পরিবর্তন সংরক্ষণ করুন', lang) : bi('Put this notice up', 'এই নোটিশটি প্রকাশ করুন', lang)}
-        </button>
-        {notice.noticeId ? (
-          <button style={{ marginLeft: 8 }} onClick={() => setNotice(blankNotice())}>
-            {bi('New notice instead', 'বরং নতুন নোটিশ', lang)}
-          </button>
-        ) : null}
-
-        {notices.map((n) => (
-          <div key={n.noticeId} style={row}>
-            <strong>{n.title}</strong>{n.pinned ? <span style={muted}>{bi(' · pinned', ' · উপরে রাখা', lang)}</span> : null}
-            <div style={{ ...muted, fontSize: 13 }}>{fmtNum(n.date, lang)}</div>
-            <button style={{ marginTop: 6 }} onClick={() => setNotice(n)}>{tr('Edit', lang)}</button>
-            <button style={{ marginTop: 6, marginLeft: 8 }} disabled={busy}
-                    onClick={() => {
-                      if (!window.confirm(bi(`Take down "${n.title}"?`, `"${n.title}" সরিয়ে ফেলবেন?`, lang))) return;
-                      run(bi('Taking the notice down', 'নোটিশ সরিয়ে ফেলা', lang), () => deleteNotice(n.noticeId));
-                    }}>
-              {bi('Take down', 'সরিয়ে ফেলুন', lang)}
             </button>
           </div>
         ))}

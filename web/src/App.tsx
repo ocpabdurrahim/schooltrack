@@ -23,6 +23,7 @@ import StaffCards from './pages/StaffCards';
 import IncomeExpense from './pages/IncomeExpense';
 import Login from './pages/Login';
 import Noticeboard from './pages/Noticeboard';
+import Notices from './pages/Notices';
 import LowAttendance from './pages/LowAttendance';
 import MarkEntry from './pages/MarkEntry';
 import MarkForms from './pages/MarkForms';
@@ -225,6 +226,7 @@ export default function App() {
             rules let read courseSignups. The office does the ringing. */}
         <Route path="/signups" element={recordsOnly(<Signups />)} />
         <Route path="/noticeboard" element={adminOnly(<Noticeboard />)} />
+        <Route path="/setup/notices" element={adminOnly(<Notices />)} />
         <Route path="/setup" element={adminOnly(<Setup />)} />
         <Route path="/setup/new-session" element={adminOnly(<NewSession />)} />
         <Route path="/setup/reset" element={adminOnly(<ResetSchool />)} />
