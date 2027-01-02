@@ -1085,19 +1085,19 @@ private data class ChallanCopyDef(
 
 private val CHALLAN_COPIES = listOf(
     ChallanCopyDef(
-        banner = "[ 1. Bank / Office Copy ]",
-        sub = "To be kept at bank or office upon deposit",
-        note = "• Bank / Office cashier: Receive deposit, seal all 3 copies, retain this copy and return student & school copies.",
-    ),
-    ChallanCopyDef(
-        banner = "[ 2. Student Copy ]",
+        banner = "[ 1. Student Copy ]",
         sub = "To be kept by student / guardian",
         note = "• Student / Guardian: Please preserve this stamped copy carefully as official proof of fee payment.",
     ),
     ChallanCopyDef(
-        banner = "[ 3. School Copy ]",
+        banner = "[ 2. School Copy ]",
         sub = "To be kept in school accounts register",
         note = "• School office: File this copy in the fee accounts ledger against the sequential receipt register.",
+    ),
+    ChallanCopyDef(
+        banner = "[ 3. Bank / Office Copy ]",
+        sub = "To be kept at bank or office upon deposit",
+        note = "• Bank / Office cashier: Receive deposit, seal all 3 copies, retain this copy and return student & school copies.",
     ),
 )
 
@@ -1107,7 +1107,7 @@ private fun formatChallanDate(iso: String): String {
 }
 
 /**
- * Renders the 3-Part A4 Landscape Bank / Student / School Fee Deposit Challan
+ * Renders the 3-Part A4 Landscape Student / School / Bank Fee Deposit Challan
  * HTML matching web/src/pages/Receipt.tsx (transparent/clean print styling).
  */
 fun challan3PartPrintHtml(

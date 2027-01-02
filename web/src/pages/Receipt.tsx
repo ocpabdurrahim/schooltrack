@@ -123,19 +123,8 @@ export default function Receipt() {
 
   const COPY_DEFS = [
     {
-      key: 'bank',
-      banner: bi('[ 1. Bank / Office Copy ]', '[ ১. ব্যাংক / অফিস কপি ]', lang),
-      sub: bi('To be kept at bank or office upon deposit', 'টাকা জমার পর ব্যাংক বা অফিসে সংরক্ষণীয়', lang),
-      badgeClass: 'challan-badge-bank',
-      note: bi(
-        '• Bank / Office cashier: Receive deposit, seal all 3 copies, retain this copy and return student & school copies.',
-        '• ব্যাংক / অফিস ক্যাশিয়ার: টাকা গ্রহণ করে ৩টি কপিতে সিল দিন, এই কপি সংরক্ষণ করুন এবং শিক্ষার্থী ও বিদ্যালয়ের কপি ফেরত দিন।',
-        lang,
-      ),
-    },
-    {
       key: 'student',
-      banner: bi('[ 2. Student Copy ]', '[ ২. শিক্ষার্থী কপি ]', lang),
+      banner: bi('[ 1. Student Copy ]', '[ ১. শিক্ষার্থী কপি ]', lang),
       sub: bi('To be kept by student / guardian', 'শিক্ষার্থী / অভিভাবকের নিকট সংরক্ষণীয়', lang),
       badgeClass: 'challan-badge-student',
       note: bi(
@@ -146,12 +135,23 @@ export default function Receipt() {
     },
     {
       key: 'school',
-      banner: bi('[ 3. School Copy ]', '[ ৩. বিদ্যালয় কপি ]', lang),
+      banner: bi('[ 2. School Copy ]', '[ ২. বিদ্যালয় কপি ]', lang),
       sub: bi('To be kept in school accounts register', 'বিদ্যালয়ের হিসাব রেজিস্টারে সংরক্ষণীয়', lang),
       badgeClass: 'challan-badge-school',
       note: bi(
         '• School office: File this copy in the fee accounts ledger against the sequential receipt register.',
         '• বিদ্যালয় অফিস: ধারাবাহিক রসিদ রেজিস্টার অনুযায়ী হিসাব খাতায় এই কপিটি সংরক্ষণ করুন।',
+        lang,
+      ),
+    },
+    {
+      key: 'bank',
+      banner: bi('[ 3. Bank / Office Copy ]', '[ ৩. ব্যাংক / অফিস কপি ]', lang),
+      sub: bi('To be kept at bank or office upon deposit', 'টাকা জমার পর ব্যাংক বা অফিসে সংরক্ষণীয়', lang),
+      badgeClass: 'challan-badge-bank',
+      note: bi(
+        '• Bank / Office cashier: Receive deposit, seal all 3 copies, retain this copy and return student & school copies.',
+        '• ব্যাংক / অফিস ক্যাশিয়ার: টাকা গ্রহণ করে ৩টি কপিতে সিল দিন, এই কপি সংরক্ষণ করুন এবং শিক্ষার্থী ও বিদ্যালয়ের কপি ফেরত দিন।',
         lang,
       ),
     },
