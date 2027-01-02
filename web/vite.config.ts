@@ -36,8 +36,9 @@ const buildId = (() => {
  * Firebase SDK inside the config, for one string.
  */
 const schoolName = (() => {
+  if (process.env.VITE_SCHOOL_NAME) return process.env.VITE_SCHOOL_NAME;
   const src = readFileSync(new URL('./src/firebase.ts', import.meta.url), 'utf8');
-  const m = src.match(/SCHOOL_NAME\s*=\s*'([^']+)'/);
+  const m = src.match(/VITE_SCHOOL_NAME \|\| '([^']+)'/);
   if (!m) throw new Error('vite.config: no SCHOOL_NAME in src/firebase.ts');
   return m[1];
 })();

@@ -12,19 +12,23 @@ import {
  * not grant anything. What protects the data is firebase/firestore.rules, which
  * is why this file can live in a public repo (see README).
  *
- * Filled from `npx firebase apps:sdkconfig web`.
+ * Filled from `npx firebase apps:sdkconfig web`. Defaults are Matkhola's;
+ * tools/deploy-all.mjs overrides every value per school via VITE_* env vars
+ * (from schools.json), so one checkout deploys every school unchanged.
  */
+const env = import.meta.env;
+
 export const firebaseConfig = {
-  apiKey: 'AIzaSyB4LiQxcWqdh8cf1lwWPGeg4jXg3YZ18q8',
-  authDomain: 'schooltrack-1941.firebaseapp.com',
-  projectId: 'schooltrack-1941',
-  storageBucket: 'schooltrack-1941.firebasestorage.app',
-  messagingSenderId: '265452320590',
-  appId: '1:265452320590:web:005c74e5d9c3c63529501f',
+  apiKey: env.VITE_FIREBASE_API_KEY || 'AIzaSyB4LiQxcWqdh8cf1lwWPGeg4jXg3YZ18q8',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'schooltrack-1941.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'schooltrack-1941',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || 'schooltrack-1941.firebasestorage.app',
+  messagingSenderId: env.VITE_FIREBASE_SENDER_ID || '265452320590',
+  appId: env.VITE_FIREBASE_APP_ID || '1:265452320590:web:005c74e5d9c3c63529501f',
 };
 
 /** One school for now, but every path is tenant-scoped (data-model.md §1). */
-export const SCHOOL_ID = 'matkhola';
+export const SCHOOL_ID = env.VITE_SCHOOL_ID || 'matkhola';
 
 /**
  * The school's name, for the installed app's icon and splash screen.
@@ -35,7 +39,7 @@ export const SCHOOL_ID = 'matkhola';
  * reader. So the home-screen label has to be known at build time, which means
  * here, beside the SCHOOL_ID it is switched with.
  */
-export const SCHOOL_NAME = 'Matkhola ML High School';
+export const SCHOOL_NAME = env.VITE_SCHOOL_NAME || 'Matkhola ML High School';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);

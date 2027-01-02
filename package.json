@@ -9,7 +9,8 @@
     "emulators": "firebase emulators:start --only firestore,auth",
     "web:dev": "npm --prefix web run dev",
     "web:build": "npm --prefix web run build",
-    "web:deploy": "npm --prefix web run build && firebase deploy --only hosting"
+    "web:deploy": "npm --prefix web run build && firebase deploy --only hosting",
+    "deploy:all": "node tools/deploy-all.mjs"
   },
   "devDependencies": {
     "firebase-tools": "^15.34.1"
