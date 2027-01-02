@@ -184,7 +184,7 @@ export default function Nav() {
   if (access.kind === 'loading' || access.kind === 'signedOut') return null;
 
   return (
-    <nav className={`nav${tight ? ' tight' : ''}`} aria-label="Main" ref={bar}>
+    <nav className={`nav${tight ? ' tight' : ''}`} aria-label={tr('Main', lang)} ref={bar}>
       <Link className="nav-brand" to="/"
             aria-label={`${displaySchool} home`}>
         <i aria-hidden="true" />{displaySchool}

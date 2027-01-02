@@ -65,12 +65,12 @@ import { bi, fmtNum, studentDisplayName, tr, trClassName, trExamName, useLang } 
  */
 
 const blankNotice = (): Notice => ({
-  noticeId: '', title: '', body: '', date: new Date().toISOString().slice(0, 10), pinned: false,
+  noticeId: '', title: '', body: '', titleBn: '', bodyBn: '', date: new Date().toISOString().slice(0, 10), pinned: false,
 });
 
 const blankEvent = (): SchoolEvent => ({
   eventId: '', title: '', date: new Date().toISOString().slice(0, 10),
-  endDate: '', place: '', detail: '',
+  endDate: '', place: '', detail: '', titleBn: '', placeBn: '', detailBn: '',
 });
 
 const BLANK_SCHOOL: PublicSchool = {
@@ -752,6 +752,13 @@ export default function Noticeboard() {
           onChange={(e) => setNotice({ ...notice, date: e.target.value })} /></label>
         <label>{bi('Notice', 'নোটিশ', lang)}<textarea style={{ ...field, minHeight: 90 }} value={notice.body}
           onChange={(e) => setNotice({ ...notice, body: e.target.value })} /></label>
+        <label>{bi('Title in Bangla (optional)', 'বাংলায় শিরোনাম (ঐচ্ছিক)', lang)}<input style={field} value={notice.titleBn ?? ''}
+          onChange={(e) => setNotice({ ...notice, titleBn: e.target.value })} /></label>
+        <label>{bi('Notice in Bangla (optional)', 'বাংলায় নোটিশ (ঐচ্ছিক)', lang)}<textarea style={{ ...field, minHeight: 90 }} value={notice.bodyBn ?? ''}
+          onChange={(e) => setNotice({ ...notice, bodyBn: e.target.value })} /></label>
+        <p style={{ ...muted, fontSize: 13, marginTop: 0 }}>
+          {bi('The Bangla version shows when the public page is in Bangla. Leave blank to show the text above in both languages.', 'পাবলিক পেজ বাংলায় থাকলে বাংলা সংস্করণটি দেখাবে। খালি রাখলে উপরের লেখাই দুই ভাষায় দেখাবে।', lang)}
+        </p>
         <label style={{ display: 'block', marginBottom: 8 }}>
           <input type="checkbox" checked={notice.pinned}
                  onChange={(e) => setNotice({ ...notice, pinned: e.target.checked })} />
@@ -799,6 +806,12 @@ export default function Noticeboard() {
           onChange={(e) => setEvent({ ...event, place: e.target.value })} /></label>
         <label>{bi('Details', 'বিস্তারিত', lang)}<textarea style={{ ...field, minHeight: 70 }} value={event.detail}
           onChange={(e) => setEvent({ ...event, detail: e.target.value })} /></label>
+        <label>{bi('Title in Bangla (optional)', 'বাংলায় শিরোনাম (ঐচ্ছিক)', lang)}<input style={field} value={event.titleBn ?? ''}
+          onChange={(e) => setEvent({ ...event, titleBn: e.target.value })} /></label>
+        <label>{bi('Place in Bangla (optional)', 'বাংলায় স্থান (ঐচ্ছিক)', lang)}<input style={field} value={event.placeBn ?? ''}
+          onChange={(e) => setEvent({ ...event, placeBn: e.target.value })} /></label>
+        <label>{bi('Details in Bangla (optional)', 'বাংলায় বিস্তারিত (ঐচ্ছিক)', lang)}<textarea style={{ ...field, minHeight: 70 }} value={event.detailBn ?? ''}
+          onChange={(e) => setEvent({ ...event, detailBn: e.target.value })} /></label>
         <button disabled={busy || !event.title.trim()}
                 onClick={() => run(bi('Saving the event', 'অনুষ্ঠান সংরক্ষণ', lang), async () => {
                   await saveEvent(event);

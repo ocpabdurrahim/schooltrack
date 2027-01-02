@@ -1,4 +1,4 @@
-import { setLang, useLang } from '../i18n';
+import { setLang, tr, useLang } from '../i18n';
 
 /**
  * Explicit two-button English / Bangla language switcher.
@@ -7,7 +7,7 @@ import { setLang, useLang } from '../i18n';
 export default function LanguageToggle() {
   const lang = useLang();
   return (
-    <div className="lang-toggle no-print" role="group" aria-label="Language">
+    <div className="lang-toggle no-print" role="group" aria-label={tr('Language', lang)}>
       <button
         type="button"
         className={`lang-btn${lang === 'en' ? ' active' : ''}`}

@@ -638,7 +638,7 @@ export default function Promote() {
 
       {/* Not an error on the back of a success, or when only Pending students remain in the class. */}
       {plan.problem && !note && !(students.length === 0 && pendingList.length > 0) && (
-        <div className="card"><div className="err">{fmtNum(plan.problem, lang)}</div></div>
+        <div className="card"><div className="err">{fmtNum(tr(plan.problem, lang), lang)}</div></div>
       )}
 
       {!busy && !plan.problem && plan.moves.length > 0 && (
@@ -976,7 +976,7 @@ export default function Promote() {
             </table>
           </div>
 
-          {rollProblem && <div className="err" style={{ marginTop: 10 }}>{fmtNum(rollProblem, lang)}</div>}
+          {rollProblem && <div className="err" style={{ marginTop: 10 }}>{fmtNum(tr(rollProblem, lang), lang)}</div>}
 
           <p className="muted small" style={{ marginTop: 10 }}>
             {noExam ? (
@@ -1168,7 +1168,7 @@ export default function Promote() {
                 </table>
               </div>
 
-              {pendingPlan.problem && <div className="err" style={{ marginTop: 10 }}>{fmtNum(pendingPlan.problem, lang)}</div>}
+              {pendingPlan.problem && <div className="err" style={{ marginTop: 10 }}>{fmtNum(tr(pendingPlan.problem, lang), lang)}</div>}
               {pendingProblem && <div className="err" style={{ marginTop: 10 }}>{pendingProblem}</div>}
 
               <div className="actions" style={{ marginTop: 12 }}>

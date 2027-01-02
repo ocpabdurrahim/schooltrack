@@ -281,11 +281,11 @@ export default function PublicHome() {
               <DayBox iso={n.date} accent={n.pinned} />
               <div>
                 <div className="pub-item-top">
-                  <span className="pub-item-title">{fmtNum(tr(n.title, lang), lang)}</span>
+                  <span className="pub-item-title">{fmtNum(lang === 'bn' && n.titleBn ? n.titleBn : tr(n.title, lang), lang)}</span>
                   {n.pinned ? <span className="pub-tag">{bi('pinned', 'গুরুত্বপূর্ণ', lang)}</span> : null}
                 </div>
                 <div className="pub-item-sub">{longDate(n.date, lang)}</div>
-                <div className="pub-item-body">{n.body}</div>
+                <div className="pub-item-body">{lang === 'bn' && n.bodyBn ? n.bodyBn : n.body}</div>
               </div>
             </article>
           ))}
@@ -333,13 +333,13 @@ export default function PublicHome() {
             <article className="pub-item" key={e.eventId}>
               <DayBox iso={e.date} accent />
               <div>
-                <div className="pub-item-title">{fmtNum(tr(e.title, lang), lang)}</div>
+                <div className="pub-item-title">{fmtNum(lang === 'bn' && e.titleBn ? e.titleBn : tr(e.title, lang), lang)}</div>
                 <div className="pub-item-sub">
                   {longDate(e.date, lang)}
                   {e.endDate && e.endDate !== e.date ? ` – ${longDate(e.endDate, lang)}` : ''}
-                  {e.place ? ` · ${e.place}` : ''}
+                  {(lang === 'bn' && e.placeBn) || e.place ? ` · ${lang === 'bn' && e.placeBn ? e.placeBn : e.place}` : ''}
                 </div>
-                {e.detail ? <div className="pub-item-body">{e.detail}</div> : null}
+                {(lang === 'bn' && e.detailBn) || e.detail ? <div className="pub-item-body">{lang === 'bn' && e.detailBn ? e.detailBn : e.detail}</div> : null}
               </div>
             </article>
           ))}
@@ -351,7 +351,7 @@ export default function PublicHome() {
           <h2 className="pub-h2" id="pub-earlier">{bi('Earlier', 'পূর্বের অনুষ্ঠান', lang)}</h2>
           {past.map((e) => (
             <div className="pub-past" key={e.eventId}>
-              <span>{fmtNum(tr(e.title, lang), lang)}</span>
+              <span>{fmtNum(lang === 'bn' && e.titleBn ? e.titleBn : tr(e.title, lang), lang)}</span>
               <span>{longDate(e.date, lang)}</span>
             </div>
           ))}

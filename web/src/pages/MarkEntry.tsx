@@ -768,7 +768,7 @@ export default function MarkEntry() {
                 )}
                 {partsRead.rows.filter((r) => r.problem).map((r) => (
                   <p key={r.line} className="warn" style={{ margin: '6px 0 0', fontSize: 13 }}>
-                    {bi(`Row ${r.line}`, `সারি ${fmtNum(r.line, lang)}`, lang)}: {r.problem}
+                    {bi(`Row ${r.line}`, `সারি ${fmtNum(r.line, lang)}`, lang)}: {tr(r.problem, lang)}
                   </p>
                 ))}
               </>

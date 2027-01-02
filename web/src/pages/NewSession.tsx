@@ -712,7 +712,7 @@ export default function NewSession() {
                     <td style={{ textAlign: 'right' }}>{fmtNum(p.staysCount, lang)}</td>
                     <td className="small">
                       {p.problem
-                        ? <span style={{ color: 'var(--bad)', fontWeight: 600 }}>{fmtNum(p.problem, lang)}</span>
+                        ? <span style={{ color: 'var(--bad)', fontWeight: 600 }}>{fmtNum(tr(p.problem, lang), lang)}</span>
                         : p.total === 0
                           ? <span className="pill none">{bi('Empty — skipped', 'খালি — বাদ', lang)}</span>
                           : <span className="pill">✓ {bi('Ready', 'প্রস্তুত', lang)}</span>}

@@ -108,6 +108,10 @@ export type Notice = {
   noticeId: string;
   title: string;
   body: string;
+  /** Optional Bangla versions, shown when the page is in Bangla. Blank or
+   *  absent falls back to title/body (through the phrase translator). */
+  titleBn?: string;
+  bodyBn?: string;
   /** YYYY-MM-DD, the day the notice is dated -- not when it was typed. */
   date: string;
   /** A pinned notice stays at the top however old it is. */
@@ -142,6 +146,10 @@ export async function deleteNotice(noticeId: string) {
 export type SchoolEvent = {
   eventId: string;
   title: string;
+  /** Optional Bangla versions; see Notice.titleBn. */
+  titleBn?: string;
+  placeBn?: string;
+  detailBn?: string;
   date: string;
   /** Blank for a single day. */
   endDate: string;

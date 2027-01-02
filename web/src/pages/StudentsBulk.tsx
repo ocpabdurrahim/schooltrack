@@ -505,7 +505,7 @@ export default function StudentsBulk() {
               </>
             )}
           </p>
-          {rollProblem && <div className="err">{rollProblem}</div>}
+          {rollProblem && <div className="err">{tr(rollProblem, lang)}</div>}
 
           <p className="field-label">{bi('Columns to edit', 'সম্পাদনার কলামসমূহ', lang)}</p>
           <div className="ticks">
@@ -651,7 +651,7 @@ export default function StudentsBulk() {
             <div className="err">
               <strong>{bi('Nothing has been saved.', 'কোনো তথ্য সংরক্ষিত হয়নি।', lang)}</strong>
               <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-                {plan.problems.map((p) => <li key={p}>{p}</li>)}
+                {plan.problems.map((p) => <li key={p}>{tr(p, lang)}</li>)}
               </ul>
             </div>
           )}

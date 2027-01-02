@@ -705,6 +705,18 @@ const PHRASES: Record<string, string> = {
   'Science Fair': 'বিজ্ঞান মেলা',
   'Half Yearly': 'অর্ধবার্ষিক পরীক্ষা',
   'Annual': 'বার্ষিক পরীক্ষা',
+  'No name on this line.': 'এই সারিতে নাম নেই।',
+  'Roll number must be 1 or greater.': 'রোল নম্বর ১ বা তার বেশি হতে হবে।',
+  'No roll number on this line, and the other lines have one.': 'এই সারিতে রোল নম্বর নেই, অথচ অন্য সারিগুলোতে আছে।',
+  'No roll number could be read for this row.': 'এই সারির রোল নম্বর পড়া যায়নি।',
+  'There is nothing in the box.': 'বাক্সে কিছু নেই।',
+  'None of those rolls are in this section.': 'ওই রোলগুলোর কোনোটিই এই শাখায় নেই।',
+  'No class was chosen to move up.': 'উত্তীর্ণের জন্য কোনো শ্রেণি বেছে নেওয়া হয়নি।',
+  'That class has no students on the roll.': 'ওই শ্রেণিতে কোনো শিক্ষার্থী নেই।',
+  'There is no roll 0.': '০ নম্বর রোল হয় না।',
+  'That is not a student card.': 'এটি শিক্ষার্থীর কার্ড নয়।',
+  'Language': 'ভাষা',
+  'Main': 'প্রধান মেনু',
   Settled: 'পরিশোধিত',
   Unpaid: 'অপরিশোধিত',
   Partial: 'আংশিক',
@@ -876,6 +888,9 @@ export function tr(en: string, lang: Lang = currentLang): string {
 
   // Parameterized dynamic messages
   let m: RegExpMatchArray | null;
+  if ((m = en.match(/^(.+?)\s+(\d{4})$/)) && PHRASES[m[1]]) {
+    return `${PHRASES[m[1]]} ${toBanglaDigits(m[2])}`;
+  }
   if ((m = en.match(/^SESSION-(.+)$/i))) {
     return `সেশন-${toBanglaDigits(m[1])}`;
   }
@@ -897,6 +912,13 @@ export function tr(en: string, lang: Lang = currentLang): string {
   if ((m = en.match(/^Session\s+(\S+)\s+·\s+(.+)$/))) {
     return `শিক্ষাবর্ষ ${toBanglaDigits(m[1])} · ${tr(m[2], 'bn')}`;
   }
+  if ((m = en.match(/^"(.+)" is not a roll number$/))) return `"${toBanglaDigits(m[1])}" রোল নম্বর নয়`;
+  if ((m = en.match(/^"(.+)" is not a date I can read$/))) return `"${m[1]}" তারিখ হিসেবে পড়া যাচ্ছে না`;
+  if ((m = en.match(/^"(.+)" is not M or F$/))) return `"${m[1]}" M বা F নয়`;
+  if ((m = en.match(/^"(.+)" is not Running, Irregular, Pending or Left on TC$/))) return `"${m[1]}" Running, Irregular, Pending বা Left on TC নয়`;
+  if ((m = en.match(/^(.+) cannot be left empty$/))) return `${m[1]} খালি রাখা যাবে না`;
+  if ((m = en.match(/^Roll (\d+) would belong to (.+)\.$/))) return `${toBanglaDigits(m[1])} নম্বর রোল ${m[2]}-এর হয়ে যাবে।`;
+  if ((m = en.match(/^(.+): (.+)\.$/))) return `${m[1]}: ${tr(m[2], 'bn')}।`;
   if ((m = en.match(/^Collection on\s+(.+)$/))) {
     return `${toBanglaDigits(m[1])} তারিখের আদায়`;
   }
