@@ -705,6 +705,8 @@ const PHRASES: Record<string, string> = {
   'Science Fair': 'বিজ্ঞান মেলা',
   'Half Yearly': 'অর্ধবার্ষিক পরীক্ষা',
   'Annual': 'বার্ষিক পরীক্ষা',
+  'Manage notices': 'নোটিশ পরিচালনা',
+  'notices and events on the public page': 'পাবলিক পেজে নোটিশ ও অনুষ্ঠান',
   'No name on this line.': 'এই সারিতে নাম নেই।',
   'Roll number must be 1 or greater.': 'রোল নম্বর ১ বা তার বেশি হতে হবে।',
   'No roll number on this line, and the other lines have one.': 'এই সারিতে রোল নম্বর নেই, অথচ অন্য সারিগুলোতে আছে।',

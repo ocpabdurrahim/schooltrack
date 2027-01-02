@@ -132,6 +132,8 @@ const ALL: NavGroup[] = [
       { label: 'Staff ID cards', to: '/staff/id-cards', needs: 'records',
         hint: 'printed sheet, with the QR code' },
       { label: 'Who can sign in', to: '/users', needs: 'admin', hint: 'staff roles and guardians' },
+      { label: 'Manage notices', to: '/noticeboard', needs: 'admin',
+        hint: 'notices and events on the public page' },
       { label: 'The public page', to: '/noticeboard', needs: 'admin',
         hint: 'notices, events, routines and results, with no sign-in' },
       { label: 'Courses', to: '/courses', needs: 'admin',
