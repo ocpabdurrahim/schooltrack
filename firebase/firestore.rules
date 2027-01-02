@@ -385,7 +385,7 @@ service cloud.firestore {
       // scan a mark sheet, so they never need the key, and a key is worth
       // money to whoever holds it.
       match /integrations/{docId} {
-        allow read: if hasRole(s, ['ADMIN', 'TEACHER', 'CLASS_TEACHER']);
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'TEACHER', 'CLASS_TEACHER']);
         allow write: if (isAdmin(s) || isAppAdmin()) && stamped();
       }
 
@@ -419,12 +419,12 @@ service cloud.firestore {
       match /students/{studentId} {
         allow read: if isStaff(s) || guardianSees(s, studentId);
         allow create: if stamped() && (
-          hasRole(s, ['ADMIN', 'OFFICE']) ||
+          hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']) ||
           (isClassTeacherForClass(s, request.resource.data.get('classId', '')) &&
            isValidStudentClassTeacherWrite(request.resource.data))
         );
         allow update: if stamped() && (
-          hasRole(s, ['ADMIN', 'OFFICE']) ||
+          hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']) ||
           (isClassTeacherForClass(s, resource.data.get('classId', '')) &&
            request.resource.data.get('classId', '') == resource.data.get('classId', '') &&
            isValidStudentClassTeacherWrite(request.resource.data))
@@ -445,12 +445,12 @@ service cloud.firestore {
        */
       match /studentPhotos/{studentId} {
         allow read: if isStaff(s) || guardianSees(s, studentId);
-        allow write: if (hasRole(s, ['ADMIN', 'OFFICE']) || classTeacherOfStudent(s, studentId))
+        allow write: if (hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']) || classTeacherOfStudent(s, studentId))
           && isValidPhotoWrite();
       }
 
       match /staff/{staffId} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']) ||
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS', 'OFFICE']) ||
                        (isStaff(s) && resource.data.email == myEmail());
         allow create: if isAdmin(s) && stamped();
         allow update: if stamped() && (
@@ -480,7 +480,7 @@ service cloud.firestore {
        * WRITE is ADMIN or the staff member themselves for their own photo.
        */
       match /staffPhotos/{staffId} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE']) ||
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS', 'OFFICE']) ||
                        (isStaff(s) && isMyStaffDoc(s, staffId));
         allow write: if (isAdmin(s) || (isStaff(s) && isMyStaffDoc(s, staffId)))
           && isValidPhotoWrite();
@@ -520,7 +520,7 @@ service cloud.firestore {
       // "not taken yet" stays distinguishable from "everyone absent"
       match /attendance/{date} {
         allow read: if isStaff(s) || isGuardian(s);
-        allow create, update: if hasRole(s, ['ADMIN', 'TEACHER', 'CLASS_TEACHER']) && stamped();
+        allow create, update: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'TEACHER', 'CLASS_TEACHER']) && stamped();
         allow delete: if isAdmin(s) || clearing(s);
       }
 
@@ -555,19 +555,19 @@ service cloud.firestore {
       // teacher's business here, and that was true before this line.
       // Per-student discounts stay in /discounts, which no guardian can read.
       match /feeHeads/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE', 'CLASS_TEACHER']) || isGuardian(s);
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS', 'OFFICE', 'CLASS_TEACHER']) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if isAdmin(s);
       }
 
       match /feeStructure/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'OFFICE', 'CLASS_TEACHER']) || isGuardian(s);
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS', 'OFFICE', 'CLASS_TEACHER']) || isGuardian(s);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if isAdmin(s);
       }
 
       match /discounts/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'CLASS_TEACHER']);
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS', 'CLASS_TEACHER']);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if clearing(s);
       }
@@ -600,7 +600,7 @@ service cloud.firestore {
             && (!('paidBy' in data) || data.paidBy == null || (data.paidBy is string && data.paidBy.size() <= 120));
         }
 
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS', 'CLASS_TEACHER']) ||
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS', 'CLASS_TEACHER']) ||
                        guardianSees(s, resource.data.studentId);
 
         // "§5 Sequential receipt and voucher numbers" -- the receipt number
@@ -609,7 +609,7 @@ service cloud.firestore {
         // cannot rewrite an old receipt. `status` is optional (defaults to
         // PAID for legacy receipts); new documents may be PAID or UNPAID.
         allow create: if isValidPaymentWrite(request.resource.data)
-          && (hasRole(s, ['ADMIN', 'ACCOUNTS']) ||
+          && (hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS']) ||
               isClassTeacherForStudent(s, request.resource.data.studentId))
           && request.resource.data.createdBy == myEmail();
 
@@ -619,7 +619,7 @@ service cloud.firestore {
         // Core identity and snapshot fields stay immutable; only settlement
         // fields may change.
         allow update: if isValidPaymentWrite(request.resource.data)
-          && (hasRole(s, ['ADMIN', 'ACCOUNTS']) ||
+          && (hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS']) ||
               isClassTeacherForStudent(s, resource.data.get('studentId', '')))
           && resource.data.get('status', 'PAID') == 'UNPAID'
           && request.resource.data.status == 'PAID'
@@ -638,7 +638,7 @@ service cloud.firestore {
         // CLASS_TEACHER may delete strictly UNPAID challans for students in
         // their assigned class(es); plain teachers, office staff, and guardians
         // cannot.
-        allow delete: if hasRole(s, ['ADMIN', 'ACCOUNTS'])
+        allow delete: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS'])
           || (resource.data.get('status', 'PAID') == 'UNPAID'
               && isClassTeacherForStudent(s, resource.data.get('studentId', '')))
           || clearing(s);
@@ -660,14 +660,14 @@ service cloud.firestore {
       // ---- expenses --------------------------------------------------------
 
       match /expenseHeads/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS']);
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS']);
         allow create, update: if isAdmin(s) && stamped();
         allow delete: if clearing(s);
       }
 
       match /expenses/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS']);
-        allow create, update: if hasRole(s, ['ADMIN', 'ACCOUNTS']) && stamped();
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS']);
+        allow create, update: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS']) && stamped();
         allow delete: if clearing(s);
       }
 
@@ -709,9 +709,9 @@ service cloud.firestore {
       // ---- issued documents -------------------------------------------------
 
       match /documents/{id} {
-        allow read: if hasRole(s, ['ADMIN', 'OFFICE']);
-        allow create, update: if hasRole(s, ['ADMIN', 'OFFICE']) && stamped();
-        allow delete: if (hasRole(s, ['ADMIN', 'OFFICE']) &&
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']);
+        allow create, update: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']) && stamped();
+        allow delete: if (hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']) &&
                           resource != null &&
                           resource.data.get('type', '') == 'TESTIMONIAL') ||
                          clearing(s);
@@ -853,7 +853,7 @@ service cloud.firestore {
       // form can refuse a mistake in words instead of as a denial. THIS one
       // is the one that counts.
       match /courseSignups/{signupId} {
-        allow get, list: if hasRole(s, ['ADMIN', 'OFFICE']);
+        allow get, list: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']);
 
         allow create: if stamped()
           // The derivation, checked. See 1 above.
@@ -884,7 +884,7 @@ service cloud.firestore {
 
         // Marking a request contacted or enrolled is the office's work. The
         // public cannot update at all -- that is what makes 1 above hold.
-        allow update: if hasRole(s, ['ADMIN', 'OFFICE']) && stamped();
+        allow update: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'OFFICE']) && stamped();
         allow delete: if isAdmin(s);
       }
 
@@ -974,7 +974,7 @@ service cloud.firestore {
       // ---- generated reports -------------------------------------------------
 
       match /reports/{reportId} {
-        allow read: if hasRole(s, ['ADMIN', 'ACCOUNTS']);
+        allow read: if hasRole(s, ['ADMIN', 'HEAD_TEACHER', 'ACCOUNTS']);
         allow write: if false;   // written by a Cloud Function (Admin SDK)
       }
     }
