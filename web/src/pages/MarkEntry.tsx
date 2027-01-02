@@ -99,10 +99,13 @@ export default function MarkEntry() {
       .then(([e, s, c, settings]) => {
         const sess = normalizeSessionYear(settings?.sessionLabel, currentYear());
         setActiveSession(sess);
-        setExams(e);
+        // Published exams are finished business: they do not appear in
+        // mark entry at all. Unpublishing on Results brings one back.
+        const open = e.filter((x) => !x.published);
+        setExams(open);
         setSubjects(s);
         setClasses(c);
-        setExamId(e.find((x) => !examEntryLockReason(x, sess))?.examId ?? e[0]?.examId ?? '');
+        setExamId(open.find((x) => !examEntryLockReason(x, sess))?.examId ?? open[0]?.examId ?? '');
         // A teacher is offered only the classes they hold a paper in, so the
         // page cannot start on one whose save would be refused.
         setClassId(classesFor(access, c)[0]?.classId ?? '');
@@ -477,6 +480,15 @@ export default function MarkEntry() {
     <div className="wrap">
       <div className="card">
         <h1>{tr('Mark entry', lang)}</h1>
+        {!busy && exams.length === 0 && (
+          <p className="callout" style={{ marginTop: 0 }}>
+            {bi(
+              'Every exam is published, so there is nothing to enter marks for. Published exams no longer appear here; an administrator can unpublish one on the Results page if marks must change.',
+              'সব পরীক্ষার ফলাফল প্রকাশিত, তাই নম্বর এন্ট্রির কিছু নেই। প্রকাশিত পরীক্ষা এখানে আর দেখানো হয় না; নম্বর বদলাতে হলে অ্যাডমিন ফলাফল পাতা থেকে প্রকাশনা তুলে নিতে পারেন।',
+              lang,
+            )}
+          </p>
+        )}
         <h2>
           {exam ? trExamName(`${exam.examName} ${exam.examYear}`, lang) : bi('Pick an exam', 'পরীক্ষা নির্বাচন করুন', lang)}
           {section ? ` · ${trClassDisplay(section.displayName)}` : ''}

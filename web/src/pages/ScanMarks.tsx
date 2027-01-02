@@ -83,10 +83,13 @@ export default function ScanMarks() {
       .then(([e, s, c, keys, settings]) => {
         const sess = normalizeSessionYear(settings?.sessionLabel, currentYear());
         setActiveSession(sess);
-        setExams(e);
+        // Published exams are finished business: they do not appear in
+        // mark entry at all. Unpublishing on Results brings one back.
+        const open = e.filter((x) => !x.published);
+        setExams(open);
         setSubjects(s);
         setClasses(c);
-        setExamId(e.find((x) => !examEntryLockReason(x, sess))?.examId ?? e[0]?.examId ?? '');
+        setExamId(open.find((x) => !examEntryLockReason(x, sess))?.examId ?? open[0]?.examId ?? '');
         // Their OWN first section, not the school's.
         setClassId(classesFor(access, c)[0]?.classId ?? '');
         setHasKey(keys.geminiApiKey !== '');
@@ -327,6 +330,15 @@ export default function ScanMarks() {
     <div className="wrap">
       <div className="card">
         <h1>{tr('Scan a mark sheet', lang)}</h1>
+        {!busy && exams.length === 0 && (
+          <p className="callout" style={{ marginTop: 0 }}>
+            {bi(
+              'Every exam is published, so there is nothing to enter marks for. Published exams no longer appear here; an administrator can unpublish one on the Results page if marks must change.',
+              'সব পরীক্ষার ফলাফল প্রকাশিত, তাই নম্বর এন্ট্রির কিছু নেই। প্রকাশিত পরীক্ষা এখানে আর দেখানো হয় না; নম্বর বদলাতে হলে অ্যাডমিন ফলাফল পাতা থেকে প্রকাশনা তুলে নিতে পারেন।',
+              lang,
+            )}
+          </p>
+        )}
         <p className="muted">
           {bi('Photograph the filled-in sheet and the marks are read off it. Nothing is saved until you have looked at what was read.', 'পূরণকৃত নম্বরপত্রের ছবি তুলুন, তা থেকে নম্বর পড়া হবে। যা পড়া হয়েছে তা আপনি দেখে নেওয়ার আগে কিছুই সংরক্ষিত হবে না।', lang)}
         </p>

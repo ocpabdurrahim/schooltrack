@@ -139,7 +139,8 @@ fun QuickBySubjectBody(
                 java.time.Year.now().value.toString(),
             )
             activeSession = sess
-            exams = repo.listExams()
+            // Published exams do not appear in mark entry at all.
+            exams = repo.listExams().filter { !it.published }
             subjects = repo.listSubjects()
             classes = attendance.listClasses()
             examId = exams.firstOrNull { examEntryLockReason(it, sess) == null }?.examId
