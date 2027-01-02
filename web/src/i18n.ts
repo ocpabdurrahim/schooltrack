@@ -378,7 +378,7 @@ const PHRASES: Record<string, string> = {
   'Remarks': 'মন্তব্য',
   'Date': 'তারিখ',
   'Method': 'মাধ্যম',
-  'Cash': 'নগদ',
+  'Cash': 'ক্যাশ',
   'Total': 'মোট',
   'Summary': 'সারসংক্ষেপ',
   'No': 'না',

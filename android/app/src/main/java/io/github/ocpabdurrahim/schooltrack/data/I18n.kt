@@ -446,7 +446,7 @@ object AppI18n {
         "Nagad" to "নগদ",
         "Bank" to "ব্যাংক",
         "Card" to "কার্ড",
-        "Cash" to "নগদ",
+        "Cash" to "ক্যাশ",
         "Pending" to "অপেক্ষমাণ",
         "Actions" to "কার্যক্রম",
         "Status" to "অবস্থা",
